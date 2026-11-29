@@ -1,33 +1,33 @@
 {
-  "tag": "v5.22.0",
-  "name": "Schnitt 5.22.0",
-  "published": "2026-11-29T03:31:59Z",
-  "notes": "# Schnitt 5.22.0\n\nSchnitt 5.22.0 raises export quality, finishes the audio panel redesign, adds a real Stereo Mixer, and makes imported effects keep their settings, keyframes, and easing. It also removes the remaining lag from several heavy effects and fixes minimized popups.\n\n## Better exports\n\nThe quality preset now starts at a higher bit depth and the full quality range reaches 1.5 bits per pixel. Explicit bitrate exports go up to 200 Mbps, so 16:9 and 9:16 projects keep more detail in gradients, grain, and fast motion instead of being starved by the old 0.3 bpp ceiling. The export sheet reports both the requested bitrate and the resulting bits per pixel.\n\n## Audio effects, rebuilt layout\n\nEvery audio effect now uses the full width of the panel: a compact label and value row, with the slider underneath instead of a cramped half-width control. Choice effects fill the row, and the detail page no longer leaves empty columns or uneven gaps. Value entry, keyframes, and easing still sit on the same row as the parameter they belong to.\n\n## Stereo Mixer\n\nThe new Stereo Mixer controls Left Level, Right Level, Left Pan, and Right Pan, plus Invert Phase. Levels run from 0 to 1000%, pans from -100 to +100, and all four controls support keyframes and easing with live graphs. The default pans keep ordinary stereo material unchanged, and the reset button restores those defaults.\n\n## Imports keep their effects\n\nEffect replacement now uses curated Alight mappings instead of falling back to empty defaults. Inner Blur keeps its strength and iterations, Text Transform keeps its component, offset, stretch, ease-in, ease-out, and overlap, and Random Displacement keeps magnitude, evolution, seed, and scatter. Keyframes and easing survive each conversion, and unknown same-named controls are preserved rather than dropped.\n\nThe Replace effects action now applies after the import sheet closes, so it works on the first tap. Import warnings name the missing media and font files instead of showing null placeholders.\n\n## Faster effects\n\nSeamless Transition AE no longer repeats phase and mirror work for every sample, and it only runs the RGB-split path when the split amount is non-zero. Circular Ripple uses the correct layer centre and a single tap. The streak effects skip accumulators and per-tap trigonometry they do not need, and Lens Blur no longer depends on an undefined quality uniform.\n\n## Smaller fixes\n\n- Minimizing Mark Beats or a plugin now really minimizes it: the dialog and its dark scrim leave the screen, and a small edge chip brings it back.\n- Wave Warp handles screen-space and layer-space layers without a zero matrix.\n- Linear, Spin, and Zoom Streaks keep the same output while doing less work per pixel.\n- Missing effect translations were filled in for all bundled languages.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| `app-arm64-v8a.apk` | 64-bit ARM | 13 and newer |\n| `app-armeabi-v7a.apk` | 32-bit ARM | 13 and newer |\n| `app-universal.apk` | ARM64, ARM32 and x86_64 | 13 and newer |\n| `app-compatible-arm64-v8a.apk` | 64-bit ARM | 7.0 and newer |\n| `app-compatible-armeabi-v7a.apk` | 32-bit ARM | 7.0 and newer |\n\nInstall the standard APK whenever Android 13 or newer is available. The compatible APKs use the API-24 engine and the fallbacks older phones need.\n",
+  "tag": "v5.22.1",
+  "name": "Schnitt 5.22.1",
+  "published": "2026-11-29T04:51:50Z",
+  "notes": "# Schnitt 5.22.1\n\nSchnitt 5.22.1 fixes the update signature check, restores the What is new card, and removes the duplicate Effects button from audio layers.\n\n## Updates install again\nThe update check now reads every signing certificate Android exposes for the installed app and the downloaded APK, including the certificate history. On devices that only report the legacy signature field, the release APK is no longer treated as a different key. Certificate renewal with the same public key is also accepted.\n\nInstaller conflicts that are not signature failures no longer produce the misleading different key message. Nothing is installed unless the package, signer, version and variant still match.\n\n## What is new is back\nThe What is new card now opens after updating. Release notes ship inside the APK, and a unit test fails the build when the current version has no notes file, so a missing asset cannot silently remove the card again.\n\n## Gold text effects animate again\nAlight Motion's GM Text Cascade, Case Wave, Glitch and Marquee now run on the native glyph engine rather than a blank fallback shader. Their build order, reveal style, case wave, glitch bursts and marquee window controls are preserved when a project is imported.\n\n## One Effects button\nA selected audio layer no longer shows a duplicate Effects tile. Audio effects are still one tap away in the volume panel, where the audio level, Stereo Mixer and effect count already live.\n\n## Still included from 5.22.0\nHigher export quality, the full-width audio-effect layout, the Stereo Mixer, imported effect settings and keyframes, minimized Mark Beats and plugin windows, and the faster Circular Ripple, streak and Seamless Transition effects remain unchanged.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| `app-arm64-v8a.apk` | 64-bit ARM | 13 and newer |\n| `app-armeabi-v7a.apk` | 32-bit ARM | 13 and newer |\n| `app-universal.apk` | ARM64, ARM32 and x86_64 | 13 and newer |\n| `app-compatible-arm64-v8a.apk` | 64-bit ARM | 7.0 and newer |\n| `app-compatible-armeabi-v7a.apk` | 32-bit ARM | 7.0 and newer |\n\nInstall the standard APK whenever Android 13 or newer is available. The compatible APKs use the API-24 engine and the fallbacks older phones need.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 108874974,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-arm64-v8a.apk"
+      "size": 108884574,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 112202902,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-armeabi-v7a.apk"
+      "size": 112213662,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 91404327,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-compatible-arm64-v8a.apk"
+      "size": 91411943,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 89282721,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-compatible-armeabi-v7a.apk"
+      "size": 89292425,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 157833476,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-universal.apk"
+      "size": 157856820,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-universal.apk"
     }
   ]
 }
