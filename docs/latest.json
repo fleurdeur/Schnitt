@@ -1,33 +1,33 @@
 {
-  "tag": "v5.21.1",
-  "name": "Schnitt 5.21.1",
-  "published": "2026-11-28T05:02:56Z",
-  "notes": "# Schnitt 5.21.1\n\nSchnitt 5.21.1 fixes Wave Warp placement in imported Alight projects and makes imported trim keyframes visible again.\n\n## Wave Warp\nAlight stores Wave Warp spacing in radians across the layer. Schnitt was converting that value again as if it were degrees, so a wave that should ripple across the layer became an almost uniform offset and shifted the whole layer to the wrong position. Imported waves now keep their intended spacing, ripple and placement.\n\n## Imported keyframes\n- Keys outside a trimmed layer's visible range now appear as faint diamonds on the selected timeline row. They remain editable instead of being invisible but still clickable.\n- The easing graph stays available before the first key and after the last key, so animated imported properties no longer report that no keyframes exist.\n- Easing stays on the ending key, matching Alight's incoming-curve behaviour.\n\nProjects imported with 5.20 or 5.21.0 do not need to be imported again. Opening them in 5.21.1 applies the corrected Wave Warp spacing automatically.\n\n## Downloads\n\n- `app-arm64-v8a.apk` and `app-armeabi-v7a.apk` need Android 13 or newer.\n- `app-compatible-arm64-v8a.apk` and `app-compatible-armeabi-v7a.apk` work on Android 7.0 and newer.\n- `app-universal.apk` contains every supported 64-bit and 32-bit library for Android 13 or newer.\n\nAll APKs are signed with the same release certificate as 5.21.0.",
+  "tag": "v5.22.0",
+  "name": "Schnitt 5.22.0",
+  "published": "2026-11-29T03:31:59Z",
+  "notes": "# Schnitt 5.22.0\n\nSchnitt 5.22.0 raises export quality, finishes the audio panel redesign, adds a real Stereo Mixer, and makes imported effects keep their settings, keyframes, and easing. It also removes the remaining lag from several heavy effects and fixes minimized popups.\n\n## Better exports\n\nThe quality preset now starts at a higher bit depth and the full quality range reaches 1.5 bits per pixel. Explicit bitrate exports go up to 200 Mbps, so 16:9 and 9:16 projects keep more detail in gradients, grain, and fast motion instead of being starved by the old 0.3 bpp ceiling. The export sheet reports both the requested bitrate and the resulting bits per pixel.\n\n## Audio effects, rebuilt layout\n\nEvery audio effect now uses the full width of the panel: a compact label and value row, with the slider underneath instead of a cramped half-width control. Choice effects fill the row, and the detail page no longer leaves empty columns or uneven gaps. Value entry, keyframes, and easing still sit on the same row as the parameter they belong to.\n\n## Stereo Mixer\n\nThe new Stereo Mixer controls Left Level, Right Level, Left Pan, and Right Pan, plus Invert Phase. Levels run from 0 to 1000%, pans from -100 to +100, and all four controls support keyframes and easing with live graphs. The default pans keep ordinary stereo material unchanged, and the reset button restores those defaults.\n## Imports keep their effects\n\nEffect replacement now uses curated Alight mappings instead of falling back to empty defaults. Inner Blur keeps its strength and iterations, Text Transform keeps its component, offset, stretch, ease-in, ease-out, and overlap, and Random Displacement keeps magnitude, evolution, seed, and scatter. Keyframes and easing survive each conversion, and unknown same-named controls are preserved rather than dropped.\n\nThe Replace effects action now applies after the import sheet closes, so it works on the first tap. Import warnings name the missing media and font files instead of showing null placeholders.\n\n## Faster effects\n\nSeamless Transition AE no longer repeats phase and mirror work for every sample, and it only runs the RGB-split path when the split amount is non-zero. Circular Ripple uses the correct layer centre and a single tap. The streak effects skip accumulators and per-tap trigonometry they do not need, and Lens Blur no longer depends on an undefined quality uniform.\n\n## Smaller fixes\n\n- Minimizing Mark Beats or a plugin now really minimizes it: the dialog and its dark scrim leave the screen, and a small edge chip brings it back.\n- Wave Warp handles screen-space and layer-space layers without a zero matrix.\n- Linear, Spin, and Zoom Streaks keep the same output while doing less work per pixel.\n- Missing effect translations were filled in for all bundled languages.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| `app-arm64-v8a.apk` | 64-bit ARM | 13 and newer |\n| `app-armeabi-v7a.apk` | 32-bit ARM | 13 and newer |\n| `app-universal.apk` | ARM64, ARM32 and x86_64 | 13 and newer |\n| `app-compatible-arm64-v8a.apk` | 64-bit ARM | 7.0 and newer |\n| `app-compatible-armeabi-v7a.apk` | 32-bit ARM | 7.0 and newer |\n\nInstall the standard APK whenever Android 13 or newer is available. The compatible APKs use the API-24 engine and the fallbacks older phones need.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 108850362,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.21.1/app-arm64-v8a.apk"
+      "size": 108874974,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 112178290,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.21.1/app-armeabi-v7a.apk"
+      "size": 112202902,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 91376563,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.21.1/app-compatible-arm64-v8a.apk"
+      "size": 91404327,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 89254957,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.21.1/app-compatible-armeabi-v7a.apk"
+      "size": 89282721,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 157808868,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.21.1/app-universal.apk"
+      "size": 157833476,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.0/app-universal.apk"
     }
   ]
 }
