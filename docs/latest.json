@@ -1,1 +1,33 @@
-{"tag":"v5.24.2","name":"Schnitt 5.24.2","published":"2026-11-30T08:37:36Z","notes":"# Schnitt 5.24.2\n\nThis update fixes the effect regression that turned Wave Warp into boxed lines, makes the Replace effects action work from the template preview, and carries keyframe easing through every effect replacement.\n\n## Effects\n\n- **Wave Warp** - the shader now samples this layer's own filter space. It no longer clamps to the screen rectangle, so offset and nested layers render the warp instead of boxed edge lines.\n- **Warp Blur and Streak Strips** - both use the same layer-space bounds, preventing edge smearing on layers that are not full-screen.\n- **Every effect checked** - all 240 effect definitions were validated. Every shader compiles, every shader input is bound to a control or an engine value, and every native effect has a handler.\n- **Imported effects** - short AbsentMotion ids, legacy control names and linked XML keep working. The fixes do not rename or remove effect ids.\n\n## Replace effects\n\n- **Nested effects** - the template preview now scans groups and embedded scenes, not just top-level layers, so their unsupported effects appear with the Replace action.\n- **Usable button** - the dialog preselects the best available replacement for preview gaps that have no suggestions, so Replace is no longer stuck disabled.\n- **Reliable matching** - canonical absent. ids and the original imported ids both resolve, including effects nested inside embedded scenes.\n- **Values and keyframes** - replacement keeps property values, every keyframe and the full scene tree.\n\n## Keyframe easing\n\n- **Carried through replacement** - every keyframe keeps its easing curve when an effect is replaced, renamed, split or merged. New controls inherit the curve that belonged to the same source control first, then the curve at the same key time.\n- **Native playback** - the native easing parser now reads compact and named curves such as cubic-bezier(0.42, 0, 0.58, 1), ease-in-out, elastic-step and reverse prefixes instead of falling back to linear.\n- **Round trip** - easing survives saving, reloading and re-importing, not just the in-memory remap.\n\n## Everything else\n\nThe full audio effects rack stays below Presets, the compressed Use template preview, the What is new card, update verification, effect library, export controls, plugins and the rest of 5.24.1 remain in place. No effect, control or feature was removed.\n","assets":[{"name":"app-arm64-v8a.apk","size":116960484,"url":"https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-arm64-v8a.apk"},{"name":"app-armeabi-v7a.apk","size":120289312,"url":"https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-armeabi-v7a.apk"},{"name":"app-compatible-arm64-v8a.apk","size":99230917,"url":"https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-compatible-arm64-v8a.apk"},{"name":"app-compatible-armeabi-v7a.apk","size":97110523,"url":"https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-compatible-armeabi-v7a.apk"},{"name":"app-universal.apk","size":165936286,"url":"https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-universal.apk"}]}
+{
+  "tag": "v5.24.2",
+  "name": "Schnitt 5.24.2",
+  "published": "2026-11-30T08:46:07Z",
+  "notes": "# Schnitt 5.24.2\n\nThis update fixes the effect regression that turned Wave Warp into boxed lines, makes the Replace effects action work from the template preview, and carries keyframe easing through every effect replacement.\n\n## Effects\n\n- **Wave Warp** - the shader now samples this layer's own filter space. It no longer clamps to the screen rectangle, so offset and nested layers render the warp instead of boxed edge lines.\n- **Warp Blur and Streak Strips** - both use the same layer-space bounds, preventing edge smearing on layers that are not full-screen.\n- **Every effect checked** - all 240 effect definitions were validated. Every shader compiles, every shader input is bound to a control or an engine value, and every native effect has a handler.\n- **Imported effects** - short AbsentMotion ids, legacy control names and linked XML keep working. The fixes do not rename or remove effect ids.\n\n## Replace effects\n\n- **Nested effects** - the template preview now scans groups and embedded scenes, not just top-level layers, so their unsupported effects appear with the Replace action.\n- **Usable button** - the dialog preselects the best available replacement for preview gaps that have no suggestions, so Replace is no longer stuck disabled.\n- **Reliable matching** - canonical absent. ids and the original imported ids both resolve, including effects nested inside embedded scenes.\n- **Values and keyframes** - replacement keeps property values, every keyframe and the full scene tree.\n\n## Keyframe easing\n\n- **Carried through replacement** - every keyframe keeps its easing curve when an effect is replaced, renamed, split or merged. New controls inherit the curve that belonged to the same source control first, then the curve at the same key time.\n- **Native playback** - the native easing parser now reads compact and named curves such as cubic-bezier(0.42, 0, 0.58, 1), ease-in-out, elastic-step and reverse prefixes instead of falling back to linear.\n- **Round trip** - easing survives saving, reloading and re-importing, not just the in-memory remap.\n\n## Everything else\n\nThe full audio effects rack stays below Presets, the compressed Use template preview, the What is new card, update verification, effect library, export controls, plugins and the rest of 5.24.1 remain in place. No effect, control or feature was removed.\n",
+  "assets": [
+    {
+      "name": "app-arm64-v8a.apk",
+      "size": 116960484,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-arm64-v8a.apk"
+    },
+    {
+      "name": "app-armeabi-v7a.apk",
+      "size": 120289312,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-armeabi-v7a.apk"
+    },
+    {
+      "name": "app-compatible-arm64-v8a.apk",
+      "size": 99230917,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-compatible-arm64-v8a.apk"
+    },
+    {
+      "name": "app-compatible-armeabi-v7a.apk",
+      "size": 97110523,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-compatible-armeabi-v7a.apk"
+    },
+    {
+      "name": "app-universal.apk",
+      "size": 165936286,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.2/app-universal.apk"
+    }
+  ]
+}
