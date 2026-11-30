@@ -11885,5 +11885,415 @@
     "scale": -1
    }
   }
+ },
+ "com.alightcreative.effects.warpblur": {
+  "to": "warpblur",
+  "params": {
+   "parr": {
+    "to": "parallax"
+   },
+   "position": {
+    "to": "offset"
+   },
+   "intensity": {
+    "to": "strength",
+    "min": 0
+   },
+   "evolution": {
+    "to": "evolution"
+   },
+   "direction": {
+    "to": "direction",
+    "min": 0,
+    "max": 5
+   },
+   "scale": {
+    "to": "scale",
+    "min": 0.01
+   },
+   "stretch": {
+    "to": "stretch"
+   },
+   "seed": {
+    "to": "seed"
+   },
+   "singleAxis": {
+    "to": "singleAxis"
+   },
+   "screenSpace": {
+    "to": "screenSpace"
+   },
+   "octaves": {
+    "to": "octaves",
+    "min": 1,
+    "max": 9
+   },
+   "offs": {
+    "to": "bias",
+    "min": -1,
+    "max": 1
+   }
+  }
+ },
+ "com.alightcreative.effects.coloradj": {
+  "to": "coloradjust",
+  "params": {
+   "brightness": {
+    "to": "brightness",
+    "min": -1,
+    "max": 1
+   },
+   "contrast": {
+    "to": "contrast",
+    "min": -1,
+    "max": 5
+   },
+   "saturation": {
+    "to": "saturation",
+    "offset": 1,
+    "min": 0,
+    "max": 3
+   },
+   "vib": {
+    "to": "vibrance",
+    "offset": -1,
+    "min": -2,
+    "max": 2
+   }
+  },
+  "set": {
+   "brightness": 0,
+   "contrast": 0,
+   "saturation": 1,
+   "vibrance": 0
+  }
+ },
+ "com.alightcreative.effects.rgb-mixer": {
+  "to": "channelmixer",
+  "params": {
+   "rmix": {
+    "to": "red"
+   },
+   "gmix": {
+    "to": "green"
+   },
+   "bmix": {
+    "to": "blue"
+   },
+   "gamma": [
+    {
+     "to": "gammaRed",
+     "component": 0,
+     "min": 0.01,
+     "max": 10
+    },
+    {
+     "to": "gammaGreen",
+     "component": 0,
+     "min": 0.01,
+     "max": 10
+    },
+    {
+     "to": "gammaBlue",
+     "component": 0,
+     "min": 0.01,
+     "max": 10
+    }
+   ],
+   "offset": {
+    "to": "offset",
+    "min": -1,
+    "max": 1
+   }
+  }
+ },
+ "com.alightcreative.effects.rgb-gamma": {
+  "to": "channelmixer",
+  "params": {
+   "redGamma": {
+    "to": "gammaRed",
+    "min": 0.01,
+    "max": 10
+   },
+   "greenGamma": {
+    "to": "gammaGreen",
+    "min": 0.01,
+    "max": 10
+   },
+   "blueGamma": {
+    "to": "gammaBlue",
+    "min": 0.01,
+    "max": 10
+   }
+  }
+ },
+ "com.alightcreative.effects.diff": {
+  "to": "difference",
+  "params": {},
+  "set": {
+   "amount": 1
+  }
+ },
+ "com.alightcreative.effects.vortexblur": {
+  "to": "vortexblur",
+  "params": {
+   "centerPoint": {
+    "to": "center",
+    "relative": true,
+    "signs": [
+     1,
+     -1
+    ],
+    "pre": [
+     0,
+     1
+    ]
+   },
+   "strength": {
+    "to": "strength",
+    "min": 0,
+    "max": 1
+   },
+   "radius": {
+    "to": "radius",
+    "min": 0.01,
+    "max": 3
+   }
+  },
+  "set": {
+   "strength": 0.1,
+   "radius": 0.3,
+   "aberration": 0,
+   "centerChannel": 1
+  }
+ },
+ "com.alightcreative.effects.chromaticvortexblur": {
+  "to": "vortexblur",
+  "params": {
+   "centerPoint": {
+    "to": "center",
+    "relative": true,
+    "signs": [
+     1,
+     -1
+    ],
+    "pre": [
+     0,
+     1
+    ]
+   },
+   "strength": {
+    "to": "strength",
+    "min": 0,
+    "max": 1
+   },
+   "radius": {
+    "to": "radius",
+    "min": 0.01,
+    "max": 3
+   },
+   "colorAberration": {
+    "to": "aberration",
+    "min": 0,
+    "max": 1
+   },
+   "centerChannel": {
+    "to": "centerChannel",
+    "values": {
+     "0": 0,
+     "1": 1,
+     "2": 2
+    }
+   },
+   "mode": {
+    "neutral": 2
+   }
+  },
+  "set": {
+   "strength": 0.1,
+   "radius": 0.3,
+   "aberration": 0.15,
+   "centerChannel": 1
+  }
+ },
+ "com.alightcreative.effects.chromakey-adv": {
+  "to": "advancedchromakey",
+  "params": {
+   "c1active": {
+    "to": "c1active"
+   },
+   "c1mode": {
+    "to": "c1mode"
+   },
+   "c1color": {
+    "to": "c1color"
+   },
+   "c1threshold": {
+    "to": "c1threshold"
+   },
+   "c1feather": {
+    "to": "c1feather"
+   },
+   "c1luma": {
+    "to": "c1luma"
+   },
+   "c2active": {
+    "to": "c2active"
+   },
+   "c2mode": {
+    "to": "c2mode"
+   },
+   "c2color": {
+    "to": "c2color"
+   },
+   "c2threshold": {
+    "to": "c2threshold"
+   },
+   "c2feather": {
+    "to": "c2feather"
+   },
+   "c2luma": {
+    "to": "c2luma"
+   },
+   "c3active": {
+    "to": "c3active"
+   },
+   "c3mode": {
+    "to": "c3mode"
+   },
+   "c3color": {
+    "to": "c3color"
+   },
+   "c3threshold": {
+    "to": "c3threshold"
+   },
+   "c3feather": {
+    "to": "c3feather"
+   },
+   "c3luma": {
+    "to": "c3luma"
+   },
+   "c4active": {
+    "to": "c4active"
+   },
+   "c4mode": {
+    "to": "c4mode"
+   },
+   "c4color": {
+    "to": "c4color"
+   },
+   "c4threshold": {
+    "to": "c4threshold"
+   },
+   "c4feather": {
+    "to": "c4feather"
+   },
+   "c4luma": {
+    "to": "c4luma"
+   },
+   "showMask": {
+    "to": "showMask"
+   }
+  }
+ },
+ "com.alightcreative.effects.differencematte": {
+  "to": "differencematte",
+  "params": {
+   "threshold": {
+    "to": "threshold",
+    "min": 0,
+    "max": 1
+   },
+   "feather": {
+    "to": "feather",
+    "min": 0,
+    "max": 1
+   },
+   "density": {
+    "neutral": 0.15
+   },
+   "offset": {
+    "neutral": 0.01
+   },
+   "mode": {
+    "neutral": 0
+   },
+   "sampling": {
+    "neutral": 0
+   }
+  },
+  "set": {
+   "threshold": 0.1,
+   "feather": 0.05
+  }
+ },
+ "com.alightcreative.effects.textspacing": {
+  "to": "textspacing",
+  "params": {
+   "letterspacing": {
+    "to": "letterspacing"
+   },
+   "linespacing": {
+    "to": "linespacing"
+   }
+  }
+ },
+ "com.alightcreative.effects.drawing.strokecolor": {
+  "to": "strokecolor",
+  "params": {
+   "color": {
+    "to": "color"
+   }
+  }
+ },
+ "wavewarp": {
+  "to": "wavewarp",
+  "params": {
+   "phase": {
+    "to": "phase"
+   },
+   "angle": {
+    "to": "angle"
+   },
+   "spacing": {
+    "to": "spacing"
+   },
+   "magnitude": {
+    "to": "magnitude"
+   },
+   "warpAngle": {
+    "to": "warpAngle"
+   },
+   "warp": {
+    "to": "warpAngle"
+   },
+   "crossSpacing": {
+    "to": "spacing2"
+   },
+   "spacing2": {
+    "to": "spacing2"
+   },
+   "crossMagnitude": {
+    "to": "magnitude2"
+   },
+   "magnitude2": {
+    "to": "magnitude2"
+   },
+   "damping": {
+    "to": "damping"
+   },
+   "dampingSpace": {
+    "to": "dampingSpace"
+   },
+   "dampingOrigin": {
+    "to": "dampingOrigin"
+   },
+   "screenSpace": {
+    "to": "screenSpace"
+   },
+   "speed": {
+    "to": "speed"
+   }
+  }
  }
 }

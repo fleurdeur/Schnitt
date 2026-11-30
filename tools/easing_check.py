@@ -3,6 +3,8 @@ import json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "android/build/easing_check")
+BINARY = os.path.join(BUILD, "easing.exe" if os.name == "nt" else "easing")
+CXX = os.environ.get("CXX", "clang++")
 DATA = os.path.join(ROOT, "testdata/behaviour/easing")
 MAIN = r'''
 #include <cstdio>
@@ -19,10 +21,10 @@ def build():
     main = os.path.join(BUILD, "main.cpp")
     open(main, "w").write(MAIN)
     src = os.path.join(ROOT, "shared/cpp")
-    subprocess.run(["clang++", "-std=c++20", "-O1", "-I", src, main, os.path.join(src, "easing.cpp"), "-o", os.path.join(BUILD, "easing")], check=True)
+    subprocess.run([CXX, "-std=c++20", "-O1", "-I", src, main, os.path.join(src, "easing.cpp"), "-o", BINARY], check=True)
 
 def ease(e, us):
-    out = subprocess.run([os.path.join(BUILD, "easing"), e, *[repr(u) for u in us]], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([BINARY, e, *[repr(u) for u in us]], capture_output=True, text=True, check=True).stdout
     return [float(v) for v in out.split()]
 
 def probes(names):

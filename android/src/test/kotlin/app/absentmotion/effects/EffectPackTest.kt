@@ -28,7 +28,7 @@ class EffectPackTest {
         val declared = Regex("""(layout\s*\(\s*color\s*\)\s*)?uniform\s+(\w+)\s+(\w+)\s*;""")
         for (effect in catalog.definitions) {
             if (effect.native) {
-                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.blur", "absent.glow", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d"))
+                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.blur", "absent.glow", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d", "absent.strokecolor"))
                 assertNull(effect.sksl)
                 continue
             }
@@ -91,6 +91,20 @@ class EffectPackTest {
         assertTrue(tiles.sksl!!.contains("float3 h = toLayer * float3(p, 1.0);"))
         assertFalse(tiles.sksl!!.contains("float2 n = (p - screen.xy)"))
         assertTrue(tiles.sksl!!.contains("float2 pixelSize = 1.0 / max(layer, float2(1.0));"))
+    }
+
+    @Test fun waveWarpSamplesInLayerSpaceInsteadOfClampingToTheScreen() {
+        val warp = catalog.find("absent.wavewarp")!!
+        // The old bounds were screen.xy + 0.5 .. screen.xy + screen.zw - 0.5.
+        // For a layer whose filter area starts left of the screen, screen.xy is
+        // negative, so that clamp collapsed whole rows to one edge pixel and
+        // drew the boxed lines. Classic Wave Warp must sample unclamped.
+        assertTrue(warp.sksl!!.contains("return image.eval(p);"))
+        assertFalse(Regex("""clamp\(\s*p\s*,[^)]*screen\.""").containsMatchIn(warp.sksl!!))
+        for (key in listOf("absent.warpblur", "absent.streakstrips")) {
+            val effect = catalog.find(key)!!
+            assertFalse(key, Regex("""clamp\([^)]*screen\.(xy|zw)[^)]*\)""").containsMatchIn(effect.sksl!!))
+        }
     }
 
     @Test fun defaultsLieWithinTheirRange() {

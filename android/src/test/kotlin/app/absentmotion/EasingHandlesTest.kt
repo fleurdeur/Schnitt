@@ -140,6 +140,14 @@ class EasingHandlesTest {
         }
     }
 
+    @Test fun compactAndNamedCurvesParseAsTheCurveTheyDescribe() {
+        assertEquals("cubicBezier 0.42 0.0 0.58 1.0", Easing.parse("cubic-bezier(0.42, 0, 0.58, 1)").toString())
+        assertEquals("cubicBezier 0.1 0.2 0.3 0.4", Easing.parse("cubic-bezier 0.1,0.2,0.3,0.4").toString())
+        assertEquals("local cubicBezier 0.42 0.0 0.58 1.0", Easing.parse("local ease-in-out").toString())
+        assertEquals("elasticStep 0.2 0.5", Easing.parse("elastic-step 0.2 0.5").toString())
+        assertEquals("linear", Easing.parse("none").toString())
+    }
+
     @Test fun everyPresetNamesARealStringResource() {
         for (preset in EasingCatalog.families.flatten()) assertTrue("${preset.easing}", preset.label != 0)
         assertEquals(app.absentmotion.R.string.keyframe_easing_cubic_bezier, EasingCatalog.presetOf(Easing.Linear).label)

@@ -1,5 +1,7 @@
 package app.absentmotion.model
 
+import app.absentmotion.compat.EffectAliases
+import app.absentmotion.compat.ForeignEffectIds
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -257,6 +259,10 @@ value class Scene(val node: XmlNode) {
                 }
             }
             if ((rawAlight || oldImport) && node["alightEffectRepair"] != "3") node = node.withRepairedImportedEffects()
+            // Wave Warp controls were renamed after the first Alight port. An
+            // already-imported project can still carry the old spellings; map
+            // them once so links and old saves keep their animation.
+            node = node.withStableEffectProperties()
             return Scene(node)
         }
 
@@ -273,6 +279,41 @@ value class Scene(val node: XmlNode) {
             ),
         )
     }
+}
+
+/**
+ * AbsentMotion 5.x writes built-in effects with short keys (`wavewarp`) and
+ * some controls under older names. Canonicalising both on read repairs
+ * already-imported projects, links and old saves without touching the effect
+ * definitions or asking the user to replace anything. Alight's full ids are
+ * left alone for the curated foreign-effect migration.
+ */
+internal fun XmlNode.withStableEffectProperties(): XmlNode {
+    fun visit(node: XmlNode): XmlNode {
+        val raw = node["id"]
+        val key = when {
+            raw.isNullOrBlank() || raw == "textspacing" -> null
+            raw.startsWith("absent.") -> raw.removePrefix("absent.")
+            !raw.contains('.') -> raw
+            else -> null
+        }
+        val stable = when {
+            raw == "textspacing" -> ForeignEffectIds.TEXT_SPACING
+            key != null && !raw!!.startsWith("absent.") -> "absent.$key"
+            else -> raw
+        }
+        val mapped = if (node.name == "effect" && key != null) {
+            val present = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }.toSet()
+            node.copy(children = node.children.map { child ->
+                val target = if (child.name == "property") child["name"]?.let { EffectAliases.target(key, it) } else null
+                if (target != null && target !in present) child.with("name", target) else child
+            })
+        } else node
+        val attrs = if (node.name == "effect" && stable != null && stable != raw) mapped.attrs + ("id" to stable) else mapped.attrs
+        val result = mapped.copy(attrs = attrs)
+        return if (result.children.isEmpty()) result else result.copy(children = result.children.map(::visit))
+    }
+    return visit(this)
 }
 
 /** Marks a raw Alight project as already using native 0..1 key times. */

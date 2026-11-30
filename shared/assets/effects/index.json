@@ -221,5 +221,22 @@
  "drawingprogress",
  "stroketaper",
  "eyeblink",
- "hairflow"
+ "hairflow",
+ "hueshift",
+ "saturationvibrance",
+ "coloradjust",
+ "spectralmap",
+ "cartoon",
+ "channelmixer",
+ "difference",
+ "warmglow",
+ "warpblur",
+ "streakstrips",
+ "vortexblur",
+ "brokenglass",
+ "advancedchromakey",
+ "differencematte",
+ "ring",
+ "textspacing",
+ "strokecolor"
 ]

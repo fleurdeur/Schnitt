@@ -10,7 +10,7 @@ import zipfile
 
 from sdk import sdk_root
 
-UPDATE_SOURCE = Path(__file__).resolve().parent.parent / "shared/kotlin/com/arch/schnitt/ui/home/UpdateSource.kt"
+UPDATE_SOURCE = Path(__file__).resolve().parent.parent / "shared/kotlin/app/absentmotion/ui/home/UpdateSource.kt"
 
 
 def release_signer(source=UPDATE_SOURCE):
@@ -20,8 +20,19 @@ def release_signer(source=UPDATE_SOURCE):
     return found[0]
 
 
+def tool_path(build_tools, name):
+    for suffix in ("", ".exe", ".bat", ".cmd"):
+        path = build_tools / (name + suffix)
+        if path.is_file():
+            return path
+    raise ValueError(f"{name} is missing from {build_tools}")
+
+
 def run(*args):
-    result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True)
+    command = [str(arg) for arg in args]
+    if os.name == "nt" and command[0].lower().endswith((".bat", ".cmd")):
+        command = [os.environ.get("COMSPEC", "cmd.exe"), "/c"] + command
+    result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode:
         raise ValueError(result.stderr.strip() or result.stdout.strip() or f"{Path(args[0]).name} failed")
     return result.stdout
@@ -71,7 +82,7 @@ def library_alignment(paths):
     return count, " and ".join(f"{page // 1024} KB" for page in sorted(pages))
 
 
-def zip_packaging(path, extract):
+def zip_packaging(path, extract, universal=False):
     with zipfile.ZipFile(path) as archive, path.open("rb") as source:
         names = archive.namelist()
         if len(names) != len(set(names)):
@@ -106,7 +117,11 @@ def zip_packaging(path, extract):
                 raise ValueError(f"{entry.filename}: direct loading requires uncompressed, {page // 1024} KB aligned libraries")
         if not libraries:
             raise ValueError("no native libraries")
-        if len(abis) != 1:
+        if universal:
+            expected = {"arm64-v8a", "armeabi-v7a", "x86_64"}
+            if abis != expected:
+                raise ValueError(f"universal APK should contain {', '.join(sorted(expected))}; found {', '.join(sorted(abis))}")
+        elif len(abis) != 1:
             raise ValueError(f"expected one native ABI, found {', '.join(sorted(abis))}")
     return libraries, abis.pop()
 
@@ -139,30 +154,30 @@ def asset_packaging(path, compatible):
     return len(packs)
 
 
-def check(path, build_tools, unsigned, max_api, signer=None):
-    badging = run(build_tools / "aapt2", "dump", "badging", path)
+def check(path, build_tools, unsigned, max_api, signer=None, universal=False):
+    badging = run(tool_path(build_tools, "aapt2"), "dump", "badging", path)
     package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
     minimum = re.search(r"^(?:sdkVersion|minSdkVersion):'(\d+)'", badging, re.M)
     if not package or not minimum or package[1] != "com.arch.schnitt":
         raise ValueError("missing or unexpected package/version/minimum Android metadata")
     api = int(minimum[1])
-    if api not in (26, 33) or api > max_api:
+    if api not in (24, 26, 33) or api > max_api:
         raise ValueError(f"unexpected minimum API {api}")
-    manifest = run(build_tools / "aapt2", "dump", "xmltree", path, "--file", "AndroidManifest.xml")
+    manifest = run(tool_path(build_tools, "aapt2"), "dump", "xmltree", path, "--file", "AndroidManifest.xml")
     if re.search(r":(?:debuggable|testOnly)\([^\n]*=true", manifest):
         raise ValueError("release APK must not be debuggable or test-only")
     extract = not re.search(r":extractNativeLibs\([^\n]*=false", manifest)
-    libraries, abi = zip_packaging(path, extract)
+    libraries, abi = zip_packaging(path, extract, universal)
     packs = asset_packaging(path, api < 33)
-    run(build_tools / "zipalign", "-c", "-P", "16", "4", path)
+    run(tool_path(build_tools, "zipalign"), "-c", "-P", "16", "4", path)
     certificate = None
     if not unsigned:
         for platform in range(api, max_api + 1):
             try:
-                run(build_tools / "apksigner", "verify", "--min-sdk-version", platform, "--max-sdk-version", platform, path)
+                run(tool_path(build_tools, "apksigner"), "verify", "--min-sdk-version", platform, "--max-sdk-version", platform, path)
             except ValueError as error:
                 raise ValueError(f"API {platform}: {error}") from error
-        certs = run(build_tools / "apksigner", "verify", "--print-certs", path)
+        certs = run(tool_path(build_tools, "apksigner"), "verify", "--print-certs", path)
         digests = {value.lower() for value in re.findall(r"certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$", certs, re.M)}
         if len(digests) != 1:
             raise ValueError("expected exactly one signing certificate")
@@ -180,6 +195,7 @@ def main():
     parser.add_argument("--max-api", type=int, default=37)
     parser.add_argument("--signer", help="expected signing certificate SHA-256 (default: RELEASE_SIGNER in UpdateSource.kt)")
     parser.add_argument("--any-signer", action="store_true", help="accept any single signing certificate, for test keys")
+    parser.add_argument("--universal", action="store_true", help="the APK contains arm64-v8a, armeabi-v7a and x86_64")
     parser.add_argument("--libraries", action="store_true", help="only check that native libraries are aligned for their memory pages: 16 KB on arm64 and x86_64, 4 KB on 32-bit ARM")
     args = parser.parse_args()
     if args.libraries:
@@ -192,13 +208,19 @@ def main():
     root = Path(os.environ["SDK_ROOT"]) if os.environ.get("SDK_ROOT") else sdk_root()
     if root is None:
         sys.exit("apk_check: Android SDK not found")
-    build_tools = root / "build-tools/37.0.0"
+    versions = sorted(
+        (path for path in (root / "build-tools").iterdir() if (path / "aapt2").is_file() or (path / "aapt2.exe").is_file()),
+        key=lambda path: tuple(int(part) if part.isdigit() else 0 for part in path.name.split(".")),
+    )
+    if not versions:
+        sys.exit("apk_check: Android build tools are not installed")
+    build_tools = versions[-1]
     identities = []
     try:
         signer = None if args.unsigned or args.any_signer else (args.signer or release_signer()).lower()
         for path in args.apks:
             try:
-                identities.append(check(path, build_tools, args.unsigned, args.max_api, signer))
+                identities.append(check(path, build_tools, args.unsigned, args.max_api, signer, args.universal))
             except (OSError, ValueError, zipfile.BadZipFile, struct.error) as error:
                 raise ValueError(f"{path.name}: {error}") from error
         if len(set(identities)) != 1:

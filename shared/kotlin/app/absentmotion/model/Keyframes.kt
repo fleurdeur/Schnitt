@@ -46,9 +46,40 @@ data class Easing(val type: String, val p: List<Float> = emptyList(), val prefix
         val Linear = Easing("linear")
 
         fun parse(text: String?): Easing {
-            val parts = text?.trim()?.split(Regex("\\s+")) ?: return Linear
+            if (text.isNullOrBlank()) return Linear
+            // Exporters write the same cubic curve as `cubicBezier 0.42 0
+            // 0.58 1`, `cubic-bezier(0.42, 0, 0.58, 1)` and
+            // `cubic-bezier 0.42,0,0.58,1`. Normalise the compact spellings
+            // before tokenising so imported easing is editable and renders
+            // with the same curve in the native engine.
+            val compact = Regex(
+                "^((?:(?:local|reverse)\\s+)*)cubic[- ]?bezier\\s*\\(([^)]*)\\)$",
+                RegexOption.IGNORE_CASE,
+            ).find(text.trim())
+            val cleaned = if (compact != null) {
+                val values = compact.groupValues[2].split(Regex("[,\\s]+")).filter { it.isNotBlank() }
+                compact.groupValues[1] + "cubicBezier" + if (values.isEmpty()) "" else " " + values.joinToString(" ")
+            } else text.trim().replace(',', ' ')
+            val parts = cleaned.split(Regex("\\s+"))
             val prefixes = parts.takeWhile { it == "local" || it == "reverse" }
-            val type = parts.getOrNull(prefixes.size) ?: return Linear
+            val raw = parts.getOrNull(prefixes.size) ?: return Linear
+            val lower = raw.lowercase(Locale.US)
+            // Older Alight XML and some third-party exporters write named
+            // curves instead of cubicBezier. Treat them as the exact curve
+            // they describe so imported easing is visible and editable.
+            val named = when (lower) {
+                "ease", "easeinout", "ease-in-out", "smooth", "standard" -> "cubicBezier 0.42 0 0.58 1"
+                "easein", "ease-in" -> "cubicBezier 0.42 0 1 1"
+                "easeout", "ease-out" -> "cubicBezier 0 0 0.58 1"
+                "none" -> "linear"
+                else -> null
+            }
+            if (named != null) return parse((prefixes + named).joinToString(" "))
+            val type = when (lower) {
+                "cubicbezier", "cubic-bezier" -> "cubicBezier"
+                "elasticstep", "elastic-step" -> "elasticStep"
+                else -> raw
+            }
             val count = when (type) {
                 "linear" -> 0
                 "cubicBezier", "elastic" -> 4

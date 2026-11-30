@@ -142,6 +142,7 @@ internal val MatteFollowedEffects = setOf(
     "absent.swing", "absent.tile", "absent.tilerotate", "absent.tiles",
     "absent.tileshift", "absent.torus", "absent.tunnel", "absent.turbulentdisplace",
     "absent.twirl", "absent.viewer360", "absent.wavewarp", "absent.eyeblink", "absent.hairflow",
+    "absent.brokenglass", "absent.ring",
 )
 
 private val MatteTimeAttributes = listOf("startTime", "endTime", "inTime", "outTime", "speed", "loop", "loopIn", "parent")

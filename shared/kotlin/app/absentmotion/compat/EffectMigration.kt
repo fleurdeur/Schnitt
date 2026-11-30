@@ -66,7 +66,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         val mirror: String? = null,
     )
 
-    class Turn(val quat: String, val spin: String, val to: List<String>)
+    class Turn(val quat: String, val spin: String, val to: List<String>, val inverse: Boolean = false, val sphere: Boolean = false)
 
     class Rule(val to: String, val params: Map<String, List<Conversion?>>, val set: Map<String, String>, val onlyWith: String? = null, val turn: Turn? = null)
 
@@ -89,7 +89,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
 
     /** Cheap check that avoids building the whole effect catalog for native projects. */
     fun needsMigration(scene: Scene): Boolean =
-        scene.node["am"] != "app.absentmotion" || hasAlightEffect(scene.node)
+        scene.node["am"] != "app.absentmotion" || hasAlightEffect(scene.node) || hasShortEffect(scene.node)
 
     fun migrate(scene: Scene): Result {
         // Projects already written by Schnitt, with no Alight effect left,
@@ -111,6 +111,12 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             // the effect catalog. Keep it untouched instead of letting the
             // generic fallback rewire its properties into another effect.
             if (node.name == "effect" && node["id"] == ForeignEffectIds.TEXT_SPACING) return node
+            // AbsentMotion 5.x exports the native text-spacing control under a
+            // short key. The renderer and the text editor expect Alight's id.
+            if (node.name == "effect" && node["id"] == "textspacing") {
+                renamed = true
+                return node.copy(attrs = node.attrs + ("id" to ForeignEffectIds.TEXT_SPACING))
+            }
             val rule = if (node.name == "effect") rules[node["id"]]?.takeIf { r -> r.onlyWith == null || node.children.any { c -> c.name == "property" && c["name"] == r.onlyWith } } else null
             if (node.name == "effect" && rule == null && node["id"] in nativeAlight) return node
             val own = rule?.let { definitionsByKey[it.to] }
@@ -127,6 +133,15 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                     dropped += "${own.name}: $it"
                     noteGap(node, listOf(it))
                 }
+            }
+            // AbsentMotion 5.x writes built-in effects with their short key
+            // (`wavewarp`, `threshold`, ...) while Schnitt stores the stable
+            // `absent.` id. Treat that as the same effect instead of asking
+            // the user to replace every one of them.
+            val short = if (node.name == "effect") definitionsByKey[node["id"]] else null
+            if (short != null && node["id"] != short.id) {
+                renamed = true
+                return align(node.copy(attrs = (node.attrs - "importedFrom") + ("id" to short.id)), short)
             }
             val nativeAm = if (node.name == "effect") definitionsById[node["id"]]?.takeIf {
                 it.key.startsWith("am-") || it.external
@@ -421,6 +436,8 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         })
     }
 
+    private fun propertyAlias(key: String, name: String): String? = EffectAliases.target(key, name)
+
     private fun sameParam(a: String, b: String): Boolean = normalizeParam(a) == normalizeParam(b)
 
     private fun normalizeParam(value: String): String = value.lowercase(Locale.US)
@@ -562,7 +579,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             val spin = effect.children.firstOrNull { it.name == "property" && it["name"] == turn.spin }
             if (quat != null || spin != null) {
                 val base = turn.to.map { id -> rule.set[id]?.toDoubleOrNull() ?: 0.0 }.toDoubleArray()
-                Orientation(quat, spin, base).properties(turn.to).forEach { made[it["name"]!!] = it }
+                Orientation(quat, spin, base, turn.inverse, turn.sphere).properties(turn.to).forEach { made[it["name"]!!] = it }
             }
         }
         val fixed = rule.set.filterKeys { it !in made }.mapNotNull { (id, value) ->
@@ -572,7 +589,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             made[p.id] ?: fixed.firstOrNull { it["name"] == p.id }
                 ?: if (!keep && p.missingDefault != p.default) XmlNode("property", mapOf("name" to p.id, "type" to p.type, "value" to p.default)) else null
         }
-        return effect.copy(attrs = effect.attrs + ("id" to own.id), children = ordered + others)
+        return EffectApply.carryEasing(effect, effect.copy(attrs = (effect.attrs - "importedFrom") + ("id" to own.id), children = ordered + others))
     }
 
     private data class SlotValue(val node: XmlNode, val conversion: Conversion, val shift: Float)
@@ -617,7 +634,9 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             if (child.name != "property") return@map child
             val name = child["name"] ?: return@map child
             val exact = definition.params.firstOrNull { it.id == name }
-            val target = exact ?: definition.params.firstOrNull { !used.contains(it.id) && sameParam(it.id, name) }
+            val alias = propertyAlias(definition.key, name)
+                ?.let { id -> definition.params.firstOrNull { it.id == id && !used.contains(it.id) } }
+            val target = exact ?: alias ?: definition.params.firstOrNull { !used.contains(it.id) && sameParam(it.id, name) }
             if (target == null) child
             else {
                 used += target.id
@@ -686,11 +705,18 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
 
         /** Cheap check that avoids building the whole effect catalog for native projects. */
         fun needsMigration(scene: Scene): Boolean =
-            scene.node["am"] != "app.absentmotion" || hasAlightEffect(scene.node)
+            scene.node["am"] != "app.absentmotion" || hasAlightEffect(scene.node) || hasShortEffect(scene.node)
 
         private fun hasAlightEffect(node: XmlNode): Boolean =
             node.name == "effect" && node["id"]?.startsWith("com.alightcreative.") == true ||
                 node.children.any(::hasAlightEffect)
+
+        /** AbsentMotion 5.x projects store short effect keys (`wavewarp`)
+         *  while Schnitt stores stable `absent.` ids. Any dotless effect id
+         *  needs the canonicalisation pass. */
+        private fun hasShortEffect(node: XmlNode): Boolean =
+            node.name == "effect" && node["id"]?.let { it.isNotBlank() && !it.contains('.') } == true ||
+                node.children.any(::hasShortEffect)
 
         fun read(context: Context, catalog: EffectCatalog = EffectCatalog.read(context)): EffectMigration =
             parse(context.assets.open(ASSET).bufferedReader().use { it.readText() }, catalog)
@@ -711,7 +737,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                     },
                     set.keys().asSequence().associateWith { set.get(it).let { v -> if (v is Number) formatFloats(floatArrayOf(v.toFloat())) else v.toString() } },
                     rule.optString("onlyWith").takeIf { it.isNotEmpty() },
-                    rule.optJSONObject("orientation")?.let { o -> Turn(o.getString("quat"), o.getString("euler"), o.getJSONArray("to").let { a -> List(a.length()) { a.getString(it) } }) },
+                    rule.optJSONObject("orientation")?.let { o -> Turn(o.getString("quat"), o.optString("euler"), o.getJSONArray("to").let { a -> List(a.length()) { a.getString(it) } }, o.optBoolean("inverse"), o.optBoolean("sphere")) },
                 )
             }
             return EffectMigration(rules, catalog)

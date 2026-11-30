@@ -33,7 +33,40 @@ object EffectApply {
         // could remap again; unknown rows are ignored by the target shader.
         val leftovers = properties.filter { it !in used }
         val attrs = (effect.attrs - "importedFrom") + ("id" to target.id)
-        return effect.copy(attrs = attrs, children = made + leftovers + extras)
+        return carryEasing(effect, effect.copy(attrs = attrs, children = made + leftovers + extras))
+    }
+
+    /**
+     * Copies easing curves by keyframe time when a converter had to rename,
+     * split or merge a property. Values and easing belong to the same key, so
+     * a translated control must never fall back to linear just because its
+     * source control had a different name.
+     */
+    fun carryEasing(source: XmlNode, output: XmlNode): XmlNode {
+        fun curvesOf(property: XmlNode): List<Pair<Float, String>> = property.children
+            .filter { it.name == "kf" && !it["e"].isNullOrBlank() }
+            .mapNotNull { key -> key["t"]?.toFloatOrNull()?.let { it to key["e"]!! } }
+        val sourceRows = source.children.filter { it.name == "property" }
+        val byName = sourceRows.mapNotNull { row -> row["name"]?.let { it to curvesOf(row) } }.toMap()
+        val all = sourceRows.flatMap(::curvesOf)
+        if (all.isEmpty()) return output
+        fun at(curves: List<Pair<Float, String>>, time: Float): String? =
+            curves.firstOrNull { kotlin.math.abs(it.first - time) < 0.0001f }?.second
+        fun lookup(name: String?, time: Float): String? {
+            // Prefer the curve that belonged to the same control. A converter
+            // may split one row into several; only those new rows need the
+            // time-based fallback, and they must not inherit an unrelated
+            // control's elastic bounce just because it shares a key time.
+            val own = name?.let(byName::get).orEmpty()
+            return at(own, time) ?: at(all, time)
+        }
+        return output.copy(children = output.children.map { child ->
+            if (child.name != "property" || child.children.none { it.name == "kf" }) child
+            else child.copy(children = child.children.map { key ->
+                if (key.name != "kf" || !key["e"].isNullOrBlank()) key
+                else key["t"]?.toFloatOrNull()?.let { time -> lookup(child["name"], time)?.let { curve -> key.with("e", curve) } } ?: key
+            })
+        })
     }
 
     private fun match(param: EffectParam, properties: List<XmlNode>, used: MutableSet<XmlNode>): XmlNode? {
@@ -56,7 +89,9 @@ object EffectApply {
         val ax = x ?: y!!
         val ay = y ?: x!!
         val times = (ax.children.filter { it.name == "kf" }.mapNotNull { it["t"] } +
-            ay.children.filter { it.name == "kf" }.mapNotNull { it["t"] }).distinct().sortedBy { it.toFloatOrNull() ?: 0f }
+            ay.children.filter { it.name == "kf" }.mapNotNull { it["t"] })
+            .distinctBy { String.format(Locale.US, "%.6f", it.toFloatOrNull() ?: 0f) }
+            .sortedBy { it.toFloatOrNull() ?: 0f }
         val xf = { at: Float -> number(ax.valueAt(at)) }
         val yf = { at: Float -> number(ay.valueAt(at)) }
         if (times.isEmpty()) {
@@ -66,11 +101,20 @@ object EffectApply {
         }
         val keys = times.map { t ->
             val at = t.toFloatOrNull() ?: 0f
-            val e = (ax.children + ay.children).firstOrNull { it.name == "kf" && it["t"] == t }?.get("e")
-            XmlNode("kf", linkedMapOf("t" to t, "v" to formatFloats(floatArrayOf(xf(at), yf(at)))).also { if (!e.isNullOrBlank()) it["e"] = e })
+            // Times can be written as 0, 0.0 or 0.000000 by different
+            // exporters. Match numerically so easing is not lost on a
+            // cosmetic difference in formatting.
+            val source = (ax.children + ay.children).firstOrNull {
+                it.name == "kf" && kotlin.math.abs((it["t"]?.toFloatOrNull() ?: 0f) - at) < 0.0001f
+            }
+            val attrs = linkedMapOf("t" to t, "v" to formatFloats(floatArrayOf(xf(at), yf(at))))
+            source?.get("e")?.takeIf { it.isNotBlank() }?.let { attrs["e"] = it }
+            source?.get("gen")?.takeIf { it.isNotBlank() }?.let { attrs["gen"] = it }
+            XmlNode("kf", attrs)
         }
         used += ax; used += ay
-        return XmlNode("property", mapOf("name" to target, "type" to "vec2"), keys)
+        val attrs = (ax.attrs - "name" - "type" - "value") + mapOf("name" to target, "type" to "vec2")
+        return XmlNode("property", attrs, keys)
     }
 
     private fun translate(param: EffectParam, prop: XmlNode): XmlNode {
@@ -85,14 +129,21 @@ object EffectApply {
             else -> number(raw).coerceIn(param.min, param.max).let { formatFloats(floatArrayOf(it)) }
         }
         if (keys.isEmpty()) {
-            return XmlNode("property", mapOf("name" to param.id, "type" to param.type, "value" to value(prop["value"] ?: prop.text)))
+            val attrs = (prop.attrs - "name" - "type" - "value") + mapOf("name" to param.id, "type" to param.type,
+                "value" to value(prop["value"] ?: prop.text))
+            return XmlNode("property", attrs)
         }
         val children = keys.map { k ->
-            XmlNode("kf", linkedMapOf("t" to (k["t"] ?: "0"), "v" to value(k["v"].orEmpty())).also { attrs ->
-                k["e"]?.takeIf { it.isNotBlank() }?.let { attrs["e"] = it }
-            })
+            // Keep every source key attribute (easing, generated flag and any
+            // exporter metadata); only the time and value are translated.
+            val attrs = linkedMapOf<String, String>()
+            attrs.putAll(k.attrs)
+            attrs["t"] = k["t"] ?: "0"
+            attrs["v"] = value(k["v"].orEmpty())
+            XmlNode("kf", attrs)
         }
-        return XmlNode("property", mapOf("name" to param.id, "type" to param.type), children)
+        val attrs = (prop.attrs - "name" - "type" - "value") + mapOf("name" to param.id, "type" to param.type)
+        return XmlNode("property", attrs, children)
     }
 
     private fun number(raw: String?): Float =
@@ -128,6 +179,12 @@ object EffectApply {
             "radius" -> setOf("size", "distance")
             "feather" -> setOf("softness", "smoothness")
             "speed" -> setOf("rate")
+            // Alight 5.4 renamed Wave Warp's cross-wave controls. Keep both
+            // spellings so XML and linked projects made with either version
+            // drive the same shader inputs.
+            "warpangle" -> setOf("warp", "direction")
+            "magnitude2" -> setOf("crossmagnitude", "yamp")
+            "spacing2" -> setOf("crossspacing", "yspace")
             else -> emptySet()
         }
     }

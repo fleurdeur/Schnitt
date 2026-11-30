@@ -163,9 +163,21 @@ class ProjectStore(private val root: File) {
         var changed = 0
         fun visit(node: XmlNode): XmlNode {
             if (node.name == "effect") {
-                val source = node["importedFrom"] ?: node["id"] ?: return node.copy(children = node.children.map(::visit))
-                val target = replacements[source] ?: return node.copy(children = node.children.map(::visit))
-                val definition = definitions[target] ?: return node.copy(children = node.children.map(::visit))
+                // An imported short id is canonicalised to `absent.<id>` when
+                // the scene is parsed, while `importedFrom` keeps the exporter's
+                // spelling. The preview reports the canonical id and the import
+                // report reports the original one, so accept either instead of
+                // silently doing nothing when the user picks a replacement.
+                val source = listOfNotNull(node["importedFrom"], node["id"])
+                    .flatMap { listOf(it, it.removePrefix("absent.")) }
+                    .distinct()
+                    .firstOrNull { it in replacements }
+                    ?: return node.copy(children = node.children.map(::visit))
+                val target = replacements.getValue(source)
+                // The dialog stores effect ids; older callers used catalog
+                // keys. Accept both so a selected replacement always resolves.
+                val definition = definitions[target] ?: definitions.values.firstOrNull { it.key == target }
+                    ?: return node.copy(children = node.children.map(::visit))
                 changed++
                 val translated = migration?.remap(node, definition) ?: EffectApply.remap(node, definition)
                 return translated.copy(children = translated.children.map(::visit))

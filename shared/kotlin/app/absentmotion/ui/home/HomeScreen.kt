@@ -189,7 +189,7 @@ fun HomeScreen(
     var page by rememberSaveable { mutableIntStateOf(lastPage) }
     SideEffect { lastTab = tab; lastPage = page }
     var creating by remember { mutableStateOf(false) }
-    var remapping by remember { mutableStateOf<ImportReport?>(null) }
+    var remapping by remember { mutableStateOf<List<ImportReport>?>(null) }
     var opening by remember { mutableIntStateOf(0) }
     var initialElement by remember { mutableStateOf(false) }
     val newProject = { initialElement = newProjectIsAsset(page, tab); opening++; creating = true }
@@ -209,7 +209,7 @@ fun HomeScreen(
     LaunchedEffect(version, changes) { projects = withContext(Dispatchers.IO) { store.list(includeDamaged = true) }; loaded = true }
     val shown = remember(projects, tab, query) { projects.filter { it.isElement == (tab == 1) && matchesSearch(query, it.title) } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImportFile(uri) }
-    val toReport = imported.filter { it.sections.isNotEmpty() || it.community != null }
+    val toReport = imported.filter { it.sections.isNotEmpty() || it.community != null || it.warnings || it.gaps.any { gap -> gap.missing } }
     LaunchedEffect(imported) {
         if (imported.isEmpty()) return@LaunchedEffect
         tab = if (imported.all { it.element }) 1 else 0
@@ -251,9 +251,9 @@ fun HomeScreen(
                 Spacer(Modifier.height(BarHeight + navInset))
             }
             BottomBar(onNew = newProject, page, { page = it; if (it >= 2) search = null }, Modifier.align(Alignment.BottomCenter), navInset, wide, settings.vibration)
-            if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onRemap = { onImportShown(); remapping = it }, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
-            remapping?.takeIf { report -> report.gaps.any { it.missing } }?.let { report ->
-                EffectRemapDialog(store, report, onDone = { changed ->
+            if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onRemap = { reports -> onImportShown(); remapping = reports }, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
+            remapping?.takeIf { reports -> reports.any { report -> report.gaps.any { it.missing } } }?.let { reports ->
+                EffectRemapDialog(store, reports, onDone = { changed ->
                     remapping = null
                     onImportShown()
                     version++
@@ -432,7 +432,7 @@ internal fun UploadCard(onUpload: () -> Unit) {
 }
 
 @Composable
-private fun ImportDialog(reports: List<ImportReport>, onDismiss: () -> Unit, onRemap: (ImportReport) -> Unit, onOpen: () -> Unit) {
+private fun ImportDialog(reports: List<ImportReport>, onDismiss: () -> Unit, onRemap: (List<ImportReport>) -> Unit, onOpen: () -> Unit) {
     val warning = reports.any { it.warnings }
     val warnHeadings = setOf(R.string.library_report_cannot_run, R.string.library_report_dropped, R.string.library_report_unknown)
     AlertDialog(
@@ -458,8 +458,8 @@ private fun ImportDialog(reports: List<ImportReport>, onDismiss: () -> Unit, onR
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.ok), color = Am.Navy) } },
         confirmButton = {
             Row {
-                val gaps = reports.firstOrNull { it.gaps.isNotEmpty() }
-                if (gaps != null) TextButton({ onRemap(gaps) }) { Text(stringResource(R.string.effect_remap_title), color = Am.Accent) }
+                val gaps = reports.filter { report -> report.gaps.any { it.missing } }
+                if (gaps.isNotEmpty()) TextButton({ onRemap(gaps) }) { Text(stringResource(R.string.effect_remap_title), color = Am.Accent) }
                 TextButton(onOpen) { Text(stringResource(R.string.open), color = Am.Navy) }
             }
         },

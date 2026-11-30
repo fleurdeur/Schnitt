@@ -105,8 +105,19 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
     val catalog by produceState<app.absentmotion.effects.EffectCatalog?>(null) {
         value = withContext(Dispatchers.IO) { app.absentmotion.effects.EffectCatalog.read(context) }
     }
-    val effectIds = remember(template) { template.layers.flatMap { it.effects }.mapNotNull { it["id"] }.distinct() }
-    var remapping by remember(projectId) { mutableStateOf<ImportReport?>(null) }
+    val effectIds = remember(template) {
+        // Walk the whole scene, not just top-level layers: groups and nested
+        // scenes carry their own effects, and leaving them out hid unsupported
+        // effects from this list so their Replace action never appeared.
+        val ids = LinkedHashSet<String>()
+        fun walk(node: app.absentmotion.model.XmlNode) {
+            if (node.name == "effect") node["id"]?.let(ids::add)
+            node.children.forEach(::walk)
+        }
+        walk(template.node)
+        ids.toList()
+    }
+    var remapping by remember(projectId) { mutableStateOf<List<ImportReport>?>(null) }
 
     BackHandler(true, onClose)
     LaunchedEffect(working) {
@@ -224,9 +235,9 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
                     Text("Imported effects", Modifier.weight(1f), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     val known = catalog
                     val unsupported = effectIds.filter { id -> known != null && known.find(id)?.available != true }
-                    if (unsupported.isNotEmpty()) TextButton({ remapping = ImportReport(projectId, template.title, false, emptyList(), gaps = unsupported.map {
+                    if (unsupported.isNotEmpty()) TextButton({ remapping = listOf(ImportReport(projectId, template.title, false, emptyList(), gaps = unsupported.map {
                         app.absentmotion.compat.EffectMigration.Gap(it, it.substringAfterLast('.').replace('-', ' '), emptyList(), missing = true)
-                    }) }) { Text(stringResource(R.string.effect_remap_title), color = Am.Accent, fontSize = 12.sp) }
+                    })) }) { Text(stringResource(R.string.effect_remap_title), color = Am.Accent, fontSize = 12.sp) }
                     Text("${effectIds.size} total", color = Am.HomeDim, fontSize = 11.sp)
                 }
             }
@@ -254,8 +265,8 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
         }
     }
     }
-    remapping?.takeIf { report -> report.gaps.any { it.missing } }?.let { report ->
-        EffectRemapDialog(store, report, onDone = { changed ->
+    remapping?.takeIf { reports -> reports.any { report -> report.gaps.any { it.missing } } }?.let { reports ->
+        EffectRemapDialog(store, reports, onDone = { changed ->
             remapping = null
             if (changed > 0) { revision++; Toast.makeText(context, context.getString(R.string.effect_remap_applied), Toast.LENGTH_SHORT).show() }
         }, onDismiss = { remapping = null })

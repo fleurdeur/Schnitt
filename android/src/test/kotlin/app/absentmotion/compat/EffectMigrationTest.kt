@@ -365,6 +365,52 @@ class EffectMigrationTest {
         assertTrue(result.dropped.isEmpty())
     }
 
+    @Test fun upstreamWaveWarpControlsKeepTheirValuesAndEasing() {
+        val xml = """<scene width="1080" height="1350" fps="30" totalTime="1000" am="com.alightcreative.motion/5.4.1">
+            <shape id="1" startTime="0" endTime="1000" fillType="color" s=".rect">
+              <effect id="wavewarp">
+                <property name="phase" type="float" value="0.25" />
+                <property name="warp" type="angle"><kf t="0" v="0" /><kf t="1" v="45" e="cubicBezier 0.42 0 0.58 1" /></property>
+                <property name="crossMagnitude" type="float" value="7" />
+                <property name="crossSpacing" type="float" value="11" />
+              </effect>
+            </shape>
+          </scene>"""
+        val result = migration.migrate(Scene.parse(xml))
+        val effect = effects(result.scene.node).single()
+        assertEquals("absent.wavewarp", effect["id"])
+        close(0.25f, effect.number("phase"))
+        close(7f, effect.number("magnitude2"))
+        close(11f, effect.number("spacing2"))
+        val keys = effect.prop("warpAngle").keyframes
+        assertEquals(2, keys.size)
+        close(0f, keys.first().v.toFloat())
+        close(45f, keys.last().v.toFloat())
+        assertEquals("cubicBezier 0.42 0 0.58 1", keys.last().e)
+    }
+
+    @Test fun absentMotionShortEffectIdsBecomeStableIdsWithRenamedControls() {
+        val xml = """<scene width="1080" height="1350" fps="30" totalTime="1000" am="app.absentmotion" amver="1002592">
+            <shape id="1" startTime="0" endTime="1000" fillType="color" s=".rect">
+              <effect id="threshold">
+                <property name="level" type="float" value="0.4" />
+                <property name="feather" type="float"><kf t="0" v="0" /><kf t="1" v="0.3" e="ease-in-out" /></property>
+              </effect>
+              <effect id="innerblur"><property name="blur" type="float" value="2" /><property name="iterations" type="float" value="3" /></effect>
+            </shape>
+          </scene>"""
+        val result = migration.migrate(Scene.parse(xml))
+        val all = effects(result.scene.node)
+        assertEquals(listOf("absent.threshold", "absent.innerblur"), all.map { it["id"] })
+        close(0.4f, all[0].number("level"))
+        val softness = all[0].prop("softness").keyframes
+        assertEquals(2, softness.size)
+        close(0.3f, softness.last().v.toFloat())
+        assertEquals("ease-in-out", softness.last().e)
+        close(3f, all[1].number("iter"))
+        assertTrue(result.dropped.toString(), result.dropped.isEmpty())
+    }
+
     @Test fun liftGammaGainAndSplitToneTakeAlightsStyleOffsetAndDefaultColours() {
         val xml = """<scene width="1080" height="1350" fps="30" totalTime="1000">
             <shape id="1" startTime="0" endTime="1000" fillType="color" s=".rect">
