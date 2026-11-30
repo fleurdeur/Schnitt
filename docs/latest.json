@@ -1,33 +1,33 @@
 {
-  "tag": "v5.24.0",
-  "name": "Schnitt 5.24.0",
-  "published": "2026-11-30T04:18:01Z",
-  "notes": "# Schnitt 5.24.0\n\nThis release brings the AbsentMotion 5.4.1 fixes into Schnitt and rebuilds the Use template preview around a compressed, correctly fitted render surface.\n\n## Use template preview\n\nThe preview now keeps the project aspect ratio at every window size, including portrait, landscape, tablets and split screen. Its render surface is capped at about 1.2 megapixels and scaled back up by the compositor, so scrubbing and playback stay light without changing the project.\n\nOpening the timeline still uses the full original scene at full resolution. The compression exists only in the preview surface.\n\n## Effects\n\n- **Tile in a group** - a group with Tile whose layers also use Tile no longer turns the screen black.\n- **Copy Background with warps** - Wave Warp, Flip and other warps after Copy Background no longer show the original footage underneath.\n- **Copy Background with Tiles** - tiles repeat the copied screen and keep their mirrored edges through later warps.\n- **Effect pictures** - scrolling the effect list no longer shows another effect picture on a recycled tile.\n\n## Editor\n\n- **Transitions** - a transition between clips with a gap no longer pulls trimmed-off footage across the gap.\n- **Preview handoff** - leaving the prepared part of the preview no longer leaves an old video frame on screen.\n- **Missing clips** - a color or gradient layer with an unused Alight Motion image is no longer marked missing.\n- **SVG assets** - a saved SVG keeps its shapes loose instead of wrapping them in an extra group.\n- **Bookmark snapping** - scrubbing on phones now sticks to nearby bookmarks, with the existing bookmark jumps unchanged on computers.\n\n## Fonts\n\nFonts picked from folders whose names contain # or % now import with a clean file name. Duplicate imports and simultaneous imports are handled safely.\n\n## Everything else\n\nThe What is new card, update verification, effect library, export controls, plugins and the rest of 5.23 remain in place. No existing effect or tool was removed.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| app-arm64-v8a.apk | 64-bit ARM | 13 and newer |\n| app-armeabi-v7a.apk | 32-bit ARM | 13 and newer |\n| app-universal.apk | ARM64, ARM32 and x86_64 | 13 and newer |\n| app-compatible-arm64-v8a.apk | 64-bit ARM, Android 8-12 | 8 and newer |\n| app-compatible-armeabi-v7a.apk | 32-bit ARM, Android 8-12 | 8 and newer |\n",
+  "tag": "v5.24.1",
+  "name": "Schnitt 5.24.1",
+  "published": "2026-11-30T05:18:47Z",
+  "notes": "# Schnitt 5.24.1\n\nThis update corrects where the audio effects live and restores the full audio effect rack under the audio layer tools.\n\n## Audio\n\n- **Audio Effects below Presets** - an audio layer now has its Audio Effects entry below the Presets tools, as a dedicated tool instead of a second entry inside the volume panel.\n- **Complete rack** - the entry opens the full audio effect rack with the presets, applied effects, reorder handles, bypass, delete, JSON import, parameters and Add Audio Effect.\n- **Volume panel** - the volume panel now keeps the volume slider, keyframes, easing and the stereo mixer. It no longer duplicates the Audio Effects entry.\n- **Effects library** - choosing and editing an audio effect from the library still opens the same complete rack at the selected effect.\n\n## Everything else\n\nThe AbsentMotion 5.4.1 fixes, the compressed Use template preview, the What is new card, update verification, effect library, export controls, plugins and the rest of 5.24.0 remain in place. No audio effect or control was removed.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| app-arm64-v8a.apk | 64-bit ARM | 13 and newer |\n| app-armeabi-v7a.apk | 32-bit ARM | 13 and newer |\n| app-universal.apk | ARM64, ARM32 and x86_64 | 13 and newer |\n| app-compatible-arm64-v8a.apk | 64-bit ARM, Android 8-12 | 8 and newer |\n| app-compatible-armeabi-v7a.apk | 32-bit ARM, Android 8-12 | 8 and newer |\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 116223082,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-arm64-v8a.apk"
+      "size": 116209294,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.1/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 119551914,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-armeabi-v7a.apk"
+      "size": 119538126,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.1/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 98712967,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-compatible-arm64-v8a.apk"
+      "size": 98692547,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.1/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 96592665,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-compatible-armeabi-v7a.apk"
+      "size": 96572249,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.1/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 165197004,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-universal.apk"
+      "size": 165183212,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.1/app-universal.apk"
     }
   ]
 }
