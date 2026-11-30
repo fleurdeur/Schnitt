@@ -66,7 +66,7 @@ import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
 import app.absentmotion.Tier
 
-internal const val HOME_PAGE = "https://github.com/Comett1225/AbsentMotion"
+internal const val HOME_PAGE = "https://github.com/fleurdeur/Schnitt"
 internal const val DEVELOPER_PAGE = "https://github.com/fleurdeur"
 internal const val WEBSITE = "https://fleurdeur.github.io/Schnitt/"
 internal const val COMMUNITY_PAGE = "https://fleurdeur.github.io/Schnitt/community/"

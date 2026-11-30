@@ -18,9 +18,47 @@ import app.absentmotion.model.layerTracks
 
 val GainRef = PropRef(PropRef.Kind.Child, "gain")
 
-const val MAX_GAIN = 1.5f
+const val MAX_GAIN = 10f
+const val STEREO_LEVEL_MAX = 10f
+
+val StereoLeftLevelRef = PropRef(PropRef.Kind.Property, "stereoLeftLevel")
+val StereoRightLevelRef = PropRef(PropRef.Kind.Property, "stereoRightLevel")
+val StereoLeftPanRef = PropRef(PropRef.Kind.Property, "stereoLeftPan")
+val StereoRightPanRef = PropRef(PropRef.Kind.Property, "stereoRightPan")
+val StereoInvertRef = PropRef(PropRef.Kind.Property, "stereoInvertPhase")
 
 val Layer.gain: Float get() = element(GainRef)?.valueAt(t)?.finiteFloat() ?: 1f
+
+/** One stereo-mixer pose. Levels are linear gain (100% = 1), pans are -1..1. */
+data class StereoMix(
+    val leftLevel: Float = 1f,
+    val rightLevel: Float = 1f,
+    val leftPan: Float = -1f,
+    val rightPan: Float = 1f,
+    val invert: Boolean = false,
+) {
+    val leftLevelPercent: Float get() = leftLevel * 100f
+    val rightLevelPercent: Float get() = rightLevel * 100f
+    val leftPanPercent: Float get() = leftPan * 100f
+    val rightPanPercent: Float get() = rightPan * 100f
+
+    /** Input-to-output coefficients for the left and right input channels. */
+    fun gains(): FloatArray {
+        val ll = leftLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f - leftPan.coerceIn(-1f, 1f).coerceAtLeast(0f))
+        val lr = leftLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f + leftPan.coerceIn(-1f, 1f).coerceAtMost(0f))
+        val rl = rightLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f - rightPan.coerceIn(-1f, 1f).coerceAtLeast(0f))
+        val rr = rightLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f + rightPan.coerceIn(-1f, 1f).coerceAtMost(0f))
+        return if (invert) floatArrayOf(ll, -lr, rl, -rr) else floatArrayOf(ll, lr, rl, rr)
+    }
+}
+
+val Layer.stereoMix: StereoMix get() = StereoMix(
+    leftLevel = element(StereoLeftLevelRef)?.valueAt(t)?.finiteFloat()?.coerceIn(0f, STEREO_LEVEL_MAX) ?: 1f,
+    rightLevel = element(StereoRightLevelRef)?.valueAt(t)?.finiteFloat()?.coerceIn(0f, STEREO_LEVEL_MAX) ?: 1f,
+    leftPan = element(StereoLeftPanRef)?.valueAt(t)?.finiteFloat()?.coerceIn(-1f, 1f) ?: -1f,
+    rightPan = element(StereoRightPanRef)?.valueAt(t)?.finiteFloat()?.coerceIn(-1f, 1f) ?: 1f,
+    invert = element(StereoInvertRef)?.valueAt(t)?.trim()?.let { it == "true" || it == "1" } ?: false,
+)
 
 val XmlNode.mutes: Boolean get() = !isKeyframed && (this["value"]?.finiteFloat() ?: 1f) <= 0f
 
@@ -44,6 +82,9 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
 
     fun gainAt(projectMs: Double): Float =
         gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).gain.coerceIn(0f, MAX_GAIN)
+
+    fun mixAt(projectMs: Double): FloatArray =
+        gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).stereoMix.gains()
 
     fun mediaAt(projectMs: Double): Double = timing.mediaMs((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime)
 
@@ -78,7 +119,7 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
         val samples = ceil((mark - pos) / step).coerceAtLeast(1.0)
         if (samples < to - from) to = from + samples.toInt()
         val b = t0 + to * dt
-        return Span(from, to, pos, step, gainAt(a), gainAt(b), a - startMs, (endMs - startMs).toDouble(),
+        return Span(from, to, pos, step, gainAt(a), gainAt(b), mixAt(a), mixAt(b), a - startMs, (endMs - startMs).toDouble(),
             inMedia = pos >= inMs && pos < outMs)
     }
 
@@ -102,11 +143,12 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
             to++
         }
         return Span(from, to, pos, step, gainAt(at), gainAt(t0 + (to - 1) * dt),
-            local.ms - gainLayer.startTime, length.toDouble(), inMedia)
+            mixAt(at), mixAt(t0 + (to - 1) * dt), local.ms - gainLayer.startTime, length.toDouble(), inMedia)
     }
 
     class Span(
         val from: Int, val to: Int, val pos: Double, val step: Double, val g0: Float, val g1: Float,
+        val mix0: FloatArray, val mix1: FloatArray,
         val clipMs0: Double, val lengthMs: Double,
         val inMedia: Boolean,
     )

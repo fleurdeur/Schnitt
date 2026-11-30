@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +46,7 @@ import kotlin.math.roundToInt
  * drag the right, bottom or corner grips to resize it.
  */
 @Composable
-internal fun FloatingCard(storageKey: String, onMinimize: (() -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun FloatingCard(storageKey: String, onMinimize: () -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("floating-window", 0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -56,12 +55,6 @@ internal fun FloatingCard(storageKey: String, onMinimize: (() -> Unit)? = null, 
         val minH = with(density) { 260.dp.toPx() }
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
-        var minimized by remember { mutableStateOf(false) }
-        if (minimized) {
-            Box(Modifier.align(Alignment.TopEnd).padding(16.dp).clip(RoundedCornerShape(18.dp)).background(Am.Panel).border(1.dp, Am.Line, RoundedCornerShape(18.dp))
-                .clickable { minimized = false }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text("Open", color = Am.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            return@BoxWithConstraints
-        }
         val defaultW = minOf(maxW * 0.96f, with(density) { 560.dp.toPx() })
         val defaultH = minOf(maxH * 0.86f, with(density) { 780.dp.toPx() })
         fun stored(key: String, fallback: Float) = prefs.getFloat("$storageKey.$key", fallback)
@@ -101,7 +94,7 @@ internal fun FloatingCard(storageKey: String, onMinimize: (() -> Unit)? = null, 
                         Text("Drag", color = Am.OnDarkDim, fontSize = 10.sp)
                     }
                     Text("↺", Modifier.clickable { reset() }.pad(4.dp), color = Am.OnDarkDim, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("—", Modifier.clickable { if (onMinimize != null) onMinimize.invoke() else minimized = true }.pad(4.dp), color = Am.OnDarkDim, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("—", Modifier.clickable { onMinimize() }.pad(4.dp), color = Am.OnDarkDim, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { content() }
             }

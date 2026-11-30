@@ -40,6 +40,16 @@ class UpdateVerifyTest {
         assertNull(judgeApk(good.copy(signers = setOf(other), history = setOf(key, other)), installed, "4.1.4"))
     }
 
+    @Test fun theSamePublicKeyPassesEvenIfAndroidReportsANewCertificate() {
+        val oldCertificate = "11".repeat(32)
+        val newCertificate = "22".repeat(32)
+        val publicKey = "33".repeat(32)
+        assertTrue(signersMatch(setOf(oldCertificate), setOf(newCertificate), emptySet(), setOf(publicKey), setOf(publicKey)))
+        assertNull(judgeApk(good.copy(signers = setOf(newCertificate), keys = setOf(publicKey)), installed.copy(signers = setOf(oldCertificate), keys = setOf(publicKey)), "4.1.4"))
+        assertFalse(signersMatch(setOf(oldCertificate), setOf(newCertificate), emptySet(), setOf(publicKey), setOf("44".repeat(32))))
+        assertFalse(signersMatch(setOf(oldCertificate, newCertificate), setOf(newCertificate), emptySet(), setOf(publicKey), setOf(publicKey)))
+    }
+
     @Test fun onlyAReallyNewerVersionOfTheAnnouncedReleasePasses() {
         assertEquals(UpdateFailure.NotNewer, judgeApk(good.copy(versionName = "4.1.5"), installed, "4.1.4"))
         assertEquals(UpdateFailure.NotNewer, judgeApk(good.copy(versionCode = 40), installed, "4.1.4"))

@@ -56,11 +56,26 @@ internal fun CommunityDetails.problem(scene: Scene): UiText? = when {
 class Exporter(context: Context, private val engine: EngineThread, private val store: ExportStore, private val access: MediaAccess = MediaAccess.forApp(context), private val bundles: ExportStore? = null) {
     private val context = context.applicationContext
 
+    private data class Cached(val kind: ExportKind, val xmlHash: Int, val xmlLength: Int, val settings: ExportSettings,
+                              val frame: Int, val name: String, val community: CommunityDetails?, val result: ExportResult)
+
+    @Volatile private var last: Cached? = null
+
+    private fun present(result: ExportResult): Boolean = result.uris.isNotEmpty() && result.uris.all { uri ->
+        runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+    }
+
     suspend fun export(kind: ExportKind, scene: Scene, s: ExportSettings, frame: Int, name: String, note: (UiText) -> Unit = {}, community: CommunityDetails? = null, progress: (Float) -> Unit): ExportResult {
         val saved = ArrayList<Uri>()
+        val xml = withContext(Dispatchers.Default) { scene.toXml() }
+        last?.takeIf { it.kind == kind && it.xmlHash == xml.hashCode() && it.xmlLength == xml.length && it.settings == s &&
+            it.frame == frame && it.name == name && it.community == community && present(it.result) }?.let {
+            note(txt(R.string.export_reused))
+            progress(1f)
+            return it.result
+        }
         try {
             return CrashLogs.during("exporting ${kind.name.lowercase()}") { withContext(Dispatchers.Default) {
-                val xml = scene.toXml()
                 when (kind) {
                     ExportKind.Video -> s.fixedFormat().let { f ->
                         formatProblem(f, false, android.os.Build.VERSION.SDK_INT)?.let { throw ExportError(it) }
@@ -126,7 +141,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
                     }
                     ExportKind.Sequence -> watched { alive -> sequence(saved, scene, xml, s, name) { alive(); progress(it) } }
                 }
-            } }
+            } }.also { last = Cached(kind, xml.hashCode(), xml.length, s, frame, name, community, it) }
         } catch (t: Throwable) {
             val full = storageFull(t)
             withContext(NonCancellable + Dispatchers.IO) { saved.forEach { runCatching { (if (kind == ExportKind.Package) bundles ?: store else store).delete(it) } } }
@@ -204,7 +219,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
                     val coding = ArrayDeque<Deferred<ByteArray>>()
                     for (k in 0 until frames) {
                         currentCoroutineContext().ensureActive()
-                        val pixels = still(frameTimeMs(scene, s.fps, k), width, height) ?: throw ExportError(txt(R.string.export_error_draw_frame, k.toString()))
+                        val pixels = still(exportFrameTimeMs(s.fps, k), width, height) ?: throw ExportError(txt(R.string.export_error_draw_frame, k.toString()))
                         val delay = writer.delay((k + 1) * 1000L / s.fps)
                         coding += async(Dispatchers.Default) {
                             val coder = coders.poll() ?: GifFrameCoder(width, height)
@@ -240,7 +255,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
                     val saving = ArrayDeque<Deferred<Unit>>()
                     for (k in 0 until frames) {
                         currentCoroutineContext().ensureActive()
-                        val pixels = still(frameTimeMs(scene, s.fps, k), width, height) ?: throw ExportError(txt(R.string.export_error_draw_frame, k.toString()))
+                        val pixels = still(exportFrameTimeMs(s.fps, k), width, height) ?: throw ExportError(txt(R.string.export_error_draw_frame, k.toString()))
                         saving += async(Dispatchers.IO) {
                             val bitmap = if (app.absentmotion.platform.PlatformFeatures.desktop) null else bitmaps.poll() ?: app.absentmotion.platform.makeBitmap(width, height)
                             try {

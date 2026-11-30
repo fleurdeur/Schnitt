@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 
 typealias AudioMix = (startUs: Long, endUs: Long) -> ShortArray
 
@@ -168,7 +169,13 @@ private fun encoderFormat(info: MediaCodecInfo, caps: MediaCodecInfo.CodecCapabi
     val bitrates = caps.videoCapabilities?.bitrateRange ?: android.util.Range(1, Int.MAX_VALUE)
     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
     setInteger(MediaFormat.KEY_BIT_RATE, (bitrate ?: videoBitrate(width, height, s)).coerceIn(bitrates.lower, bitrates.upper))
-    setInteger(MediaFormat.KEY_FRAME_RATE, s.fps)
+    // KEY_FRAME_RATE is a rate-control hint, not the sample clock (the
+    // muxer uses each frame's real timestamp). Very high custom rates are
+    // often outside the encoder's advertised range, so cap only the hint;
+    // otherwise configure() rejects a perfectly timestamped export.
+    val ratedUpper = caps.videoCapabilities?.let { runCatching { it.getSupportedFrameRatesFor(width, height).upper }.getOrDefault(0.0) } ?: 0.0
+    val encoderRate = if (ratedUpper >= 1.0 && s.fps > ratedUpper) ratedUpper.toInt().coerceAtLeast(1) else s.fps
+    setInteger(MediaFormat.KEY_FRAME_RATE, encoderRate)
     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
     if (compat < 2) {
         setInteger(MediaFormat.KEY_COLOR_STANDARD, if (fixedBt601(info)) MediaFormat.COLOR_STANDARD_BT601_NTSC else MediaFormat.COLOR_STANDARD_BT709)
@@ -176,10 +183,44 @@ private fun encoderFormat(info: MediaCodecInfo, caps: MediaCodecInfo.CodecCapabi
         setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
     }
     if (compat < 1) {
-        if (profile) setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+        if (profile) {
+            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+            // A High-profile stream without a level is left to the encoder,
+            // and several encoders pick level 1.0 and then emit corrupt
+            // pictures at 4K/high frame rates. Select the smallest level that
+            // actually covers this frame size, rate and bitrate.
+            avcLevel(caps, width, height, s.fps, (bitrate ?: videoBitrate(width, height, s)).coerceIn(bitrates.lower, bitrates.upper))
+                ?.let { setInteger(MediaFormat.KEY_LEVEL, it) }
+        }
         if (bestEffort) setInteger(MediaFormat.KEY_PRIORITY, 1)
-        if (hot) setInteger(MediaFormat.KEY_OPERATING_RATE, s.fps)
+        if (hot) setInteger(MediaFormat.KEY_OPERATING_RATE, encoderRate)
     }
+}
+
+/** Smallest AVC level advertised for this profile that can carry the
+ *  requested frame size, macroblock rate and bitrate. */
+private fun avcLevel(caps: MediaCodecInfo.CodecCapabilities, width: Int, height: Int, fps: Int, bitrate: Int): Int? {
+    val frameMacroblocks = ((width + 15) / 16).toLong() * ((height + 15) / 16)
+    val macroblocksPerSecond = frameMacroblocks * fps.coerceAtLeast(1)
+    val limits = listOf(
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel3, 1620, 40500, 10_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel31, 3600, 108000, 14_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel32, 5120, 216000, 20_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel4, 8192, 245760, 20_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel41, 8192, 245760, 50_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel42, 8704, 522240, 50_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel5, 22080, 589824, 135_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel51, 36864, 983040, 240_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel52, 36864, 2073600, 240_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel6, 139264, 4177920, 240_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel61, 139264, 8355840, 480_000_000),
+        intArrayOf(MediaCodecInfo.CodecProfileLevel.AVCLevel62, 139264, 16711680, 800_000_000),
+    )
+    val supported = caps.profileLevels.filter { it.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileHigh }.map { it.level }.toSet()
+    if (supported.isEmpty()) return null
+    val needed = limits.indexOfFirst { frameMacroblocks <= it[1] && macroblocksPerSecond <= it[2].toLong() && bitrate <= it[3] }
+    val from = if (needed >= 0) needed else limits.size - 1
+    return limits.drop(from).map { it[0] }.firstOrNull { it in supported } ?: supported.maxOrNull()
 }
 
 private fun hardwareEncodes(mime: String, width: Int, height: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
@@ -226,12 +267,18 @@ private suspend fun encode(
         engine.exportSession(xml, s.smoothing, s.fps) {
             var firstLook: FloatArray? = null
             suspend fun look(k: Int) {
-                val rgba = runCatching { still(frameTimeMs(scene, s.fps, k), LookSide, LookSide) }.getOrNull() ?: return
+                val rgba = runCatching { still(exportFrameTimeMs(s.fps, k).roundToInt(), LookSide, LookSide) }.getOrNull() ?: return
                 val seen = rgbaLook(rgba, LookSide, LookSide)
                 if (k == 0) firstLook = seen
                 if (k == frames / 2) firstLook?.let { looks(FrameLooks(k * 1_000_000L / s.fps, it, seen)) }
             }
             suspend fun eachFrame(flush: () -> Unit = {}, draw: suspend (k: Int, presentNs: Long) -> Unit) {
+                // Render the preview stills before the first encoder buffer is
+                // submitted. Switching the engine to an offscreen surface in
+                // the middle of a high-frame-rate encode can leave a torn or
+                // stale frame in the encoder queue on some drivers.
+                look(0)
+                if (frames > 1) look(frames / 2)
                 val started = System.nanoTime()
                 for (k in 0 until frames) {
                     currentCoroutineContext().ensureActive()
@@ -239,7 +286,6 @@ private suspend fun encode(
                     val drawing = System.nanoTime()
                     draw(k, (BASE_US + k * 1_000_000L / s.fps) * 1000)
                     spent[0] += System.nanoTime() - drawing
-                    if (k == 0 || k == frames / 2) look(k)
                     progress((k + 1f) / frames * 0.98f)
                     if (k % 30 == 0) ensureStorage()
                     pauseMs().takeIf { it > 0 }?.let { delay(it) }
@@ -259,7 +305,7 @@ private suspend fun encode(
                     eachFrame { k, presentNs ->
                         val image = writer.dequeueInputImage()
                         try {
-                            val drawn = image.hardwareBuffer!!.use { renderInto(it, frameTimeMs(scene, s.fps, k)) }
+                            val drawn = image.hardwareBuffer!!.use { renderInto(it, exportFrameTimeMs(s.fps, k)) }
                             exportCheck(drawn) { txt(R.string.export_error_draw_frame, k.toString()) }
                             image.timestamp = presentNs
                             writer.queueInputImage(image)
@@ -277,7 +323,7 @@ private suspend fun encode(
                 try {
                     eachFrame({ exportCheck(feed.flush().also { spent[1] = feed.waitedNs }) { txt(R.string.export_error_draw_frame, (frames - 1).toString()) } }) { k, presentNs ->
                         exportCheck(feed.ready().also { spent[1] = feed.waitedNs }) { txt(R.string.export_error_draw_frame, (k - 2).toString()) }
-                        exportCheck(renderInto(feed.next, frameTimeMs(scene, s.fps, k))) { txt(R.string.export_error_draw_frame, k.toString()) }
+                        exportCheck(renderInto(feed.next, exportFrameTimeMs(s.fps, k))) { txt(R.string.export_error_draw_frame, k.toString()) }
                         feed.send(presentNs)
                     }
                 } finally {
@@ -287,7 +333,7 @@ private suspend fun encode(
             } else {
                 val target = attach(input)
                 try {
-                    eachFrame { k, presentNs -> exportCheck(render(target, frameTimeMs(scene, s.fps, k), presentNs)) { txt(R.string.export_error_draw_frame, k.toString()) } }
+                    eachFrame { k, presentNs -> exportCheck(render(target, exportFrameTimeMs(s.fps, k), presentNs)) { txt(R.string.export_error_draw_frame, k.toString()) } }
                 } finally {
                     detach(target)
                 }
@@ -445,4 +491,3 @@ internal fun exportAacForTest(file: File, totalUs: Long) {
         mux.release()
     }
 }
-

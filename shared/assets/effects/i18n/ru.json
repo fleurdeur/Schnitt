@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "Нормализованное смещение"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "Сила"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "Внутренний радиус"
+    },
+    "adaptive": {
+     "label": "Адаптивный"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "Слово",
       "Строка"
      ]
+    },
+    "stretch": {
+     "label": "Растяжение"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "Амплитуда"
     },
+    "magnitude2": {
+     "label": "Поперечная амплитуда"
+    },
     "phase": {
      "label": "Фаза"
     },
     "spacing": {
      "label": "Интервал"
+    },
+    "spacing2": {
+     "label": "Поперечный интервал"
     },
     "speed": {
      "label": "Скорость"

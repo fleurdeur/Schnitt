@@ -91,7 +91,6 @@ import androidx.compose.ui.semantics.semantics
 
 private val RowShape = RoundedCornerShape(5.dp)
 private val RowHeight = 37.dp
-private val SliderHeight = 40.dp
 
 @Composable
 internal fun AudioEffectsPanel(state: EditorState, modifier: Modifier, onBack: () -> Unit) {
@@ -237,9 +236,19 @@ private fun ParamSlider(
     val update by rememberUpdatedState(set)
     fun at(fraction: Float) = if (log) min * (max / min).pow(fraction) else min + (max - min) * fraction
     val fraction = (if (log) ln(value / min) / ln(max / min) else (value - min) / (max - min)).coerceIn(0f, 1f)
-    Row(Modifier.fillMaxWidth().height(SliderHeight).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(78.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
-        Canvas(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = label }.sliderSemantics(value, min..max) { update(it); state.endGesture() }.pointerInput(min, max, log) {
+    Column(
+        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
+            Box(Modifier.width(88.dp).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Am.PanelInset).clickable {
+                state.keypad = KeypadRequest(listOf(KeypadField(label, toTyped(value), unit, toTyped(min), toTyped(max))), 0) { values -> set(fromTyped(values[0]).coerceIn(min, max)); state.endGesture() }
+            }, Alignment.Center) {
+                Text(text, color = Am.OnDark, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = label }.sliderSemantics(value, min..max) { update(it); state.endGesture() }.pointerInput(min, max, log) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val pad = 8.dp.toPx()
@@ -262,19 +271,14 @@ private fun ParamSlider(
             drawLine(Am.AccentLit, Offset(pad, y), Offset(x, y), 2.dp.toPx(), StrokeCap.Round)
             drawCircle(Am.AccentLit, 6.dp.toPx(), Offset(x, y))
         }
-        Box(Modifier.width(76.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset).clickable {
-            state.keypad = KeypadRequest(listOf(KeypadField(label, toTyped(value), unit, toTyped(min), toTyped(max))), 0) { values -> set(fromTyped(values[0]).coerceIn(min, max)); state.endGesture() }
-        }, Alignment.Center) {
-            Text(text, color = Am.OnDark, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
-        }
     }
 }
 
 @Composable
 private fun ChoiceRow(param: FxParam, value: Float, set: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(SliderHeight).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(param.label), Modifier.width(78.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
-        Row(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset)) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(stringResource(param.label), Modifier.fillMaxWidth().height(24.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
+        Row(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset)) {
             param.choices.forEachIndexed { i, label ->
                 val v = if (i == 0) param.min else param.max
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (v == value) Am.Accent else Am.PanelInset)

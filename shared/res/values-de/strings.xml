@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">Laufwerk oder Ordner</string>
 <string name="media_drive_cannot_open">Ordnerauswahl konnte nicht geöffnet werden</string>
 <string name="update_notification_install">Tippe, um das Update zu installieren.</string>
-<string name="update_foreground_hint">Lass AbsentMotion geöffnet, bis der Download fertig ist.</string>
-<string name="update_background_hint">Du kannst AbsentMotion verlassen. Der Download läuft weiter, und eine Benachrichtigung sagt dir, wann das Update installiert werden kann.</string>
-<string name="update_notification_ready">AbsentMotion %1$s kann installiert werden</string>
-<string name="update_notification_downloading">AbsentMotion %1$s wird heruntergeladen</string>
+<string name="update_foreground_hint">Lass Schnitt geöffnet, bis der Download fertig ist.</string>
+<string name="update_background_hint">Du kannst Schnitt verlassen. Der Download läuft weiter, und eine Benachrichtigung sagt dir, wann das Update installiert werden kann.</string>
+<string name="update_notification_ready">Schnitt %1$s kann installiert werden</string>
+<string name="update_notification_downloading">Schnitt %1$s wird heruntergeladen</string>
 <string name="update_channel">Updates</string>
 <string name="update_hide">Ausblenden</string>
 </resources>

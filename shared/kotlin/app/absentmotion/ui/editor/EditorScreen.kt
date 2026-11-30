@@ -74,6 +74,7 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
         onDispose { app.absentmotion.ai.McpBridge.detach(state) }
     }
     val scope = rememberCoroutineScope()
+    val leave: () -> Unit = { scope.launch { state.captureThumbnail(); onExit() } }
     CompositionLocalProvider(LocalEditorScope provides scope, LocalDeskEditor provides app.absentmotion.platform.PlatformFeatures.desktop) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope {
@@ -83,7 +84,7 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
                 }
             }
         }) {
-            EditorBody(state, onExit)
+            EditorBody(state, leave)
             val color = remember { arrayOfNulls<FullColor>(1) }.also { if (state.fullColor != null) it[0] = state.fullColor }[0]
             Presence(state.fullColor != null) { color?.let { PhoneScreen(onDismiss = { state.endGesture(); state.fullColor = null }, title = stringResource(R.string.color), onConfirm = { state.endGesture(); state.fullColor = null }) { Box(Modifier.fillMaxSize().presence(rise = 16.dp)) { FullColorPicker(state, it) } } } }
             if (state.cameraOpen) EditorCamera(state, scope)
@@ -97,8 +98,15 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
     val wide = LocalWide.current
     BackHandler { if (state.previewPanelOpen) state.previewPanelOpen = false else if (!state.stepBack() && !app.absentmotion.platform.PlatformFeatures.desktop) onExit() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
     DisposableEffect(lifecycle, state) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) state.endGesture() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                state.endGesture()
+                // Survive process death with the frame the user last saw.
+                scope.launch { state.captureThumbnail() }
+            }
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -114,6 +122,12 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
     val addLibrary = rememberAddLibrary(state.settings.demoMode)
     Playback(state)
     LaunchedEffect(state.playing) { state.engine.setPlaying(state.playing) }
+    LaunchedEffect(state) {
+        if (!state.store.thumbnailFile(state.projectId).exists()) {
+            kotlinx.coroutines.delay(1200)
+            state.captureThumbnail()
+        }
+    }
     LaunchedEffect(state) { app.absentmotion.media.ModelDetail.budget.drop(1).collect { state.engine.refreshMedia() } }
     LaunchedEffect(state.panel, state.selectedId) {
         state.easingOpen = false
@@ -249,7 +263,10 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
         val lower = Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {}.tutorialGuard(any = true)
         val tall = top && !state.easingOpen && (state.panel == EditorPanel.Blending || state.panel == EditorPanel.Effects || state.panel == EditorPanel.MoveTransform)
         when {
-            state.audioFxOpen && state.selected?.kind == "audio" -> AudioFxShelf(state, lower.height(AddPopupHeight))
+            state.audioFxOpen && state.selected?.kind == "audio" ->
+                app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight).tutorialTarget("panel")) {
+                    AudioEffectsPanel(state, Modifier.fillMaxSize()) { state.audioFxFocus = null; state.audioFxOpen = false }
+                }
             state.puppetOpen -> PuppetPanel(state, lower.height(AddPopupHeight))
             state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)

@@ -532,7 +532,7 @@ class Site:
             '<section class="hero"><img class="hero-logo" src="assets/logo.png" width="96" height="96" alt="">'
             '<h1>AbsentMotion</h1><p class="lead">%s</p></section>'
             '<section id="rec" class="rec" aria-live="polite" data-version="%s"><p class="rec-wait">Looking at your phone&hellip;</p>'
-            '<noscript><p><strong>Choose the file that matches your Android version.</strong> Android 13 or newer: the first one. Android 8 to 12: the Compatible one. '
+            '<noscript><p><strong>Choose the file that matches your Android version.</strong> Android 13 or newer: the first one. Android 7 to 12: the Compatible one. '
             'Phones with a 32-bit system, often sold as Android Go edition: the Compatible 32-bit one. To find your version open Settings, About phone, Android version.</p></noscript></section>'
         ) % (self.inline(page.summary, "download", depth), self.version)
 
@@ -565,15 +565,15 @@ class Site:
         v = self.version
         released = tuple(int(part) for part in v.split(".")[:3])
         if released < (3, 3, 0):
-            return ('<li><span id="dl-compatible" class="btn alt" aria-disabled="true">Compatible</span><div><strong>Android 8 to 12.</strong> '
+            return ('<li><span id="dl-compatible" class="btn alt" aria-disabled="true">Compatible</span><div><strong>Android 7 to 12.</strong> '
                     'Coming with the next update. <a href="compatible.html">What it is</a>.</div></li>')
-        item = ('<li><a id="dl-compatible" class="btn alt" href="%s">Compatible</a><div><strong>Android 8 to 12.</strong> Some features are left out: '
+        item = ('<li><a id="dl-compatible" class="btn alt" href="%s">Compatible</a><div><strong>Android 7 to 12.</strong> Some features are left out: '
                 '<a href="compatible.html">see the list</a>. <code>AbsentMotion-%s-compatible.apk</code></div></li>') % (self.download_links()["compatible"], v)
         if released < (4, 3, 0):
             return item + ('<li><span id="dl-compatible32" class="btn alt" aria-disabled="true">Compatible 32-bit</span><div><strong>Phones with a 32-bit system.</strong> '
                            'Coming with the next update.</div></li>')
         item += ('<li><a id="dl-compatible32" class="btn alt" href="%s">Compatible 32-bit</a><div><strong>Phones with a 32-bit system</strong>, often sold as Android Go edition, '
-                 'Android 8 or newer. The Compatible version built for 32-bit ARM. <code>AbsentMotion-%s-compatible-32bit.apk</code></div></li>') % (self.download_links()["compatible32"], v)
+                 'Android 7 or newer. The Compatible version built for 32-bit ARM. <code>AbsentMotion-%s-compatible-32bit.apk</code></div></li>') % (self.download_links()["compatible32"], v)
         if released < (5, 0, 0):
             return item + ('<li><span id="dl-x86" class="btn alt" aria-disabled="true">Intel or AMD</span><div><strong>Chromebooks with Intel or AMD chips.</strong> '
                            'Coming with the next update.</div></li>')

@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "Décalage normalisé"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "Intensité"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "Rayon interne"
+    },
+    "adaptive": {
+     "label": "Adaptatif"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "Mot",
       "Ligne"
      ]
+    },
+    "stretch": {
+     "label": "Étirement"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "Amplitude"
     },
+    "magnitude2": {
+     "label": "Amplitude croisée"
+    },
     "phase": {
      "label": "Phase"
     },
     "spacing": {
      "label": "Espacement"
+    },
+    "spacing2": {
+     "label": "Espacement croisé"
     },
     "speed": {
      "label": "Vitesse"

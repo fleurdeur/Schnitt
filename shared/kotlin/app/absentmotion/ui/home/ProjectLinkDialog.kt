@@ -54,6 +54,7 @@ import app.absentmotion.library.alightHttps
 import app.absentmotion.library.alightLinkPreview
 import app.absentmotion.library.alightPage
 import app.absentmotion.library.alightPreviewHttp
+import app.absentmotion.library.directDownloadLink
 import app.absentmotion.library.isAlightShare
 import app.absentmotion.library.projectFileHttp
 import app.absentmotion.library.projectFileLink
@@ -69,14 +70,17 @@ import kotlinx.coroutines.runInterruptible
 
 @Suppress("DEPRECATION")
 @Composable
-internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "", onImport: suspend (Uri, Boolean) -> Unit) {
+internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "", autoStart: Boolean = false, onImport: suspend (Uri, Boolean) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var value by remember(initialValue) { mutableStateOf(initialValue) }
     var failure by remember { mutableStateOf<String?>(null) }
     var active by remember { mutableStateOf<TrustedHttp?>(null) }
-    val link = remember(value) { projectFileLink(value) }
+    val link = remember(value) { projectFileLink(value)?.let(::directDownloadLink) }
+    var downloaded by remember { mutableStateOf(0L) }
+    var expectedSize by remember { mutableStateOf(-1L) }
+    var autoStarted by remember(initialValue) { mutableStateOf(false) }
     val share = link?.takeIf { isAlightShare(it) && alightPage(alightHttps(it)) }
     var preview by remember(share) { mutableStateOf<AlightLinkPreview?>(null) }
     var picture by remember(share) { mutableStateOf<ImageBitmap?>(null) }
@@ -101,6 +105,40 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
     }
     DisposableEffect(previewHttp) { onDispose { previewHttp?.abort() } }
     DisposableEffect(Unit) { onDispose { active?.abort() } }
+    val startImport: () -> Unit = {
+        if (link != null && active == null) {
+            val http = projectFileHttp(link)
+            active = http
+            failure = null
+            scope.launch {
+                try {
+                    withProjectLinkFile(link, context.cacheDir, http, progress = { bytes, total ->
+                        downloaded = bytes
+                        expectedSize = total
+                    }) {
+                        downloaded = it.length()
+                        onImport(Uri.fromFile(it), isAlightShare(link))
+                    }
+                    delay(450)
+                    onDismiss()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ImportFailed) {
+                    failure = e.text.resolve(context)
+                } catch (_: Exception) {
+                    failure = context.getString(R.string.project_link_download_failed)
+                } finally {
+                    active = null
+                }
+            }
+        }
+    }
+    LaunchedEffect(link, autoStart, lookingUp) {
+        if (autoStart && !autoStarted && link != null && !lookingUp) {
+            autoStarted = true
+            startImport()
+        }
+    }
 
     val edit: (String) -> Unit = { value = it.take(8193); failure = null }
     val shape = RoundedCornerShape(16.dp)
@@ -135,6 +173,15 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
                     ),
                 )
                 preview?.let { LinkPreviewCard(it, picture) }
+                if (preview == null && link != null) {
+                    Text(link.path.orEmpty().substringAfterLast('/').ifBlank { link.host.orEmpty() }, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (downloaded > 0 || expectedSize > 0) {
+                    val soFar = android.text.format.Formatter.formatFileSize(context, downloaded)
+                    val label = if (expectedSize > 0) stringResource(R.string.import_downloading, soFar, android.text.format.Formatter.formatFileSize(context, expectedSize))
+                        else soFar
+                    Text(label, color = Am.HomeMid, fontSize = 13.sp)
+                }
                 failure?.let { Text(it, color = Am.HomeInk) }
                 if (active != null || lookingUp) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Am.Navy, trackColor = Am.HomeBg)
@@ -156,26 +203,7 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
                     containerColor = Am.Navy, contentColor = Am.OnNavy,
                     disabledContainerColor = Am.HomeBg, disabledContentColor = Am.HomeMid,
                 ),
-                onClick = {
-                    if (link == null || active != null) return@Button
-                    val http = projectFileHttp(link)
-                    active = http
-                    failure = null
-                    scope.launch {
-                        try {
-                            withProjectLinkFile(link, context.cacheDir, http) { onImport(Uri.fromFile(it), isAlightShare(link)) }
-                            onDismiss()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: ImportFailed) {
-                            failure = e.text.resolve(context)
-                        } catch (_: Exception) {
-                            failure = context.getString(R.string.project_link_download_failed)
-                        } finally {
-                            active = null
-                        }
-                    }
-                },
+                onClick = { startImport() },
             ) { Text(stringResource(R.string.desk_import)) }
         },
         containerColor = Am.Card,

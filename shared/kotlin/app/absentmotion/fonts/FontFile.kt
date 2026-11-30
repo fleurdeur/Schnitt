@@ -11,6 +11,8 @@ enum class FontKind(val extension: String) { Ttf("ttf"), Otf("otf"), Ttc("ttc"),
 
 const val MAX_FONT_BYTES = 32 * 1024 * 1024
 
+internal val ImportableSfntExtensions = setOf("ttf", "otf", "ttc", "otc")
+
 private val RequiredTables = listOf("cmap", "head", "maxp")
 private val OutlineTables = listOf("glyf", "CFF ", "CFF2", "CBDT", "EBDT", "sbix", "SVG ")
 

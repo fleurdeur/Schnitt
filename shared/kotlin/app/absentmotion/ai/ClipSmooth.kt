@@ -307,6 +307,7 @@ internal object ClipSmooth {
     private suspend fun encode(engine: EngineThread, scene: Scene, plan: SmoothPlan, path: String, frames: Int, fromUs: Long, spanUs: Long, smoothing: Smoothing,
                                sound: Pair<MediaExtractor, Int>?, done: suspend (Int) -> Unit) {
         val opened = openVideoEncoderDetailed(ExportSettings(minOf(plan.width, plan.height), plan.fps), plan.width, plan.height, hot = false, bitrate = plan.bitrate)
+        if (Build.VERSION.SDK_INT < 26) throw IllegalStateException("AI smoothing needs Android 8 or newer")
         val encoder = opened.codec
         val width = opened.width
         val height = opened.height

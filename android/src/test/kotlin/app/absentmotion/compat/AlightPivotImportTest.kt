@@ -51,7 +51,7 @@ class AlightPivotImportTest {
 
     @Test fun aKeyedPivotGetsMatchingLocationKeys() {
         val out = migrate("""<scene width="1080" height="1080" fps="30" totalTime="2000" am="com.alightcreative.motion/5.0">
-            <shape id="1" startTime="0" endTime="2000" fillType="color" s=".rect">
+            <shape id="1" startTime="0" endTime="1000" fillType="color" s=".rect">
               <transform>
                 <location value="100,100,0"/>
                 <pivot><kf t="0" v="0,0"/><kf t="1" v="20,-10"/></pivot>

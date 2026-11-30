@@ -131,8 +131,16 @@ fun XmlNode.withKeyframeToggled(t: Float, snap: ClosedFloatingPointRange<Float>)
 
 fun XmlNode.stretchAt(snap: ClosedFloatingPointRange<Float>): Int {
     val keys = keyframes
+    if (keys.size < 2) return -1
+    // A property keeps the easing of its first or last segment after the
+    // playhead moves past an end key. Returning -1 there made the easing
+    // graph claim that an animated property had no keyframes at all.
     val next = keys.indexOfFirst { it.t > snap.endInclusive }
-    return if (next > 0 && keys[next - 1].t < snap.start) next else -1
+    return when {
+        next < 0 -> keys.lastIndex
+        next == 0 -> 1
+        else -> next
+    }
 }
 
 fun XmlNode.retimed(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int): XmlNode {

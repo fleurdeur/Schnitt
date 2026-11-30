@@ -48,6 +48,72 @@ class EffectMigrationTest {
             .coerceIn(c.optDouble("min", -Double.MAX_VALUE).toFloat(), c.optDouble("max", Double.MAX_VALUE).toFloat())
     }
 
+    @Test fun replacingAnEffectUsesItsCuratedMapping() {
+        val raw = XmlNode("effect", linkedMapOf(
+            "id" to "com.alightcreative.effects.innerblur",
+            "importedFrom" to "com.alightcreative.effects.innerblur",
+        ), listOf(
+            XmlNode("property", linkedMapOf("name" to "strength", "type" to "float", "value" to "0.5")),
+            XmlNode("property", linkedMapOf("name" to "iter", "type" to "float"), listOf(
+                XmlNode("kf", linkedMapOf("t" to "0", "v" to "2")),
+                XmlNode("kf", linkedMapOf("t" to "1", "v" to "4", "e" to "cubicBezier 0.42 0 0.58 1")),
+            )),
+        ))
+        val definition = catalog.definitions.first { it.id == "absent.innerblur" }
+        val out = migration.remap(raw, definition)
+        assertEquals("absent.innerblur", out["id"])
+        assertEquals("60.000000", out.children.single { it["name"] == "blur" }["value"])
+        val iterations = out.children.single { it["name"] == "iter" }.keyframes
+        assertEquals(listOf("2.000000", "4.000000"), iterations.map { it.v })
+        assertEquals("cubicBezier 0.42 0 0.58 1", iterations.last().e)
+    }
+
+    @Test fun replacingTextTransformKeepsItsCuratedControls() {
+        val raw = XmlNode("effect", linkedMapOf(
+            "id" to "com.alightcreative.effects.texttransform",
+            "importedFrom" to "com.alightcreative.effects.texttransform",
+        ), listOf(
+            XmlNode("property", linkedMapOf("name" to "component", "type" to "float", "value" to "2")),
+            XmlNode("property", linkedMapOf("name" to "offset", "type" to "vec2", "value" to "10,20")),
+            XmlNode("property", linkedMapOf("name" to "easeIn", "type" to "float", "value" to "0.5")),
+            XmlNode("property", linkedMapOf("name" to "easeOut", "type" to "float", "value" to "-0.25")),
+            XmlNode("property", linkedMapOf("name" to "overlap", "type" to "float", "value" to "0.75")),
+        ))
+        val definition = catalog.definitions.first { it.id == "absent.texttransform" }
+        val out = migration.remap(raw, definition)
+        assertEquals("1.000000", out.children.single { it["name"] == "unit" }["value"])
+        assertEquals("10.000000,20.000000", out.children.single { it["name"] == "position" }["value"])
+        assertEquals("0.500000", out.children.single { it["name"] == "easeIn" }["value"])
+        assertEquals("-0.250000", out.children.single { it["name"] == "easeOut" }["value"])
+        assertEquals("0.750000", out.children.single { it["name"] == "overlap" }["value"])
+    }
+
+    @Test fun randomDisplacementKeepsItsAnimatedControls() {
+        val raw = XmlNode("effect", linkedMapOf(
+            "id" to "com.alightcreative.effects.randomdisplace",
+            "importedFrom" to "com.alightcreative.effects.randomdisplace",
+        ), listOf(
+            XmlNode("property", linkedMapOf("name" to "mag", "type" to "float"), listOf(
+                XmlNode("kf", linkedMapOf("t" to "0", "v" to "10")),
+                XmlNode("kf", linkedMapOf("t" to "1", "v" to "50", "e" to "cubicBezier 0.42 0 0.58 1")),
+            )),
+            XmlNode("property", linkedMapOf("name" to "evolution", "type" to "float"), listOf(
+                XmlNode("kf", linkedMapOf("t" to "0", "v" to "0")),
+                XmlNode("kf", linkedMapOf("t" to "1", "v" to "2", "e" to "easeInOut")),
+            )),
+            XmlNode("property", linkedMapOf("name" to "scatter", "type" to "float", "value" to "0.75")),
+        ))
+        val definition = catalog.definitions.first { it.id == "absent.randomdisplace" }
+        val out = migration.remap(raw, definition)
+        val magnitude = out.children.single { it["name"] == "magnitude" }.keyframes
+        assertEquals(listOf("10.000000", "50.000000"), magnitude.map { it.v })
+        assertEquals("cubicBezier 0.42 0 0.58 1", magnitude.last().e)
+        val evolution = out.children.single { it["name"] == "evolution" }.keyframes
+        assertEquals(listOf("0.000000", "2.000000"), evolution.map { it.v })
+        assertEquals("easeInOut", evolution.last().e)
+        assertEquals("0.750000", out.children.single { it["name"] == "scatter" }["value"])
+    }
+
     @Test fun importedColourFormatsSurviveAndKeepKeyframes() {
         val result = migration.migrate(Scene.parse("""
             <scene title="Colour" width="720" height="720" fps="30" totalTime="2000" bgcolor="#ff000000">
@@ -199,13 +265,18 @@ class EffectMigrationTest {
         assertEquals(18, result.converted.size)
         for (effect in effects(result.scene.node)) {
             val own = catalog.find(effect["id"]!!) ?: continue
+            val names = effect.children.mapNotNull { it["name"] }
             for (p in effect.children.filter { it.name == "property" }) {
                 val param = own.params.firstOrNull { it.id == p["name"] }
-                assertTrue("${own.key} has ${p["name"]}", param != null)
-                assertEquals("${own.key}.${p["name"]} type", param!!.type, p["type"])
+                // Unsupported Alight controls are no longer discarded: they
+                // keep their exact value after the known controls so an effect
+                // can still be inspected or remapped without losing data.
+                assertTrue("${own.key} has ${p["name"]}", param != null || p["name"] == "mystery")
+                if (param != null) assertEquals("${own.key}.${p["name"]} type", param.type, p["type"])
             }
-            assertEquals(own.params.map { it.id }.filter { id -> effect.children.any { it["name"] == id } }, effect.children.mapNotNull { it["name"] })
+            assertEquals(own.params.map { it.id }.filter { id -> id in names }, names.filter { it != "mystery" })
         }
+        assertTrue(result.dropped.toString(), result.dropped.any { it.contains("mystery", ignoreCase = true) })
     }
 
     @Test fun colorizeTextTransformAndChromaticZoomBlurBecomeOwnEffects() {
@@ -244,6 +315,54 @@ class EffectMigrationTest {
         close(5f, all[2].number("shape"))
         assertEquals(2, all[2].prop("seed").keyframes.size)
         assertEquals("#00000000", all[3].prop("tint")["value"])
+    }
+
+    @Test fun innerBlurKeepsItsIterationCount() {
+        val xml = """<scene width="1080" height="1350" fps="30" totalTime="2000">
+            <shape id="1" startTime="0" endTime="2000" fillType="color" s=".rect">
+              <effect id="com.alightcreative.effects.innerblur">
+                <property name="strength" type="float" value="0.15" />
+                <property name="iter" type="int" value="4" />
+                <property name="unknownKnob" type="float" value="7.5" />
+              </effect>
+            </shape>
+          </scene>"""
+        val result = migration.migrate(Scene.parse(xml))
+        val effect = effects(result.scene.node).single()
+        assertEquals("absent.innerblur", effect["id"])
+        close(18f, effect.number("blur"))
+        close(4f, effect.number("iter"))
+        assertEquals("7.5", effect.prop("unknownKnob")["value"])
+    }
+
+    @Test fun textTransformKeepsComponentEasingOverlapStretchAndKeyframes() {
+        val xml = """<scene width="1080" height="1350" fps="30" totalTime="2000">
+            <text id="2" startTime="0" endTime="2000" size="112">
+              <effect id="com.alightcreative.effects.texttransform">
+                <property name="component" type="int" value="2" />
+                <property name="offset" type="point" value="120,-45" />
+                <property name="stretch" type="float" value="0.4" />
+                <property name="easeIn" type="float" value="0.25" />
+                <property name="easeOut" type="float" value="-0.5" />
+                <property name="overlap" type="float" value="0.75" />
+                <property name="alpha" type="float"><kf t="0" v="1" e="cubicBezier 0.1 0.2 0.3 0.4" /><kf t="1" v="0" /></property>
+              </effect>
+              <content>A</content>
+            </text>
+          </scene>"""
+        val result = migration.migrate(Scene.parse(xml))
+        val effect = effects(result.scene.node).single()
+        assertEquals("absent.texttransform", effect["id"])
+        close(1f, effect.number("unit"))
+        assertEquals("120.000000,-45.000000", effect.prop("position")["value"])
+        close(0.4f, effect.number("stretch"))
+        close(0.25f, effect.number("easeIn"))
+        close(-0.5f, effect.number("easeOut"))
+        close(0.75f, effect.number("overlap"))
+        val opacity = effect.prop("opacity")
+        assertEquals(listOf("0", "1"), opacity.children.filter { it.name == "kf" }.map { it["t"] })
+        assertEquals("cubicBezier 0.1 0.2 0.3 0.4", opacity.children.first { it.name == "kf" }["e"])
+        assertTrue(result.dropped.isEmpty())
     }
 
     @Test fun liftGammaGainAndSplitToneTakeAlightsStyleOffsetAndDefaultColours() {

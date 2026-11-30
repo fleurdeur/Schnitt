@@ -648,7 +648,9 @@ void EngineImpl::deleteDeadTextures(skgpu::graphite::Recorder* cleanup) {
     for (const auto& tex : fDeadTextures) {
         if (cleanup) cleanup->deleteBackendTexture(tex.texture);
         else fGraphite->deleteBackendTexture(tex.texture);
-        AHardwareBuffer_release(tex.buffer);
+#if __ANDROID_API__ >= 26
+        if (tex.buffer) AHardwareBuffer_release(tex.buffer);
+#endif
     }
     fDeadTextures.clear();
 }
@@ -810,8 +812,14 @@ void EngineImpl::detach(Target* target) {
 }
 
 skgpu::graphite::BackendTexture EngineImpl::importTexture(AHardwareBuffer* buffer, int colorStandard, bool* rawYuv) {
+    if (!buffer) return {};
     AHardwareBuffer_Desc desc;
+#if __ANDROID_API__ >= 26
     AHardwareBuffer_describe(buffer, &desc);
+#else
+    (void)desc;
+    return {};
+#endif
     auto tex = fRecorder->createBackendTexture(buffer, false,
                                                false,
                                                {(int)desc.width, (int)desc.height});
@@ -860,10 +868,17 @@ void EngineImpl::forgetImported(const MediaKey& key) {
 
 sk_sp<SkImage> EngineImpl::importFrame(AHardwareBuffer* buffer, bool opaque, int colorStandard, int colorRange, bool* rawYuv,
                                        const MediaKey* key) {
+#if __ANDROID_API__ < 26
+    (void)buffer; (void)opaque; (void)colorStandard; (void)colorRange; (void)rawYuv; (void)key;
+    return nullptr;
+#else
+    if (!buffer) return nullptr;
     if (!fLoggedFrame) {
         fLoggedFrame = true;
         AHardwareBuffer_Desc desc;
+#if __ANDROID_API__ >= 26
         AHardwareBuffer_describe(buffer, &desc);
+#endif
         LOGI("first frame buffer: %ux%u format 0x%x usage 0x%" PRIx64, desc.width, desc.height,
              desc.format, desc.usage);
     }
@@ -889,7 +904,9 @@ sk_sp<SkImage> EngineImpl::importFrame(AHardwareBuffer* buffer, bool opaque, int
             bool yuv = false;
             auto tex = this->importTexture(buffer, colorStandard, &yuv);
             if (!tex.isValid()) return nullptr;
+#if __ANDROID_API__ >= 26
             AHardwareBuffer_acquire(buffer);
+#endif
             if (cache.size() >= kImportedPerMedia) {
                 auto oldest = std::min_element(cache.begin(), cache.end(), [](const ImportedTexture& a, const ImportedTexture& b) {
                     return a.used < b.used;
@@ -924,7 +941,11 @@ sk_sp<SkImage> EngineImpl::importFrame(AHardwareBuffer* buffer, bool opaque, int
         skgpu::graphite::BackendTexture tex;
         AHardwareBuffer* buffer;
     };
+#if __ANDROID_API__ >= 26
     AHardwareBuffer_acquire(buffer);
+#else
+    return nullptr;
+#endif
     return SkImages::WrapTexture(
             fRecorder.get(), tex, alpha, SkColorSpace::MakeSRGB(),
             [](void* context) {
@@ -933,6 +954,7 @@ sk_sp<SkImage> EngineImpl::importFrame(AHardwareBuffer* buffer, bool opaque, int
                 delete release;
             },
             new Release{this, tex, buffer});
+#endif
 }
 
 sk_sp<SkImage> EngineImpl::picture(const std::string& uri, int64_t layerId) const {
@@ -1258,12 +1280,32 @@ int EngineImpl::renderScene(Target* target, double timeMs, float scale, float dx
     });
 }
 
+// Fit the whole composition inside the encoder surface instead of stretching
+// it to the surface's aspect ratio. Encoder alignment and fallback sizes can
+// differ slightly from the requested project size; a non-uniform scale used to
+// make those exports look zoomed or squashed compared with the timeline.
+static void FitSceneToSurface(SkCanvas* canvas, int width, int height, const Scene& scene, bool mayBeTurned = false) {
+    if (scene.width <= 0 || scene.height <= 0 || width <= 0 || height <= 0) return;
+    const float targetAspect = (float)width / height;
+    const float sceneAspect = (float)scene.width / scene.height;
+    // A hardware encoder may only accept the transposed size for portrait
+    // video; the native copy then turns the buffer back. Filling that buffer
+    // requires the pre-turn, non-uniform scale, not letterboxing.
+    if (mayBeTurned && std::fabs(targetAspect * sceneAspect - 1.0f) < 0.02f) {
+        canvas->scale((float)width / scene.width, (float)height / scene.height);
+        return;
+    }
+    const float scale = std::min((float)width / scene.width, (float)height / scene.height);
+    canvas->translate((width - scene.width * scale) * 0.5f, (height - scene.height * scale) * 0.5f);
+    canvas->scale(scale, scale);
+}
+
 int EngineImpl::renderFrame(Target* target, double timeMs, uint32_t background, int64_t presentTimeNs) {
     if (fScene.width <= 0 || fScene.height <= 0) return -1;
     SetCameraView(true);
     return this->frame(target, presentTimeNs, false, [&](SkCanvas* canvas) {
         canvas->clear(background);
-        canvas->scale((float)target->width / fScene.width, (float)target->height / fScene.height);
+        FitSceneToSurface(canvas, target->width, target->height, fScene);
         const LayerEffects fx = this->layerEffects();
         SetEffectQuality(1.0f);
         DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
@@ -1271,6 +1313,10 @@ int EngineImpl::renderFrame(Target* target, double timeMs, uint32_t background, 
 }
 
 SkSurface* EngineImpl::bufferSurface(AHardwareBuffer* buffer) {
+#if __ANDROID_API__ < 26
+    (void)buffer;
+    return nullptr;
+#else
     uint64_t id = 0;
     if (!buffer || BufferId(buffer, &id) != 0) return nullptr;
     auto found = fBufferSurfaces.find(id);
@@ -1312,6 +1358,7 @@ SkSurface* EngineImpl::bufferSurface(AHardwareBuffer* buffer) {
     if (!surface) return nullptr;
     LOGI("encoder buffer %ux%u format 0x%x", desc.width, desc.height, desc.format);
     return (fBufferSurfaces[id] = std::move(surface)).get();
+#endif
 }
 
 int EngineImpl::renderBuffer(AHardwareBuffer* buffer, double timeMs, uint32_t background) {
@@ -1326,7 +1373,7 @@ int EngineImpl::renderBuffer(AHardwareBuffer* buffer, double timeMs, uint32_t ba
         SkCanvas* canvas = surface->getCanvas();
         SkAutoCanvasRestore restore(canvas, true);
         canvas->clear(background);
-        canvas->scale((float)surface->width() / fScene.width, (float)surface->height() / fScene.height);
+        FitSceneToSurface(canvas, surface->width(), surface->height(), fScene, true);
         const LayerEffects fx = this->layerEffects();
         const std::function<void()> flush = [this] { this->flushPartial(); };
         SetLayerBreak(&flush);
@@ -1646,6 +1693,11 @@ int EngineImpl::frame(Target* target, int64_t presentTimeNs, bool sync,
         return r;
     }
 
+    if (index >= target->surfaces.size() || index >= target->renderDone.size() || !target->surfaces[index]) {
+        LOGE("swapchain returned unusable image %u of %zu", index, target->surfaces.size());
+        vkDestroySemaphore(fDevice, acquired, nullptr);
+        return this->failGpu(target);
+    }
     SkSurface* surface = target->surfaces[index].get();
     VkSemaphore renderDone = target->renderDone[index];
     auto presentState = skgpu::MutableTextureStates::MakeVulkan(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, fQueueFamily);

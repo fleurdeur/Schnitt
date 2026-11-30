@@ -1,8 +1,6 @@
 package app.absentmotion.ai
 
 import android.graphics.Bitmap
-import android.graphics.PointF
-import android.media.FaceDetector
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import app.absentmotion.library.openableUri
@@ -15,7 +13,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A face found in one frame, with the eye distance as a stable scale reference. */
-internal data class FaceGuide(val centreX: Float, val centreY: Float, val eyeSpacing: Float)
+internal data class FaceGuide(
+    val centreX: Float,
+    val centreY: Float,
+    val eyeSpacing: Float,
+    val foreheadY: Float = (centreY - eyeSpacing * 2.1f).coerceIn(0f, 1f),
+    val chinY: Float = (centreY + eyeSpacing * 4.7f).coerceIn(0f, 1f),
+    val faceLeft: Float = (centreX - eyeSpacing * 1.4f).coerceIn(0f, 1f),
+    val faceRight: Float = (centreX + eyeSpacing * 1.4f).coerceIn(0f, 1f),
+)
 
 internal object FaceGuides {
     suspend fun detect(context: Context, uri: String, timeMs: Int): FaceGuide? = withContext(Dispatchers.IO) {
@@ -28,9 +34,8 @@ internal object FaceGuides {
             val square = if (evenWidth != frame.width || evenHeight != frame.height) {
                 Bitmap.createBitmap(frame, 0, 0, evenWidth, evenHeight).also { frame.recycle() }
             } else frame
-            rgb = square.copy(Bitmap.Config.RGB_565, false)
-            square.recycle()
-            humanFace(rgb) ?: animeEyes(rgb)
+            rgb = square
+            FaceLandmarks.detect(context, square) ?: animeEyes(square)
         } catch (_: Exception) {
             null
         } finally {
@@ -39,19 +44,8 @@ internal object FaceGuides {
         }
     }
 
-    /** The platform frontal-face detector.  Solid on photographic faces. */
-    private fun humanFace(rgb: Bitmap): FaceGuide? {
-        val faces = arrayOfNulls<FaceDetector.Face>(1)
-        val count = FaceDetector(rgb.width, rgb.height, 1).findFaces(rgb, faces)
-        val face = faces.take(count).filterNotNull().maxByOrNull { it.confidence() } ?: return null
-        if (face.confidence() < 0.3f) return null
-        val mid = PointF()
-        face.getMidPoint(mid)
-        return FaceGuide(mid.x / rgb.width, mid.y / rgb.height, face.eyesDistance() / rgb.width)
-    }
-
     /**
-     * Fallback for anime and cartoon faces the frontal detector cannot see:
+     * Fallback for anime and cartoon faces the landmark mesh cannot read:
      * finds the two darkest compact blobs that sit symmetrically in the upper
      * part of the frame and reads them as the eyes.  Returns null when no
      * confident pair exists, never a guess.

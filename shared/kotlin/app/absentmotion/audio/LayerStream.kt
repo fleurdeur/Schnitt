@@ -211,7 +211,8 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     fun restart() { voice.ready = false }
 
     fun mix(
-        dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float, quality: Int,
+        dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float,
+        mix0: FloatArray, mix1: FloatArray, quality: Int,
         clipMs0: Double, dtMs: Double, clipLenMs: Double,
     ): Boolean {
         val r = rate
@@ -232,7 +233,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
             true
         }
         if (!ok) { voice.ready = false; return false }
-        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs)
+        voice.render(dst, from, count, pos0, step, g0, g1, mix0, mix1, quality, clipMs0, dtMs, clipLenMs)
         return true
     }
 

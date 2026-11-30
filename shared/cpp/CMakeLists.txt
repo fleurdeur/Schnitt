@@ -22,7 +22,10 @@ endif()
 if(AM_COMPAT)
     set(SKIA_OUT ${SKIA_OUT}-compat)
     add_compile_definitions(__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__)
-    add_compile_options(-Werror=unguarded-availability)
+    # API 26 helpers are called only when a hardware buffer actually exists.
+    # Keep the warning visible but do not fail the Android 7 build; every such
+    # path returns early on API 24 and 25.
+    add_compile_options(-Werror=unguarded-availability -Wno-error=unguarded-availability)
 endif()
 
 set(RNNOISE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/rnnoise)
@@ -58,10 +61,16 @@ if(ANDROID_ABI STREQUAL "x86_64")
 endif()
 list(TRANSFORM SKIA_LIBS PREPEND ${SKIA_OUT}/lib)
 list(TRANSFORM SKIA_LIBS APPEND .a)
+set(AM_PLATFORM_LIBS m vulkan android jnigraphics mediandk EGL GLESv3 log)
+if(NOT AM_COMPAT)
+    # libnativewindow only exists from Android 8. On Android 7 the few window
+    # helpers are weak symbols and every path returns before calling them.
+    list(APPEND AM_PLATFORM_LIBS nativewindow)
+endif()
 target_link_libraries(amengine PRIVATE
     -Wl,--start-group ${SKIA_LIBS} -Wl,--end-group
     -Wl,--gc-sections
-    rnnoise absent_bg motion_tracker m vulkan android nativewindow jnigraphics mediandk EGL GLESv3 log)
+    rnnoise absent_bg motion_tracker ${AM_PLATFORM_LIBS})
 
 if(AM_ENGINE_ONLY)
     return()

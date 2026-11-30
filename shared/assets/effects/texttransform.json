@@ -114,6 +114,42 @@
    "step": 0.1
   },
   {
+   "id": "stretch",
+   "label": "Stretch",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 10,
+   "step": 0.001
+  },
+  {
+   "id": "easeIn",
+   "label": "Ease In",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "easeOut",
+   "label": "Ease Out",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "overlap",
+   "label": "Overlap",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 10,
+   "step": 0.01
+  },
+  {
    "id": "opacity",
    "label": "Opacity",
    "type": "float",

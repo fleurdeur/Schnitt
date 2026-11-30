@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "معمول شدہ آفسیٹ"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "طاقت"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "اندرونی رداس"
+    },
+    "adaptive": {
+     "label": "موافق"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "لفظ",
       "سطر"
      ]
+    },
+    "stretch": {
+     "label": "اسٹریچ"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "شدت"
     },
+    "magnitude2": {
+     "label": "کراس میگنیٹیوڈ"
+    },
     "phase": {
      "label": "فیز"
     },
     "spacing": {
      "label": "اسپیسنگ"
+    },
+    "spacing2": {
+     "label": "کراس اسپیسنگ"
     },
     "speed": {
      "label": "اسپیڈ"

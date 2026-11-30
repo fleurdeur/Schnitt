@@ -2734,10 +2734,10 @@
 <string name="media_drive_add_folder">محرك أو مجلد</string>
 <string name="media_drive_cannot_open">تعذّر فتح أداة اختيار المجلد</string>
 <string name="update_notification_install">انقر لتثبيت التحديث.</string>
-<string name="update_foreground_hint">أبقِ AbsentMotion مفتوحًا حتى ينتهي التنزيل.</string>
-<string name="update_background_hint">يمكنك مغادرة AbsentMotion. سيستمر التنزيل، وسيُعلمك إشعار عندما يصبح جاهزًا للتثبيت.</string>
-<string name="update_notification_ready">‏AbsentMotion %1$s جاهز للتثبيت</string>
-<string name="update_notification_downloading">جارٍ تنزيل AbsentMotion %1$s</string>
+<string name="update_foreground_hint">أبقِ Schnitt مفتوحًا حتى ينتهي التنزيل.</string>
+<string name="update_background_hint">يمكنك مغادرة Schnitt. سيستمر التنزيل، وسيُعلمك إشعار عندما يصبح جاهزًا للتثبيت.</string>
+<string name="update_notification_ready">‏Schnitt %1$s جاهز للتثبيت</string>
+<string name="update_notification_downloading">جارٍ تنزيل Schnitt %1$s</string>
 <string name="update_channel">التحديثات</string>
 <string name="update_hide">إخفاء</string>
 </resources>

@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "Offset Ternormalisasi"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "Kekuatan"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "Radius Dalam"
+    },
+    "adaptive": {
+     "label": "Adaptif"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "Kata",
       "Baris"
      ]
+    },
+    "stretch": {
+     "label": "Regangan"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "Magnitudo"
     },
+    "magnitude2": {
+     "label": "Magnitudo silang"
+    },
     "phase": {
      "label": "Fase"
     },
     "spacing": {
      "label": "Jarak"
+    },
+    "spacing2": {
+     "label": "Jarak silang"
     },
     "speed": {
      "label": "Kecepatan"

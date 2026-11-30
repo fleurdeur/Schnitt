@@ -15,7 +15,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
-import java.nio.file.Files
 
 data class SavedTemplate(val id: String, val scene: Scene, val thumbnail: File?, val modified: Long) {
     val title: String get() = scene.title
@@ -91,7 +90,7 @@ class TemplateStore(private val root: File, private val open: (String) -> InputS
 
     private fun copyModel(folder: File, main: String, dir: File): File {
         dir.mkdirs()
-        val temp = Files.createTempDirectory(dir.toPath(), "copy-").toFile()
+        val temp = File(dir, "copy-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             folder.listFiles { f -> f.isFile }.orEmpty().forEach { part ->
                 part.inputStream().use { input -> File(temp, part.name).outputStream().use { input.copyTo(it); it.fd.sync() } }

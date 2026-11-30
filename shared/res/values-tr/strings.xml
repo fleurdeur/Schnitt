@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">Sürücü veya klasör</string>
 <string name="media_drive_cannot_open">Klasör seçici açılamadı</string>
 <string name="update_notification_install">Güncellemeyi yüklemek için dokunun.</string>
-<string name="update_foreground_hint">İndirme bitene kadar AbsentMotion\'ı açık tutun.</string>
-<string name="update_background_hint">AbsentMotion\'dan çıkabilirsiniz. İndirme devam eder ve yüklemeye hazır olduğunda bir bildirim sizi haberdar eder.</string>
-<string name="update_notification_ready">AbsentMotion %1$s yüklemeye hazır</string>
-<string name="update_notification_downloading">AbsentMotion %1$s indiriliyor</string>
+<string name="update_foreground_hint">İndirme bitene kadar Schnitt\'ı açık tutun.</string>
+<string name="update_background_hint">Schnitt\'dan çıkabilirsiniz. İndirme devam eder ve yüklemeye hazır olduğunda bir bildirim sizi haberdar eder.</string>
+<string name="update_notification_ready">Schnitt %1$s yüklemeye hazır</string>
+<string name="update_notification_downloading">Schnitt %1$s indiriliyor</string>
 <string name="update_channel">Güncellemeler</string>
 <string name="update_hide">Gizle</string>
 </resources>

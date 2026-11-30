@@ -145,11 +145,12 @@ private fun FaceGuideRow(state: EditorState, layer: Layer, definition: EffectDef
                             next = next.withEffectProperty("height", "float", formatFloats(floatArrayOf(eye * 0.62f)), current.t, current.snap)
                             next
                         } else {
-                            val top = (found.centreY - eye * 2.15f).coerceIn(0.02f, 0.7f)
-                            val bottom = (found.centreY + eye * 5.6f).coerceIn(0.32f, 0.98f)
+                            val top = (found.foreheadY - eye * 0.25f).coerceIn(0.01f, 0.75f)
+                            val bottom = (found.chinY + eye * 0.15f).coerceIn(top + 0.05f, 0.99f)
+                            val face = (found.faceRight - found.faceLeft).coerceIn(0.1f, 0.95f)
                             var next = fx.withEffectProperty("root", "point", formatFloats(floatArrayOf(found.centreX, top)), current.t, current.snap)
-                            next = next.withEffectProperty("tip", "point", formatFloats(floatArrayOf((found.centreX + eye * 0.35f).coerceIn(0f, 1f), bottom)), current.t, current.snap)
-                            next = next.withEffectProperty("width", "float", formatFloats(floatArrayOf((eye * 2.8f).coerceIn(0.15f, 0.9f))), current.t, current.snap)
+                            next = next.withEffectProperty("tip", "point", formatFloats(floatArrayOf(found.centreX, bottom)), current.t, current.snap)
+                            next = next.withEffectProperty("width", "float", formatFloats(floatArrayOf((face * 1.1f).coerceIn(0.15f, 0.95f))), current.t, current.snap)
                             next
                         }
                     }

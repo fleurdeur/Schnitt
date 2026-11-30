@@ -52,6 +52,7 @@ internal fun drawingMs(times: List<Double>, interpolation: FrameInterpolation): 
 }
 
 internal suspend fun measureVideoDraw(engine: EngineThread, scene: Scene, settings: ExportSettings): Double {
+    if (android.os.Build.VERSION.SDK_INT < 26) return 0.0
     val (width, height) = exportSize(scene, settings.shortSide, even = true)
     val frames = frameCount(scene, settings.fps)
     val buffer = HardwareBuffer.create(width, height, HardwareBuffer.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE)

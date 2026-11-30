@@ -511,7 +511,7 @@ internal object McpTools {
             val height = args.optInt("height", scene.height)
             val fps = args.optInt("fps", scene.fps)
             if (width != scene.width || height != scene.height || fps != scene.fps) {
-                state.changeSettings(width.coerceIn(16, 16384), height.coerceIn(16, 16384), fps.coerceIn(1, 240), scene.bgColor)
+                state.changeSettings(width.coerceIn(16, 16384), height.coerceIn(16, 16384), fps.coerceIn(1, 9999), scene.bgColor)
             }
             if (args.has("title")) {
                 val title = args.getString("title").take(120)

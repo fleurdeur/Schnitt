@@ -1,6 +1,7 @@
 package app.absentmotion.library
 
 import app.absentmotion.model.withSlowestSpeeds
+import app.absentmotion.compat.EffectApply
 import app.absentmotion.effects.EffectDefinition
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
@@ -151,20 +152,23 @@ class ProjectStore(private val root: File) {
     }
 
     /** Swaps unsupported imported effects for effects the user picked, keeping every property and keyframe. */
-    fun remapEffects(id: String, replacements: Map<String, String>, definitions: Map<String, EffectDefinition>): Int {
+    fun remapEffects(
+        id: String,
+        replacements: Map<String, String>,
+        definitions: Map<String, EffectDefinition>,
+        migration: app.absentmotion.compat.EffectMigration? = null,
+    ): Int {
         val current = text(id) ?: return 0
         val root = runCatching { XmlNode.parse(current, XmlNode.IMPORT_NODES) }.getOrNull() ?: return 0
         var changed = 0
         fun visit(node: XmlNode): XmlNode {
             if (node.name == "effect") {
-                val target = replacements[node["id"]] ?: return node.copy(children = node.children.map(::visit))
-                val definition = definitions[target]
-                val existing = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }.toSet()
-                val additions = definition?.params.orEmpty().filterNot { it.id in existing }.map {
-                    XmlNode("property", mapOf("name" to it.id, "type" to it.type, "value" to it.default))
-                }
+                val source = node["importedFrom"] ?: node["id"] ?: return node.copy(children = node.children.map(::visit))
+                val target = replacements[source] ?: return node.copy(children = node.children.map(::visit))
+                val definition = definitions[target] ?: return node.copy(children = node.children.map(::visit))
                 changed++
-                return node.copy(attrs = node.attrs + ("id" to target), children = node.children.map(::visit) + additions)
+                val translated = migration?.remap(node, definition) ?: EffectApply.remap(node, definition)
+                return translated.copy(children = translated.children.map(::visit))
             }
             return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))
         }
@@ -322,7 +326,13 @@ internal fun writeAtomically(target: File, text: String, sync: Boolean = true) =
             out.write(text.toByteArray())
             if (sync) out.fd.sync()
         }
-        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        if (!temp.renameTo(target)) {
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+        }
     } catch (e: java.io.IOException) {
         temp.delete()
         throw e

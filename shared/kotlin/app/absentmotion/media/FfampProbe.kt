@@ -18,7 +18,7 @@ internal data class FfampInfo(
  * still use the platform path when FFamp cannot open a file.
  */
 internal object FfampProbe {
-    val available: Boolean get() = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
+    val available: Boolean get() = Build.VERSION.SDK_INT >= 26 && Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
 
     fun enabled(context: Context): Boolean =
         available && context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("ffamp", false)

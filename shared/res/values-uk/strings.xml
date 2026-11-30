@@ -2668,10 +2668,10 @@
 <string name="media_drive_add_folder">Диск або папка</string>
 <string name="media_drive_cannot_open">Не вдалося відкрити вибір папки</string>
 <string name="update_notification_install">Торкніться, щоб установити оновлення.</string>
-<string name="update_foreground_hint">Не закривайте AbsentMotion, доки завантаження не завершиться.</string>
-<string name="update_background_hint">Можна вийти з AbsentMotion. Завантаження триватиме, а сповіщення повідомить, коли оновлення буде готове до встановлення.</string>
-<string name="update_notification_ready">AbsentMotion %1$s готове до встановлення</string>
-<string name="update_notification_downloading">Завантаження AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Не закривайте Schnitt, доки завантаження не завершиться.</string>
+<string name="update_background_hint">Можна вийти з Schnitt. Завантаження триватиме, а сповіщення повідомить, коли оновлення буде готове до встановлення.</string>
+<string name="update_notification_ready">Schnitt %1$s готове до встановлення</string>
+<string name="update_notification_downloading">Завантаження Schnitt %1$s</string>
 <string name="update_channel">Оновлення</string>
 <string name="update_hide">Сховати</string>
 </resources>

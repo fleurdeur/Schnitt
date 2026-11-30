@@ -4,6 +4,8 @@ import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.exifOrientation
 import app.absentmotion.model.fpsText
+import app.absentmotion.model.imageUris
+import app.absentmotion.model.mediaUris
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,6 +15,19 @@ class MediaDeclarationTest {
         assertEquals("29.97", fpsText(29.97f))
         assertEquals(30f, MediaDeclaration(XmlNode("media", mapOf("fps" to fpsText(30f)))).fps)
         assertEquals(null, MediaDeclaration(XmlNode("media", mapOf("fps" to "0.00"))).fps)
+    }
+
+    @Test fun mediaUrisIgnoreImageFillsAndFacePathsThatAreNotMedia() {
+        val scene = XmlNode("scene", children = listOf(
+            XmlNode("shape", linkedMapOf("fillType" to "media", "fillImage" to "used", "fillVideo" to "video")).copy(
+                children = listOf(XmlNode("media", linkedMapOf("src" to "nested-media"))),
+            ),
+            XmlNode("shape", linkedMapOf("fillType" to "color", "fillImage" to "unused-image", "fillVideo" to "unused-video")),
+            XmlNode("facepath", linkedMapOf("fillImage" to "face-image")),
+            XmlNode("group", children = listOf(XmlNode("image", linkedMapOf("src" to "direct-src")))),
+        ))
+        assertEquals(setOf("used", "video", "face-image", "direct-src"), scene.mediaUris())
+        assertEquals(setOf("used"), scene.imageUris())
     }
 
     @Test fun everyExifOrientationGivesItsTurnAndMirror() {

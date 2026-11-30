@@ -1779,6 +1779,7 @@ void DrawOne(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& 
         SkPaint layerPaint;
         layerPaint.setAlphaf(opacity);
         if (ov.blend) layerPaint.setBlendMode(ov.mode);
+        else if (spilled && !blended && opacity >= 1) layerPaint.setBlendMode(SkBlendMode::kSrc);
         else SetBlend(&layerPaint, l.blending);
         if (shadow) {
             const Edge& s = l.shadow;

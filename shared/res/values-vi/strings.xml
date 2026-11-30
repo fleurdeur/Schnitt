@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">Ổ đĩa hoặc thư mục</string>
 <string name="media_drive_cannot_open">Không mở được trình chọn thư mục</string>
 <string name="update_notification_install">Nhấn để cài đặt bản cập nhật.</string>
-<string name="update_foreground_hint">Hãy giữ AbsentMotion mở cho đến khi tải xuống xong.</string>
-<string name="update_background_hint">Bạn có thể rời AbsentMotion. Quá trình tải xuống vẫn tiếp tục và một thông báo sẽ cho bạn biết khi bản cập nhật sẵn sàng để cài đặt.</string>
-<string name="update_notification_ready">AbsentMotion %1$s đã sẵn sàng để cài đặt</string>
-<string name="update_notification_downloading">Đang tải xuống AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Hãy giữ Schnitt mở cho đến khi tải xuống xong.</string>
+<string name="update_background_hint">Bạn có thể rời Schnitt. Quá trình tải xuống vẫn tiếp tục và một thông báo sẽ cho bạn biết khi bản cập nhật sẵn sàng để cài đặt.</string>
+<string name="update_notification_ready">Schnitt %1$s đã sẵn sàng để cài đặt</string>
+<string name="update_notification_downloading">Đang tải xuống Schnitt %1$s</string>
 <string name="update_channel">Bản cập nhật</string>
 <string name="update_hide">Ẩn</string>
 </resources>

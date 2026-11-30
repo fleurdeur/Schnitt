@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "ออฟเซ็ตแบบปรับมาตรฐาน"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "ความแรง"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "รัศมีด้านใน"
+    },
+    "adaptive": {
+     "label": "ปรับอัตโนมัติ"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "คำ",
       "บรรทัด"
      ]
+    },
+    "stretch": {
+     "label": "ยืด"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "ขนาด"
     },
+    "magnitude2": {
+     "label": "ความกว้างแนวขวาง"
+    },
     "phase": {
      "label": "เฟส"
     },
     "spacing": {
      "label": "ระยะห่าง"
+    },
+    "spacing2": {
+     "label": "ระยะแนวขวาง"
     },
     "speed": {
      "label": "ความเร็ว"

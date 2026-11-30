@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">درایو یا پوشه</string>
 <string name="media_drive_cannot_open">انتخابگر پوشه باز نشد</string>
 <string name="update_notification_install">برای نصب به‌روزرسانی ضربه بزنید.</string>
-<string name="update_foreground_hint">تا پایان دانلود، AbsentMotion را باز نگه دارید.</string>
-<string name="update_background_hint">می‌توانید از AbsentMotion خارج شوید. دانلود ادامه پیدا می‌کند و وقتی برای نصب آماده شد، یک اعلان به شما خبر می‌دهد.</string>
-<string name="update_notification_ready">‏AbsentMotion %1$s آماده نصب است</string>
-<string name="update_notification_downloading">در حال دانلود AbsentMotion %1$s</string>
+<string name="update_foreground_hint">تا پایان دانلود، Schnitt را باز نگه دارید.</string>
+<string name="update_background_hint">می‌توانید از Schnitt خارج شوید. دانلود ادامه پیدا می‌کند و وقتی برای نصب آماده شد، یک اعلان به شما خبر می‌دهد.</string>
+<string name="update_notification_ready">‏Schnitt %1$s آماده نصب است</string>
+<string name="update_notification_downloading">در حال دانلود Schnitt %1$s</string>
 <string name="update_channel">به‌روزرسانی‌ها</string>
 <string name="update_hide">پنهان کردن</string>
 </resources>

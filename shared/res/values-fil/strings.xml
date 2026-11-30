@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">Drive o folder</string>
 <string name="media_drive_cannot_open">Hindi mabuksan ang pagpili ng folder</string>
 <string name="update_notification_install">I-tap para i-install ang update.</string>
-<string name="update_foreground_hint">Panatilihing bukas ang AbsentMotion hanggang matapos ang pag-download.</string>
-<string name="update_background_hint">Puwede mong iwan ang AbsentMotion. Tuloy ang pag-download, at may notification na magsasabi kapag handa na itong i-install.</string>
-<string name="update_notification_ready">Handa nang i-install ang AbsentMotion %1$s</string>
-<string name="update_notification_downloading">Dina-download ang AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Panatilihing bukas ang Schnitt hanggang matapos ang pag-download.</string>
+<string name="update_background_hint">Puwede mong iwan ang Schnitt. Tuloy ang pag-download, at may notification na magsasabi kapag handa na itong i-install.</string>
+<string name="update_notification_ready">Handa nang i-install ang Schnitt %1$s</string>
+<string name="update_notification_downloading">Dina-download ang Schnitt %1$s</string>
 <string name="update_channel">Mga update</string>
 <string name="update_hide">Itago</string>
 </resources>

@@ -39,7 +39,7 @@ internal object GitHubSource : UpdateSource {
     }
 }
 
-internal const val RELEASE_SIGNER = "5faf34792b681e8806a143e8a71c3cc550b4e5edd388ba292a46dc09cdb7e964"
+internal const val RELEASE_SIGNER = "df8c29edd8310850e2e1382aa33b3d81ba1b9f7ef79814dd59dc8fc208bad3e8"
 
 internal val STORE_INSTALLERS = setOf("com.android.vending")
 

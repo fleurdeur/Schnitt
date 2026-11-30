@@ -20,7 +20,7 @@ class AmEffectLibraryTest {
     @Test fun everyBundledDefinitionParsesWithItsRealName() {
         val words = strings()
         val files = folder.listFiles { f -> f.extension == "xml" }.orEmpty()
-        assertEquals(522, files.size)
+        assertEquals(622, files.size)
         val effects = files.map { file ->
             val parsed = AmEffectImporter.parse(file.readText(), words)
             assertNotNull(file.name, parsed)
@@ -114,8 +114,11 @@ class AmEffectLibraryTest {
             assertTrue("${effect.name} still has an unbounded float loop", !Regex("""for\s*\(\s*float""").containsMatchIn(shader))
             assertTrue("${effect.name} still has GLSL texture2D", !shader.contains("texture2D"))
             assertTrue("${effect.name} still has sampler2D", !shader.contains("sampler2D"))
+            val constants = Regex("""\bconst\s+int\s+(\w+)\s*=\s*([0-9]+)""").findAll(shader)
+                .associate { it.groupValues[1] to it.groupValues[2] }
             for (loop in Regex("""for\s*\(\s*int\s+\w+\s*=\s*[^;]+;\s*\w+\s*(?:<=|>=|<|>)\s*([^;]+);""").findAll(shader)) {
-                assertTrue("${effect.name} still has an unbounded int loop", loop.groupValues[1].trim().matches(Regex("""[0-9.]+""")))
+                val bound = loop.groupValues[1].trim()
+                assertTrue("${effect.name} still has an unbounded int loop", bound.matches(Regex("""[0-9.]+""")) || constants.containsKey(bound))
             }
             for (param in effect.params) {
                 assertTrue("${effect.name}.${param.id}", param.id.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")))
@@ -123,7 +126,7 @@ class AmEffectLibraryTest {
                 if (param.kind in setOf("float", "angle", "choice")) {
                     assertTrue("${effect.name}.${param.id} min", param.min.isFinite())
                     assertTrue("${effect.name}.${param.id} max", param.max.isFinite())
-                    assertTrue("${effect.name}.${param.id} range", param.max > param.min)
+                    assertTrue("${effect.name}.${param.id} range", if (param.kind == "choice") param.max >= param.min else param.max > param.min)
                     assertTrue("${effect.name}.${param.id} step", param.step > 0f)
                 }
             }

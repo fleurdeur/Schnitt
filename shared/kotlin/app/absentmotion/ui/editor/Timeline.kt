@@ -236,6 +236,7 @@ private val MultiBarHeight = 48.dp
 
 private val SnapZone = 8.dp
 private val SnapLine = 1.dp
+private val ScrubSnapEscape = 500.dp
 
 private const val LIFT_SCALE = 1.02f
 private const val LIFT_DIM = 0.3f
@@ -569,6 +570,24 @@ internal object TimelineMath {
         return best.takeIf { abs(frameTimeMs(it, fps) - wantedMs) <= zoneMs }
     }
 
+    fun bookmarkFrames(scene: Scene): Set<Int> = scene.bookmarks.mapTo(HashSet()) { scene.frameAt(it) }
+
+    fun scrubTarget(wantedMs: Float, bookmarks: Collection<Int>, fps: Int, zoneMs: Float, lastFrame: Int): MoveTarget {
+        val limit = lastFrame.coerceAtLeast(0)
+        val clamped = wantedMs.coerceIn(0f, frameTimeMs(limit, fps))
+        var best = -1
+        var bestGap = Float.POSITIVE_INFINITY
+        for (frame in bookmarks) {
+            if (frame !in 0..limit) continue
+            val gap = abs(frameTimeMs(frame, fps) - clamped)
+            if (gap <= zoneMs && gap < bestGap) {
+                best = frame
+                bestGap = gap
+            }
+        }
+        return if (best >= 0) MoveTarget(best, best) else MoveTarget(nearestFrame(clamped, fps).coerceIn(0, limit), null)
+    }
+
     fun moveTarget(wantedMs: Float, spanMs: Float, spanFrames: Int, targets: Collection<Int>, fps: Int, zoneMs: Float): MoveTarget {
         val snapped = listOf(0f to 0, spanMs to spanFrames).flatMap { (offsetMs, offsetFrames) ->
             targets.map { hit -> Triple(hit - offsetFrames, hit, abs(frameTimeMs(hit, fps) - wantedMs - offsetMs)) }
@@ -696,6 +715,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var scrollPx by mutableFloatStateOf(0f)
 
     private var scrubMs by mutableStateOf<Float?>(null)
+    private var scrubRawMs: Float? = null
     private var scrubFrame = 0
     private var motion: Job? = null
 
@@ -851,6 +871,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         state.playing = false
         state.frame = TimelineMath.nearestFrame(timeScale().time(x.coerceIn(headerWidth, size.width.toFloat().coerceAtLeast(headerWidth))), fps).coerceIn(0, state.scene.lastFrame)
         scrubMs = null
+        scrubRawMs = null
     }
 
     fun fit() {
@@ -1213,6 +1234,8 @@ private class TimelineView(val state: EditorState, density: Density, private val
             }
             abs(moved.x) > abs(moved.y) -> {
                 state.playing = false
+                scrubRawMs = null
+                snapTargets = if (PlatformFeatures.desktop) emptySet() else TimelineMath.bookmarkFrames(state.scene)
                 Drag.Scrub
             }
             else -> Drag.Scroll
@@ -1234,9 +1257,11 @@ private class TimelineView(val state: EditorState, density: Density, private val
     }
 
     fun endDrag(drag: Drag?, velocity: Velocity, lifted: Boolean = true) {
+        val snappedScrub = drag == Drag.Scrub && snapAt != null
         autoStop()
         limits = emptyMap()
         snapAt = null
+        scrubRawMs = null
         if (drag == Drag.Lift) drop()
         if (drag == Drag.Lift) dropMove(lifted)
         if (drag == Drag.Select) endSelect()
@@ -1248,7 +1273,9 @@ private class TimelineView(val state: EditorState, density: Density, private val
         if (drag?.edit == true) state.endGesture()
         motion = scope.launch {
             if (drag == Drag.Scroll) launch { fling(velocity.y, ::scrollBy) }
-            if (drag == Drag.Scrub) fling(velocity.x) { state.frame == scrubFrame && scrubBy(it) }
+            if (drag == Drag.Scrub && !(snappedScrub && abs(velocity.x) < ScrubSnapEscape.px)) {
+                fling(velocity.x) { state.frame == scrubFrame && scrubBy(it, snap = false) }
+            }
             settle()
         }
     }
@@ -1260,6 +1287,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
     fun followPlayback() {
         stopMotion()
         scrubMs = null
+        scrubRawMs = null
     }
 
     /** Vertical follow used by the Auto Scroll extension. It only changes the
@@ -1295,12 +1323,21 @@ private class TimelineView(val state: EditorState, density: Density, private val
         } else state.timelineZoom = (dpPerSecond * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
     }
 
-    private fun scrubBy(dx: Float): Boolean {
+    private fun scrubBy(dx: Float, snap: Boolean = !PlatformFeatures.desktop): Boolean {
         val time = timeScale()
-        val wanted = time.nowMs - dx / time.pxPerMs
-        val to = wanted.coerceIn(0f, TimelineMath.frameTimeMs(state.scene.lastFrame, fps))
-        scrubFrame = TimelineMath.nearestFrame(to, fps)
-        scrubMs = to
+        val maxMs = TimelineMath.frameTimeMs(state.scene.lastFrame, fps)
+        val wanted = (if (snap) scrubRawMs ?: time.nowMs else time.nowMs) - dx / time.pxPerMs
+        val to = wanted.coerceIn(0f, maxMs)
+        if (snap) {
+            scrubRawMs = to
+            val target = TimelineMath.scrubTarget(to, snapTargets, fps, SnapZone.px / time.pxPerMs, state.scene.lastFrame)
+            scrubFrame = target.frame
+            scrubMs = target.snap?.let { TimelineMath.frameTimeMs(it, fps) } ?: to
+            showSnap(target.snap, scrubFrame)
+        } else {
+            scrubFrame = TimelineMath.nearestFrame(to, fps)
+            scrubMs = to
+        }
         state.frame = scrubFrame
         return to == wanted
     }
@@ -2167,11 +2204,16 @@ private fun DrawScope.drawBar(outline: Path, left: Float, right: Float, top: Flo
 private fun DrawScope.drawKeyframes(frames: List<Int>, scene: Scene, selected: Boolean, frame: Int, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path, appear: Float = 1f, held: Int? = null, hoverKey: Int? = null) {
     if (frames.isEmpty()) return
     val grabbed = held?.let { h -> frames.minByOrNull { abs(it - h) } }
-    clipRect(left = max(left, 0f), right = min(right, size.width)) {
+    clipRect(0f, 0f, size.width, size.height) {
         for (keyFrame in frames) {
             val x = time.x(scene.frameStart(keyFrame).toFloat())
             if (x < -KeyHere.width.toPx() || x > size.width + KeyHere.width.toPx()) continue
-            val here = selected && (keyFrame == frame || keyFrame == grabbed)
+            // Trimmed animations keep keys outside the visible clip. They still
+            // drive the layer, so show them faintly on the selected row instead
+            // of leaving invisible diamonds that can be grabbed but not seen.
+            val inClip = x >= left && x <= right
+            if (!inClip && !selected) continue
+            val here = selected && inClip && (keyFrame == frame || keyFrame == grabbed)
             val grow = (if (selected) 0.7f + 0.3f * appear else 1f) * if (PlatformFeatures.desktop && keyFrame == hoverKey) 1.25f else 1f
             val half = (if (here) KeyHere else if (selected) KeyOther else KeyFaint).let { Offset(it.width.toPx() / 2 * grow, it.height.toPx() / 2 * grow) }
             outline.rewind()
@@ -2182,6 +2224,10 @@ private fun DrawScope.drawKeyframes(frames: List<Int>, scene: Scene, selected: B
             outline.close()
             if (!selected) {
                 drawPath(outline, Color.White.copy(alpha = 0.7f))
+                continue
+            }
+            if (!inClip) {
+                drawPath(outline, Color.White.copy(alpha = 0.28f), style = Stroke(1.2.dp.toPx()))
                 continue
             }
             if (here) drawPath(outline, Am.Accent, style = Stroke(3.55.dp.toPx()))

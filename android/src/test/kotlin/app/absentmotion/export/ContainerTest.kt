@@ -83,20 +83,46 @@ class ContainerTest {
             assertEquals(3, seekTargets.size)
             val clusters = top.filter { it.id == 0x1F43B675L }
             assertEquals(3, clusters.size)
-            assertEquals(listOf(0L, 1000L, 2000L), clusters.map { c -> r.uint(r.children(c).first { it.id == 0xE7L }) })
+            assertEquals(listOf(0L, 10_000L, 20_000L), clusters.map { c -> r.uint(r.children(c).first { it.id == 0xE7L }) })
             val cues = r.children(top.first { it.id == 0x1C53BB6BL })
             assertEquals(clusters.map { (it.start - segment.dataStart).toLong() }, cues.map { cue -> r.uint(r.children(r.children(cue)[1])[1]) })
             val info = r.children(top[2])
             val duration = info.first { it.id == 0x4489L }
-            assertEquals(3000.0, ByteBuffer.wrap(r.data, duration.dataStart, 8).double, 1.0)
+            assertEquals(30_000.0, ByteBuffer.wrap(r.data, duration.dataStart, 8).double, 10.0)
             val blocks = r.children(clusters[1]).filter { it.id == 0xA3L }
             assertEquals(60, blocks.size)
             val second = blocks[1]
             assertEquals(0x82, r.data[second.dataStart].toInt() and 0xFF)
-            assertEquals(5, ByteBuffer.wrap(r.data, second.dataStart + 1, 2).short.toInt())
+            assertEquals(50, ByteBuffer.wrap(r.data, second.dataStart + 1, 2).short.toInt())
             val tracks = r.children(top[3])
             val audio = r.children(tracks[1])
             assertEquals(46_439_909L, r.uint(audio.first { it.id == 0x56AAL }))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun highFrameRateMatroskaUsesFineTicks() {
+        val file = File.createTempFile("writer-fast", ".mkv")
+        try {
+            RandomAccessFile(file, "rw").use { raf ->
+                val writer = MatroskaWriter(raf.channel)
+                writer.start(listOf(MatroskaWriter.Track(true, "V_MPEG4/ISO/AVC", byteArrayOf(1), 320, 240, frameDurationNs(120))))
+                for (k in 0 until 120) writer.write(0, ByteArray(4) { k.toByte() }, k * 1_000_000L / 120, k == 0)
+                writer.finish()
+            }
+            val r = Reader(file.readBytes())
+            val header = r.element(0)
+            val segment = r.element((header.dataStart + header.size).toInt())
+            val top = r.children(segment)
+            val info = r.children(top.first { it.id == 0x1549A966L })
+            assertEquals(10_000L, r.uint(info.first { it.id == 0x2AD7B1L }))
+            val cluster = top.first { it.id == 0x1F43B675L }
+            val blocks = r.children(cluster).filter { it.id == 0xA3L }
+            // 1/120 s is 833.33 ticks at 10 us; it must not snap to 830/840.
+            assertEquals(0, ByteBuffer.wrap(r.data, blocks[0].dataStart + 1, 2).short.toInt())
+            assertEquals(833, ByteBuffer.wrap(r.data, blocks[1].dataStart + 1, 2).short.toInt())
+            assertEquals(1667, ByteBuffer.wrap(r.data, blocks[2].dataStart + 1, 2).short.toInt())
         } finally {
             file.delete()
         }

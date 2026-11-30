@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "স্বাভাবিক অফসেট"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "তীব্রতা"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "ভেতরের রেডিয়াস"
+    },
+    "adaptive": {
+     "label": "অভিযোজিত"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "শব্দ",
       "লাইন"
      ]
+    },
+    "stretch": {
+     "label": "স্ট্রেচ"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "ম্যাগনিটিউড"
     },
+    "magnitude2": {
+     "label": "ক্রস ম্যাগনিটিউড"
+    },
     "phase": {
      "label": "ফেজ"
     },
     "spacing": {
      "label": "স্পেসিং"
+    },
+    "spacing2": {
+     "label": "ক্রস স্পেসিং"
     },
     "speed": {
      "label": "স্পিড"

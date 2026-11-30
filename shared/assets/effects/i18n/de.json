@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "Normalisierter Versatz"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "Stärke"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "Innenradius"
+    },
+    "adaptive": {
+     "label": "Adaptiv"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "Wort",
       "Zeile"
      ]
+    },
+    "stretch": {
+     "label": "Strecken"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "Ausmaß"
     },
+    "magnitude2": {
+     "label": "Kreuzstärke"
+    },
     "phase": {
      "label": "Phase"
     },
     "spacing": {
      "label": "Abstand"
+    },
+    "spacing2": {
+     "label": "Kreuzabstand"
     },
     "speed": {
      "label": "Geschwindigkeit"

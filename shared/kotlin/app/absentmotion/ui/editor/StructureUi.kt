@@ -64,6 +64,9 @@ import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.StylePart
 import app.absentmotion.editor.copiedLayerForStyle
 import app.absentmotion.editor.pasteStyleOnChosen
+import app.absentmotion.editor.pasteLayer
+import app.absentmotion.editor.canPaste
+import app.absentmotion.editor.pasteCount
 import app.absentmotion.editor.removeAudioOfChosen
 import app.absentmotion.editor.addCamera
 import app.absentmotion.editor.addLight
@@ -73,7 +76,6 @@ import app.absentmotion.editor.addNull
 import app.absentmotion.editor.alignSelection
 import app.absentmotion.editor.distributeSelection
 import app.absentmotion.editor.groupLayersCentred
-import app.absentmotion.editor.pasteStyle
 import app.absentmotion.editor.setParent
 import app.absentmotion.editor.setParentOfChosen
 import app.absentmotion.editor.unparentChildrenOf
@@ -308,6 +310,7 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
         val context = LocalContext.current
         val copied = EffectClipboard.effects
         var moreMenu by remember { mutableStateOf(false) }
+        var styleOpen by remember { mutableStateOf(false) }
         Box(Modifier.width(cell).fillMaxHeight()) {
             BarButton(PanelIcons.More, stringResource(R.string.structure_more_actions), Modifier.fillMaxSize(), layers.isNotEmpty()) { moreMenu = true }
             Presence(moreMenu) {
@@ -320,6 +323,11 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                         state.effectCategory = null
                         state.effectTargets = layers.map { it.id }.toSet()
                         state.effectBrowserOpen = true
+                    }
+                    val pasteN = maxOf(1, state.pasteCount)
+                    MenuRow(pluralStringResource(R.plurals.menu_paste_layers, pasteN, pasteN.toString()), enabled = state.canPaste, icon = ChromeIcons.Paste) {
+                        moreMenu = false
+                        state.pasteLayer()
                     }
                     MenuRow(stringResource(R.string.effects_paste_all), enabled = copied.isNotEmpty(), subText = note) {
                         moreMenu = false
@@ -342,9 +350,9 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                         moreMenu = false
                         styleToast(context, state.pasteStyleOnChosen(setOf(part)))
                     }
-                    MenuRow(stringResource(R.string.structure_paste_style), enabled = style) {
+                    MenuRow(stringResource(R.string.structure_paste_style), enabled = style, trailing = ChromeIcons.ChevronRight) {
                         moreMenu = false
-                        styleToast(context, state.pasteStyleOnChosen(StylePart.entries.toSet()))
+                        styleOpen = true
                     }
                     MenuRow(stringResource(R.string.structure_remove_audio_all), enabled = layers.any { it.mediaFill?.video == true }) {
                         moreMenu = false
@@ -353,6 +361,7 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                     }
                 }
             }
+            if (styleOpen) PasteStyleMenu(state) { styleOpen = false }
         }
         BarButton(if (end) ChromeIcons.SkipForward else ChromeIcons.SkipBack, stringResource(if (end) R.string.structure_move_ends else R.string.structure_move_starts), Modifier.width(cell).fillMaxHeight(), layers.isNotEmpty()) {
             state.moveClipEdges(end, false)
@@ -385,7 +394,8 @@ private val AlignNames = listOf(
 
 internal val PasteLabels = mapOf(
     StylePart.ColorFill to R.string.structure_paste_fill_color, StylePart.BorderShadow to R.string.structure_paste_border_shadow,
-    StylePart.Blending to R.string.structure_paste_blending,
+    StylePart.Blending to R.string.structure_paste_blending, StylePart.Effects to R.string.structure_paste_effects,
+    StylePart.Animations to R.string.structure_paste_animations,
 )
 
 @Composable
@@ -517,7 +527,7 @@ internal fun MultiParentMenu(state: EditorState, below: Boolean = false, onDismi
 internal fun PasteStyleMenu(state: EditorState, onDismiss: () -> Unit) {
     val parts = StylePart.entries
     ChoiceList(parts.map { stringResource(PasteLabels.getValue(it)) } + stringResource(R.string.structure_paste_style), onDismiss) { i ->
-        state.pasteStyle(if (i < parts.size) setOf(parts[i]) else parts.toSet())
+        state.pasteStyleOnChosen(if (i < parts.size) setOf(parts[i]) else parts.toSet())
     }
 }
 

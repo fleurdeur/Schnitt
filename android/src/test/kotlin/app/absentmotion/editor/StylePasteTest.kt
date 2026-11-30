@@ -28,6 +28,22 @@ class StylePasteTest {
         assertEquals("12,34,0", out.node.child("transform")?.child("location")?.get("value"))
     }
 
+    @Test fun effectsAndAnimationsPasteWithoutTouchingOtherParts() {
+        val source = shapeLayer(attrs = mapOf("genIn" to MotionRecord(false, "fade", 450).toString(), "genOut" to MotionRecord(false, "slide", 300).toString()),
+            children = listOf(XmlNode("effect", mapOf("id" to "blur", "name" to "Blur"))))
+        val target = shapeLayer(children = listOf(XmlNode("effect", mapOf("id" to "sharpen", "name" to "Sharpen"))))
+        val scene = Scene.create("p", 100, 100, 30, 0).add(target)
+        val effects = scene.withPastedStyle(1, 0, source, emptyList(), setOf(StylePart.Effects)).layer(1)!!
+        assertEquals(listOf("blur"), effects.node.children.filter { it.name == "effect" }.map { it["id"] })
+        assertNull(effects.node["genIn"])
+        val animations = scene.withPastedStyle(1, 0, source, emptyList(), setOf(StylePart.Animations)).layer(1)!!
+        assertEquals(source.node["genIn"], animations.node["genIn"])
+        assertEquals(source.node["genOut"], animations.node["genOut"])
+        assertEquals(listOf("sharpen"), animations.node.children.filter { it.name == "effect" }.map { it["id"] })
+        val stale = Scene.create("p", 100, 100, 30, 0).add(shapeLayer(attrs = mapOf("genLoop" to MotionRecord(false, "pulse", 200).toString())))
+        assertNull(stale.withPastedStyle(1, 0, shapeLayer(), emptyList(), setOf(StylePart.Animations)).layer(1)!!.node["genLoop"])
+    }
+
     @Test fun fillPasteLeavesAudioAndGroupTimingAlone() {
         val audio = Layer(XmlNode("audio", mapOf("id" to "1", "startTime" to "0", "endTime" to "999", "src" to "file:///a.wav", "inTime" to "200", "speed" to "2"), listOf(XmlNode("gain", mapOf("value" to "0.3")))))
         val scene = Scene.create("p", 100, 100, 30, 0).add(audio)

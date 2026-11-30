@@ -7,6 +7,8 @@ import app.absentmotion.effects.EffectParam
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.formatFloats
+import app.absentmotion.model.withNormalizedAlightKeyTimes
+import app.absentmotion.model.withRestoredAlightKeyTimes
 import app.absentmotion.model.formatColor
 import app.absentmotion.model.keyframes
 import app.absentmotion.model.valueAt
@@ -46,6 +48,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         val wrap: Float = 0f,
         val min: Float = -Float.MAX_VALUE,
         val max: Float = Float.MAX_VALUE,
+        val slot: Int = -1,
         val values: Map<String, Float> = emptyMap(),
         val neutral: String? = null,
         val component: Int = -1,
@@ -60,6 +63,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         val signs: List<Float> = emptyList(),
         val pre: List<Float> = emptyList(),
         val vector: String? = null,
+        val mirror: String? = null,
     )
 
     class Turn(val quat: String, val spin: String, val to: List<String>)
@@ -67,7 +71,17 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
     class Rule(val to: String, val params: Map<String, List<Conversion?>>, val set: Map<String, String>, val onlyWith: String? = null, val turn: Turn? = null)
 
     /** One effect or setting group that needs the user's decision after import. */
-    data class Gap(val id: String, val label: String, val properties: List<String>) : Serializable
+    data class Gap(
+        val id: String,
+        val label: String,
+        val properties: List<String>,
+        /** True when the whole effect was missing, not only some of its settings. */
+        val missing: Boolean = false,
+        /** Native effects that look closest, best first. */
+        val suggestions: List<String> = emptyList(),
+        /** Effect the importer used as a temporary stand-in, if any. */
+        val mappedTo: String? = null,
+    ) : Serializable
 
     data class Result(val scene: Scene, val converted: Map<String, Int>, val dropped: Set<String>, val gaps: List<Gap> = emptyList()) {
         val changed: Boolean get() = converted.isNotEmpty()
@@ -85,6 +99,8 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         val converted = linkedMapOf<String, Int>()
         val dropped = sortedSetOf<String>()
         val gaps = linkedMapOf<String, MutableSet<String>>()
+        data class Missing(val source: String, val properties: List<String>, val suggestions: List<String>, val mappedTo: String?)
+        val missingEffects = linkedMapOf<String, Missing>()
         fun noteGap(node: XmlNode, properties: Collection<String>) {
             val id = node["id"] ?: return
             gaps.getOrPut(id) { linkedSetOf() }.addAll(properties)
@@ -116,17 +132,22 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                 it.key.startsWith("am-") || it.external
             } else null
             if (nativeAm != null) return align(node, nativeAm)
-            val alightId = node["id"]?.startsWith("com.alightcreative.") == true
-            if (node.name == "effect" && alightId && catalog.definitions.none { it.id == node["id"] }) {
-                val matched = fallback(node)
-                if (matched != null) {
-                    converted.merge("${node["id"]!!.substringAfterLast('.')} → ${matched.effect.name}", 1, Int::plus)
-                    matched.dropped.forEach { dropped += "${matched.effect.name}: $it" }
-                    if (matched.dropped.isNotEmpty()) noteGap(node, matched.dropped)
-                    return matched.node
-                }
-                dropped += "Unsupported effect: ${node["id"]}"
-                noteGap(node, node.children.filter { it.name == "property" }.mapNotNull { it["name"] })
+            val id = node["id"]
+            // An unsupported effect is marked with importedFrom when it is first
+            // reported. On a second pass it is already the user's pending choice,
+            // so report it once instead of dropping it again.
+            val unknown = node.name == "effect" && node["importedFrom"].isNullOrBlank() && !id.isNullOrBlank() &&
+                catalog.definitions.none { it.id == id } && definitionsById[id] == null
+            if (unknown) {
+                val source = id
+                val props = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }
+                val suggestions = suggestions(node).map { it.id }
+                // Never replace a missing effect with a guess. The import report
+                // asks the user to choose one of these suggestions, and the
+                // remap keeps every property, colour and keyframe from the source.
+                missingEffects[source] = Missing(source, props, suggestions, null)
+                dropped += "Unsupported effect: $source"
+                return node.copy(attrs = node.attrs + ("importedFrom" to source))
             }
             val inner = if (node.name in Scene.LAYER_TAGS) layerDims(node, dims) else dims
             return if (node.children.isEmpty()) node else node.copy(children = node.children.map { visit(it, inner) })
@@ -136,12 +157,21 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         var root = visit(scene.node, floatArrayOf(w, h, 0f, w, h))
         val foreign = root["am"]?.startsWith("com.alightcreative") == true
         if (foreign) {
+            // Importer's bulk path constructs Scene(root) directly, so parse()
+            // may not have marked key times or repaired an older import yet.
+            root = when (root["alightKeyTimes"]) {
+                null -> root.withNormalizedAlightKeyTimes()
+                "normalized" -> root.withRestoredAlightKeyTimes()
+                else -> root
+            }
             root = alightPivots(root)
             root = normalizeGroups(root, root["width"]?.toIntOrNull() ?: 1080, root["height"]?.toIntOrNull() ?: 1080)
             root = root.copy(attrs = root.attrs + ("am" to "app.absentmotion"), children = root.children.map(::squaredBlendOpacity))
         }
-        val gapsOut = gaps.map { (id, props) -> Gap(id, id.substringAfterLast('.').replace('-', ' '), props.toList()) }
-        return Result(if (converted.isEmpty() && !renamed && !foreign) scene else Scene(root), converted, dropped, gapsOut)
+        val label = { id: String -> id.substringAfterLast('.').replace('-', ' ') }
+        val gapsOut = missingEffects.values.map { Gap(it.source, label(it.source), it.properties, missing = true, suggestions = it.suggestions, mappedTo = it.mappedTo) } +
+            gaps.filterKeys { it !in missingEffects }.map { (id, props) -> Gap(id, label(id), props.toList()) }
+        return Result(if (root === scene.node && converted.isEmpty() && !renamed && !foreign) scene else Scene(root), converted, dropped, gapsOut)
     }
 
 
@@ -247,16 +277,15 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
      * has a compatible counterpart is kept, including its keyframes, instead
      * of throwing the animation away.
      */
-    private fun fallback(node: XmlNode): FallbackMatch? {
-        val rawId = node["id"] ?: return null
+    private fun ranked(node: XmlNode): List<Pair<EffectDefinition, Float>> {
+        val rawId = node["id"] ?: return emptyList()
         val id = rawId.substringAfterLast('.')
         val props = node.children.filter { it.name == "property" && it["name"] != null }.distinctBy { it["name"] }
-        if (props.isEmpty()) return null
-        val names = props.mapNotNull { it["name"] }.toSet()
+        if (props.isEmpty()) return emptyList()
         val idTokens = tokens(id + " " + (node["name"] ?: ""))
         val families = familyWords.filter { it in idTokens }.toSet()
         val candidates = catalog.definitions.filter { it.available && it.id != rawId }
-        val scored = candidates.map { d ->
+        return candidates.map { d ->
             val targetIds = d.params.map { it.id }.toSet()
             val exact = props.count { it["name"] in targetIds }
             val normalized = props.count { p -> targetIds.any { sameParam(it, p["name"]!!) } }
@@ -267,8 +296,17 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             val family = families.count { it in targetTokens }
             val sizePenalty = abs(d.params.size - props.size) * 0.15f
             d to (exact * 10f + normalized * 5f + overlap * 4f + jaccard * 8f + family * 3f - sizePenalty)
-        }.filter { it.second > 0f }
-        val best = scored.maxByOrNull { it.second } ?: return null
+        }.filter { it.second > 0f }.sortedByDescending { it.second }
+    }
+
+    private fun suggestions(node: XmlNode): List<EffectDefinition> =
+        ranked(node).take(5).map { it.first }
+
+    private fun fallback(node: XmlNode): FallbackMatch? {
+        val rawId = node["id"] ?: return null
+        val props = node.children.filter { it.name == "property" && it["name"] != null }.distinctBy { it["name"] }
+        if (props.isEmpty()) return null
+        val best = ranked(node).firstOrNull() ?: return null
         // A family word alone is not enough: rewiring a layer effect to an
         // unrelated control set is what makes imported layers jump or turn
         // into a different look. Require at least one matching parameter or a
@@ -287,9 +325,10 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                 ?: byShape(prop, chosen, used, props)
             if (target == null) {
                 // Keep the source property verbatim even when this app has no
-                // control for it. Dropping it also dropped every keyframe on
-                // that row, which is what made imported animations look static.
-                if (prop.children.any { it.name == "kf" }) unmapped += prop
+                // control for it. Dropping it also reset its value and every
+                // keyframe on that row, which is what made imported animations
+                // look static or empty.
+                unmapped += prop
                 dropped += name
                 null
             } else {
@@ -429,16 +468,32 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
     private fun sizeOf(layer: XmlNode): FloatArray? = layer.children.firstOrNull { it.name == "property" && it["name"] == "size" }?.valueAt(0f)
         ?.split(',')?.mapNotNull { it.trim().finiteFloat() }?.takeIf { it.size >= 2 && it[0] > 0f && it[1] > 0f }?.let { floatArrayOf(2 * it[0], 2 * it[1]) }
 
+    /** Re-applies a known Alight mapping when the user replaces an effect
+     *  after import. This carries values, keyframes and easing instead of
+     *  matching only target names. */
+    fun remap(effect: XmlNode, target: EffectDefinition): XmlNode {
+        val id = effect["importedFrom"] ?: effect["id"] ?: return EffectApply.remap(effect, target)
+        val rule = rules[id] ?: rules[id.removePrefix("absent.")]
+        if (rule == null || rule.to != target.key) return EffectApply.remap(effect, target)
+        return convert(effect, rule, target, true, floatArrayOf(1920f, 1080f, 1920f, 1080f)) { }
+    }
+
     private fun convert(effect: XmlNode, rule: Rule, own: EffectDefinition, keep: Boolean, dims: FloatArray, drop: (String) -> Unit): XmlNode {
         val made = linkedMapOf<String, XmlNode>()
         val others = ArrayList<XmlNode>()
         val gates = rule.params.values.flatten().mapNotNull { it?.gate }.toSet()
         val turn = rule.turn?.takeIf { t -> t.to.all { id -> own.params.any { it.id == id } } }
+        // A few Alight effects describe a point as separate cx/cy controls.
+        // Their conversions both target the same vec2 parameter, so keeping a
+        // map keyed only by target id would let the second value overwrite the
+        // first (and throw away its keyframes). Collect the components first.
+        val pointSlots = linkedMapOf<String, Array<SlotValue?>>()
         for (child in effect.children) {
             val name = child["name"]
             if (child.name != "property" || name == null) { others += child; continue }
             if (name in gates || (turn != null && (name == turn.quat || name == turn.spin))) continue
             val conversions = rule.params[name]
+                ?: rule.params.entries.firstOrNull { sameParam(it.key, name) }?.value
             if (conversions == null) {
                 // Keep same-named controls even when the curated rule did not
                 // list them, and keep the original property verbatim when the
@@ -449,10 +504,13 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                 if (auto != null) {
                     made.putIfAbsent(auto.id, property(child, auto.id, auto.type) { text -> convertFor(auto, child, text) })
                 } else {
-                    // Keep animated source rows even when this build has no
-                    // matching control yet. Their keyframes survive a re-export
-                    // and a later importer can still read them.
-                    if (child.children.any { it.name == "kf" }) others += child
+                    // Keep every source row, including its keyframes and
+                    // easing, even when this build has no control for it yet.
+                    // Dropping non-animated rows silently reset settings such
+                    // as blur iterations and text-transform easing. The row is
+                    // still reported so the effect can be replaced, but the
+                    // project file never loses the original value.
+                    others += child
                     drop(name)
                 }
                 continue
@@ -465,18 +523,39 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                     val shift = c.plus?.let { other -> effect.children.firstOrNull { it.name == "property" && it["name"] == other }?.valueAt(0f)?.finiteFloat() } ?: 0f
                     val off = c.gate?.let { gate -> effect.children.firstOrNull { it.name == "property" && it["name"] == gate }?.valueAt(0f)?.trim() != "true" } ?: false
                     val reference = c.vector?.let { name -> effect.children.firstOrNull { it.name == "property" && it["name"] == name } }
-                    made[param.id] = if (off) XmlNode("property", mapOf("name" to param.id, "type" to param.type, "value" to "#00000000"))
-                        else if (param.kind == "color") property(child, param.id, param.type) { text, _ ->
-                            importedColor(text) ?: param.default
+                    if (param.kind == "point" && c.slot >= 0) {
+                        val slots = pointSlots.getOrPut(param.id) { arrayOfNulls(2) }
+                        if (c.slot < slots.size) slots[c.slot] = SlotValue(child, c, shift)
+                    } else {
+                        made[param.id] = if (off) XmlNode("property", mapOf("name" to param.id, "type" to param.type, "value" to "#00000000"))
+                            else if (param.kind == "color") property(child, param.id, param.type) { text, _ ->
+                                importedColor(text) ?: param.default
+                            }
+                            else property(child, param.id, param.type) { text, at ->
+                                convertValue(text, c, if (c.component >= 0) c.component else if (split && c.take == 0) i else -1, shift, dims,
+                                    reference?.valueAt(at)?.finiteFloat())
+                            }
+                        // A legacy Alight control may drive two native controls
+                        // (for example one displacement channel used for both
+                        // axes). Mirror the exact animated values instead of
+                        // guessing one axis.
+                        c.mirror?.let { other ->
+                            own.params.firstOrNull { it.id == other }?.let { target ->
+                                made[target.id] = property(child, target.id, target.type) { text, at ->
+                                    convertValue(text, c, if (c.component >= 0) c.component else if (split && c.take == 0) i else -1, shift, dims,
+                                        reference?.valueAt(at)?.finiteFloat())
+                                }
+                            }
                         }
-                        else property(child, param.id, param.type) { text, at ->
-                            convertValue(text, c, if (c.component >= 0) c.component else if (split && c.take == 0) i else -1, shift, dims,
-                                reference?.valueAt(at)?.finiteFloat())
-                        }
+                    }
                 } else if (c?.neutral == null || values(child).any { !same(if (split) it.split(',').getOrElse(i) { "" } else it, c.neutral) }) {
                     drop(if (split) "$name (${i + 1})" else name)
                 }
             }
+        }
+        for ((id, slots) in pointSlots) {
+            val param = own.params.firstOrNull { it.id == id } ?: continue
+            made[id] = pointProperty(param, slots, dims)
         }
         if (turn != null) {
             val quat = effect.children.firstOrNull { it.name == "property" && it["name"] == turn.quat }
@@ -494,6 +573,37 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
                 ?: if (!keep && p.missingDefault != p.default) XmlNode("property", mapOf("name" to p.id, "type" to p.type, "value" to p.default)) else null
         }
         return effect.copy(attrs = effect.attrs + ("id" to own.id), children = ordered + others)
+    }
+
+    private data class SlotValue(val node: XmlNode, val conversion: Conversion, val shift: Float)
+
+    /** Builds one vec2 control from separate Alight components (for example
+     *  lens blur's cx and cy). Keyframes from both components are merged so an
+     *  animated centre stays animated in both axes. */
+    private fun pointProperty(param: EffectParam, slots: Array<SlotValue?>, dims: FloatArray): XmlNode {
+        val parts = slots.toList()
+        val fallback = param.default.split(',').mapNotNull { it.trim().finiteFloat() }
+        fun component(slot: Int, at: Float): Float {
+            val part = parts.getOrNull(slot) ?: return fallback.getOrElse(slot) { 0f }
+            val value = convertValue(part.node.valueAt(at).orEmpty(), part.conversion, 0, part.shift, dims)
+            return value.split(',').firstOrNull()?.trim()?.finiteFloat() ?: fallback.getOrElse(slot) { 0f }
+        }
+        val times = parts.filterNotNull().flatMap { part -> part.node.children.filter { it.name == "kf" }.mapNotNull { it["t"]?.finiteFloat() } }
+            .distinct().sorted()
+        if (times.isEmpty()) {
+            return XmlNode("property", mapOf("name" to param.id, "type" to param.type,
+                "value" to formatFloats(floatArrayOf(component(0, 0f), component(1, 0f)))))
+        }
+        fun easing(at: Float): String? = parts.filterNotNull().firstNotNullOfOrNull { part ->
+            part.node.children.firstOrNull { it.name == "kf" && it["t"]?.finiteFloat() == at }?.get("e")
+        }
+        val keys = times.map { at ->
+            XmlNode("kf", linkedMapOf("t" to String.format(Locale.US, "%.6f", at),
+                "v" to formatFloats(floatArrayOf(component(0, at), component(1, at)))).also { attrs ->
+                easing(at)?.takeIf { it.isNotBlank() }?.let { attrs["e"] = it }
+            })
+        }
+        return XmlNode("property", mapOf("name" to param.id, "type" to param.type), keys)
     }
 
     /** Keeps every imported property and its keyframes while matching the
@@ -615,6 +725,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             json.optDouble("wrap", 0.0).toFloat(),
             json.optDouble("min", -Float.MAX_VALUE.toDouble()).toFloat(),
             json.optDouble("max", Float.MAX_VALUE.toDouble()).toFloat(),
+            json.optInt("slot", -1),
             json.optJSONObject("values")?.let { v -> v.keys().asSequence().associateWith { v.getDouble(it).toFloat() } }.orEmpty(),
             json.opt("neutral")?.toString(),
             json.optInt("component", -1),
@@ -629,6 +740,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             json.optJSONArray("signs")?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty(),
             json.optJSONArray("pre")?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty(),
             json.optString("vector").takeIf { it.isNotEmpty() },
+            json.optString("mirror").takeIf { it.isNotEmpty() },
         )
     }
 }

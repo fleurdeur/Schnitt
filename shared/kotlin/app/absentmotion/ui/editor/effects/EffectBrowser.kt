@@ -232,7 +232,8 @@ private fun BrowserBody(state: EditorState) {
     fun editAudio(index: Int) {
         state.audioFxFocus = index
         state.panel = EditorPanel.Tools
-        state.volumeOpen = true
+        state.volumeOpen = false
+        state.audioFxOpen = true
         close()
     }
     fun addAudio(kind: FxKind) {

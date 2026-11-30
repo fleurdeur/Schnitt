@@ -45,7 +45,7 @@ class ImportReportTest {
         assertEquals(1, store.remapEffects("p1", mapOf("com.example.missing" to blur.id), mapOf(blur.id to blur)))
         val changed = store.text("p1")!!
         assertEquals(true, changed.contains("id=\"${blur.id}\""))
-        assertEquals(true, changed.contains("name=\"amount\""))
-        assertEquals(true, changed.contains("<kf t=\"1\" v=\"0.8\""))
+        assertEquals(true, changed.contains("name=\"strength\""))
+        assertEquals(true, changed.contains("<kf t=\"1\" v=\"0.800000\""))
     }
 }

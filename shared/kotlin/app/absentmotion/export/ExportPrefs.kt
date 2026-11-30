@@ -27,6 +27,7 @@ internal fun settingsToJson(s: ExportSettings): JSONObject = JSONObject()
     .put("interpolation", s.interpolation.name).put("container", s.container.name).put("audioFormat", s.audioFormat.name)
     .put("audioCodec", s.audio.codec.name).put("audioKbps", s.audio.bitrateKbps).put("audioRate", s.audio.sampleRate)
     .put("audioChannels", s.audio.channels).put("interpolationLevel", s.interpolationLevel.name).put("motionBlur", s.motionBlur.name)
+    .put("rateMode", s.rateMode.name).put("bitsPerPixel", s.bitsPerPixel.toDouble()).put("bitrateMbps", s.bitrateMbps)
 
 internal fun settingsFromJson(o: JSONObject, fallback: ExportSettings): ExportSettings {
     fun <E : Enum<E>> pick(key: String, values: List<E>, default: E): E = values.firstOrNull { it.name == o.optString(key) } ?: default
@@ -50,5 +51,8 @@ internal fun settingsFromJson(o: JSONObject, fallback: ExportSettings): ExportSe
         pick("audioFormat", AudioFormat.entries, fallback.audioFormat),
         pick("interpolationLevel", SmoothLevel.entries, fallback.interpolationLevel),
         pick("motionBlur", MotionBlur.entries, fallback.motionBlur),
+        pick("rateMode", RateMode.entries, fallback.rateMode),
+        o.optDouble("bitsPerPixel", fallback.bitsPerPixel.toDouble()).toFloat().takeIf { it.isFinite() && it in 0.001f..16f } ?: fallback.bitsPerPixel,
+        o.optInt("bitrateMbps", fallback.bitrateMbps).coerceIn(1, MaxBitrateMbps),
     ).fixedFormat()
 }

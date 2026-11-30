@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.engine.EngineThread
-import app.absentmotion.engine.PreviewView
 import app.absentmotion.library.ProjectStore
 import app.absentmotion.library.ImportReport
 import app.absentmotion.media.mediaDeclaration
@@ -129,9 +128,9 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
             pos = next
         }
     }
-    val fit = if (box.width == 0) 1f else min(box.width.toFloat() / working.width.coerceAtLeast(1), box.height.toFloat() / working.height.coerceAtLeast(1))
-    LaunchedEffect(fit, pos, working, box) {
-        if (box.width > 0) engine.setView(PreviewView(pos, fit, (box.width - working.width * fit) / 2, (box.height - working.height * fit) / 2, 0, -1))
+    val divisor = templatePreviewDivisor(working, box)
+    LaunchedEffect(pos, working, box, divisor) {
+        templatePreviewView(working, box, pos, divisor)?.let(engine::setView)
     }
 
     fun timecode(ms: Int) = TimelineMath.timecode((ms * template.fps / 1000f).roundToInt(), template.fps)
@@ -170,7 +169,7 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(10.dp)) {
                     Box(Modifier.fillMaxWidth().height(232.dp).clip(RoundedCornerShape(11.dp)).background(Am.PreviewBg).onSizeChanged { box = it }
                         .clickable { playing = !playing }) {
-                        SceneSurface(engine, 1, box, Modifier.fillMaxSize())
+                        SceneSurface(engine, divisor, box, Modifier.fillMaxSize())
                         if (!playing) Box(Modifier.align(Alignment.Center).size(54.dp).clip(CircleShape).background(Color(0x66000000)), Alignment.Center) {
                             androidx.compose.material3.Icon(ChromeIcons.Play, null, Modifier.size(30.dp), tint = Color.White)
                         }
@@ -226,7 +225,7 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
                     val known = catalog
                     val unsupported = effectIds.filter { id -> known != null && known.find(id)?.available != true }
                     if (unsupported.isNotEmpty()) TextButton({ remapping = ImportReport(projectId, template.title, false, emptyList(), gaps = unsupported.map {
-                        app.absentmotion.compat.EffectMigration.Gap(it, it.substringAfterLast('.').replace('-', ' '), emptyList())
+                        app.absentmotion.compat.EffectMigration.Gap(it, it.substringAfterLast('.').replace('-', ' '), emptyList(), missing = true)
                     }) }) { Text(stringResource(R.string.effect_remap_title), color = Am.Accent, fontSize = 12.sp) }
                     Text("${effectIds.size} total", color = Am.HomeDim, fontSize = 11.sp)
                 }
@@ -255,7 +254,7 @@ fun ProjectPreviewScreen(store: ProjectStore, engine: EngineThread, projectId: S
         }
     }
     }
-    remapping?.let { report ->
+    remapping?.takeIf { report -> report.gaps.any { it.missing } }?.let { report ->
         EffectRemapDialog(store, report, onDone = { changed ->
             remapping = null
             if (changed > 0) { revision++; Toast.makeText(context, context.getString(R.string.effect_remap_applied), Toast.LENGTH_SHORT).show() }

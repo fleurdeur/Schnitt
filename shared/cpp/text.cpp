@@ -377,7 +377,9 @@ const SkRect& InkBounds(TextLayout& text) {
 }
 namespace {
 const char* const kTextIds[] = {"absent.textprogress", "absent.texttransform", "absent.textrandomizer", "absent.countupdown",
-                                "absent.timecode", "absent.textpath", "absent.textshake", "absent.textblips", "absent.fontweight"};
+                                "absent.timecode", "absent.textpath", "absent.textshake", "absent.textblips", "absent.fontweight",
+                                "com.alightcreative.effects.gm_text_cascade", "com.alightcreative.effects.gm_text_casewave",
+                                "com.alightcreative.effects.gm_text_glitch", "com.alightcreative.effects.gm_text_marquee"};
 
 struct Piece {
     Paragraph* paragraph;
@@ -405,6 +407,307 @@ uint64_t Seed(const Layer& l, const LayerEffect& e, float t) {
     return textanim::Mix((uint64_t)l.id ^ textanim::Mix((uint64_t)std::llround((double)e.value("seed", t, 1) * 1000)));
 }
 
+uint64_t Seed(const LayerEffect& e, float t) {
+    return textanim::Mix((uint64_t)std::llround((double)e.value("seed", t, 1) * 1000));
+}
+
+constexpr const char* kGmCascade = "com.alightcreative.effects.gm_text_cascade";
+constexpr const char* kGmCaseWave = "com.alightcreative.effects.gm_text_casewave";
+constexpr const char* kGmGlitch = "com.alightcreative.effects.gm_text_glitch";
+constexpr const char* kGmMarquee = "com.alightcreative.effects.gm_text_marquee";
+
+float Clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
+
+float EaseText(int kind, float v) {
+    v = Clamp01(v);
+    switch (kind) {
+        case 0: return v;
+        case 2: return v * v;
+        case 3: return 1 - (1 - v) * (1 - v);
+        case 4: return v >= 0.5f ? 1.0f : 0.0f;
+        default: return v * v * (3.0f - 2.0f * v);
+    }
+}
+
+float Chance(uint64_t h) { return (float)((h >> 40) & 0xFFFFFFu) / 16777216.0f; }
+
+uint32_t Upper(uint32_t c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; }
+
+uint32_t Lower(uint32_t c) { return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c; }
+
+uint32_t GlyphFor(int set, uint64_t seed, int index) {
+    static const char* const kUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    static const char* const kLower = "abcdefghijklmnopqrstuvwxyz";
+    static const char* const kDigit = "0123456789";
+    static const char* const kSymbol = "!@#$%^&*()_+-=[]{};:,.?/\\|~";
+    static const uint32_t kBlocks[] = {0x2588, 0x2593, 0x2592, 0x2591, 0x25A0, 0x25A1, 0x25B2, 0x25BC};
+    const uint64_t h = textanim::Mix(seed ^ textanim::Mix((uint64_t)index + 1));
+    switch (set) {
+        case 0: return (uint32_t)kUpper[h % (sizeof(kUpper) - 1)];
+        case 1: return (uint32_t)kLower[h % (sizeof(kLower) - 1)];
+        case 2: return (uint32_t)kDigit[h % (sizeof(kDigit) - 1)];
+        case 3: return (uint32_t)(h & 1 ? kUpper[h % (sizeof(kUpper) - 1)] : kLower[h % (sizeof(kLower) - 1)]);
+        case 4: return (uint32_t)(h & 1 ? kUpper[h % (sizeof(kUpper) - 1)] : kDigit[h % (sizeof(kDigit) - 1)]);
+        case 5: return (uint32_t)kSymbol[h % (sizeof(kSymbol) - 1)];
+        case 6: return kBlocks[h % (sizeof(kBlocks) / sizeof(kBlocks[0]))];
+        case 7: return (uint32_t)kDigit[h & 1];
+        default: return 0x30A0 + (uint32_t)(h % 96);
+    }
+}
+
+uint32_t FillGlyph(int choice, uint64_t seed, int index) {
+    switch (choice) {
+        case 0: return ' ';
+        case 1: return '.';
+        case 2: return '_';
+        case 3: return 0x2588;
+        case 4: return '*';
+        case 5: return '#';
+        case 6: return GlyphFor(0, seed, index);
+        default: return GlyphFor(2, seed, index);
+    }
+}
+
+std::vector<int> CascadeRanks(const std::string& text, int order, uint64_t seed, int* steps, int* count) {
+    const std::vector<uint32_t> cps = textanim::CodePoints(text);
+    *count = (int)cps.size();
+    if (order == 5) {
+        const textanim::Segments seg = textanim::Split(text);
+        std::vector<int> ranks(cps.size(), 0);
+        for (size_t i = 0; i < cps.size() && i < seg.word.size(); i++) ranks[i] = std::max(seg.word[i], 0);
+        *steps = std::max(seg.words, 1);
+        return ranks;
+    }
+    const int direction = order == 1 ? textanim::kFromEnd : order == 2 ? textanim::kFromCentre :
+                          order == 4 ? textanim::kRandom : textanim::kFromStart;
+    std::vector<int> ranks = textanim::Ranks((int)cps.size(), direction, seed, steps);
+    if (order == 3 && *steps > 0) {
+        for (int& rank : ranks) rank = *steps - 1 - rank;
+    }
+    return ranks;
+}
+
+float CascadeValue(const LayerEffect& e, float t, double local, int rank, int steps, float duration, float range) {
+    if (steps <= 0) return 1;
+    const float build = std::max(0.05f, e.value("buildTime", t, 1.5f));
+    const float delay = std::max(0.0f, e.value("delay", t, 0)) * std::max(duration, 0.05f);
+    const float stagger = std::clamp(e.value("stagger", t, 0.55f), 0.0f, 0.95f);
+    const float p = std::clamp(((float)local - delay) / build, 0.0f, 1.0f);
+    const float start = (float)rank / std::max(steps - 1, 1) * stagger;
+    float v = Clamp01((p - start) / std::max(0.05f, 1 - stagger));
+    v = EaseText(Choice(e, "ease", t, 1, 5), v);
+    if (e.value("reverseOut", t, 0) >= 0.5f) {
+        const float outStart = std::clamp(e.value("outStart", t, 0.6f), 0.0f, 1.0f) * std::max(duration, 0.05f);
+        if ((float)local > outStart) {
+            const float outDur = std::max(0.05f, e.value("outDur", t, 1.0f));
+            v = std::min(v, Clamp01(1 - ((float)local - outStart) / outDur));
+        }
+    }
+    return v * std::clamp(range, 0.0f, 1.0f);
+}
+
+std::string CascadeText(const LayerEffect& e, float t, double local, float duration, const std::string& text) {
+    const int mode = Choice(e, "revealMode", t, 1, 2);
+    const std::vector<uint32_t> cps = textanim::CodePoints(text);
+    const uint64_t seed = Seed(e, t);
+    int count = 0, steps = 0;
+    const std::vector<int> ranks = CascadeRanks(text, Choice(e, "order", t, 0, 5), seed, &steps, &count);
+    const float start = e.value("start", t, 0), end = e.value("end", t, 1);
+    std::string out;
+    for (size_t i = 0; i < cps.size(); i++) {
+        const uint32_t c = cps[i];
+        if (!textanim::Space(c)) {
+            const float range = textanim::RangeWeight(textanim::kSquare, (int)i, count, start, end);
+            const float v = CascadeValue(e, t, local, ranks[i], steps, duration, range);
+            if (v <= 0.001f && range > 0.001f) {
+                if (mode == 0) continue;
+                if (mode == 1) out += textanim::Utf8(FillGlyph(Choice(e, "fillChar", t, 3, 7), seed, (int)i));
+                else out += textanim::Utf8(GlyphFor(Choice(e, "scrambleCharset", t, 0, 4), seed,
+                                                   (int)i + (int)std::floor((float)local * 12)));
+                continue;
+            }
+        }
+        out += textanim::Utf8(c);
+    }
+    if (mode == 0 && e.value("cursor", t, 0) >= 0.5f && Choice(e, "cursorChar", t, 1, 5) != 0) {
+        out += textanim::Utf8(FillGlyph(Choice(e, "cursorChar", t, 1, 5), seed, 0));
+    }
+    return out;
+}
+
+std::string CaseWaveText(const LayerEffect& e, float t, double local, const std::string& text) {
+    const std::vector<uint32_t> cps = textanim::CodePoints(text);
+    const int count = (int)cps.size();
+    if (count <= 0) return text;
+    const int mode = Choice(e, "mode", t, 0, 6);
+    const int direction = Choice(e, "direction", t, 0, 4);
+    const float waveLength = std::max(0.25f, e.value("waveLength", t, 4));
+    const float speed = e.value("speed", t, 1);
+    const float phase = e.value("phase", t, 0);
+    const float strength = std::clamp(e.value("strength", t, 0.35f), 0.0f, 1.0f);
+    const float contrast = std::clamp(e.value("contrast", t, 0.35f), 0.0f, 1.0f);
+    const bool invert = e.value("invert", t, 0) >= 0.5f;
+    const bool preserve = e.value("preserveSpace", t, 1) >= 0.5f;
+    const float start = e.value("start", t, 0), end = e.value("end", t, 1);
+    const int lo = (int)std::floor(count * std::min(start, end));
+    const int hi = (int)std::ceil(count * std::max(start, end));
+    if (hi <= lo) return text;
+    const float span = std::max(1.0f, (float)(hi - lo - 1));
+    const uint64_t seed = Seed(e, t);
+    std::string out;
+    for (int i = 0; i < count; i++) {
+        const uint32_t c = cps[i];
+        if (i < lo || i >= hi) {
+            out += textanim::Utf8(c);
+            continue;
+        }
+        float x = (float)(i - lo) / span;
+        if (direction == 1) x = 1 - x;
+        else if (direction == 2) x = std::fabs(x - 0.5f) * 2;
+        else if (direction == 3) x = 1 - std::fabs(x - 0.5f) * 2;
+        else if (direction == 4) x = Chance(textanim::Mix(seed ^ textanim::Mix((uint64_t)i + 1)));
+        const float wave = 0.5f + 0.5f * std::sin((x * count / waveLength - (float)local * speed + phase) * 6.2831853f);
+        const float band = std::clamp(0.5f + (wave - 0.5f) * (1 + contrast * 14), 0.0f, 1.0f);
+        bool on = band > 1 - strength;
+        if (invert) on = !on;
+        if (!on || (textanim::Space(c) && preserve)) {
+            out += textanim::Utf8(c);
+            continue;
+        }
+        uint32_t changed = c;
+        if (mode == 0) changed = (c >= 'a' && c <= 'z') ? Upper(c) : Lower(c);
+        else if (mode == 1) changed = Upper(c);
+        else if (mode == 2) changed = Lower(c);
+        else if (mode == 3) changed = (i % 2 == 0) ? Upper(c) : Lower(c);
+        else if (mode == 4) changed = (Chance(textanim::Mix(seed ^ textanim::Mix((uint64_t)i + 7))) > 0.5f) ? Upper(c) : Lower(c);
+        else if (mode == 6) changed = ' ';
+        out += textanim::Utf8(changed);
+        if (mode == 5 && !textanim::Space(c)) out += textanim::Utf8(changed);
+    }
+    return out;
+}
+
+std::string GlitchText(const LayerEffect& e, float t, double local, const std::string& text) {
+    std::vector<uint32_t> arr = textanim::CodePoints(text);
+    const int count = (int)arr.size();
+    if (count < 1) return text;
+    const float rate = std::max(0.0f, e.value("rate", t, 2));
+    const float len = std::clamp(e.value("burstLen", t, 0.3f), 0.02f, 1.0f);
+    const float fade = std::max(0.001f, e.value("burstFade", t, 0.25f));
+    const float phase = local * rate + e.value("offset", t, 0);
+    const int64_t burst = (int64_t)std::floor(phase);
+    const float frac = phase - (float)burst;
+    float gate = 0;
+    if (frac < len) {
+        const float f = std::max(len * fade, 0.001f);
+        gate = std::clamp(std::min(frac / f, (len - frac) / f), 0.0f, 1.0f);
+    }
+    const float amount = Clamp01(e.value("amount", t, 1)) * gate;
+    if (amount < 0.0001f) return text;
+    const float start = e.value("start", t, 0), end = e.value("end", t, 1);
+    const int lo = (int)std::floor(count * std::min(start, end));
+    const int hi = (int)std::ceil(count * std::max(start, end));
+    if (hi <= lo) return text;
+    const int block = std::max(1, (int)std::lround(e.value("blockSize", t, 3)));
+    const int shiftRange = std::clamp((int)std::lround(e.value("shiftRange", t, 4)), 1, 24);
+    const float shift = Clamp01(e.value("shiftAmount", t, 0.25f));
+    const float sub = Clamp01(e.value("subAmount", t, 0.35f));
+    const float drop = Clamp01(e.value("dropAmount", t, 0.1f));
+    const float stutter = Clamp01(e.value("stutterAmount", t, 0.15f));
+    const int charset = Choice(e, "charset", t, 4, 8);
+    const bool preserve = e.value("preserveSpace", t, 1) >= 0.5f;
+    const uint64_t seed = Seed(e, t);
+    auto hash = [&](int i, int salt) {
+        return Chance(textanim::Mix(seed ^ textanim::Mix((uint64_t)i * 131u + (uint64_t)burst * 977u + (uint64_t)salt)));
+    };
+    if (shift > 0.0001f) {
+        for (int b = 0; b * block < count; b++) {
+            const int s0 = b * block, s1 = std::min(s0 + block, count), n = s1 - s0;
+            if (n < 2 || s0 < lo || s0 >= hi) continue;
+            if (hash(s0, 17) >= shift * amount) continue;
+            const int off = ((int)std::floor(hash(s0, 91) * (shiftRange * 2 + 1)) - shiftRange % n + n) % n;
+            if (off <= 0) continue;
+            const std::vector<uint32_t> tmp(arr.begin() + s0, arr.begin() + s1);
+            for (int k = 0; k < n; k++) arr[s0 + k] = tmp[(k + off) % n];
+        }
+    }
+    std::string out;
+    for (int i = 0; i < count; i++) {
+        const uint32_t c = arr[i];
+        if (i < lo || i >= hi) {
+            out += textanim::Utf8(c);
+            continue;
+        }
+        const bool space = textanim::Space(c) && preserve;
+        if (!space && drop > 0.0001f && hash(i, 31) < drop * amount) continue;
+        uint32_t emit = c;
+        if (!space && sub > 0.0001f && hash(i, 53) < sub * amount) {
+            emit = GlyphFor(charset, seed, i);
+        }
+        out += textanim::Utf8(emit);
+        if (!textanim::Space(c) && stutter > 0.0001f && hash(i, 71) < stutter * amount) {
+            const int reps = 1 + (int)std::floor(hash(i, 89) * 3);
+            for (int r = 0; r < reps; r++) out += textanim::Utf8(c);
+        }
+    }
+    return out;
+}
+
+std::string MarqueeText(const LayerEffect& e, float t, double local, double duration, double now,
+                            const std::string& text) {
+    std::vector<uint32_t> base = textanim::CodePoints(text);
+    if (base.empty()) return text;
+    static const uint32_t kGap[] = {' ', 0x00B7, '-', 0x2022, '/', '|', '*', 0x25AA};
+    const uint32_t gapChar = kGap[Choice(e, "gapChar", t, 1, 7)];
+    const int gapCount = std::clamp((int)std::lround(e.value("gap", t, 4)), 0, 12);
+    std::vector<uint32_t> ring = base;
+    for (int i = 0; i < gapCount; i++) ring.push_back(gapChar);
+    const int rn = (int)ring.size();
+    const double clock = Choice(e, "timeSource", t, 0, 1) == 1 ? now : local;
+    const bool reverse = Choice(e, "direction", t, 0, 1) == 1;
+    const double speed = e.value("speed", t, 0.35f) * (reverse ? -1.0 : 1.0);
+    const double phase = e.value("phase", t, 0);
+    const int mode = Choice(e, "mode", t, 0, 2);
+    double pos = 0;
+    if (mode == 0) {
+        pos = clock * speed + phase;
+        pos -= std::floor(pos);
+        pos *= rn;
+    } else if (mode == 1) {
+        const double raw = clock * speed + phase;
+        const double f = raw - std::floor(raw);
+        pos = (f < 0.5 ? f * 2.0 : (1.0 - f) * 2.0) * rn;
+    } else {
+        const double travel = std::max(0.001f, e.value("travel", t, 4));
+        const double hold = std::max(0.0f, e.value("hold", t, 0));
+        const double u = std::clamp(clock / travel, 0.0, 1.0);
+        pos = u * (1.0 + hold) * rn;
+        if (reverse) pos = -pos;
+    }
+    const double window = std::clamp((double)e.value("window", t, 0.55f), 0.02, 1.0);
+    const int visible = std::max(1, (int)std::lround((double)base.size() * window));
+    pos += Choice(e, "anchor", t, 0, 2) * 0.5 * visible;
+    int start = (int)std::floor(pos) % rn;
+    if (start < 0) start += rn;
+    std::string out;
+    for (int i = 0; i < visible; i++) out += textanim::Utf8(ring[(start + i) % rn]);
+    const int caseMode = Choice(e, "caseMode", t, 0, 2);
+    if (caseMode != 0) {
+        const std::vector<uint32_t> cps = textanim::CodePoints(out);
+        out.clear();
+        for (uint32_t c : cps) out += textanim::Utf8(caseMode == 1 ? Upper(c) : Lower(c));
+    }
+    if (e.value("trimSpaces", t, 0) >= 0.5f) {
+        const std::vector<uint32_t> cps = textanim::CodePoints(out);
+        size_t first = 0, last = cps.size();
+        while (first < last && textanim::Space(cps[first])) first++;
+        while (last > first && textanim::Space(cps[last - 1])) last--;
+        out.clear();
+        for (size_t i = first; i < last; i++) out += textanim::Utf8(cps[i]);
+    }
+    return out;
+}
+
 std::string Shown(const Layer& l, float t, int fps, std::string text, bool* tabular) {
     const double begin = textanim::FrameMs(l.startTime, fps);
     const double now = textanim::FrameMs(l.startTime + (double)t * std::max(0, l.endTime - l.startTime), fps);
@@ -419,6 +722,14 @@ std::string Shown(const Layer& l, float t, int fps, std::string text, bool* tabu
             const double clock = Choice(e, "source", t, 0, 1) == 1 ? now / 1000.0 : local;
             text = textanim::FormatTimecode(clock * e.value("speed", t, 1) + e.value("offset", t, 0), fps, Choice(e, "format", t, 0, 5));
             *tabular = true;
+        } else if (e.id == kGmCascade) {
+            text = CascadeText(e, t, local, std::max(0.001, (l.endTime - l.startTime) / 1000.0), text);
+        } else if (e.id == kGmCaseWave) {
+            text = CaseWaveText(e, t, local, text);
+        } else if (e.id == kGmGlitch) {
+            text = GlitchText(e, t, local, text);
+        } else if (e.id == kGmMarquee) {
+            text = MarqueeText(e, t, local, std::max(0.001, (l.endTime - l.startTime) / 1000.0), now / 1000.0, text);
         } else if (e.id == "absent.textrandomizer") {
             const Property* custom = e.prop("characters");
             const int64_t tick = (int64_t)std::floor(local * std::max(0.0f, e.value("speed", t, 12)) + 1e-6);
@@ -507,7 +818,7 @@ std::vector<int> Units(const std::vector<Glyph>& glyphs, const textanim::Segment
 
 struct Look {
     SkVector move = {0, 0};
-    float scale = 1, rotation = 0, alpha = 1, blur = 0;
+    float scale = 1, stretch = 1, rotation = 0, alpha = 1, blur = 0;
     SkColor4f tint = {0, 0, 0, 0};
 };
 
@@ -530,9 +841,13 @@ Look Progress(const LayerEffect& e, float t, float v) {
 
 Look Transform(const LayerEffect& e, float t, float w) {
     w += (w * w * (3 - 2 * w) - w) * std::clamp(e.value("smoothness", t, 0), 0.0f, 1.0f);
+    const float ease = std::clamp(e.value("easeIn", t, 0) + e.value("easeOut", t, 0), -1.0f, 1.0f);
+    if (ease > 0) w = std::pow(std::clamp(w, 0.0f, 1.0f), 1 + 2 * ease);
+    else if (ease < 0) w = 1 - std::pow(std::clamp(1 - w, 0.0f, 1.0f), 1 - 2 * ease);
     Look k;
     if (const Property* p = e.prop("position")) k.move = {p->anim.get(0, t, 0) * w, p->anim.get(1, t, 0) * w};
     k.scale = 1 + (e.value("scale", t, 1) - 1) * w;
+    k.stretch = 1 + e.value("stretch", t, 0) * w;
     k.rotation = e.value("rotation", t, 0) * w;
     k.alpha = 1 + (std::clamp(e.value("opacity", t, 1), 0.0f, 1.0f) - 1) * w;
     if (const Property* p = e.prop("tint")) {
@@ -580,6 +895,7 @@ void Apply(const Layer& l, float t, float seconds, const std::string& shown, con
         }
         const float amount = std::clamp(e.value("progress", t, 1), 0.0f, 1.0f), softness = e.value("softness", t, 0);
         const float start = e.value("start", t, 0), end = e.value("end", t, 1), offset = e.value("offset", t, 0);
+        const float overlap = std::max(e.value("overlap", t, 0), 0.0f);
         const int shape = Choice(e, "shape", t, 0, 5), style = Choice(e, "style", t, 1, 4);
         const uint64_t seed = Seed(l, e, t);
         const float speed = e.value("speed", t, 24), cycles = e.value("cycles", t, 1), spread = e.value("spread", t, 30);
@@ -596,12 +912,12 @@ void Apply(const Layer& l, float t, float seconds, const std::string& shown, con
             } else {
                 looks[u] = progress ? Progress(e, t, textanim::Reveal(amount, rank[u], steps, softness) *
                                                          (1 - textanim::Reveal(std::clamp(start, 0.0f, 1.0f), rank[u], steps, softness)))
-                                    : Transform(e, t, textanim::RangeWeight(shape, rank[u], count, start + offset, end + offset));
+                                    : Transform(e, t, textanim::RangeWeight(shape, rank[u], count, start + offset - overlap * 0.5f, end + offset + overlap * 0.5f));
             }
             const SkPoint c = !progress && Choice(e, "anchor", t, 0, 1) == 1 ? SkPoint{0, 0}
                               : box[u].isEmpty() ? fallback[u] : box[u].center();
             matrices[u] = SkMatrix::Translate(-c.fX, -c.fY);
-            matrices[u].postScale(looks[u].scale, looks[u].scale);
+            matrices[u].postScale(looks[u].scale * looks[u].stretch, looks[u].scale);
             matrices[u].postRotate(looks[u].rotation);
             matrices[u].postTranslate(c.fX + looks[u].move.fX, c.fY + looks[u].move.fY);
         }

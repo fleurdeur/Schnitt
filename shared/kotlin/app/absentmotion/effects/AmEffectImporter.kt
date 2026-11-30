@@ -27,6 +27,7 @@ object AmEffectImporter {
         "growparts", "morphpath", "shakeparts", "poseshake", "skexnxxposeshake", "vshake", "vshakenew",
         "transform2", "skexnxx15", "facemotion", "perlindisplace",
         "strokecolor", "textspacing", "freepalette",
+        "gm_text_cascade", "gm_text_casewave", "gm_text_glitch", "gm_text_marquee",
     )
 
     suspend fun import(context: Context, uri: Uri): EffectDefinition? = withContext(Dispatchers.IO) {

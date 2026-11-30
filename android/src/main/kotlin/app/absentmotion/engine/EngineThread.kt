@@ -51,6 +51,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 object EngineDebug {
     @Volatile var failStart: String? = null
@@ -242,6 +243,7 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
         val other = runCatching { NativeEngine(if (engine.openGl) NativeEngine.Backend.GRAPHITE else NativeEngine.Backend.GL) }.getOrNull() ?: return engine
         if (!check.drawsRight(other)) {
             other.close()
+            check.trying(gl = engine.openGl)
             return engine
         }
         Log.w("AMEngine", "switched to ${if (other.openGl) "OpenGL" else "Vulkan"} because the check picture came out wrong")
@@ -250,19 +252,37 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
     }
 
     private fun riskyVulkan(): Boolean {
-        gpuCheck?.trying(gl = false)
-        return GpuCheck.vulkanRisky(NativeEngine.vulkanDevice()).also { if (it) Log.w("AMEngine", "this GPU starts with OpenGL") }
+        // HONOR's Android 17 Vulkan driver has crashed inside Graphite while
+        // editing.  OpenGL has been stable on these builds, so start there.
+        val vendorFallback = android.os.Build.VERSION.SDK_INT >= 36 && android.os.Build.MANUFACTURER.equals("HONOR", ignoreCase = true)
+        return (vendorFallback || GpuCheck.vulkanRisky(NativeEngine.vulkanDevice())).also {
+            if (it) Log.w("AMEngine", "this GPU starts with OpenGL")
+        }
     }
 
     private fun startEngine(): NativeEngine {
         return try {
             EngineDebug.failStart?.let { throw IllegalStateException(it) }
             gpuCache?.let { dir -> runCatching { NativeEngine.usePipelineCache(dir, app.absentmotion.BuildConfig.VERSION_CODE) } }
-            // Compatibility first: try the preferred backend, then every other
-            // backend.  No phone is excluded because a previous run or a GPU
-            // sanity check marked a backend as bad.
-            val preferred = if (EngineDebug.forceGl || preferOpenGl()) NativeEngine.Backend.GL else NativeEngine.Backend.GRAPHITE
-            val order = (listOf(preferred, NativeEngine.Backend.GRAPHITE, NativeEngine.Backend.GANESH, NativeEngine.Backend.GL)).distinct()
+            // Try the preferred backend first, then the remaining backends.  A
+            // backend that closed the app natively is left out, so one bad
+            // driver cannot crash every start.
+            val preferGl = EngineDebug.forceGl || preferOpenGl()
+            val check = gpuCheck
+            val order = if (check == null) {
+                listOf(if (preferGl) NativeEngine.Backend.GL else NativeEngine.Backend.GRAPHITE, NativeEngine.Backend.GRAPHITE,
+                    NativeEngine.Backend.GANESH, NativeEngine.Backend.GL).distinct()
+            } else {
+                val backends = GpuCheck.startOrder(preferGl, check.state(true), check.state(false)) { riskyVulkan() }
+                when {
+                    backends.isEmpty() -> emptyList()
+                    backends.first() -> listOf(NativeEngine.Backend.GL) +
+                        if (false in backends) listOf(NativeEngine.Backend.GRAPHITE, NativeEngine.Backend.GANESH) else emptyList()
+                    else -> listOf(NativeEngine.Backend.GRAPHITE, NativeEngine.Backend.GANESH) +
+                        if (true in backends) listOf(NativeEngine.Backend.GL) else emptyList()
+                }
+            }
+            if (order.isEmpty()) throw IllegalStateException(GpuCheck.BOTH_CLOSED)
             var last: Throwable? = null
             for (backend in order) {
                 try {
@@ -720,6 +740,10 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
         fontJob?.join()
         effectJob?.join()
         val document = withContext(Dispatchers.Default) { Scene.parse(xml) }
+        // Scene.parse repairs imported second-based keyframes. The native
+        // renderer only understands normalized 0..1 times, so upload that same
+        // repaired document instead of the raw XML callers handed us.
+        val prepared = withContext(Dispatchers.Default) { document.toXml() }
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
         var shown: String? = null
         try {
@@ -730,7 +754,7 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
                 applyPending()
                 shown = scene
                 capturing = true
-                setEngineScene(xml, timeMs)
+                setEngineScene(prepared, timeMs)
             }
             suspend fun draw(): Boolean = withContext(dispatcher) {
                 val start = System.nanoTime()
@@ -760,7 +784,10 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
 
     inner class ExportSession internal constructor(private val document: Scene, private val smoothing: Smoothing, private val fps: Int) {
         suspend fun still(timeMs: Int, width: Int, height: Int): ByteArray? =
-            atFrame(document, timeMs, smoothing, fps) { engine().still(timeMs.toDouble(), width, height) }
+            still(timeMs.toDouble(), width, height)
+
+        suspend fun still(timeMs: Double, width: Int, height: Int): ByteArray? =
+            atFrameExact(document, timeMs, smoothing, fps) { engine().still(timeMs, width, height) }
 
         suspend fun previewStill(timeMs: Int, width: Int, height: Int, accurateBlur: Boolean): ByteArray? =
             atFrame(document, timeMs, smoothing, fps) { engine().previewStill(timeMs.toDouble(), width, height, accurateBlur) }
@@ -770,21 +797,36 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
         suspend fun detach(target: Long) = withContext(NonCancellable + dispatcher) { engine?.detach(target) }
 
         suspend fun render(target: Long, timeMs: Int, presentTimeNs: Long): Boolean =
-            atFrame(document, timeMs, smoothing, fps) { engine().renderFrame(target, timeMs.toDouble(), 0xFF000000.toInt(), presentTimeNs) == 0 }
+            render(target, timeMs.toDouble(), presentTimeNs)
+
+        suspend fun render(target: Long, timeMs: Double, presentTimeNs: Long): Boolean =
+            atFrameExact(document, timeMs, smoothing, fps) { engine().renderFrame(target, timeMs, 0xFF000000.toInt(), presentTimeNs) == 0 }
 
         suspend fun stampsPresentTime(): Boolean = withContext(dispatcher) { engine().displayTiming }
 
         suspend fun openGl(): Boolean = withContext(dispatcher) { engine().openGl }
 
         suspend fun renderInto(buffer: HardwareBuffer, timeMs: Int): Boolean =
-            atFrame(document, timeMs, smoothing, fps) { engine().renderBuffer(buffer, timeMs.toDouble(), 0xFF000000.toInt()) == 0 }
+            renderInto(buffer, timeMs.toDouble())
+
+        suspend fun renderInto(buffer: HardwareBuffer, timeMs: Double): Boolean =
+            atFrameExact(document, timeMs, smoothing, fps) { engine().renderBuffer(buffer, timeMs, 0xFF000000.toInt()) == 0 }
 
         suspend fun releaseBuffers() = withContext(NonCancellable + dispatcher) { engine?.releaseBuffers() }
     }
 
-    private suspend fun <T> atFrame(document: Scene, timeMs: Int, smoothing: Smoothing, fps: Int, draw: () -> T): T {
-        suspend fun run() = withContext(dispatcher) { prepareTextTime(timeMs); draw() }
-        return if (videos != null) videos.withExact(document, timeMs, smoothing, fps) { run() } else run()
+    private suspend fun <T> atFrame(document: Scene, timeMs: Int, smoothing: Smoothing, fps: Int, draw: () -> T): T =
+        atFrameExact(document, timeMs.toDouble(), smoothing, fps, draw)
+
+    /**
+     * Encoder frames keep sub-millisecond scene time. Rounding every frame to
+     * whole milliseconds makes 120/240 fps (and custom 9999 fps) repeat or jump
+     * source time, which shows up as jitter and torn transforms.
+     */
+    private suspend fun <T> atFrameExact(document: Scene, timeMs: Double, smoothing: Smoothing, fps: Int, draw: () -> T): T {
+        val wholeMs = timeMs.roundToInt()
+        suspend fun run() = withContext(dispatcher) { prepareTextTime(wholeMs); draw() }
+        return if (videos != null) videos.withExact(document, wholeMs, smoothing, fps) { run() } else run()
     }
 
     suspend fun <T> exportSession(xml: String, smoothing: Smoothing = Smoothing(), fps: Int = 0,
@@ -793,6 +835,7 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
         fontJob?.join()
         effectJob?.join()
         val document = withContext(Dispatchers.Default) { Scene.parse(xml) }
+        val preparedXml = withContext(Dispatchers.Default) { document.toXml() }
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
         var shown: String? = null
         var swapped = false
@@ -810,7 +853,7 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
                 shown = scene
                 capturing = true
                 swapped = true
-                setEngineScene(xml, 0)
+                setEngineScene(preparedXml, 0)
             }
             ExportSession(document, smoothing, fps).block()
         } finally {
@@ -834,10 +877,12 @@ class EngineThread(@Volatile var background: Int, context: Context? = null, priv
     suspend fun shapeIcon(xml: String, size: Int, color: Int): Bitmap? {
         awaitMedia()
         fontJob?.join()
-        media?.prepare(Scene.parse(xml))
+        val document = Scene.parse(xml)
+        val prepared = document.toXml()
+        media?.prepare(document)
         return withContext(dispatcher) {
             applyPending()
-            engine().shapeIcon(fonts?.prepareText(xml) ?: xml, size, color)?.let { pixels ->
+            engine().shapeIcon(fonts?.prepareText(prepared) ?: prepared, size, color)?.let { pixels ->
                 Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(pixels)) }
             }
         }

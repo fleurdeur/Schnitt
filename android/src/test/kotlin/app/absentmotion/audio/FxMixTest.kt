@@ -124,7 +124,7 @@ class FxMixTest {
                     voice.begin(span.pos * r / 1000.0, span.step * r / 1000.0, count)
                     if (voice.jump) { source.window(voice.ghostBase, voice.ghostSize, voice.ghostWindow()); voice.ghostOk = true }
                     source.window(voice.base, voice.size, voice.win)
-                    voice.render(block, span.from, count, span.pos * r / 1000.0, span.step * r / 1000.0, span.g0, span.g1, Resampler.ULTRA, span.clipMs0, dt, span.lengthMs)
+                    voice.render(block, span.from, count, span.pos * r / 1000.0, span.step * r / 1000.0, span.g0, span.g1, span.mix0, span.mix1, Resampler.ULTRA, span.clipMs0, dt, span.lengthMs)
                 }
             }
             for (k in 0 until 2048) {

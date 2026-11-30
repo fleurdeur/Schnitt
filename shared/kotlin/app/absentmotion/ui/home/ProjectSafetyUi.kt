@@ -77,7 +77,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.util.Locale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import android.os.SystemClock
+import androidx.compose.runtime.mutableLongStateOf
+import kotlin.math.roundToLong
 import app.absentmotion.R
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.text
@@ -89,6 +93,18 @@ fun OpeningOverlay(onCancel: () -> Unit, progress: Float? = null, detail: String
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(250); shown = true; delay(4750); slow = true }
     val working = progress != null || detail != null
+    val timed = progress != null
+    val began = remember(timed) { SystemClock.elapsedRealtime() }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(timed) {
+        while (timed) {
+            elapsed = (SystemClock.elapsedRealtime() - began) / 1000
+            delay(1000)
+        }
+    }
+    val left = progress?.takeIf { it in 0.04f..0.97f && elapsed >= 2 }?.let { done ->
+        ((elapsed / done) * (1f - done)).roundToLong().coerceAtLeast(1)
+    }
     Box(
         Modifier.fillMaxSize().background(if (shown) Color.Black.copy(alpha = if (slow || working) 0.6f else 0.35f) else Color.Transparent).pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
@@ -110,6 +126,15 @@ fun OpeningOverlay(onCancel: () -> Unit, progress: Float? = null, detail: String
                     lineHeight = 18.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                if (left != null) {
+                    val quantity = left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    Text(
+                        if (left < 60) pluralStringResource(R.plurals.import_eta_seconds, quantity, quantity)
+                        else pluralStringResource(R.plurals.import_eta_minutes, quantity, (left / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                        Modifier.padding(top = 4.dp), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
                 if (slow) TextButton(onCancel) { Text(stringResource(R.string.cancel), color = Color.White, fontSize = 15.sp) }
             } else {
                 CircularProgressIndicator(Modifier.size(44.dp), color = Am.Accent)

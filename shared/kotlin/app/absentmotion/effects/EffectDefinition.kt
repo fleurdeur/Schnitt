@@ -29,16 +29,17 @@ data class EffectParam(
     val slow: Int = 1,
     val choiceValues: List<Float> = emptyList(),
 ) {
-    val type: String get() = when (kind) { "point" -> "vec2"; "point3", "hue" -> "vec3"; "color" -> "color"; "switch" -> "bool"; "text" -> "string"; else -> "float" }
+    val type: String get() = when (kind) { "point" -> "vec2"; "point3", "vector3", "hue" -> "vec3"; "color" -> "color"; "switch" -> "bool"; "text" -> "string"; else -> "float" }
     val missingDefault: String get() = legacyDefault ?: default
 
     fun format(value: Any?): String = format(id, kind, value)
 
     companion object {
-        val Kinds = setOf("float", "angle", "point", "point3", "hue", "color", "switch", "choice", "text")
+        val Kinds = setOf("float", "angle", "point", "point3", "vector3", "hue", "color", "switch", "choice", "text")
 
         fun format(id: String, kind: String, d: Any?): String = when (kind) {
             "point" -> (d as JSONArray).let { formatFloats(floatArrayOf(it.getDouble(0).toFloat(), it.getDouble(1).toFloat())) }
+            "point3", "vector3" -> (d as JSONArray).let { formatFloats(floatArrayOf(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat())) }
             "color" -> (d as String).lowercase(Locale.US).let { if (it.length == 7) "#ff" + it.drop(1) else it }
                 .also { require(Regex("#[0-9a-f]{8}").matches(it)) { "$id: colour $d" } }
             "switch" -> (d == true || (d as? Number)?.toInt() == 1).toString()
@@ -47,9 +48,14 @@ data class EffectParam(
         }
 
         fun parse(json: JSONObject): EffectParam {
-            val id = json.getString("id")
-            val kind = json.getString("type")
-            require(kind in Kinds) { "$id: unknown type $kind" }
+            val sourceId = json.getString("id")
+            // Alight/AMZ effects often name a property independently from the
+            // uniform it drives. Binding by shaderId keeps the UI label and the
+            // shader input in sync instead of silently feeding zero.
+            val id = json.optString("shaderId").takeIf { it.isNotBlank() } ?: sourceId
+            val rawKind = json.getString("type")
+            require(rawKind in Kinds) { "$id: unknown type $rawKind" }
+            val kind = if (rawKind == "vector3") "vector3" else rawKind
             val palette = json.optBoolean("palette")
             require(!palette || kind == "text") { "$id: palette needs type text" }
             val d = json.opt("default")
@@ -60,14 +66,17 @@ data class EffectParam(
             }
             if (kind == "choice") {
                 val options = json.getJSONArray("options").let { a -> List(a.length()) { a.getString(it) } }
-                val values = json.optJSONArray("values")?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty()
+                // AMZ/Alight exports use optionValues for the real shader values;
+                // older effects use values. Accept both and never drop a mapping.
+                val values = (json.optJSONArray("optionValues") ?: json.optJSONArray("values"))
+                    ?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty()
                 require(options.isNotEmpty()) { "$id: choice without options" }
                 val valuesOrDefault = values.ifEmpty { options.indices.map { it.toFloat() } }
                 require(valuesOrDefault.size == options.size) { "$id: choice values" }
-                return EffectParam(id, json.optString("label", id), kind, default, valuesOrDefault.min(), valuesOrDefault.max(), 1f,
+                return EffectParam(id, json.optString("label", sourceId), kind, default, valuesOrDefault.min(), valuesOrDefault.max(), 1f,
                     options = options, legacyDefault = legacyDefault, showWhen = showWhen, choiceValues = valuesOrDefault)
             }
-            return EffectParam(id, json.optString("label", id), kind, default,
+            return EffectParam(id, json.optString("label", sourceId), kind, default,
                 json.optDouble("min", -Float.MAX_VALUE.toDouble()).toFloat(), json.optDouble("max", Float.MAX_VALUE.toDouble()).toFloat(),
                 json.optDouble("step", 0.01).toFloat(), percent = json.optBoolean("percent"), pixels = json.optBoolean("pixels"), unit = json.optString("unit"),
                 layerTime = json.optBoolean("layerTime"), after = json.optString("after").takeIf { it.isNotEmpty() }, legacyDefault = legacyDefault,
@@ -106,6 +115,8 @@ data class EffectDefinition(
     val resourcePaths: Map<String, String> = emptyMap(),
     val images: Map<String, ByteArray> = emptyMap(),
     val applyToChildren: Boolean = false,
+    /** The shipped English name, kept when the catalog is translated. */
+    val englishName: String = name,
 ) {
     val available: Boolean get() = status == "ok"
     val origin: String get() = when {
@@ -118,7 +129,7 @@ data class EffectDefinition(
     val hero: String get() = "thumb/${shortcut ?: key}.hero.avif"
 
     fun shortcutTiles(): List<EffectDefinition> = shortcuts.map { s ->
-        copy(name = s.name, description = s.description, since = s.since ?: since, shortcut = s.key, shortcuts = emptyList(), alsoIn = s.also)
+        copy(name = s.name, englishName = s.name, description = s.description, since = s.since ?: since, shortcut = s.key, shortcuts = emptyList(), alsoIn = s.also)
     }
 
     fun thumbnail(preset: EffectPreset): String = "thumb/$key.${preset.slug}.webp"
@@ -167,7 +178,7 @@ data class EffectDefinition(
         params.map { XmlNode("param", mapOf("name" to it.id, "value" to it.missingDefault)) } +
             passes.map { XmlNode("pass", listOfNotNull("sksl" to it.sksl, it.target?.let { t -> "target" to t }).toMap()) } +
             images.map { (name, bytes) ->
-                XmlNode("image", mapOf("name" to name, "data" to java.util.Base64.getEncoder().encodeToString(bytes)))
+                XmlNode("image", mapOf("name" to name, "data" to android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
             } +
             listOfNotNull(fallback?.let { XmlNode("fallback", mapOf("sksl" to it)) })).toXml()
 
@@ -178,7 +189,7 @@ data class EffectDefinition(
             require(category in EffectCatalog.Categories) { "$key: unknown category $category" }
             val params = json.optJSONArray("params") ?: JSONArray()
             val native = json.optBoolean("native")
-            val sksl = json.optString("sksl").takeIf { it.isNotBlank() }
+            val sksl = json.optString("sksl").takeIf { it.isNotBlank() }?.let(::stripVersion)
             require(native || sksl != null) { "$key: no shader" }
             val parsed = List(params.length()) { EffectParam.parse(params.getJSONObject(it)) }
             parsed.forEachIndexed { i, p -> require(p.after == null || parsed.take(i).any { it.id == p.after }) { "$key.${p.id}: after ${p.after} is not an earlier parameter" } }
@@ -186,6 +197,7 @@ data class EffectDefinition(
             val shortcuts = json.optJSONArray("shortcuts") ?: JSONArray()
             return EffectDefinition("absent.$key", key, json.optString("name", key), category, json.optString("description"),
                 parsed, if (native) null else sksl, native, since = json.optString("since").takeIf { it.isNotBlank() },
+                passes = passes(json, sksl),
                 presets = List(presets.length()) { preset(key, parsed, presets.getJSONObject(it)) },
                 page = json.optString("name", key).lowercase(Locale.US).replace(Regex("[^a-z0-9]"), ""),
                 shortcuts = List(shortcuts.length()) { i ->
@@ -195,6 +207,41 @@ data class EffectDefinition(
                             List(also.length()) { also.getString(it) }.onEach { require(it in EffectCatalog.Categories) { "$key shortcut: unknown category $it" } })
                     }
                 })
+        }
+
+        private fun stripVersion(text: String): String =
+            text.replaceFirst(Regex("""^\s*#version[^\n]*\n?"""), "")
+
+        /**
+         * Multi-pass effects are a graph of render targets. Alight uses
+         * <pass target="...">, AMZ uses `stages` with a target buffer and a
+         * final stage with an empty target. Normalise both into the same list
+         * so the native chain can bind each produced buffer to its sampler.
+         */
+        private fun passes(json: JSONObject, main: String?): List<EffectPass> {
+            val out = mutableListOf<EffectPass>()
+            val explicit = json.optJSONArray("passes")
+            if (explicit != null) {
+                for (i in 0 until explicit.length()) {
+                    val pass = explicit.getJSONObject(i)
+                    val body = stripVersion(pass.optString("sksl"))
+                    if (body.isBlank()) continue
+                    out += EffectPass(body, pass.optString("target").takeIf { it.isNotBlank() })
+                }
+                if (out.isNotEmpty()) return out
+            }
+            val stages = json.optJSONArray("stages") ?: return emptyList()
+            var final = false
+            for (i in 0 until stages.length()) {
+                val stage = stages.getJSONObject(i)
+                val body = stripVersion(stage.optString("sksl"))
+                if (body.isBlank()) continue
+                val target = stage.optString("target").takeIf { it.isNotBlank() }
+                if (target == null) final = true
+                out += EffectPass(body, target?.let { if (it.startsWith("amzt_")) it else "amzt_$it" })
+            }
+            if (out.isNotEmpty() && !final && main != null) out += EffectPass(main)
+            return out
         }
 
         private fun preset(key: String, params: List<EffectParam>, json: JSONObject): EffectPreset {

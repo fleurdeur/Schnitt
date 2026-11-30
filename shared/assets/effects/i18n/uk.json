@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "Нормалізоване зміщення"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "Сила"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "Внутрішній радіус"
+    },
+    "adaptive": {
+     "label": "Адаптивний"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "Слово",
       "Рядок"
      ]
+    },
+    "stretch": {
+     "label": "Розтягнення"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "Амплітуда"
     },
+    "magnitude2": {
+     "label": "Поперечна амплітуда"
+    },
     "phase": {
      "label": "Фаза"
     },
     "spacing": {
      "label": "Інтервал"
+    },
+    "spacing2": {
+     "label": "Поперечний інтервал"
     },
     "speed": {
      "label": "Швидкість"

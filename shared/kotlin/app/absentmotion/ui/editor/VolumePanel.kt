@@ -23,7 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,16 +72,17 @@ internal fun VolumePanel(state: EditorState, modifier: Modifier = Modifier) {
     DisposableEffect(Unit) {
         onDispose { if (!state.effectBrowserOpen) state.volumeOpen = false; state.easingOpen = false; state.keyTarget = null }
     }
-    val direct = remember { state.audioFxFocus != null }
-    var effects by remember { mutableStateOf(direct) }
-    Swap(effects, modifier, rise = 0.dp) {
-        if (effects) AudioEffectsPanel(state, Modifier.fillMaxSize()) { if (direct) state.volumeOpen = false else effects = false }
-        else VolumeMain(state, layer, Modifier.fillMaxSize()) { state.easingOpen = false; effects = true }
+    var page by remember { mutableIntStateOf(0) }
+    Swap(page, modifier, rise = 0.dp) {
+        when (page) {
+            1 -> StereoMixerPanel(state, Modifier.fillMaxSize()) { state.easingOpen = false; page = 0 }
+            else -> VolumeMain(state, layer, Modifier.fillMaxSize(), onOpenStereo = { page = 1 })
+        }
     }
 }
 
 @Composable
-private fun VolumeMain(state: EditorState, layer: Layer, modifier: Modifier, openEffects: () -> Unit) {
+private fun VolumeMain(state: EditorState, layer: Layer, modifier: Modifier, onOpenStereo: () -> Unit) {
     SideEffect { state.keyTarget = KeyTarget(GainRef, "1.000000") }
     BackHandler { if (state.easingOpen) state.easingOpen = false else state.volumeOpen = false }
     if (state.easingOpen) {
@@ -92,9 +93,8 @@ private fun VolumeMain(state: EditorState, layer: Layer, modifier: Modifier, ope
     val volumeLabel = stringResource(R.string.volume_volume)
     Column(modifier.background(Am.Panel).padding(start = 62.px, top = 42.px, end = 62.px)) {
         Row(Modifier.fillMaxWidth().height(107.px).clip(BarShape).background(Am.Button)) {
-            val count = layer.audioEffects.size
-            Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = openEffects).padding(start = 14.dp), Alignment.CenterStart) {
-                Text(if (count == 0) stringResource(R.string.volume_audio_effects) else stringResource(R.string.volume_audio_effects_count, count.toString()), color = Am.OnDark, fontSize = 14.sp, maxLines = 1)
+            Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onOpenStereo).padding(start = 14.dp), Alignment.CenterStart) {
+                Text(stringResource(R.string.stereo_mixer), color = Am.AccentLit, fontSize = 14.sp, maxLines = 1)
             }
             Box(Modifier.width(183.px).fillMaxHeight().clickable { state.volumeOpen = false }, Alignment.Center) {
                 DeskTip(volumeLabel) { Icon(AudioIcons.Speaker, volumeLabel, Modifier.size(32.dp), tint = VolumeGreen) }

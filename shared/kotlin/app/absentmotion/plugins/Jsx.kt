@@ -2,7 +2,6 @@ package app.absentmotion.plugins
 
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
@@ -23,7 +22,7 @@ object Jsx {
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
         if (text != null && text.contains("@JSXBIN@")) {
             val body = text.substringAfter("@JSXBIN@").trim()
-            val raw = runCatching { Base64.getMimeDecoder().decode(body) }.getOrNull() ?: return null
+            val raw = runCatching { android.util.Base64.decode(body, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
             return inflate(raw) ?: readable(raw)
         }
         if (text != null && printable(text) > 0.86) return text

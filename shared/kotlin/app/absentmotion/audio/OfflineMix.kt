@@ -88,7 +88,7 @@ internal class OfflineMix(
                 voice.begin(pos0, step, count)
                 if (voice.jump) { source.window(voice.ghostBase, voice.ghostSize, voice.ghostWindow()); voice.ghostOk = true }
                 source.window(voice.base, voice.size, voice.win)
-                voice.render(dst, span.from, count, pos0, step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs)
+                voice.render(dst, span.from, count, pos0, step, span.g0, span.g1, span.mix0, span.mix1, quality, span.clipMs0, dt, span.lengthMs)
                 rendered = true
             }
             rack.finish(clip, block, frames, rendered)

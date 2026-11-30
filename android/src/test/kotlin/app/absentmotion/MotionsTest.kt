@@ -111,6 +111,20 @@ class MotionsTest {
         }
     }
 
+    @Test fun transitionsAcrossAWideGapStayOnTheirOwnClipInsteadOfPullingTrimmedFootage() {
+        val start = scene(image(1, 0, 2000), image(2, 3200, 5200))
+        val done = start.withTransition(1, 2, TransitionKind.CrossDissolve, 500).scene
+        val a = done.layer(1)!!
+        val b = done.layer(2)!!
+        assertEquals(2000, a.endTime)
+        assertEquals(3200, b.startTime)
+        val (outSide, inSide) = TransitionKind.CrossDissolve.sides(bOnTop = true, bothFade = true)
+        checkSide(a, MotionSlot.Out, false, 1750f, 2000f, outSide.curve(false).toString())
+        checkSide(b, MotionSlot.In, true, 3200f, 3450f, inSide.curve(true).toString())
+        assertEquals(0, a.motion(MotionSlot.Out)!!.shift)
+        assertEquals(0, b.motion(MotionSlot.In)!!.shift)
+    }
+
     @Test fun crossDissolveFadesOnlyTheTopClipOverPicturesAndBothOverShapes() {
         val pictures = scene(image(1, 0, 2000), image(2, 2000, 4000)).withTransition(1, 2, TransitionKind.CrossDissolve, 500).scene
         assertTrue(pictures.layer(1)!!.keys("opacity").isEmpty())

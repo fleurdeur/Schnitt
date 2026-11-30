@@ -2668,10 +2668,10 @@
 <string name="media_drive_add_folder">Dysk lub folder</string>
 <string name="media_drive_cannot_open">Nie udało się otworzyć wyboru folderu</string>
 <string name="update_notification_install">Dotknij, aby zainstalować aktualizację.</string>
-<string name="update_foreground_hint">Nie zamykaj AbsentMotion, dopóki pobieranie się nie skończy.</string>
-<string name="update_background_hint">Możesz wyjść z AbsentMotion. Pobieranie będzie trwać dalej, a powiadomienie da znać, gdy aktualizacja będzie gotowa do instalacji.</string>
-<string name="update_notification_ready">AbsentMotion %1$s jest gotowy do instalacji</string>
-<string name="update_notification_downloading">Pobieranie AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Nie zamykaj Schnitt, dopóki pobieranie się nie skończy.</string>
+<string name="update_background_hint">Możesz wyjść z Schnitt. Pobieranie będzie trwać dalej, a powiadomienie da znać, gdy aktualizacja będzie gotowa do instalacji.</string>
+<string name="update_notification_ready">Schnitt %1$s jest gotowy do instalacji</string>
+<string name="update_notification_downloading">Pobieranie Schnitt %1$s</string>
 <string name="update_channel">Aktualizacje</string>
 <string name="update_hide">Ukryj</string>
 </resources>

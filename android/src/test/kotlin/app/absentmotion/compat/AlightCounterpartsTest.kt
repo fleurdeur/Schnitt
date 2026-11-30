@@ -107,7 +107,7 @@ class AlightCounterpartsTest {
             assertEquals(0.7f, e.number("ambient"), 1e-3f)
             assertEquals(0.85f, e.number("shine"), 1e-3f)
             assertEquals("#FF3366CC", e.value("light"))
-            assertTrue(!e.has("height"))
+            assertEquals(0.325f, e.number("height"), 1e-3f)
         }
     }
 }

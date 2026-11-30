@@ -3,6 +3,7 @@ package app.absentmotion.ui.editor
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -74,8 +75,25 @@ internal fun BeatSheet(state: EditorState, onClose: () -> Unit) {
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var minimized by remember { mutableStateOf(false) }
+    if (minimized) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+            Row(
+                Modifier.padding(12.dp).width(238.dp).height(42.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Am.Panel).border(1.dp, Am.Line, RoundedCornerShape(10.dp))
+                    .clickable { minimized = false }.padding(start = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(ExportIcons.Back, null, Modifier.size(16.dp), tint = Am.Accent)
+                Text(stringResource(R.string.beat_title), Modifier.weight(1f).padding(start = 8.dp), color = Am.OnDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.size(30.dp).clickable { minimized = false }, Alignment.Center) { Text("□", color = Am.OnDarkDim, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                Box(Modifier.size(30.dp).clickable { minimized = false; onClose() }, Alignment.Center) { Text("×", color = Am.OnDarkDim, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        return
+    }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        FloatingCard("beat-window") {
+        FloatingCard("beat-window", onMinimize = { minimized = true }) {
         Column(Modifier.fillMaxSize().background(Am.Panel).systemBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(52.dp).clickable(onClick = onClose), Alignment.Center) {

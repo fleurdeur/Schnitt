@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.absentmotion.engine.EngineThread
-import app.absentmotion.engine.PreviewView
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.TemplateStore
 import app.absentmotion.media.mediaDeclaration
@@ -253,9 +252,9 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     DisposableEffect(Unit) { onDispose { engine.setPlaying(false) } }
     LaunchedEffect(playing) { engine.setPlaying(playing) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playing = false }
-    val fit =if (box.width == 0) 1f else min(box.width.toFloat() / shown.width, box.height.toFloat() / shown.height)
-    LaunchedEffect(fit, time, shown, box) {
-        if (box.width > 0) engine.setView(PreviewView(time, fit, (box.width - shown.width * fit) / 2, (box.height - shown.height * fit) / 2, 0, -1))
+    val divisor = templatePreviewDivisor(shown, box)
+    LaunchedEffect(time, shown, box, divisor) {
+        templatePreviewView(shown, box, time, divisor)?.let(engine::setView)
     }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
@@ -287,7 +286,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
         Spacer(Modifier.height(16.dp))
         Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().weight(1f).clip(Rounded).background(Am.PreviewBg).onSizeChanged { box = it }
             .clickable(enabled = clip == null) { playing = !playing }) {
-            app.absentmotion.platform.SceneSurface(engine, 1, box, Modifier.fillMaxSize())
+            app.absentmotion.platform.SceneSurface(engine, divisor, box, Modifier.fillMaxSize())
             if (clip == null && !playing) Box(Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Color(0x66000000)), Alignment.Center) {
                 Icon(ChromeIcons.Play, stringResource(R.string.template_play), Modifier.size(32.dp), tint = Color.White)
             }

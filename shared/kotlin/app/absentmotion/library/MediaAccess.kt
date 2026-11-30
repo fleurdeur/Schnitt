@@ -3,7 +3,6 @@ package app.absentmotion.library
 import app.absentmotion.platform.Context
 import java.io.File
 import java.net.URI
-import java.nio.file.Files
 
 /** Accepts Android file:///... and the file://C:\... form produced on Windows. */
 internal fun fileFromUri(uri: String): File? {
@@ -16,8 +15,17 @@ internal fun fileFromUri(uri: String): File? {
     return if (raw.startsWith("/") || Regex("^[A-Za-z]:/").containsMatchIn(raw)) File(raw) else null
 }
 
-private fun realOrCanonical(file: File): java.nio.file.Path =
-    if (Files.exists(file.toPath())) file.toPath().toRealPath() else file.canonicalFile.toPath()
+private fun realOrCanonical(file: File): File {
+    val path = file.toPath()
+    runCatching { path.toRealPath().toFile() }.getOrNull()?.let { return it }
+    // A referenced file may not exist yet (for example a render target). Resolve
+    // its parent so a symlinked folder still cannot smuggle the path outside.
+    val parent = path.parent
+    if (parent != null) {
+        runCatching { parent.toRealPath() }.getOrNull()?.let { return it.resolve(path.fileName).toFile() }
+    }
+    return runCatching { file.canonicalFile }.getOrDefault(file)
+}
 
 fun openableUri(uri: String): String {
     if (uri.substringBefore(':', "").lowercase() !in OPENABLE_SCHEMES) throw SecurityException("Not a local media address")
@@ -61,22 +69,22 @@ class MediaAccess private constructor(private val filesDir: File?, private val o
         fun forApp(context: Context): MediaAccess = forPhone(context.filesDir)
 
         private fun inside(dir: File, uri: String): Boolean = try {
-            val base = dir.canonicalFile.toPath()
+            val base = dir.canonicalFile
             val path = fileFromUri(uri)?.let(::realOrCanonical) ?: return false
-            path.startsWith(base) && path != base
+            path != base && path.path.startsWith(base.path + File.separator)
         } catch (e: Exception) {
             false
         }
 
         private fun inMediaFolder(filesDir: File, uri: String): Boolean = try {
-            val base = filesDir.canonicalFile.toPath()
+            val base = filesDir.canonicalFile
             val file = fileFromUri(uri) ?: return false
-            if (Files.isSymbolicLink(file.toPath()) || Files.isSymbolicLink(file.parentFile?.toPath())) return false
             val path = realOrCanonical(file)
-            val inside = if (path.startsWith(base) && path != base) base.relativize(path) else null
-            when (inside?.getName(0)?.toString()) {
-                "media" -> inside.nameCount > 1
-                "templates" -> inside.nameCount > 3 && inside.getName(2).toString() == "media"
+            val inside = path.relativeToOrNull(base) ?: return false
+            val parts = inside.path.split(File.separatorChar).filter { it.isNotEmpty() }
+            when (parts.firstOrNull()) {
+                "media" -> parts.size > 1
+                "templates" -> parts.size > 3 && parts[2] == "media"
                 else -> false
             }
         } catch (e: Exception) {

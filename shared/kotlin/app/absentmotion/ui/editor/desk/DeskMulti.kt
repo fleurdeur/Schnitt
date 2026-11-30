@@ -49,6 +49,8 @@ import app.absentmotion.editor.distributeSelection
 import app.absentmotion.editor.groupLayersCentred
 import app.absentmotion.editor.moveClipEdges
 import app.absentmotion.editor.pasteStyleOnChosen
+import app.absentmotion.editor.pasteLayer
+import app.absentmotion.editor.canPaste
 import app.absentmotion.editor.removeAudioOfChosen
 import app.absentmotion.editor.selectedCuts
 import app.absentmotion.editor.split
@@ -138,6 +140,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
             state.effectTargets = layers.map { it.id }.toSet()
             state.effectBrowserOpen = true
         },
+        MultiTile(ChromeIcons.Paste, R.string.desk_menu_paste_layer, some && state.canPaste) { state.pasteLayer() },
         MultiTile(PanelIcons.Effects, R.string.effects_paste_all, some && copied, if (copied) null else noEffects) { pasteEffectsOnSelection(state, context) },
         MultiTile(PanelIcons.Animate, R.string.multi_animation, some) {
             state.playing = false
@@ -150,6 +153,8 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
         MultiTile(PanelIcons.PaintBucket, R.string.structure_paste_fill_color, some && style, if (style) null else noStyle) { paste(setOf(StylePart.ColorFill)) },
         MultiTile(PanelIcons.BorderShadow, R.string.structure_paste_border_shadow, some && style, if (style) null else noStyle) { paste(setOf(StylePart.BorderShadow)) },
         MultiTile(PanelIcons.Blending, R.string.structure_paste_blending, some && style, if (style) null else noStyle) { paste(setOf(StylePart.Blending)) },
+        MultiTile(PanelIcons.Effects, R.string.structure_paste_effects, some && style, if (style) null else noStyle) { paste(setOf(StylePart.Effects)) },
+        MultiTile(PanelIcons.Animate, R.string.structure_paste_animations, some && style, if (style) null else noStyle) { paste(setOf(StylePart.Animations)) },
         MultiTile(ChromeIcons.CopyPaste, R.string.structure_paste_style, some && style, if (style) null else noStyle) { paste(StylePart.entries.toSet()) },
         MultiTile(PanelIcons.AudioMuted, R.string.structure_remove_audio_all, layers.any { it.mediaFill?.video == true }, noSound) {
             val n = state.removeAudioOfChosen()

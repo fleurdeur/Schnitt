@@ -64,6 +64,21 @@ class CommunityEffectImportTest {
         }
     }
 
+    @Test fun goldTextEffectsUseTheNativeGlyphEngine() {
+        val root = File("../shared/assets/am-effects")
+        listOf(
+            "gm_text_cascade.xml",
+            "gm_text_casewave.xml",
+            "gm_text_glitch.xml",
+            "gm_text_marquee.xml",
+        ).forEach { name ->
+            val parsed = AmEffectImporter.parse(File(root, name).readText())!!
+            assertTrue("$name should be native", parsed.native)
+            assertEquals("$name should not get a fallback shader", null, parsed.sksl)
+            assertTrue("$name should keep its controls", parsed.params.isNotEmpty())
+        }
+    }
+
     @Test fun openAndSelfClosingPassTagsKeepEveryStage() {
         val xml = effect(
             "com.alightcreative.effects.testpasses",

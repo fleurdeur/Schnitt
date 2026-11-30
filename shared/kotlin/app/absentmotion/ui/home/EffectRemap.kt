@@ -31,16 +31,21 @@ import app.absentmotion.ui.theme.Am
 internal fun EffectRemapDialog(store: ProjectStore, report: ImportReport, onDone: (Int) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val catalog = remember { EffectCatalog.read(context) }
-    var choices by remember(report.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val missing = remember(report.id) { report.gaps.filter { it.missing } }
+    var choices by remember(report.id) {
+        mutableStateOf<Map<String, String>>(missing.mapNotNull { gap -> gap.mappedTo?.let { gap.id to it } }.toMap())
+    }
     var picking by remember(report.id) { mutableStateOf<app.absentmotion.compat.EffectMigration.Gap?>(null) }
     val definitions = remember(catalog) { catalog.definitions.associateBy { it.id } }
+    val migration = remember(catalog) { runCatching { app.absentmotion.compat.EffectMigration.read(context, catalog) }.getOrNull() }
     fun options(gap: app.absentmotion.compat.EffectMigration.Gap): List<EffectDefinition> {
+        val suggested = gap.suggestions.mapNotNull { definitions[it] }
         val words = (gap.label + " " + gap.properties.joinToString(" ")).lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 2 }.toSet()
-        return catalog.definitions.map { effect ->
+        val scored = catalog.definitions.filter { it !in suggested }.map { effect ->
             val text = (effect.name + " " + effect.description + " " + effect.params.joinToString(" ") { it.label }).lowercase()
             effect to words.count { text.contains(it) }
         }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(30)
-            .ifEmpty { catalog.definitions.take(30) }
+        return (suggested + scored).ifEmpty { catalog.definitions.take(30) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -48,7 +53,7 @@ internal fun EffectRemapDialog(store: ProjectStore, report: ImportReport, onDone
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text(context.getString(app.absentmotion.R.string.effect_remap_hint), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
-                for (gap in report.gaps) {
+                for (gap in missing) {
                     val chosen = choices[gap.id]?.let { definitions[it]?.name }
                     Column(Modifier.fillMaxWidth().padding(top = 12.dp).clickable { picking = gap }) {
                         Text(gap.label.replaceFirstChar { it.uppercase() }, color = Am.Navy, fontSize = 15.sp)
@@ -60,7 +65,7 @@ internal fun EffectRemapDialog(store: ProjectStore, report: ImportReport, onDone
         },
         confirmButton = {
             TextButton({
-                val changed = store.remapEffects(report.id, choices, definitions)
+                val changed = store.remapEffects(report.id, choices, definitions, migration)
                 onDone(changed)
             }) { Text(context.getString(app.absentmotion.R.string.done), color = Am.Navy) }
         },

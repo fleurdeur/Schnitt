@@ -71,7 +71,7 @@ class UpdateFlowTest {
         assertEquals(installing, reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_PENDING_USER_ACTION)))
         assertEquals(UpdateStep.Idle, reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_SUCCESS)))
         val notInstalled = reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED))
-        assertEquals(UpdateStep.NotInstalled(release), notInstalled)
+        assertEquals(UpdateStep.NotInstalled(release, ready = true), notInstalled)
         assertEquals(UpdateStep.Installing(release), reduce(notInstalled, UpdateEvent.Install))
         assertEquals(UpdateStep.Permission(release, false), reduce(notInstalled, UpdateEvent.NeedsPermission))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.Signature), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_CONFLICT)))
@@ -271,7 +271,7 @@ class UpdateFlowTest {
             assertFalse(autoBlocker(maker, attempt(null, PackageInstaller.STATUS_FAILURE_ABORTED, verifierRefused), PackageInstaller.STATUS_FAILURE_ABORTED, verifierRefused))
         }
         val installing = UpdateStep.Installing(release)
-        assertEquals(UpdateStep.NotInstalled(release), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = false)))
+        assertEquals(UpdateStep.NotInstalled(release, ready = true), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = false)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.InstallFailed), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE, blocked = false)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.AutoBlocker), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = true)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.AutoBlocker), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE, blocked = true)))
@@ -305,7 +305,7 @@ class UpdateFlowTest {
         assertEquals(1, tryStarted(cancelledInTheApp, "4.1.3", "4.1.4").failed)
         val afterTwo = attempt(attempt(null, PackageInstaller.STATUS_FAILURE), PackageInstaller.STATUS_FAILURE)
         assertFalse(autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))
-        assertEquals(UpdateStep.NotInstalled(release), reduce(UpdateStep.Installing(release), UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))))
+        assertEquals(UpdateStep.NotInstalled(release, ready = true), reduce(UpdateStep.Installing(release), UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))))
     }
 
     @Test fun theCountStartsAgainAfterAnUpdateOrANewRelease() {

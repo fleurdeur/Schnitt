@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">磁碟機或資料夾</string>
 <string name="media_drive_cannot_open">無法開啟資料夾選擇器</string>
 <string name="update_notification_install">輕觸以安裝更新。</string>
-<string name="update_foreground_hint">下載完成前請讓 AbsentMotion 保持開啟。</string>
-<string name="update_background_hint">你可以離開 AbsentMotion。下載會繼續進行，準備好安裝時會有通知提醒你。</string>
-<string name="update_notification_ready">AbsentMotion %1$s 已可安裝</string>
-<string name="update_notification_downloading">正在下載 AbsentMotion %1$s</string>
+<string name="update_foreground_hint">下載完成前請讓 Schnitt 保持開啟。</string>
+<string name="update_background_hint">你可以離開 Schnitt。下載會繼續進行，準備好安裝時會有通知提醒你。</string>
+<string name="update_notification_ready">Schnitt %1$s 已可安裝</string>
+<string name="update_notification_downloading">正在下載 Schnitt %1$s</string>
 <string name="update_channel">更新</string>
 <string name="update_hide">隱藏</string>
 </resources>

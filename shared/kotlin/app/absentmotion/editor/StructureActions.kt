@@ -509,7 +509,7 @@ suspend fun EditorState.distributeSelection(horizontal: Boolean) {
 
 private val NO_FILL_KINDS = setOf("audio", "camera", "nullobj", "light", "embedScene")
 
-enum class StylePart { ColorFill, BorderShadow, Blending }
+enum class StylePart { ColorFill, BorderShadow, Blending, Effects, Animations }
 
 fun EditorState.pasteStyle(parts: Set<StylePart>) {
     val from = copiedLayerForStyle ?: return
@@ -532,6 +532,20 @@ internal fun Scene.withPastedStyle(id: Long, timeMs: Int, from: Layer, media: Li
             take(emptyList(), listOf("blending"))
             val opacity = from.node.child("transform")?.child("opacity")
             node = node.withChild("transform", (node.child("transform") ?: XmlNode("transform")).withChild("opacity", opacity))
+        }
+        if (StylePart.Effects in parts) {
+            node = node.copy(children = node.children.filterNot { it.name == "effect" } + from.node.children.filter { it.name == "effect" })
+        }
+        if (StylePart.Animations in parts) {
+            for (slot in MotionSlot.entries) {
+                val record = MotionRecord.parse(from.node[slot.attr])?.takeIf { !it.transition }
+                val current = MotionRecord.parse(node[slot.attr])
+                node = when {
+                    record != null -> node.with(slot.attr, record.toString())
+                    current?.transition != true -> node.with(slot.attr, null)
+                    else -> node
+                }
+            }
         }
         l.copy(node = node)
     }

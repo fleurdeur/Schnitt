@@ -2635,10 +2635,10 @@
 <string name="media_drive_add_folder">Unidad o carpeta</string>
 <string name="media_drive_cannot_open">No se pudo abrir el selector de carpetas</string>
 <string name="update_notification_install">Toca para instalar la actualización.</string>
-<string name="update_foreground_hint">Mantén AbsentMotion abierta hasta que termine la descarga.</string>
-<string name="update_background_hint">Puedes salir de AbsentMotion. La descarga continúa y una notificación te avisará cuando esté lista para instalar.</string>
-<string name="update_notification_ready">AbsentMotion %1$s está lista para instalar</string>
-<string name="update_notification_downloading">Descargando AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Mantén Schnitt abierta hasta que termine la descarga.</string>
+<string name="update_background_hint">Puedes salir de Schnitt. La descarga continúa y una notificación te avisará cuando esté lista para instalar.</string>
+<string name="update_notification_ready">Schnitt %1$s está lista para instalar</string>
+<string name="update_notification_downloading">Descargando Schnitt %1$s</string>
 <string name="update_channel">Actualizaciones</string>
 <string name="update_hide">Ocultar</string>
 </resources>

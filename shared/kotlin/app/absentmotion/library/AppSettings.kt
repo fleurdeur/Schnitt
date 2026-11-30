@@ -143,8 +143,8 @@ class AppSettings(private val context: Context) {
             prefs.edit().putString("geminiModel", geminiModelState).apply()
         }
 
-    fun previewDivisor(playing: Boolean): Int =
-        if (playing) maxOf(previewQuality.divisor, PreviewQuality.Half.divisor) else previewQuality.divisor
+    /** Full is a promise: playback uses exactly the resolution the user chose. */
+    fun previewDivisor(@Suppress("UNUSED_PARAMETER") playing: Boolean): Int = previewQuality.divisor
 
     var vibration: Boolean
         get() = vibrationState

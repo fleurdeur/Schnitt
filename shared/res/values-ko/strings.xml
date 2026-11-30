@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">드라이브 또는 폴더</string>
 <string name="media_drive_cannot_open">폴더 선택기를 열 수 없습니다</string>
 <string name="update_notification_install">탭하여 업데이트를 설치하세요.</string>
-<string name="update_foreground_hint">다운로드가 끝날 때까지 AbsentMotion을 열어 두세요.</string>
-<string name="update_background_hint">AbsentMotion을 나가도 됩니다. 다운로드는 계속되며, 설치할 준비가 되면 알림으로 알려 드립니다.</string>
-<string name="update_notification_ready">AbsentMotion %1$s 설치 준비 완료</string>
-<string name="update_notification_downloading">AbsentMotion %1$s 다운로드 중</string>
+<string name="update_foreground_hint">다운로드가 끝날 때까지 Schnitt을 열어 두세요.</string>
+<string name="update_background_hint">Schnitt을 나가도 됩니다. 다운로드는 계속되며, 설치할 준비가 되면 알림으로 알려 드립니다.</string>
+<string name="update_notification_ready">Schnitt %1$s 설치 준비 완료</string>
+<string name="update_notification_downloading">Schnitt %1$s 다운로드 중</string>
 <string name="update_channel">업데이트</string>
 <string name="update_hide">숨기기</string>
 </resources>

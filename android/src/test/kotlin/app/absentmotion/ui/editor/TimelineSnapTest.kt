@@ -48,6 +48,16 @@ class TimelineSnapTest {
         assertEquals(setOf(12, 75, 30, 60, 45, 0, 90, 27), all)
     }
 
+    @Test fun scrubbingSnapsToBookmarksAndFallsBackToTheNearestFrame() {
+        val scene = Scene.create("t", 1080, 1080, fps, 0).withBookmarks(listOf(1000, 2000))
+        val frames = TimelineMath.bookmarkFrames(scene)
+        assertEquals(setOf(30, 60), frames)
+        assertEquals(MoveTarget(30, 30), TimelineMath.scrubTarget(1010f, frames, fps, 20f, 90))
+        assertEquals(MoveTarget(32, null), TimelineMath.scrubTarget(1050f, frames, fps, 20f, 90))
+        assertEquals(MoveTarget(90, null), TimelineMath.scrubTarget(9000f, emptySet(), fps, 20f, 90))
+        assertEquals(MoveTarget(90, null), TimelineMath.scrubTarget(9000f, setOf(300), fps, 20f, 90))
+    }
+
     @Test fun edgesOffTheFrameGridSnapToTheFramesWhereTheClipAppearsAndDisappears() {
         val clip = XmlNode("shape", mapOf("id" to "2", "startTime" to "3482", "endTime" to "3981"))
         val scene = Scene.create("t", 1080, 1080, 60, 0).let { Scene(it.node.copy(children = it.node.children + clip)) }

@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">ড্রাইভ বা ফোল্ডার</string>
 <string name="media_drive_cannot_open">ফোল্ডার বাছাই খোলা যায়নি</string>
 <string name="update_notification_install">আপডেট ইনস্টল করতে ট্যাপ করুন।</string>
-<string name="update_foreground_hint">ডাউনলোড শেষ না হওয়া পর্যন্ত AbsentMotion খোলা রাখুন।</string>
-<string name="update_background_hint">আপনি AbsentMotion থেকে বেরিয়ে যেতে পারেন। ডাউনলোড চলতে থাকবে, আর ইনস্টলের জন্য তৈরি হলে একটি নোটিফিকেশন জানাবে।</string>
-<string name="update_notification_ready">AbsentMotion %1$s ইনস্টলের জন্য তৈরি</string>
-<string name="update_notification_downloading">AbsentMotion %1$s ডাউনলোড হচ্ছে</string>
+<string name="update_foreground_hint">ডাউনলোড শেষ না হওয়া পর্যন্ত Schnitt খোলা রাখুন।</string>
+<string name="update_background_hint">আপনি Schnitt থেকে বেরিয়ে যেতে পারেন। ডাউনলোড চলতে থাকবে, আর ইনস্টলের জন্য তৈরি হলে একটি নোটিফিকেশন জানাবে।</string>
+<string name="update_notification_ready">Schnitt %1$s ইনস্টলের জন্য তৈরি</string>
+<string name="update_notification_downloading">Schnitt %1$s ডাউনলোড হচ্ছে</string>
 <string name="update_channel">আপডেট</string>
 <string name="update_hide">লুকান</string>
 </resources>

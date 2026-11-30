@@ -317,6 +317,7 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
     val position = if (below) DropOrRise else phone
     val layer = state.selected
     val count = state.chosenLayers.size
+    val hasTargets = count > 0
     var styleOpen by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<SavedPreset?>(null) }
     val context = LocalContext.current
@@ -357,7 +358,7 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
             state.pasteLayer()
             onDismiss()
         }
-        MenuRow(stringResource(R.string.menu_paste_style), enabled = layer != null && state.canPaste, icon = ChromeIcons.PasteStyle, trailing = ChromeIcons.ChevronRight) { styleOpen = true }
+        MenuRow(stringResource(R.string.menu_paste_style), enabled = hasTargets && state.canPaste, icon = ChromeIcons.PasteStyle, trailing = ChromeIcons.ChevronRight) { styleOpen = true }
         if (state.scene.isElement || state.inGroup) {
             MenuRow(stringResource(R.string.menu_set_intro_end), divider = true) { state.markIntroEnd(); onDismiss() }
             MenuRow(stringResource(R.string.menu_set_outro_start)) { state.markOutroStart(); onDismiss() }
@@ -535,7 +536,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
         }
         if (fpsCustom) app.absentmotion.ui.home.SizeNameDialog(stringResource(R.string.menu_frame_rate), "${scene.fps}", dark = true, onDismiss = { fpsCustom = false }) { value ->
             fpsCustom = false
-            value.trim().toIntOrNull()?.let { change(fps = it.coerceIn(1, 240)) }
+            value.trim().toIntOrNull()?.let { change(fps = it.coerceIn(1, 9999)) }
         }
         Spacer(Modifier.height(10.dp))
         SettingRow(stringResource(R.string.version_history)) {

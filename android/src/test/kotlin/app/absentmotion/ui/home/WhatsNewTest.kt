@@ -90,6 +90,13 @@ class WhatsNewTest {
     }
 
     @Test
+    fun theCurrentVersionShipsItsNotes() {
+        val version = app.absentmotion.BuildConfig.VERSION_NAME
+        val file = TestData.project.resolve("shared/assets/whats-new/$version.md")
+        assertTrue("missing what's new notes for $version", file.isFile)
+    }
+
+    @Test
     fun shippedNotesParseAndUseKnownLinks() {
         val folder = TestData.project.resolve("shared/assets/whats-new")
         val files = folder.listFiles { file -> file.name.endsWith(".md") }.orEmpty()

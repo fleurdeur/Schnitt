@@ -236,7 +236,29 @@ value class Scene(val node: XmlNode) {
 
         val LAYER_TAGS = setOf("shape", "text", "drawing", "embedScene", "camera", "audio", "nullobj", "model", "light")
 
-        fun parse(xml: String) = Scene(XmlNode.parse(xml).withoutAnyValueLinks())
+        fun parse(xml: String): Scene {
+            var node = XmlNode.parse(xml).withoutAnyValueLinks()
+            // Alight already stores every property keyframe in visible-layer
+            // 0..1 time. Keys outside that range are intentional: they belong
+            // to a longer animation that was trimmed. Dividing them again made
+            // effects bunch up at the end of a clip, so raw projects are now
+            // marked as native without touching a single key.
+            val rawAlight = node["am"]?.startsWith("com.alightcreative") == true
+            val oldImport = node["am"] == "app.absentmotion" && node["amver"] != null && node["amver"] != "1002592"
+            if (rawAlight || oldImport) {
+                // Builds before 5.21 wrote alightKeyTimes="normalized" after
+                // dividing every key by the layer duration. Multiply those
+                // keys back exactly once so existing edits are repaired when
+                // the project is opened, without asking the user to re-import.
+                node = when (node["alightKeyTimes"]) {
+                    null -> node.withNormalizedAlightKeyTimes()
+                    "normalized" -> node.withRestoredAlightKeyTimes()
+                    else -> node
+                }
+            }
+            if ((rawAlight || oldImport) && node["alightEffectRepair"] != "3") node = node.withRepairedImportedEffects()
+            return Scene(node)
+        }
 
         fun create(title: String, width: Int, height: Int, fps: Int, bgColor: Int) = Scene(
             XmlNode(
@@ -251,6 +273,36 @@ value class Scene(val node: XmlNode) {
             ),
         )
     }
+}
+
+/** Marks a raw Alight project as already using native 0..1 key times. */
+internal fun XmlNode.withNormalizedAlightKeyTimes(): XmlNode = with("alightKeyTimes", "native")
+
+/**
+ * Reverses the old import-time division that shrank every keyframe. The old
+ * code multiplied a key by the layer duration, including intentional keys
+ * outside 0..1, so multiplying by the same duration restores the source
+ * exactly. This runs once; the marker then becomes "native".
+ */
+internal fun XmlNode.withRestoredAlightKeyTimes(): XmlNode {
+    fun visit(node: XmlNode, span: Float): XmlNode {
+        if (node.name == "speedMap") return node
+        if (node.name == "kf") {
+            val t = node["t"]?.finiteFloat() ?: return node
+            return if (span > 0f) node.with("t", String.format(Locale.US, "%.6f", t * span)) else node
+        }
+        if (node.name in Scene.LAYER_TAGS) {
+            val start = node["startTime"]?.toIntOrNull() ?: 0
+            val end = node["endTime"]?.toIntOrNull() ?: start
+            val speed = node["speed"]?.finiteFloat()?.takeIf { it > 0f } ?: 1f
+            val inner = if (end > start) (end - start) / 1000f * speed else 0f
+            return node.copy(children = node.children.map { child ->
+                if (child.name == "scene") visit(child, 0f) else visit(child, inner)
+            })
+        }
+        return if (node.children.isEmpty()) node else node.copy(children = node.children.map { visit(it, span) })
+    }
+    return visit(this, 0f).with("alightKeyTimes", "native")
 }
 
 enum class LabelColour(val id: String, val start: Int, val end: Int) {
@@ -419,7 +471,9 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         val index = element.stretchAt(snap)
         if (index < 0) return null
         val keys = element.keyframes
-        return (t - keys[index - 1].t) / (keys[index].t - keys[index - 1].t)
+        val span = keys[index].t - keys[index - 1].t
+        if (span <= 0f) return 0f
+        return ((t - keys[index - 1].t) / span).coerceIn(0f, 1f)
     }
 
     fun withEasing(ref: PropRef, easing: Easing): Layer {
@@ -470,3 +524,61 @@ fun formatFloats(values: FloatArray): String = values.joinToString(",") { String
 fun parseColor(text: String?): Int? = text?.removePrefix("#")?.takeIf { it.length == 8 }?.toLongOrNull(16)?.toInt()
 
 fun formatColor(argb: Int): String = String.format(Locale.US, "#%08x", argb)
+
+/**
+ * Older imports mapped Alight's lens blur to the native Spin/Zoom effect and
+ * multiplied zoom-blur strength by five. Both are wrong now that radial blur
+ * reproduces Alight's sampling. Repair saved projects once, preserving every
+ * keyframe and its easing, so users do not have to import the project again.
+ */
+internal fun XmlNode.withRepairedImportedEffects(): XmlNode {
+    fun fmt(value: Float) = String.format(Locale.US, "%.6f", value)
+    fun property(source: XmlNode, name: String) = source.children.firstOrNull { it.name == "property" && it["name"] == name }
+    fun scaled(source: XmlNode, name: String, factor: Float): XmlNode {
+        var out = source.with("name", name)
+        source["value"]?.toFloatOrNull()?.let { out = out.with("value", fmt(it * factor)) }
+        out = out.copy(children = out.children.map { child ->
+            if (child.name != "kf") child
+            else child["v"]?.toFloatOrNull()?.let { child.with("v", fmt(it * factor)) } ?: child
+        })
+        return out
+    }
+    fun visit(node: XmlNode): XmlNode {
+        if (node.name == "effect") {
+            val id = node["id"]
+            val lens = id == "absent.lensblur" && node.child("effect") == null
+            val oldLens = lens && node.children.none { it.name == "property" && it["name"] == "blur" } &&
+                (node.children.any { it.name == "property" && it["name"] == "sweep" })
+            if (oldLens) {
+                val center = property(node, "center")
+                val feather = property(node, "feather")
+                val radius = property(node, "radius")
+                val rebuilt = buildList {
+                    center?.let { add(it) }
+                    if (feather != null) add(scaled(feather, "amount", 0.5f))
+                    if (radius != null) add(radius.with("name", "inner"))
+                    add(XmlNode("property", linkedMapOf("name" to "streak", "type" to "float", "value" to "1.000000")))
+                    add(XmlNode("property", linkedMapOf("name" to "adaptive", "type" to "float", "value" to "0.000000")))
+                }
+                if (rebuilt.size >= 2) return node.with("id", "absent.radialblur").copy(children = rebuilt)
+            }
+            if (id == "absent.radialblur" && node.children.none { it.name == "property" && it["name"] == "adaptive" }) {
+                val amount = property(node, "amount")
+                if (amount != null) {
+                    // The old mapping stored zoom strength at 5x and the old
+                    // shader treated it as screen texels. Alight's amount is
+                    // relative, and the current mapping uses half of it.
+                    val repaired = scaled(amount, "amount", 0.1f)
+                    val extras = listOf(
+                        XmlNode("property", linkedMapOf("name" to "streak", "type" to "float", "value" to "0.000000")),
+                        XmlNode("property", linkedMapOf("name" to "inner", "type" to "float", "value" to "0.000000")),
+                        XmlNode("property", linkedMapOf("name" to "adaptive", "type" to "float", "value" to "1.000000")),
+                    )
+                    return node.copy(children = node.children.map { if (it === amount) repaired else it } + extras)
+                }
+            }
+        }
+        return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))
+    }
+    return visit(this).with("alightEffectRepair", "3")
+}

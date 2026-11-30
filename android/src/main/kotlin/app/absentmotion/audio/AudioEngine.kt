@@ -293,7 +293,7 @@ internal fun mixStreams(
             next = span.to
             val source = stream(clip) ?: break
             if (!span.inMedia) { source.restart(); continue }
-            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs)) rendered = true
+            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, span.mix0, span.mix1, quality, span.clipMs0, dt, span.lengthMs)) rendered = true
         }
         rack.finish(clip, out, frames, rendered)
     }

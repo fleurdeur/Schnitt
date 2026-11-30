@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">ไดรฟ์หรือโฟลเดอร์</string>
 <string name="media_drive_cannot_open">เปิดตัวเลือกโฟลเดอร์ไม่ได้</string>
 <string name="update_notification_install">แตะเพื่อติดตั้งอัปเดต</string>
-<string name="update_foreground_hint">เปิด AbsentMotion ไว้จนกว่าการดาวน์โหลดจะเสร็จ</string>
-<string name="update_background_hint">คุณออกจาก AbsentMotion ได้ การดาวน์โหลดจะดำเนินต่อไป และจะมีการแจ้งเตือนเมื่อพร้อมติดตั้ง</string>
-<string name="update_notification_ready">AbsentMotion %1$s พร้อมติดตั้งแล้ว</string>
-<string name="update_notification_downloading">กำลังดาวน์โหลด AbsentMotion %1$s</string>
+<string name="update_foreground_hint">เปิด Schnitt ไว้จนกว่าการดาวน์โหลดจะเสร็จ</string>
+<string name="update_background_hint">คุณออกจาก Schnitt ได้ การดาวน์โหลดจะดำเนินต่อไป และจะมีการแจ้งเตือนเมื่อพร้อมติดตั้ง</string>
+<string name="update_notification_ready">Schnitt %1$s พร้อมติดตั้งแล้ว</string>
+<string name="update_notification_downloading">กำลังดาวน์โหลด Schnitt %1$s</string>
 <string name="update_channel">อัปเดต</string>
 <string name="update_hide">ซ่อน</string>
 </resources>

@@ -110,7 +110,7 @@ class SplitAudioTest {
             for (block in 0 until 6) {
                 java.util.Arrays.fill(out, 0f)
                 val pos = 4500.0 + block * FRAME * dt
-                awaitCondition("sound for the block at $pos ms") { stream.mix(out, 0, FRAME, pos, dt, 1f, 1f, Resampler.ULTRA, 1000.0, dt, 1e9) }
+                awaitCondition("sound for the block at $pos ms") { stream.mix(out, 0, FRAME, pos, dt, 1f, 1f, floatArrayOf(1f, 0f, 0f, 1f), floatArrayOf(1f, 0f, 0f, 1f), Resampler.ULTRA, 1000.0, dt, 1e9) }
                 if (block == 0) continue
                 for (k in 0 until FRAME) assertEquals(level(440.0, 4500L * RATE / 1000 + block * FRAME + k).toFloat(), out[2 * k], 2e-3f)
             }

@@ -31,8 +31,9 @@ data class EffectCatalog(
 
     fun search(query: String): List<EffectDefinition> {
         val all = tiles
-        val byName = all.filter { matchesSearch(query, it.name) }.sortedWith(compareBy({ searchRank(query, it.name) }, { it.name.lowercase() }))
-        return byName + all.filter { it !in byName && matchesSearch(query, it.name, it.description) }.sortedBy { it.name.lowercase() }
+        val byName = all.filter { matchesSearch(query, it.name, it.englishName) }
+            .sortedWith(compareBy({ searchRank(query, it.name) }, { it.name.lowercase() }))
+        return byName + all.filter { it !in byName && matchesSearch(query, it.name, it.englishName, it.description) }.sortedBy { it.name.lowercase() }
     }
 
     val categories: List<Pair<String, String>> get() =

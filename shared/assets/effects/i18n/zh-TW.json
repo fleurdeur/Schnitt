@@ -1419,6 +1419,9 @@
       "G",
       "B"
      ]
+    },
+    "normalized": {
+     "label": "標準化位移"
     }
    }
   },
@@ -2989,6 +2992,9 @@
    "params": {
     "blur": {
      "label": "強度"
+    },
+    "iter": {
+     "label": "Iterations"
     }
    }
   },
@@ -4486,6 +4492,12 @@
       "By Distance",
       "Even"
      ]
+    },
+    "inner": {
+     "label": "內側半徑"
+    },
+    "adaptive": {
+     "label": "自動適應"
     }
    }
   },
@@ -6445,6 +6457,18 @@
       "單字",
       "行"
      ]
+    },
+    "stretch": {
+     "label": "拉伸"
+    },
+    "easeIn": {
+     "label": "Ease In"
+    },
+    "easeOut": {
+     "label": "Ease Out"
+    },
+    "overlap": {
+     "label": "Overlap"
     }
    },
    "presets": {
@@ -7011,11 +7035,17 @@
     "magnitude": {
      "label": "幅度"
     },
+    "magnitude2": {
+     "label": "交叉幅度"
+    },
     "phase": {
      "label": "相位"
     },
     "spacing": {
      "label": "間距"
+    },
+    "spacing2": {
+     "label": "交叉間距"
     },
     "speed": {
      "label": "速度"

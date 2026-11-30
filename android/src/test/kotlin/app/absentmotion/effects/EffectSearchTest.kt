@@ -8,6 +8,13 @@ import java.io.File
 class EffectSearchTest {
     private val catalog = EffectCatalog.parse { File("../shared/assets/effects", it).inputStream() }
 
+    @Test fun englishNamesStillFindTranslatedEffects() {
+        val target = catalog.definitions.first { it.name == "Highlights & Shadows" }
+        val translated = catalog.copy(definitions = catalog.definitions.map { if (it.id == target.id) it.copy(name = "Lichter & Schatten") else it })
+        assertEquals("Lichter & Schatten", translated.find(target.id)?.name)
+        assertTrue(translated.search("Highlights & Shadows").any { it.id == target.id })
+    }
+
     @Test fun namesComeFirstThenDescriptions() {
         assertEquals("Echo Keyframes", catalog.search("echo").first().name)
         assertEquals("Echo Keyframes", catalog.search("ECHO keyframes").single().name)

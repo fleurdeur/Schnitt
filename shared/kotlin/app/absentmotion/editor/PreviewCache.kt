@@ -127,8 +127,9 @@ fun previewFpsStep(sourceFps: Int, renderMs: Double, complexity: Int): Int {
     return ceil(fps / target.toDouble()).toInt().coerceAtLeast(1)
 }
 
-fun sceneCacheDivisor(scene: Scene, requested: Int): Int =
-    (requested.coerceAtLeast(1) + previewComplexityDivisor(scene)).coerceAtMost(16)
+/** The quality menu controls resolution; complexity only affects frame rate. */
+fun sceneCacheDivisor(@Suppress("UNUSED_PARAMETER") scene: Scene, requested: Int): Int =
+    requested.coerceIn(1, 16)
 
 fun cacheFrameSize(scene: Scene, fit: Float, divisor: Int): Pair<Int, Int> =
     cacheFrameSize(scene.width, scene.height, fit, sceneCacheDivisor(scene, divisor))
@@ -136,7 +137,10 @@ fun cacheFrameSize(scene: Scene, fit: Float, divisor: Int): Pair<Int, Int> =
 fun cacheFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float, divisor: Int): Pair<Int, Int> {
     val longest = maxOf(sceneWidth, sceneHeight, 1)
     val cap = minOf(1f, MAX_SIDE.toFloat() / longest)
-    val scale = if (fit > 0f) minOf(fit / divisor.coerceAtLeast(1), cap) else cap / divisor.coerceAtLeast(1)
+    // A known display fit is already in device pixels. Capping it at 1920
+    // made Full preview soft on 1440p and 4K phones, so only fall back to the
+    // cap when the caller has no display size yet.
+    val scale = if (fit > 0f) minOf(fit, 1f) / divisor.coerceAtLeast(1) else cap / divisor.coerceAtLeast(1)
     return maxOf(1, (sceneWidth * scale).roundToInt()) to maxOf(1, (sceneHeight * scale).roundToInt())
 }
 

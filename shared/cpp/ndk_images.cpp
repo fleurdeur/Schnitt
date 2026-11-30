@@ -1,5 +1,6 @@
 #include <android/hardware_buffer_jni.h>
 #include <android/native_window_jni.h>
+#include <android/api-level.h>
 #include <jni.h>
 #include <media/NdkImageReader.h>
 
@@ -44,7 +45,12 @@ extern "C" {
 
 JNIEXPORT jlong JNICALL Java_app_absentmotion_media_NdkImages_open(JNIEnv*, jobject, jint width, jint height, jint count) {
     auto* frames = new Frames();
-    if (AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, count, &frames->reader) != AMEDIA_OK) {
+#if __ANDROID_API__ >= 26
+    const media_status_t made = AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, count, &frames->reader);
+#else
+    const media_status_t made = AImageReader_new(width, height, AIMAGE_FORMAT_PRIVATE, count, &frames->reader);
+#endif
+    if (made != AMEDIA_OK) {
         delete frames;
         return 0;
     }
@@ -56,7 +62,13 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_media_NdkImages_open(JNIEnv*, jobj
 JNIEXPORT jobject JNICALL Java_app_absentmotion_media_NdkImages_surface(JNIEnv* env, jobject, jlong handle) {
     ANativeWindow* window = nullptr;
     if (AImageReader_getWindow(Of(handle)->reader, &window) != AMEDIA_OK || !window) return nullptr;
+#if __ANDROID_API__ >= 26
     return ANativeWindow_toSurface(env, window);
+#else
+    // There is no public ANativeWindow-to-Surface bridge before Android 8.
+    (void)env;
+    return nullptr;
+#endif
 }
 
 JNIEXPORT jlong JNICALL Java_app_absentmotion_media_NdkImages_poll(JNIEnv*, jobject, jlong handle, jlong timeoutMs) {
@@ -105,9 +117,15 @@ JNIEXPORT void JNICALL Java_app_absentmotion_media_NdkImages_crop(JNIEnv* env, j
 }
 
 JNIEXPORT jobject JNICALL Java_app_absentmotion_media_NdkImages_buffer(JNIEnv* env, jobject, jlong image) {
+#if __ANDROID_API__ >= 26
     AHardwareBuffer* buffer = nullptr;
     if (AImage_getHardwareBuffer(Image(image), &buffer) != AMEDIA_OK || !buffer) return nullptr;
     return AHardwareBuffer_toHardwareBuffer(env, buffer);
+#else
+    (void)env;
+    (void)image;
+    return nullptr;
+#endif
 }
 
 JNIEXPORT void JNICALL Java_app_absentmotion_media_NdkImages_release(JNIEnv*, jobject, jlong image) {

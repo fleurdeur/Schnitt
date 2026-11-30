@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">ドライブ/フォルダ</string>
 <string name="media_drive_cannot_open">フォルダ選択を開けませんでした</string>
 <string name="update_notification_install">タップしてアップデートをインストール</string>
-<string name="update_foreground_hint">ダウンロードが終わるまで AbsentMotion を開いたままにしてください。</string>
-<string name="update_background_hint">AbsentMotion を閉じても大丈夫です。ダウンロードは続き、インストールの準備ができたら通知でお知らせします。</string>
-<string name="update_notification_ready">AbsentMotion %1$s をインストールできます</string>
-<string name="update_notification_downloading">AbsentMotion %1$s をダウンロード中</string>
+<string name="update_foreground_hint">ダウンロードが終わるまで Schnitt を開いたままにしてください。</string>
+<string name="update_background_hint">Schnitt を閉じても大丈夫です。ダウンロードは続き、インストールの準備ができたら通知でお知らせします。</string>
+<string name="update_notification_ready">Schnitt %1$s をインストールできます</string>
+<string name="update_notification_downloading">Schnitt %1$s をダウンロード中</string>
 <string name="update_channel">アップデート</string>
 <string name="update_hide">隠す</string>
 </resources>

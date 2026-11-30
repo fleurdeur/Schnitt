@@ -64,6 +64,7 @@ import app.absentmotion.library.Importer
 import app.absentmotion.library.MediaKeeper
 import app.absentmotion.library.MediaRelink
 import app.absentmotion.library.ProjectStore
+import app.absentmotion.library.sharedProjectLink
 import app.absentmotion.library.TemplateStore
 import app.absentmotion.model.Layer
 import app.absentmotion.model.XmlNode
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
     private var openingDetail by mutableStateOf<String?>(null)
     private var sharedMedia by mutableStateOf<List<SharedMedia>>(emptyList())
     private var projectLinkInput by mutableStateOf<String?>(null)
+    private var linkAutoImport by mutableStateOf(false)
     private var fontOffer by mutableStateOf<Pair<EditorState, List<String>>?>(null)
     private val fontsDeclined = HashSet<String>()
     private var engineProblem by mutableStateOf<String?>(null)
@@ -356,11 +358,21 @@ class MainActivity : ComponentActivity() {
                     })
                 }
                 projectLinkInput?.let { input ->
-                    app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null }, input) { uri, _ ->
-                        val temp = java.io.File(cacheDir, "project-link-" + System.nanoTime() + ".dat")
-                        runCatching { contentResolver.openInputStream(uri)?.use { source -> temp.outputStream().use { source.copyTo(it) } } }
-                            .getOrElse { throw app.absentmotion.library.ImportFailed(app.absentmotion.i18n.txt(R.string.project_link_download_failed)) }
-                        importUris(listOf(Uri.fromFile(temp)))
+                    app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null; linkAutoImport = false }, input, autoStart = linkAutoImport) { uri, _ ->
+                        // The downloader deletes its temporary file as soon as this
+                        // callback returns, while the import runs in the background.
+                        // Move it somewhere durable first, off the main thread, so a
+                        // large project neither freezes the dialog nor gets pulled
+                        // out from under the importer.
+                        val temp = File(cacheDir, "project-link-" + System.nanoTime() + ".dat")
+                        withContext(Dispatchers.IO) {
+                            val source = File(uri.path.orEmpty())
+                            if (!source.renameTo(temp)) {
+                                runCatching { source.inputStream().use { input -> temp.outputStream().use { input.copyTo(it) } } }
+                                    .getOrElse { temp.delete(); throw app.absentmotion.library.ImportFailed(app.absentmotion.i18n.txt(R.string.project_link_download_failed)) }
+                            }
+                        }
+                        importUris(listOf(Uri.fromFile(temp)), cleanup = listOf(temp))
                     }
                 }
                 openFailed?.let { id -> OpenFailedDialog({ openFailed = null; historyFor = Triple(id, "", false) }, outdated) { openFailed = null } }
@@ -440,6 +452,16 @@ class MainActivity : ComponentActivity() {
         settings.updatesAsked && !app.absentmotion.export.ExportRun.running
 
     private fun importShared() {
+        val links = ImportHandOff.takeText()
+        if (links.isNotEmpty() && projectLinkInput == null) {
+            val shared = links.firstNotNullOfOrNull(::sharedProjectLink)
+            if (shared != null) {
+                projectLinkInput = shared.toString()
+                linkAutoImport = true
+            } else {
+                importFailed = getString(R.string.share_no_project)
+            }
+        }
         val uris = ImportHandOff.take().map(Uri::parse)
         if (uris.isEmpty()) return
         val target = editor?.takeUnless { closingEditor }
@@ -474,7 +496,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun importUris(uris: List<Uri>) {
+    private fun importUris(uris: List<Uri>, cleanup: List<File> = emptyList()) {
         lifecycleScope.launch {
             val reports = ArrayList<ImportReport>()
             var failure: String? = null
@@ -484,10 +506,11 @@ class MainActivity : ComponentActivity() {
             try {
                 CrashLogs.during("importing") { withContext(Dispatchers.IO) {
                     val job = coroutineContext.job
-                    val importer = Importer.forApp(applicationContext, store)
+                    val span = 1f / uris.size
                     for ((index, uri) in uris.withIndex()) {
-                        val base = index.toFloat() / uris.size
+                        val base = index * span
                         val alight = AlightLinks.isShareLink(uri)
+                        val downloadPart = if (alight) 0.78f else 0f
                         importProgress = base
                         importDetail = null
                         val remote = if (alight) try {
@@ -495,7 +518,8 @@ class MainActivity : ComponentActivity() {
                             withContext(Dispatchers.IO) {
                                 AlightLinks.download(applicationContext, uri) { done, total ->
                                     runOnUiThread {
-                                        importProgress = base + if (total > 0) done.toFloat().coerceAtMost(total.toFloat()) / total * 0.85f / uris.size else 0f
+                                        val fraction = if (total > 0) done.toFloat().coerceAtMost(total.toFloat()) / total else 0f
+                                        importProgress = base + fraction * downloadPart * span
                                         importDetail = if (total > 0) getString(R.string.import_downloading, size(done), size(total)) else getString(R.string.import_downloaded, size(done))
                                     }
                                 }
@@ -504,8 +528,14 @@ class MainActivity : ComponentActivity() {
                             throw ImportFailed(txt(R.string.library_err_alight_unavailable))
                         } else null
                         runOnUiThread {
-                            importProgress = if (alight) base + 0.85f / uris.size else null
+                            importProgress = base + downloadPart * span
                             importDetail = getString(if (alight) R.string.import_preparing else R.string.import_reading)
+                        }
+                        val importer = Importer.forApp(applicationContext, store) { part ->
+                            runOnUiThread {
+                                importProgress = (base + (downloadPart + part * (1f - downloadPart)) * span).coerceIn(0f, 1f)
+                                if (part > 0.45f) importDetail = getString(R.string.import_preparing)
+                            }
                         }
                         try {
                             val parsed = if (remote != null) importer.import(remote) else importer.import {
@@ -522,6 +552,10 @@ class MainActivity : ComponentActivity() {
                             remote?.delete()
                         }
                     }
+                    runOnUiThread {
+                        importProgress = 1f
+                        importDetail = getString(R.string.import_preparing)
+                    }
                 } }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -533,6 +567,7 @@ class MainActivity : ComponentActivity() {
                 DebugLog.write("import", "failed: ${e.javaClass.simpleName}: ${e.message}")
                 failure = failure ?: (e as? ImportFailed)?.text?.resolve(this@MainActivity) ?: getString(R.string.backup_open_failed).takeIf { e is SecurityException } ?: e.message ?: getString(R.string.library_err_unsupported_type)
             } finally {
+                cleanup.forEach { it.delete() }
                 if (overlay) opening = false
                 importProgress = null
                 importDetail = null
@@ -541,7 +576,6 @@ class MainActivity : ComponentActivity() {
             failure?.let { importFailed = it }
             val preview = reports.firstOrNull { !it.template && !it.element }
             if (preview != null) {
-                importPreview = preview
                 imported = emptyList()
             } else if (reports.isNotEmpty()) imported = reports
             var drawn = false
@@ -550,6 +584,7 @@ class MainActivity : ComponentActivity() {
                 drawn = saveThumbnail(scene, scene.totalTime / 2, report.id) || drawn
             }
             if (drawn) projectsChanged++
+            if (preview != null) open(preview.id)
         }
     }
 
@@ -705,9 +740,20 @@ class MainActivity : ComponentActivity() {
             val scene = loadInBackground(id)
             if (!engineReady.await() || scene == null) return@coroutineScope null
             openingDetail = getString(R.string.opening_preparing)
-            cameFromEditor = true
-            val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this@MainActivity, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
-            EditorState(id, scene, store, engine, settings, saver).also { editor = it; offerFonts(it) }
+            try {
+                cameFromEditor = true
+                val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this@MainActivity, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
+                EditorState(id, scene, store, engine, settings, saver).also { editor = it; offerFonts(it) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // A project that parses but cannot build an editor must fail
+                // loudly in a dialog, never take the app down on open.
+                Log.e("AMStore", "cannot prepare project $id", e)
+                DebugLog.write("project", "preparing $id failed: $e")
+                openFailed = id
+                null
+            }
         }
     }
 

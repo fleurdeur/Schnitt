@@ -39,8 +39,8 @@ class SnapAndFormulaTest {
         videoBitrate(w, h, ExportSettings(minOf(w, h), fps, codec, quality)) / 1e6
 
     @Test fun bitrateIsPixelsPerSecondTimesBitsPerPixel() {
-        assertEquals(5.90, mbps(1920, 1080, 30), 0.01)
-        assertEquals(10.0, mbps(1920, 1080, 30, 1f) / mbps(1920, 1080, 30, 0f), 1e-3)
+        assertEquals(96.37, mbps(1920, 1080, 30), 0.01)
+        assertEquals(16.0 / 0.15, mbps(1920, 1080, 30, 1f) / mbps(1920, 1080, 30, 0f), 1e-3)
         assertEquals(2 * mbps(1920, 1080, 30), mbps(1920, 1080, 60), 1e-3)
         assertEquals(2 * mbps(1280, 720, 30), mbps(2560, 720, 30), 1e-3)
         assertEquals(0.6 * mbps(1920, 1080, 30), mbps(1920, 1080, 30, codec = Codec.Hevc), 1e-3)
@@ -48,6 +48,6 @@ class SnapAndFormulaTest {
         assertTrue(mbps(1920, 1080, 30, codec = Codec.Apv) > 5 * mbps(1920, 1080, 30))
         val steps = (0..20).map { mbps(1920, 1080, 30, it / 20f) }
         assertTrue(steps.zipWithNext().all { (a, b) -> b > a })
-        assertTrue(mbps(3840, 2160, 60, 1f, Codec.Apv) in 100.0..2000.0)
+        assertTrue(mbps(3840, 2160, 60, 1f, Codec.Apv) in 100.0..10_000.0)
     }
 }

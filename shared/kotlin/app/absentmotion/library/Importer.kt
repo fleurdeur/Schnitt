@@ -95,12 +95,15 @@ class Importer(
     private val limits: ImportLimits = ImportLimits(),
     private val fonts: File? = null,
     private val effects: File? = null,
+    private val progress: ((Float) -> Unit)? = null,
 ) {
     fun import(file: File): List<ImportReport> = import({ file.inputStream() }, file)
 
     fun import(open: () -> InputStream?): List<ImportReport> = import(open, null)
 
-    private fun import(open: () -> InputStream?, source: File?): List<ImportReport> = try {
+    private fun import(open: () -> InputStream?, source: File?): List<ImportReport> {
+        progress?.invoke(0.02f)
+        val result = try {
         fun stream() = open() ?: throw ImportFailed(txt(R.string.library_err_no_data))
         val head = stream().use { it.readAtMost(12) }
         if (head.size >= 12 && head[0] == 'R'.code.toByte() && head[1] == 'I'.code.toByte() && head[2] == 'F'.code.toByte() && head[3] == 'X'.code.toByte() &&
@@ -138,6 +141,9 @@ class Importer(
     } finally {
         runCatching { zipSource?.close() }
         zipSource = null
+    }
+        progress?.invoke(1f)
+        return result
     }
 
     private fun fromPackage(open: () -> InputStream): List<ImportReport> {
@@ -185,6 +191,7 @@ class Importer(
                     }
                 }
             }
+            progress?.invoke(0.18f)
             val genericPackage = sigs == null && links == null
             if (genericPackage && files.any { leaf(it) == "DOMDocument.xml" }) return fromFla(open, files)
             val declaredProject = projectEntry?.let { find(it, files) ?: throw ImportFailed(txt(R.string.library_err_package_project_missing)) }
@@ -201,6 +208,7 @@ class Importer(
                     }
                 }
             }
+            progress?.invoke(0.34f)
             if (genericPackage) throw ImportFailed(txt(R.string.library_err_missing_manifest))
             if (scenes.isEmpty()) throw ImportFailed(txt(R.string.library_err_no_project))
             repeat(scenes.size) { ids += store.newId(ids) }
@@ -255,6 +263,7 @@ class Importer(
                     for (other in targets.drop(1)) written -= targets.first().inputStream().use { copy(it, other, written) }
                 }
             }
+            progress?.invoke(0.68f)
             val renamedFonts = localFonts.filter { (old, new) -> old != new }
             // Alight packages often repeat the same image under several names.
             // Within one project directory, keep one copy and point every layer
@@ -264,6 +273,7 @@ class Importer(
                 map.mapValues { (_, uri) -> canonical[runCatching { File(java.net.URI(uri)) }.getOrNull()]?.toURI()?.toString() ?: uri }
             }
             scenes.indices.mapTo(saved) { add(ids[it], check(scenes[it]).let { root -> if (renamedFonts.isEmpty()) root else root.mapFonts(renamedFonts) }, uniqueMoved[it]) }
+            progress?.invoke(0.92f)
             ids.forEach { File(store.mediaDir(it), ImportMarker).delete(); store.mediaDir(it).delete() }
             mergeEffects(effects, unpackedEffects)
             val shared = community?.takeIf { saved.size == 1 }?.let { CommunityInfo.read(it, communityFiles) }
@@ -279,6 +289,7 @@ class Importer(
     }
 
     private fun fromFla(open: () -> InputStream, files: Set<String>): List<ImportReport> {
+        progress?.invoke(0.2f)
         val root = files.filter { leaf(it) == "DOMDocument.xml" }.minBy { path -> path.count { it == '/' } }.removeSuffix("DOMDocument.xml")
         val texts = HashMap<String, String>()
         var size = 0
@@ -325,6 +336,7 @@ class Importer(
                 file.outputStream().use { it.write(decoded.first); it.fd.sync() }
                 uris.forEach { moved[it] = file.toURI().toString() }
             }
+            progress?.invoke(0.86f)
             val parts = counts.filterValues { it > 0 }.entries
             val sections = listOf(true, false).map { kept ->
                 txt(if (kept) R.string.fla_report_imported else R.string.fla_report_skipped) to parts.filter { it.key.imported == kept }.map { txt(it.key.label, it.value.toString()) }
@@ -375,7 +387,12 @@ class Importer(
             .map { (id, n) -> UiText.plural(R.plurals.library_report_effect_layers, n, id.substringAfterLast('.'), n.toString()) }
         val fonts = layers.filter { it.name == "text" }.mapNotNull { it["font"] }.filter { it.startsWith("imported") && !hasFont(it) }
             .map { it.substringAfter("name=").substringBefore('&') }.distinct()
-        val names = missing.map { uri -> scene.media(uri)?.filename?.takeIf { it.isNotEmpty() } ?: uri.substringAfterLast('/') }
+        val names = missing.map { uri ->
+            val media = scene.media(uri)
+            media?.filename?.takeIf { it.isNotBlank() } ?: media?.title?.takeIf { it.isNotBlank() }
+                ?: uri.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() && it != "null." && !it.startsWith("blocked-") }
+                ?: "Project media (unavailable)"
+        }.distinct()
         return listOf(
             txt(R.string.library_report_unknown) to unknown.map(::reportText), txt(R.string.library_report_cannot_run) to effects,
             txt(R.string.library_report_dropped) to migrated?.dropped?.map(::reportText).orEmpty(),
@@ -594,7 +611,7 @@ class Importer(
             return total
         }
 
-        fun forApp(context: Context, store: ProjectStore): Importer {
+        fun forApp(context: Context, store: ProjectStore, progress: ((Float) -> Unit)? = null): Importer {
             val catalog = EffectCatalog.read(context)
             val fonts = FontLibrary(context)
             return Importer(
@@ -607,6 +624,7 @@ class Importer(
                 migration = EffectMigration.read(context, catalog),
                 fonts = File(context.filesDir, "fonts/imported"),
                 effects = File(context.filesDir, "custom-effects"),
+                progress = progress,
             )
         }
     }

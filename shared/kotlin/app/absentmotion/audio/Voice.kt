@@ -10,6 +10,7 @@ internal class Voice {
     private var lastEnd = Double.NaN
     private var lastStep = 0.0
     private var lastGain = 0f
+    private var lastMix = floatArrayOf(1f, 0f, 0f, 1f)
     var win = FloatArray(0)
         private set
     private var ghost = FloatArray(0)
@@ -46,7 +47,8 @@ internal class Voice {
     }
 
     fun render(
-        dst: FloatArray, from: Int, count: Int, pos0: Double, step: Double, g0: Float, g1: Float, quality: Int,
+        dst: FloatArray, from: Int, count: Int, pos0: Double, step: Double, g0: Float, g1: Float,
+        mix0: FloatArray, mix1: FloatArray, quality: Int,
         clipMs0: Double, dtMs: Double, clipLenMs: Double,
     ) {
         val fade = if (!ready || jump) min(XFADE, count) else 0
@@ -56,11 +58,18 @@ internal class Voice {
             val j = p.toInt()
             Resampler.sample(win, j, (p - j).toFloat(), quality, step, sample, sinc)
             val t = clipMs0 + k * dtMs
-            var gain = (g0 + (g1 - g0) * k * inv) * (minOf(t, clipLenMs - t) / RAMP_MS).coerceIn(0.0, 1.0).toFloat()
+            val f = k * inv
+            var gain = (g0 + (g1 - g0) * f) * (minOf(t, clipLenMs - t) / RAMP_MS).coerceIn(0.0, 1.0).toFloat()
             if (k < fade) gain *= k / fade.toFloat()
+            // Left input feeds both outputs and right input feeds both outputs;
+            // the four coefficients carry level, pan and phase.
+            val ll = mix0[0] + (mix1[0] - mix0[0]) * f
+            val lr = mix0[1] + (mix1[1] - mix0[1]) * f
+            val rl = mix0[2] + (mix1[2] - mix0[2]) * f
+            val rr = mix0[3] + (mix1[3] - mix0[3]) * f
             val at = 2 * (from + k)
-            dst[at] += sample[0] * gain
-            dst[at + 1] += sample[1] * gain
+            dst[at] += (sample[0] * ll + sample[1] * rl) * gain
+            dst[at + 1] += (sample[0] * lr + sample[1] * rr) * gain
         }
         if (ghostOk) for (k in 0 until fade) {
             val p = lastEnd + lastStep * k - ghostBase
@@ -68,12 +77,13 @@ internal class Voice {
             Resampler.sample(ghost, j, (p - j).toFloat(), quality, lastStep, sample, sinc)
             val gain = lastGain * (1f - k / fade.toFloat())
             val at = 2 * (from + k)
-            dst[at] += sample[0] * gain
-            dst[at + 1] += sample[1] * gain
+            dst[at] += (sample[0] * lastMix[0] + sample[1] * lastMix[2]) * gain
+            dst[at + 1] += (sample[0] * lastMix[1] + sample[1] * lastMix[3]) * gain
         }
         lastEnd = pos0 + step * count
         lastStep = step
         lastGain = g1
+        lastMix = mix1.copyOf()
         ready = true
     }
 

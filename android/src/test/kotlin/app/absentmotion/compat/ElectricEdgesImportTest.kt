@@ -17,7 +17,7 @@ class ElectricEdgesImportTest {
     private fun imported(properties: String): XmlNode {
         val scene = Scene.parse(
             """<scene title="e" width="1080" height="1080" fps="30" totalTime="2000" bgcolor="#ff000000" am="com.alightcreative.motion/5.0.273">
-              <shape id="1" label="r" startTime="0" endTime="2000" fillType="color" s=".rect"><property name="size" type="vec2" value="100,100" />
+              <shape id="1" label="r" startTime="0" endTime="1000" fillType="color" s=".rect"><property name="size" type="vec2" value="100,100" />
               <effect id="com.alightcreative.effects.electricedges" locallyApplied="false">$properties</effect></shape></scene>""",
         )
         return migration.migrate(scene).scene.node.children.single { it.name == "shape" }.children.single { it.name == "effect" }
@@ -73,7 +73,7 @@ class ElectricEdgesImportTest {
     @Test fun projectsSavedBefore50KeepTheOldElectricEdges() {
         val old = Scene.parse(
             """<scene title="o" width="1080" height="1080" fps="30" totalTime="2000" bgcolor="#ff000000" am="app.absentmotion">
-              <shape id="1" label="r" startTime="0" endTime="2000" fillType="color" s=".rect"><property name="size" type="vec2" value="100,100" />
+              <shape id="1" label="r" startTime="0" endTime="1000" fillType="color" s=".rect"><property name="size" type="vec2" value="100,100" />
               <effect id="absent.electricedges" hidden="false"><property name="blur" type="float" value="30.000000" />
               <property name="thickness" type="float" value="1.000000" /><property name="seed" type="float" value="2.000000" /></effect></shape></scene>""",
         )

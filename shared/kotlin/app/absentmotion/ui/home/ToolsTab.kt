@@ -142,7 +142,7 @@ private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
 internal val DefaultToolOrder = listOf(
-    "twixor", "dfr", "gmAnime", "gmSoul", "presets", "tiktok", "compress", "trim", "extract", "gif", "downloader", "extensions",
+    "twixor", "dfr", "gmAnime", "gmSoul", "presets", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif", "downloader", "extensions",
 )
 
 internal fun toolOrder(saved: List<String>): List<String> {
@@ -355,6 +355,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
                 }
             }
             "extensions" -> ToolCard(HomeIcons.custom("tools.extensions", HomeIcons.Extensions), "Extensions", "Themes, icons, effects, layout and safe behaviors from .sc bundles.", modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 8 }
+            "imagetoxml" -> ToolCard(HomeIcons.Notes, stringResource(R.string.tools_imagetoxml), stringResource(R.string.tools_imagetoxml_about), badge = stringResource(R.string.imagetoxml_unstable), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 13 }
         }
     }
     Column(modifier.fillMaxSize().onPlaced { board.viewport = it }.verticalScroll(scroll).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp)) {
@@ -417,6 +418,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         10 -> AiVideoScreen(AiVideoMode.DeadFrames) { open = 0 }
         11 -> AiVideoScreen(AiVideoMode.GmAnime) { open = 0 }
         12 -> AiVideoScreen(AiVideoMode.GmSoul) { open = 0 }
+        13 -> ImageToXmlScreen(store, onClose = { open = 0 }, onOpen = { id -> open = 0; onOpen(id) })
     }
 }
 
@@ -439,7 +441,7 @@ private fun ToolGrid(order: List<String>, lifted: String?, card: @Composable (St
 
 @Composable
 private fun ToolCard(
-    icon: ImageVector, title: String, about: String, engine: Engine? = null, modifier: Modifier = Modifier,
+    icon: ImageVector, title: String, about: String, engine: Engine? = null, badge: String? = null, modifier: Modifier = Modifier,
     arranging: Boolean = false, onMoveUp: (() -> Unit)? = null, onMoveDown: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
@@ -454,7 +456,13 @@ private fun ToolCard(
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                if (badge != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(badge, Modifier.background(Am.Warning, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp), color = Am.Navy, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth()) {
                 Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)

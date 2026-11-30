@@ -2569,10 +2569,10 @@
 <string name="media_drive_add_folder">Drive atau folder</string>
 <string name="media_drive_cannot_open">Tidak dapat membuka pemilih folder</string>
 <string name="update_notification_install">Ketuk untuk memasang pembaruan.</string>
-<string name="update_foreground_hint">Biarkan AbsentMotion tetap terbuka sampai unduhan selesai.</string>
-<string name="update_background_hint">Anda bisa keluar dari AbsentMotion. Unduhan tetap berjalan, dan notifikasi akan memberi tahu saat siap dipasang.</string>
-<string name="update_notification_ready">AbsentMotion %1$s siap dipasang</string>
-<string name="update_notification_downloading">Mengunduh AbsentMotion %1$s</string>
+<string name="update_foreground_hint">Biarkan Schnitt tetap terbuka sampai unduhan selesai.</string>
+<string name="update_background_hint">Anda bisa keluar dari Schnitt. Unduhan tetap berjalan, dan notifikasi akan memberi tahu saat siap dipasang.</string>
+<string name="update_notification_ready">Schnitt %1$s siap dipasang</string>
+<string name="update_notification_downloading">Mengunduh Schnitt %1$s</string>
 <string name="update_channel">Pembaruan</string>
 <string name="update_hide">Sembunyikan</string>
 </resources>

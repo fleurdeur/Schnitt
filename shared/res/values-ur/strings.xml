@@ -2602,10 +2602,10 @@
 <string name="media_drive_add_folder">ڈرائیو یا فولڈر</string>
 <string name="media_drive_cannot_open">فولڈر منتخب کرنے والا نہیں کھل سکا</string>
 <string name="update_notification_install">اپ ڈیٹ انسٹال کرنے کے لیے تھپتھپائیں۔</string>
-<string name="update_foreground_hint">ڈاؤن لوڈ مکمل ہونے تک AbsentMotion کھلا رکھیں۔</string>
-<string name="update_background_hint">آپ AbsentMotion سے باہر جا سکتے ہیں۔ ڈاؤن لوڈ جاری رہے گا، اور انسٹال کے لیے تیار ہونے پر ایک اطلاع آپ کو بتائے گی۔</string>
-<string name="update_notification_ready">‏AbsentMotion %1$s انسٹال کے لیے تیار ہے</string>
-<string name="update_notification_downloading">‏AbsentMotion %1$s ڈاؤن لوڈ ہو رہا ہے</string>
+<string name="update_foreground_hint">ڈاؤن لوڈ مکمل ہونے تک Schnitt کھلا رکھیں۔</string>
+<string name="update_background_hint">آپ Schnitt سے باہر جا سکتے ہیں۔ ڈاؤن لوڈ جاری رہے گا، اور انسٹال کے لیے تیار ہونے پر ایک اطلاع آپ کو بتائے گی۔</string>
+<string name="update_notification_ready">‏Schnitt %1$s انسٹال کے لیے تیار ہے</string>
+<string name="update_notification_downloading">‏Schnitt %1$s ڈاؤن لوڈ ہو رہا ہے</string>
 <string name="update_channel">اپ ڈیٹس</string>
 <string name="update_hide">چھپائیں</string>
 </resources>

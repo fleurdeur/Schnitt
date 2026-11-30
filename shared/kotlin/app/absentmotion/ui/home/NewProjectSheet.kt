@@ -432,7 +432,7 @@ private fun FrameRateField(form: Form) {
     }
     if (custom) SizeNameDialog(stringResource(R.string.newproject_frame_rate), "${form.fps}", dark = false, onDismiss = { custom = false }) { value ->
         custom = false
-        value.trim().toIntOrNull()?.let { form.fps = it.coerceIn(1, 240) }
+        value.trim().toIntOrNull()?.let { form.fps = it.coerceIn(1, 9999) }
     }
 }
 

@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import app.absentmotion.editor.PreviewCache
+import app.absentmotion.library.PreviewQuality
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -141,8 +142,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
     var adaptiveDivisor by remember { mutableIntStateOf(1) }
-    LaunchedEffect(state.playing, state.settings.adaptivePreview, scene) {
-        if (!state.settings.adaptivePreview || !state.playing) { adaptiveDivisor = 1; return@LaunchedEffect }
+    LaunchedEffect(state.playing, state.settings.adaptivePreview, state.settings.previewQuality, scene) {
+        if (!state.settings.adaptivePreview || state.settings.previewQuality == PreviewQuality.Full || !state.playing) { adaptiveDivisor = 1; return@LaunchedEffect }
         val complexity = app.absentmotion.editor.previewComplexityDivisor(scene)
         // Start from the scene estimate, then keep climbing while the phone is
         // actually missing frames. The divisor only rises during this playback,
@@ -159,9 +160,10 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     // A heavy scene must still be watchable when the automatic-quality toggle is off.
     // Paused editing gets a gentler reduction so dragging a stacked imported
     // project does not render every control change at full resolution.
-    val complexityDivisor = app.absentmotion.editor.previewComplexityDivisor(scene)
+    val fullQuality = state.settings.previewQuality == PreviewQuality.Full
+    val complexityDivisor = if (fullQuality) 1 else app.absentmotion.editor.previewComplexityDivisor(scene)
         .let { if (state.playing) minOf(12, it) else minOf(4, it) }
-    val divisor = maxOf(state.settings.previewDivisor(state.playing), complexityDivisor, adaptiveDivisor)
+    val divisor = if (fullQuality) 1 else maxOf(state.settings.previewDivisor(state.playing), complexityDivisor, adaptiveDivisor)
     val quality = 1f / divisor
     val selection = if (MultiSelect.ids.isNotEmpty()) MultiSelect.ids.toList() else listOfNotNull(state.selectedId)
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f
@@ -205,14 +207,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     LaunchedEffect(baseView) {
         if (baseView != null) {
-            var wasCached = false
-            snapshotFlow { state.timeMs to cachedPlaying.value }.collect { (timeMs, cached) ->
-                if (!cached) {
-                    val serial = state.engine.setView(baseView.copy(timeMs = timeMs))
-                    live.requested = serial
-                    if (wasCached) live.handoff = serial
-                }
-                wasCached = cached
+            snapshotFlow { Triple(state.timeMs, state.frame, cachedPlaying.value) }.collect { (timeMs, frame, cached) ->
+                if (cached) live.onCached(frame) else live.onLive(state.engine.setView(baseView.copy(timeMs = timeMs)))
             }
         }
     }

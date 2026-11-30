@@ -7,7 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.max
@@ -592,8 +591,45 @@ object GltfReader {
         ((b[at + 2].toInt() and 0xff) shl 16) or ((b[at + 3].toInt() and 0xff) shl 24)
 
     private fun load(uri: String, open: (String) -> ByteArray?): ByteArray? =
-        if (uri.startsWith("data:")) runCatching { Base64.getDecoder().decode(uri.substringAfter(',')) }.getOrNull()
+        if (uri.startsWith("data:")) dataUri(uri)
         else open(runCatching { java.net.URLDecoder.decode(uri.replace("+", "%2B"), "UTF-8") }.getOrDefault(uri))
+
+    /** Decodes a data URI without android.util.Base64, which is a stub in JVM tests and absent on API 24. */
+    private fun dataUri(uri: String): ByteArray? {
+        val comma = uri.indexOf(',')
+        if (comma < 0) return null
+        val meta = uri.substring(5, comma)
+        val body = uri.substring(comma + 1)
+        if (meta.split(';').any { it.equals("base64", true) }) return base64(body)
+        return runCatching { java.net.URLDecoder.decode(body, "UTF-8") }.getOrNull()?.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun base64(text: String): ByteArray? {
+        val out = ByteArray(text.length * 3 / 4)
+        var bits = 0
+        var have = 0
+        var size = 0
+        for (ch in text) {
+            val value = when (ch) {
+                in 'A'..'Z' -> ch - 'A'
+                in 'a'..'z' -> ch - 'a' + 26
+                in '0'..'9' -> ch - '0' + 52
+                '+', '-' -> 62
+                '/', '_' -> 63
+                '=' -> break
+                ' ', '\n', '\r', '\t' -> continue
+                else -> return null
+            }
+            bits = (bits shl 6) or value
+            have += 6
+            if (have >= 8) {
+                have -= 8
+                if (size >= out.size) return null
+                out[size++] = (bits shr have).toByte()
+            }
+        }
+        return out.copyOf(size)
+    }
 
     private fun localMatrix(node: JSONObject): FloatArray {
         node.optJSONArray("matrix")?.takeIf { it.length() == 16 }?.let { m -> return FloatArray(16) { m.optDouble(it, 0.0).toFloat() } }

@@ -245,7 +245,10 @@
           <h3>Built-in reader keys</h3>
           <table class="facts">
             <tr><td><b>enabled</b></td><td>Behavior master switch. Missing means enabled.</td></tr>
-            <tr><td><b>mode</b></td><td>Choice with values <code>playing</code> and <code>selected</code>. Defaults to <code>playing</code>.</td></tr>
+            <tr><td><b>mode</b></td><td>Choice with values <code>playing</code>, <code>selected</code> and <code>sweep</code>. Defaults to <code>sweep</code>. <code>sweep</code> walks every visible row from bottom to top as playback advances; <code>playing</code> follows the newest active layer.</td></tr>
+            <tr><td><b>start</b></td><td>Choice <code>bottom</code> or <code>top</code>. Defaults to bottom. Sets the tie-break for equal start times and the direction of the sweep.</td></tr>
+            <tr><td><b>skipTop</b></td><td>Number of layers at the top of the stack to leave out of following. Clamped to 0–100. Use it for a pinned full-length overlay that should not capture the scroll.</td></tr>
+            <tr><td><b>includeHidden</b></td><td>Toggle. Include hidden rows in the follow lookup and the sweep. Defaults to false.</td></tr>
             <tr><td><b>snap</b></td><td>Toggle. Centre the active row when true; use the 24–76% comfort band when false.</td></tr>
             <tr><td><b>speed</b></td><td>Number, 0.1–4.0; used as the Auto Scroll easing multiplier.</td></tr>
             <tr><td><b>smoothness</b></td><td>Number, 60–2000 ms; base Auto Scroll easing duration.</td></tr>
@@ -268,7 +271,8 @@
           <h3>What it reads</h3>
           <table class="facts">
             <tr><td><b>enabled</b></td><td>If false, the timeline does not follow.</td></tr>
-            <tr><td><b>mode=playing</b></td><td>At the current frame, choose the visible layer with the latest start time. Among equals, the later layer in the scene wins. Hidden layers and layers outside <code>startTime..endTime</code> are ignored.</td></tr>
+            <tr><td><b>mode=playing</b></td><td>At the current frame, choose the visible layer with the latest start time. Among equals, <b>start=bottom</b> picks the lowest row and <b>start=top</b> picks the highest row. Hidden layers, skipped top layers and layers outside <code>startTime..endTime</code> are ignored.</td></tr>
+            <tr><td><b>mode=sweep</b></td><td>Walk the row order from the first bottom layer to the top layer across the project duration. It starts at the bottom even when a full-length layer sits at the top, and can run top-to-bottom with <b>start=top</b>.</td></tr>
             <tr><td><b>mode=selected</b></td><td>Use <code>state.selectedId</code> instead of the active-layer lookup, so the selected row stays visible while playback runs.</td></tr>
             <tr><td><b>snap=true</b></td><td>Scroll so the row is centred in the visible timeline rows.</td></tr>
             <tr><td><b>snap=false</b></td><td>Scroll only when the row leaves the band between 24% and 76% of the visible rows. This is the gentler mode.</td></tr>
@@ -289,15 +293,20 @@
   "schema": 1,
   "id": "auto-scroll",
   "name": "Auto Scroll",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "fleurdeur",
-  "description": "Keeps the timeline on the layer that is playing.",
+  "description": "Keeps the timeline on the layer that is playing, with a bottom-to-top reveal and top-layer skipping.",
   "category": "behavior",
   "capabilities": ["timeline.follow"],
   "properties": [
     {"id":"enabled","label":"Follow during playback","type":"toggle","default":true},
     {"id":"mode","label":"Follow","type":"choice",
-     "options":["Playing layer","Selected layer"],"values":["playing","selected"],"default":"playing"},
+     "options":["Playing layer","Selected layer","Scroll through layers"],
+     "values":["playing","selected","sweep"],"default":"sweep"},
+    {"id":"start","label":"Start from","type":"choice",
+     "options":["Bottom layer","Top layer"],"values":["bottom","top"],"default":"bottom"},
+    {"id":"skipTop","label":"Skip layers at top","type":"slider","default":0,"min":0,"max":100,"step":1},
+    {"id":"includeHidden","label":"Include hidden layers","type":"toggle","default":false},
     {"id":"snap","label":"Snap layer to centre","type":"toggle","default":true},
     {"id":"speed","label":"Scroll speed","type":"slider","default":1.0,"min":0.25,"max":3.0,"step":0.05},
     {"id":"smoothness","label":"Smoothing time","type":"slider","default":260,"min":80,"max":1200,"step":20}
@@ -666,7 +675,7 @@ Rename-Item my-extension.zip my-extension.sc</code></pre>
           <tr><td><b>A layout extension needs a layout file</b></td><td>Add a .json directly inside layout/.</td></tr>
           <tr><td><b>A behavior extension needs a safe capability</b></td><td>Add <code>timeline.follow</code> to capabilities.</td></tr>
           <tr><td><b>Nothing changed after import</b></td><td>Enable the extension and tap Restart Schnitt to apply. Check that its category is the one you edited.</td></tr>
-          <tr><td><b>Auto Scroll does not move</b></td><td>Playback must be running, the layer must be visible at the playhead, and the behavior must be enabled. Selected mode follows the selected layer.</td></tr>
+          <tr><td><b>Auto Scroll does not move</b></td><td>Playback must be running and the behavior enabled. Selected mode follows the selected layer; sweep mode only advances while playback runs. Use start=bottom for the default bottom-first order and skipTop for a pinned top layer.</td></tr>
           <tr><td><b>Custom icon did not appear</b></td><td>The name must be one of the six supported names; the path must be valid SVG path data; restart after changing it.</td></tr>
         </table>
       </div>

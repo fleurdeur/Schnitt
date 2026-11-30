@@ -26,6 +26,10 @@ import app.absentmotion.model.nestedHostTime
 import app.absentmotion.model.nestedTime
 import app.absentmotion.model.withValueLinksFollowing
 import app.absentmotion.model.withOutlinesFollowing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
 
 enum class EditorPanel(@StringRes val title: Int) {
     Tools(0), Speed(R.string.edit_panel_time_remapping), MoveTransform(R.string.edit_panel_transform), ColorFill(R.string.edit_panel_fill_color),
@@ -175,6 +179,34 @@ class EditorState(
             for (i in chain.indices.reversed()) ms = hostMsOf(chain[i].first, chain[i].second, ms, enteredMs.getOrNull(i))
             return root.frameAt(ms.toInt()).coerceIn(0, maxOf(root.lastFrame, 0))
         }
+
+    /**
+     * Saves the frame currently on screen as the project card. Capturing the
+     * edited scene avoids the transparent or stale thumbnail that imports and
+     * version snapshots leave behind.
+     */
+    suspend fun captureThumbnail(): Boolean {
+        val width = scene.width
+        val height = scene.height
+        if (width <= 0 || height <= 0) return false
+        val out = store.thumbnailFile(projectId)
+        val temp = File(out.parentFile, out.name + ".tmp")
+        val w = 512
+        val h = (w.toFloat() * height / width).roundToInt().coerceIn(1, 2048)
+        // Opening an imported project leaves the playhead on frame zero, which
+        // is often empty. Use the final frame until the user has actually moved
+        // the playhead so project cards never show a blank canvas.
+        val captureMs = if (timeMs > 0) timeMs else maxOf(scene.totalTime - 1, 0)
+        val ok = engine.stillPng(scene.toXml(), captureMs.coerceIn(0, maxOf(scene.totalTime, 0)), w, h, temp)
+        if (!ok) { temp.delete(); return false }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                temp.copyTo(out, overwrite = true)
+                temp.delete()
+                true
+            }.getOrElse { temp.delete(); false }
+        }
+    }
 
     private var selection by mutableStateOf<Long?>(null)
 

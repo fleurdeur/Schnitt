@@ -29,7 +29,36 @@ class AlightEffectCoverageTest {
         val c = blur.floats("center")
         assertEquals(0.5f + 40f / 220f, c[0], 1e-4f)
         assertEquals(0.5f - 25f / 165f, c[1], 1e-4f)
-        assertEquals(1.5f, blur.floats("amount")[0], 1e-5f)
+        assertEquals(0.15f, blur.floats("amount")[0], 1e-5f)
+    }
+
+    @Test fun lensBlurKeepsItsSharpCentreAndConstantStreak() {
+        val blur = migrate("""<effect id="com.alightcreative.effects.lensblur2"><property name="centerPoint" type="vec2" value="40.000000,-25.000000" /><property name="strength" type="float" value="0.3" /><property name="radius" type="float" value="0.2" /></effect>""")
+        assertEquals("absent.radialblur", blur["id"])
+        assertEquals(0.15f, blur.floats("amount")[0], 1e-5f)
+        assertEquals(0.2f, blur.floats("inner")[0], 1e-5f)
+        assertEquals(1f, blur.floats("streak")[0], 1e-6f)
+        assertEquals(0f, blur.floats("adaptive")[0], 1e-6f)
+        val c = blur.floats("center")
+        assertEquals(0.5f + 40f / 220f, c[0], 1e-4f)
+        assertEquals(0.5f - 25f / 165f, c[1], 1e-4f)
+    }
+
+    @Test fun displacementMapChannelsAndResolutionIndependentOffsetArePreserved() {
+        val map = migrate("""<effect id="com.alightcreative.effects.displacemap3"><property name="offs" type="vec2" value="800.000000,0.000000" /><property name="typex" type="float" value="1.000000" /><property name="typey" type="float" value="2.000000" /><property name="fromctr" type="bool" value="true" /></effect>""")
+        assertEquals("absent.displacementmap", map["id"])
+        assertEquals(listOf(0.8f, 0f), map.floats("offset"))
+        assertEquals(0f, map.floats("xchannel")[0], 1e-6f)
+        assertEquals(1f, map.floats("ychannel")[0], 1e-6f)
+        assertEquals(1f, map.floats("normalized")[0], 1e-6f)
+        assertEquals("true", map.children.single { it["name"] == "fromCenter" }["value"])
+    }
+
+    @Test fun legacyDisplacementMapUsesOneChannelForBothAxes() {
+        val map = migrate("""<effect id="com.alightcreative.effects.displacemap"><property name="offs" type="vec2" value="0.000000,500.000000" /><property name="type" type="float" value="2.000000" /></effect>""")
+        assertEquals(1f, map.floats("xchannel")[0], 1e-6f)
+        assertEquals(1f, map.floats("ychannel")[0], 1e-6f)
+        assertEquals(listOf(0f, 0.5f), map.floats("offset"))
     }
 
     @Test fun pointsLeftAtAlightsDefaultTakeTheCurrentDefaultNotTheLegacyOne() {

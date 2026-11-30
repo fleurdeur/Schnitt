@@ -53,7 +53,7 @@ suspend fun EditorState.saveToMyElements(store: ProjectStore): Boolean {
 internal val PLAIN_GROUP_ATTRS = setOf("id", "label", "startTime", "endTime", "tag", "parent")
 internal val PLACEMENT = setOf("location", "scale", "rotation", "pivot")
 
-internal fun Layer.flattensIntoAsset(): Boolean = nested?.let { inner -> inner.retime == "off" && inner.layers.all { it.endTime <= endTime - startTime } } == true &&
+internal fun Layer.flattensIntoAsset(): Boolean = nested?.let { inner -> (inner.retime == "off" || inner.retime == "freeze" && endTime - startTime <= inner.totalTime + 1) && inner.layers.all { it.endTime <= endTime - startTime } } == true &&
     node.attrs.keys.all { it in PLAIN_GROUP_ATTRS } &&
     node.children.all { it.name == "scene" || it.name == "transform" && it.children.all { part -> part.name in PLACEMENT } }
 

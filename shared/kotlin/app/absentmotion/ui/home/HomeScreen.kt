@@ -251,8 +251,8 @@ fun HomeScreen(
                 Spacer(Modifier.height(BarHeight + navInset))
             }
             BottomBar(onNew = newProject, page, { page = it; if (it >= 2) search = null }, Modifier.align(Alignment.BottomCenter), navInset, wide, settings.vibration)
-            if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onRemap = { remapping = it }, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
-            remapping?.let { report ->
+            if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onRemap = { onImportShown(); remapping = it }, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
+            remapping?.takeIf { report -> report.gaps.any { it.missing } }?.let { report ->
                 EffectRemapDialog(store, report, onDone = { changed ->
                     remapping = null
                     onImportShown()
@@ -714,6 +714,10 @@ private fun Thumbnail(info: ProjectInfo, version: Int, cache: MutableMap<String,
     }
     Box(modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).checkerboard(5.dp)) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        if (bitmap == null) Text(
+            info.title.trim().take(1).uppercase().ifBlank { "S" },
+            Modifier.align(Alignment.Center), color = Am.Navy.copy(alpha = 0.35f), fontSize = 30.sp, fontWeight = FontWeight.Bold,
+        )
         if (!info.damaged) Text(
             duration(info.durationMs),
             Modifier.align(Alignment.BottomStart).padding(4.dp).background(Am.Navy, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
