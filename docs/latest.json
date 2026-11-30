@@ -1,33 +1,33 @@
 {
-  "tag": "v5.22.1",
-  "name": "Schnitt 5.22.1",
-  "published": "2026-11-29T04:51:50Z",
-  "notes": "# Schnitt 5.22.1\n\nSchnitt 5.22.1 fixes the update signature check, restores the What is new card, and removes the duplicate Effects button from audio layers.\n\n## Updates install again\nThe update check now reads every signing certificate Android exposes for the installed app and the downloaded APK, including the certificate history. On devices that only report the legacy signature field, the release APK is no longer treated as a different key. Certificate renewal with the same public key is also accepted.\n\nInstaller conflicts that are not signature failures no longer produce the misleading different key message. Nothing is installed unless the package, signer, version and variant still match.\n\n## What is new is back\nThe What is new card now opens after updating. Release notes ship inside the APK, and a unit test fails the build when the current version has no notes file, so a missing asset cannot silently remove the card again.\n\n## Gold text effects animate again\nAlight Motion's GM Text Cascade, Case Wave, Glitch and Marquee now run on the native glyph engine rather than a blank fallback shader. Their build order, reveal style, case wave, glitch bursts and marquee window controls are preserved when a project is imported.\n\n## One Effects button\nA selected audio layer no longer shows a duplicate Effects tile. Audio effects are still one tap away in the volume panel, where the audio level, Stereo Mixer and effect count already live.\n\n## Still included from 5.22.0\nHigher export quality, the full-width audio-effect layout, the Stereo Mixer, imported effect settings and keyframes, minimized Mark Beats and plugin windows, and the faster Circular Ripple, streak and Seamless Transition effects remain unchanged.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| `app-arm64-v8a.apk` | 64-bit ARM | 13 and newer |\n| `app-armeabi-v7a.apk` | 32-bit ARM | 13 and newer |\n| `app-universal.apk` | ARM64, ARM32 and x86_64 | 13 and newer |\n| `app-compatible-arm64-v8a.apk` | 64-bit ARM | 7.0 and newer |\n| `app-compatible-armeabi-v7a.apk` | 32-bit ARM | 7.0 and newer |\n\nInstall the standard APK whenever Android 13 or newer is available. The compatible APKs use the API-24 engine and the fallbacks older phones need.\n",
+  "tag": "v5.23.0",
+  "name": "Schnitt 5.23.0",
+  "published": "2026-11-30T02:51:50Z",
+  "notes": "# Schnitt 5.23.0\n\n## 431 new effects\n\nSchnitt now ships 331 effects from the AMZ/True collection and 100 Gold effects that were previously missing. Every new shader was compiled before it was added, so the library does not list an effect that cannot render.\n\n## Real multi-pass effects\n\n81 of the new effects are multi-stage shaders. The native engine now renders each stage into its own buffer and binds it by name for the next stage, including blur chains and glow passes. Stage shaders also receive screen size, layer size and layer/screen matrices, so they line up with the layer instead of the raw canvas.\n\nBackdrop and composite samplers now receive a safe empty input when a sibling layer is absent. This fixes the black or transparent flashes that could appear on Seamless Transition AE and on effects that sample the layer below.\n\n## Higher export ceiling\n\nExport quality can now reach 16 bits per pixel and 1,000 Mbps instead of stopping at 1.5 bits per pixel and 200 Mbps. The quality slider uses a smooth curve, so the default stays practical while high-resolution masters can request much more data. Hardware encoders still fall back cleanly when a device cannot honour the requested bitrate.\n\n## Audio effects, one tap below presets\n\nA selected audio layer now has an Effects button with an icon directly below the presets row. The existing volume-panel controls and Stereo Mixer are unchanged.\n\n## Import fixes\n\nImported effects now understand shader property aliases, three-component vector controls and option values that are separate from their labels. Effects that use those controls no longer open with a dead slider or the wrong default.\n\n## Everything else\n\nThe What is new card, update verification, imported keyframes, Mark Beats, plugins and the rest of 5.22 remain in place. No existing effect or tool was removed.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| app-arm64-v8a.apk | 64-bit ARM | 13 and newer |\n| app-armeabi-v7a.apk | 32-bit ARM | 13 and newer |\n| app-universal.apk | ARM64, ARM32 and x86_64 | 13 and newer |\n| app-compatible-arm64-v8a.apk | 64-bit ARM, Android 8–12 | 8 and newer |\n| app-compatible-armeabi-v7a.apk | 32-bit ARM, Android 8–12 | 8 and newer |\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 108884574,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-arm64-v8a.apk"
+      "size": 116220026,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 112213662,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-armeabi-v7a.apk"
+      "size": 119548738,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 91411943,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-compatible-arm64-v8a.apk"
+      "size": 98706683,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 89292425,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-compatible-armeabi-v7a.apk"
+      "size": 96586889,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 157856820,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.22.1/app-universal.apk"
+      "size": 165192704,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-universal.apk"
     }
   ]
 }
