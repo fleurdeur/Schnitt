@@ -1,33 +1,33 @@
 {
-  "tag": "v5.23.0",
-  "name": "Schnitt 5.23.0",
-  "published": "2026-11-30T02:51:50Z",
-  "notes": "# Schnitt 5.23.0\n\n## 431 new effects\n\nSchnitt now ships 331 effects from the AMZ/True collection and 100 Gold effects that were previously missing. Every new shader was compiled before it was added, so the library does not list an effect that cannot render.\n\n## Real multi-pass effects\n\n81 of the new effects are multi-stage shaders. The native engine now renders each stage into its own buffer and binds it by name for the next stage, including blur chains and glow passes. Stage shaders also receive screen size, layer size and layer/screen matrices, so they line up with the layer instead of the raw canvas.\n\nBackdrop and composite samplers now receive a safe empty input when a sibling layer is absent. This fixes the black or transparent flashes that could appear on Seamless Transition AE and on effects that sample the layer below.\n\n## Higher export ceiling\n\nExport quality can now reach 16 bits per pixel and 1,000 Mbps instead of stopping at 1.5 bits per pixel and 200 Mbps. The quality slider uses a smooth curve, so the default stays practical while high-resolution masters can request much more data. Hardware encoders still fall back cleanly when a device cannot honour the requested bitrate.\n\n## Audio effects, one tap below presets\n\nA selected audio layer now has an Effects button with an icon directly below the presets row. The existing volume-panel controls and Stereo Mixer are unchanged.\n\n## Import fixes\n\nImported effects now understand shader property aliases, three-component vector controls and option values that are separate from their labels. Effects that use those controls no longer open with a dead slider or the wrong default.\n\n## Everything else\n\nThe What is new card, update verification, imported keyframes, Mark Beats, plugins and the rest of 5.22 remain in place. No existing effect or tool was removed.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| app-arm64-v8a.apk | 64-bit ARM | 13 and newer |\n| app-armeabi-v7a.apk | 32-bit ARM | 13 and newer |\n| app-universal.apk | ARM64, ARM32 and x86_64 | 13 and newer |\n| app-compatible-arm64-v8a.apk | 64-bit ARM, Android 8–12 | 8 and newer |\n| app-compatible-armeabi-v7a.apk | 32-bit ARM, Android 8–12 | 8 and newer |\n",
+  "tag": "v5.24.0",
+  "name": "Schnitt 5.24.0",
+  "published": "2026-11-30T04:18:01Z",
+  "notes": "# Schnitt 5.24.0\n\nThis release brings the AbsentMotion 5.4.1 fixes into Schnitt and rebuilds the Use template preview around a compressed, correctly fitted render surface.\n\n## Use template preview\n\nThe preview now keeps the project aspect ratio at every window size, including portrait, landscape, tablets and split screen. Its render surface is capped at about 1.2 megapixels and scaled back up by the compositor, so scrubbing and playback stay light without changing the project.\n\nOpening the timeline still uses the full original scene at full resolution. The compression exists only in the preview surface.\n\n## Effects\n\n- **Tile in a group** - a group with Tile whose layers also use Tile no longer turns the screen black.\n- **Copy Background with warps** - Wave Warp, Flip and other warps after Copy Background no longer show the original footage underneath.\n- **Copy Background with Tiles** - tiles repeat the copied screen and keep their mirrored edges through later warps.\n- **Effect pictures** - scrolling the effect list no longer shows another effect picture on a recycled tile.\n\n## Editor\n\n- **Transitions** - a transition between clips with a gap no longer pulls trimmed-off footage across the gap.\n- **Preview handoff** - leaving the prepared part of the preview no longer leaves an old video frame on screen.\n- **Missing clips** - a color or gradient layer with an unused Alight Motion image is no longer marked missing.\n- **SVG assets** - a saved SVG keeps its shapes loose instead of wrapping them in an extra group.\n- **Bookmark snapping** - scrubbing on phones now sticks to nearby bookmarks, with the existing bookmark jumps unchanged on computers.\n\n## Fonts\n\nFonts picked from folders whose names contain # or % now import with a clean file name. Duplicate imports and simultaneous imports are handled safely.\n\n## Everything else\n\nThe What is new card, update verification, effect library, export controls, plugins and the rest of 5.23 remain in place. No existing effect or tool was removed.\n\n## Downloads\n\n| File | Phones | Android |\n| --- | --- | --- |\n| app-arm64-v8a.apk | 64-bit ARM | 13 and newer |\n| app-armeabi-v7a.apk | 32-bit ARM | 13 and newer |\n| app-universal.apk | ARM64, ARM32 and x86_64 | 13 and newer |\n| app-compatible-arm64-v8a.apk | 64-bit ARM, Android 8-12 | 8 and newer |\n| app-compatible-armeabi-v7a.apk | 32-bit ARM, Android 8-12 | 8 and newer |\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 116220026,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-arm64-v8a.apk"
+      "size": 116223082,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 119548738,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-armeabi-v7a.apk"
+      "size": 119551914,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 98706683,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-compatible-arm64-v8a.apk"
+      "size": 98712967,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 96586889,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-compatible-armeabi-v7a.apk"
+      "size": 96592665,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 165192704,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.23.0/app-universal.apk"
+      "size": 165197004,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.0/app-universal.apk"
     }
   ]
 }
