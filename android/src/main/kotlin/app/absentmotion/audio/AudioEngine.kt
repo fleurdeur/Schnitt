@@ -16,8 +16,6 @@ import android.os.Process
 import android.util.Log
 import app.absentmotion.export.ExportAudio
 import app.absentmotion.model.Scene
-import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 
 class AudioEngine(context: Context) {
@@ -34,6 +32,8 @@ class AudioEngine(context: Context) {
     @Volatile var quality = Resampler.ULTRA
 
     @Volatile var log = false
+
+    @Volatile var muted = false
 
     val mix = LiveMix()
 
@@ -74,6 +74,7 @@ class AudioEngine(context: Context) {
 
     init {
         TextBlips.dir = java.io.File(this.context.cacheDir, "text-blips")
+        TextBlips.context = this.context
         TextBlips.listeners += blipsReady
         ExportAudio.mixFor = { scene, rate -> OfflineMix.of(this.context, scene, Resampler.ULTRA, rate) }
     }
@@ -86,7 +87,7 @@ class AudioEngine(context: Context) {
         for (clip in next) if (sounds.putIfAbsent(clip.uri, true) == null) probe.execute { sounds[clip.uri] = OfflineMix.hasSoundTrack(context, clip.uri) }
     }
 
-    fun play(startMs: Double): Boolean {
+    fun play(startMs: Double, speed: Double = 1.0): Boolean {
         val previous = session
         previous?.halt()
         if (closed || !clips.audibleAfter(startMs, sounds::get)) { session = null; return false }
@@ -96,7 +97,7 @@ class AudioEngine(context: Context) {
         main.removeCallbacks(releaseIdle)
         releasing = false
         synchronized(streams) { streams.dropFailed() }
-        session = Session(startMs, previous).also { it.start() }
+        session = Session(startMs, speed, previous).also { it.start() }
         return true
     }
 
@@ -110,13 +111,16 @@ class AudioEngine(context: Context) {
 
     fun frameShown(frame: Int, ms: Int) { shownFrame = frame; shownMs = ms }
 
-    fun positionMs(): Double? = session?.clock?.positionMs()
+    fun positionMs(): Double? = session?.let { s -> s.clock.positionMs()?.let(s.pace::projectMs) }
+
+    fun changeSpeed(speed: Double) { session?.pace?.wanted = speed }
 
     fun release() {
         releasing = true
         session?.halt()
         listen(false)
         mix.master(0f, 0f)
+        mix.restart()
         main.removeCallbacks(releaseIdle)
         closeStreams()
     }
@@ -134,16 +138,23 @@ class AudioEngine(context: Context) {
         streams.clear()
     }
 
-    private inner class Session(val startMs: Double, @Volatile private var previous: Session?) : Thread("am-audio-mixer") {
+    private inner class Session(val startMs: Double, speed: Double, @Volatile private var previous: Session?) : Thread("am-audio-mixer") {
         @Volatile var stopRequested = false
+        val pace = PlaySpeed(startMs, speed)
         val rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC).takeIf { it > 0 } ?: 48_000
-        val clock = AudioClock(startMs, rate)
+        val clock = AudioClock(startMs, rate).apply { submittedFrames = 0 }
         private val rack = FxRack(rate)
         private val limiter = SafeLimiter(rate)
+        private val outputLock = Any()
+        private var output: AudioTrack? = null
 
         fun halt() {
-            clock.stop(System.nanoTime())
-            stopRequested = true
+            synchronized(outputLock) {
+                if (stopRequested) return
+                clock.stop(System.nanoTime())
+                stopRequested = true
+                output?.let { track -> runCatching { track.pause(); track.flush() } }
+            }
         }
 
         override fun run() {
@@ -152,6 +163,7 @@ class AudioEngine(context: Context) {
             previous = null
             var track: AudioTrack? = null
             try {
+                if (stopRequested) return
                 val bytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
                 val bufferFrames = max(bytes / 8, BLOCK * 6)
                 track = AudioTrack.Builder()
@@ -160,28 +172,38 @@ class AudioEngine(context: Context) {
                     .setBufferSizeInBytes(bufferFrames * 8)
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
+                synchronized(outputLock) {
+                    if (stopRequested) return
+                    output = track
+                }
                 preroll()
                 val out = FloatArray(BLOCK * 2)
                 var written = 0L
                 repeat(3) {
-                    mixBlock(out, startMs + written * 1000.0 / rate)
-                    writeAll(track, out)
+                    if (stopRequested) return
+                    mixBlock(out, pace.block(written, rate, BLOCK))
+                    if (!writeAll(track, out)) return
                     written += BLOCK
+                    clock.submittedFrames = written
                 }
                 clock.route = track.routedDevice?.id ?: 0
                 clock.latencyNs = AudioClock.learned[clock.route] ?: AudioClock.outputLatency(track, rate)
-                track.play()
-                clock.wallStart = System.nanoTime()
+                synchronized(outputLock) {
+                    if (stopRequested) return
+                    track.play()
+                    clock.wallStart = System.nanoTime()
+                }
                 var measured = false
                 val pending = ArrayDeque<Pair<Long, Double>>()
                 val stamp = AudioTimestamp()
                 while (!stopRequested) {
-                    val t0 = startMs + written * 1000.0 / rate
-                    keepStreams(t0)
+                    keepStreams(pace.next)
+                    val t0 = pace.block(written, rate, BLOCK)
                     mixBlock(out, t0)
-                    writeAll(track, out)
+                    if (!writeAll(track, out)) break
                     if (log) pending.addLast(written to t0)
                     written += BLOCK
+                    clock.submittedFrames = written
                     if (track.getTimestamp(stamp) && stamp.framePosition >= 0) {
                         clock.stamp(stamp.framePosition, stamp.nanoTime)
                         if (log && !measured && stamp.framePosition > 0) {
@@ -196,16 +218,17 @@ class AudioEngine(context: Context) {
                         }
                     }
                 }
-                for (i in 1..4) { track.setVolume(1f - i / 4f); Thread.sleep(3) }
-                track.pause()
-                track.flush()
             } catch (e: Exception) {
+                if (stopRequested) return
                 Log.w("AMAudio", "Audio stream failed", e)
                 clock.failed = true
                 if (clock.wallStart == 0L) clock.wallStart = System.nanoTime()
                 while (!stopRequested) Thread.sleep(20)
             } finally {
-                runCatching { track?.release() }
+                synchronized(outputLock) {
+                    output = null
+                    runCatching { track?.release() }
+                }
                 rack.close()
                 mix.master(0f, 0f)
                 if (releasing) closeStreams()
@@ -229,75 +252,36 @@ class AudioEngine(context: Context) {
             synchronized(streams) { streams.values.forEach { it.restart() } }
         }
 
-        private fun writeAll(track: AudioTrack, block: FloatArray) {
+        private fun writeAll(track: AudioTrack, block: FloatArray): Boolean {
             var offset = 0
             while (offset < block.size && !stopRequested) {
                 val n = track.write(block, offset, block.size - offset, AudioTrack.WRITE_BLOCKING)
                 check(n >= 0) { "AudioTrack.write returned $n" }
                 offset += n
             }
+            return !stopRequested
         }
 
         private fun mixBlock(out: FloatArray, t0: Double) {
-            mixStreams(clips, out, BLOCK, t0, rate, quality, rack, ::stream)
+            mixStreams(clips, out, BLOCK, t0, rate, quality, rack, pace.speed, ::stream)
             limiter.process(out, BLOCK)
-            mix.master(limiter.left, limiter.right)
+            mix.measure(out, BLOCK)
+            if (muted) out.fill(0f, 0, 2 * BLOCK)
         }
     }
 
     private fun stream(clip: AudioClip): LayerStream? = synchronized(streams) { streams[clip.id]?.takeIf { it.uri == clip.uri } }
 
-    private fun keepStreams(t0: Double) {
-        val list = clips
-        synchronized(streams) {
-            val wanted = HashSet<Long>()
-            for (clip in list) {
-                if (t0 + AHEAD_MS < clip.startMs || t0 > clip.endMs + BEHIND_MS || sounds[clip.uri] == false) continue
-                wanted += clip.id
-                val (pos, early) = clip.cue(t0)
-                val loopMs = clip.inMs.takeIf { clip.loop }
-                var s = streams[clip.id]
-                if (s != null && (s.uri != clip.uri || s.loopMs != loopMs)) { s.close(); s = null }
-                if (s == null) streams[clip.id] = LayerStream(clip.uri, pos - LayerStream.LEAD_MS, loopMs) { PcmDecoder(context, clip.uri) }
-                else if (early) s.prepare(pos)
-            }
-            streams.keys.filter { it !in wanted }.forEach { streams.remove(it)?.close() }
-        }
+    private fun keepStreams(t0: Double) = synchronized(streams) {
+        streams.keepFor(clips, t0, { sounds[it] == false }) { PcmDecoder(context, it.uri) }
     }
 
     private companion object {
         const val BLOCK = 1024
-        const val AHEAD_MS = 1500.0
-        const val BEHIND_MS = 300.0
         const val IDLE_MS = 8000L
         val probe: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "am-audio-probe").apply { isDaemon = true } }
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     }
-}
-
-internal fun List<AudioClip>.audibleAfter(startMs: Double, sound: (String) -> Boolean?): Boolean = any { it.endMs > startMs && sound(it.uri) != false }
-
-internal fun mixStreams(
-    clips: List<AudioClip>, out: FloatArray, frames: Int, t0: Double, rate: Int, quality: Int, rack: FxRack,
-    stream: (AudioClip) -> LayerStream?,
-) {
-    java.util.Arrays.fill(out, 0, 2 * frames, 0f)
-    val dt = 1000.0 / rate
-    for (clip in clips) {
-        stream(clip)?.let { clip.resolveDuration(it.durationUs) }
-        val dst = rack.target(clip, out, frames)
-        var rendered = false
-        var next = 0
-        while (true) {
-            val span = clip.span(t0, frames, dt, next) ?: break
-            next = span.to
-            val source = stream(clip) ?: break
-            if (!span.inMedia) { source.restart(); continue }
-            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, span.mix0, span.mix1, quality, span.clipMs0, dt, span.lengthMs)) rendered = true
-        }
-        rack.finish(clip, out, frames, rendered)
-    }
-    rack.sweep()
 }
 
 internal class AudioClock(private val startMs: Double, private val rate: Int) {
@@ -307,6 +291,7 @@ internal class AudioClock(private val startMs: Double, private val rate: Int) {
     @Volatile private var reached = startMs
     @Volatile var wallStart = 0L
     @Volatile var failed = false
+    @Volatile var submittedFrames = Long.MAX_VALUE
     @Volatile var latencyNs = -1L
     @Volatile var route = 0
     @Volatile private var measured = false
@@ -328,7 +313,8 @@ internal class AudioClock(private val startMs: Double, private val rate: Int) {
             began > 0 && (lag >= 0 || at - began > 1_500_000_000L) -> startMs + (at - began - lag.coerceAtLeast(0)).coerceAtLeast(0) / 1e6
             else -> return null
         }
-        return maxOf(ms, reached).also { reached = it }
+        val available = if (failed) ms else minOf(ms, startMs + submittedFrames * 1000.0 / rate)
+        return maxOf(available, reached).also { reached = it }
     }
 
     companion object {

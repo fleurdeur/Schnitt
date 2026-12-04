@@ -31,7 +31,7 @@ internal fun ExtractAudioScreen(initial: Uri? = null, onClose: () -> Unit) {
     var choice by remember { mutableStateOf(ExtractChoice()) }
     val picked = pick.picked
     val source = picked?.source
-    LaunchedEffect(picked) { choice = ExtractChoice(false, if (source?.audioAac == true) 0 else SoundKbps.last()) }
+    LaunchedEffect(picked) { choice = ExtractChoice(false, if (source?.audioAac == true) 0 else SoundKbps[1]) }
     val hasSound = source?.audio == true
     val job = remember(source, choice) { source?.takeIf { it.audio }?.let { planAudio(it, choice) } }
     val canCopy = source != null && canCopySound(source, choice)
@@ -57,7 +57,7 @@ internal fun ExtractAudioScreen(initial: Uri? = null, onClose: () -> Unit) {
     }, side = {
         Label(stringResource(R.string.compress_format))
         Chips(listOf("M4A", "MP3"), if (choice.mp3) 1 else 0, !work.running) { i ->
-            work.change { choice = choice.copy(mp3 = i == 1, kbps = if (i == 1 && choice.kbps <= 0) SoundKbps.last() else choice.kbps) }
+            work.change { choice = choice.copy(mp3 = i == 1, kbps = if (i == 1 && choice.kbps <= 0) SoundKbps[1] else choice.kbps) }
         }
         Label(stringResource(R.string.compress_quality))
         Chips(

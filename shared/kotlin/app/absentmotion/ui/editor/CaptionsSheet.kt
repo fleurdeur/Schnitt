@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import androidx.compose.foundation.background
+import app.absentmotion.ui.adaptive.deskLayout
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,9 +64,21 @@ import app.absentmotion.ai.CaptionPosition
 import app.absentmotion.ai.CaptionStyle
 import app.absentmotion.ai.addCaptions
 import app.absentmotion.ai.recogniseCaptions
+import app.absentmotion.ai.srtChunks
+import app.absentmotion.ai.srtText
+import app.absentmotion.platform.readAtMost
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.absentmotion.audio.soundUri
 import app.absentmotion.model.shownName
 import app.absentmotion.editor.EditorState
+import app.absentmotion.editor.SourcePick
+import app.absentmotion.editor.MultiSelect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.alpha
 import app.absentmotion.editor.FullColor
 import app.absentmotion.ui.editor.panels.FullColorPicker
 import app.absentmotion.fonts.FontLibrary
@@ -73,6 +86,8 @@ import app.absentmotion.fonts.FontName
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.ui.editor.panels.ThinSlider
 import app.absentmotion.ui.editor.panels.ThinSwitch
+import app.absentmotion.ui.editor.panels.TypedValue
+import app.absentmotion.editor.KeypadField
 import app.absentmotion.ui.editor.panels.buttonLabel
 import app.absentmotion.ui.editor.panels.colourText
 import app.absentmotion.ui.theme.Am
@@ -85,12 +100,14 @@ import kotlin.coroutines.coroutineContext
 import java.io.IOException
 import kotlin.math.roundToInt
 
-internal val SheetShape get() = if (app.absentmotion.platform.PlatformFeatures.desktop) RoundedCornerShape(12.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+internal val SheetShape get() = if (deskLayout) RoundedCornerShape(12.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 private val ChoiceShape = RoundedCornerShape(6.dp)
 private val Swatches = listOf(0xFFFFFFFF, 0xFFFFE14D, 0xFFFF9F1C, 0xFFFF4D4D, 0xFFFF5FC8, 0xFF00FFA8, 0xFF4DB8FF, 0xFF000000).map { it.toInt() }
 internal val Warning get() = Am.Warning
 
 private var lastStyle = CaptionStyle()
+
+private const val MaxSrtBytes = 8 shl 20
 
 private fun CaptionPosition.labelRes() = when (this) {
     CaptionPosition.Top -> R.string.caption_position_top
@@ -139,17 +156,25 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
     val snapshot = remember { state.scene }
     val sources = remember { snapshot.layers.filter { it.soundUri != null }.reversed() }
     val locked = clipId != null
-    var source by remember {
-        mutableStateOf(
-            when {
-                locked -> clipId
-                else -> null
-            }
-        )
+    var chosen by remember { mutableStateOf(listOfNotNull(clipId)) }
+    var style by remember {
+        val have = listOf(false, true).filter { CaptionModel.installed(context, it) }
+        mutableStateOf(lastStyle.let { if (have.size == 1) it.copy(highPrecision = have[0]) else it })
     }
-    var sourceMenu by remember { mutableStateOf(false) }
-    var style by remember { mutableStateOf(lastStyle) }
     var phase by remember { mutableStateOf(Phase.Choose) }
+    val installed = remember(phase) { listOf(false, true).map { CaptionModel.installed(context, it) } }
+    DisposableEffect(state) { onDispose { if (state.sourcePick != null) state.sourcePick = null } }
+    fun pick() {
+        state.playing = false
+        state.selectedId = null
+        MultiSelect.clear()
+        state.sourcePick = SourcePick(sources.map { it.id }.toSet()) { picked ->
+            state.sourcePick = null
+            state.selectedId = null
+            MultiSelect.clear()
+            if (picked != null) chosen = picked
+        }
+    }
     var progress by remember { mutableFloatStateOf(0f) }
     var status by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
@@ -177,7 +202,7 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
         progress = 0f
         phaseStart = System.nanoTime()
         status = context.getString(R.string.caption_reading_audio)
-        val chunks = recogniseCaptions(context, snapshot, source, style) { fraction, text ->
+        val chunks = recogniseCaptions(context, snapshot, chosen, style) { fraction, text ->
             scope.launch { if (phase == Phase.Work && job?.isActive == true) { progress = fraction; status = text } }
         }
         coroutineContext.ensureActive()
@@ -185,8 +210,17 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
         onClose()
     }
     fun generate() {
-        if (source != null && sources.none { it.id == source }) { message = context.getString(R.string.ai_no_sound_to_caption); return }
+        if (chosen.any { id -> sources.none { it.id == id } }) { message = context.getString(R.string.ai_no_sound_to_caption); return }
         if (CaptionModel.installed(context, style.highPrecision)) start { captions() } else { message = ""; phase = Phase.Confirm }
+    }
+    val srt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) start {
+            val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { srtText(it.readAtMost(MaxSrtBytes)) } }
+                ?: error(context.getString(R.string.caption_unable))
+            val chunks = snapshot.srtChunks(text, chosen.singleOrNull()).ifEmpty { error(context.getString(R.string.caption_srt_empty)) }
+            state.addCaptions(chunks, style, fonts)
+            onClose()
+        }
     }
     fun download() = start {
         phase = Phase.Download
@@ -201,22 +235,23 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
         when {
             running != null -> running.cancel()
             browsing -> browsing = false
-            sourceMenu -> sourceMenu = false
             else -> onClose()
         }
     }
 
     val working = phase == Phase.Download || phase == Phase.Work
     val scrimTap by rememberUpdatedState { if (!working && !browsing) dismiss() }
-    Dialog(::dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+    if (state.sourcePick == null) Dialog(::dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+        val wide = app.absentmotion.ui.adaptive.adaptiveWindowIsWide()
+        val content: @Composable () -> Unit = {
         BoxWithConstraints(
             Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { scrimTap() } }.windowInsetsPadding(WindowInsets.safeDrawing),
-            if (app.absentmotion.platform.PlatformFeatures.desktop) Alignment.Center else Alignment.BottomCenter,
+            if (deskLayout) Alignment.Center else Alignment.BottomCenter,
         ) {
             val sheetMax = captionSheetHeight(maxWidth.value, maxHeight.value, browsing).dp
-            val sheetSize = if (browsing) Modifier.height(sheetMax) else Modifier.heightIn(max = sheetMax)
+            val sheetSize = if (wide) Modifier.fillMaxSize() else if (browsing) Modifier.height(sheetMax) else Modifier.heightIn(max = sheetMax)
             Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().then(sheetSize).clip(SheetShape).background(Am.Panel)
+                Modifier.then(if (wide) Modifier else Modifier.widthIn(max = 560.dp)).fillMaxWidth().then(sheetSize).clip(SheetShape).background(Am.Panel)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 when {
@@ -239,10 +274,9 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
                         state = state,
                         sources = sources,
                         locked = locked,
-                        source = source,
-                        sourceMenu = sourceMenu,
-                        onSourceMenu = { sourceMenu = it },
-                        onSource = { source = it },
+                        chosen = chosen,
+                        onPick = ::pick,
+                        installed = installed,
                         style = style,
                         onStyle = ::update,
                         appearanceOpen = appearanceOpen,
@@ -250,11 +284,14 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
                         message = message,
                         onBrowse = { browsing = true },
                         onGenerate = ::generate,
+                        onImport = { srt.launch(arrayOf("*/*")) },
                         onClose = ::dismiss,
                     )
                 }
             }
         }
+        }
+        if (wide) app.absentmotion.ui.adaptive.AdaptiveWindow { content() } else content()
     }
     state.fullColor?.let { request ->
         Dialog({ state.fullColor = null }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -268,10 +305,9 @@ private fun SetupScreen(
     state: EditorState,
     sources: List<app.absentmotion.model.Layer>,
     locked: Boolean,
-    source: Long?,
-    sourceMenu: Boolean,
-    onSourceMenu: (Boolean) -> Unit,
-    onSource: (Long?) -> Unit,
+    chosen: List<Long>,
+    onPick: () -> Unit,
+    installed: List<Boolean>,
     style: CaptionStyle,
     onStyle: (CaptionStyle) -> Unit,
     appearanceOpen: Boolean,
@@ -279,6 +315,7 @@ private fun SetupScreen(
     message: String,
     onBrowse: () -> Unit,
     onGenerate: () -> Unit,
+    onImport: () -> Unit,
     onClose: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -286,29 +323,19 @@ private fun SetupScreen(
             Text(stringResource(R.string.auto_captions), Modifier.weight(1f), color = Am.OnDark, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             BarButton(ChromeIcons.Close, stringResource(R.string.action_close), Modifier.size(40.dp), onClick = onClose)
         }
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.weight(1f, fill = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            val sourceContent: @Composable () -> Unit = {
             Text(stringResource(if (locked) R.string.caption_scope_clip else R.string.caption_intro), Modifier.fillMaxWidth().padding(bottom = 16.dp), color = Am.OnDarkDim, fontSize = 13.sp, lineHeight = 18.sp)
             GroupTitle(stringResource(R.string.caption_source))
-            if (locked) {
-                val layer = sources.firstOrNull { it.id == source }
-                val title = layer?.label?.ifEmpty { layer.soundUri?.let(state.scene::media)?.title.orEmpty() }?.ifEmpty { layer.shownName() }.orEmpty()
-                Line(stringResource(R.string.caption_source)) {
-                    Text(title, Modifier.widthIn(max = 220.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                val names = listOf(stringResource(R.string.caption_whole_project)) + sources.map { layer ->
-                    layer.label.ifEmpty { layer.soundUri?.let(state.scene::media)?.title.orEmpty() }.ifEmpty { layer.shownName() }
-                }
-                Box {
-                    Line(stringResource(R.string.caption_source), Modifier.clickable { onSourceMenu(true) }) {
-                        Text(names[sources.indexOfFirst { it.id == source } + 1], Modifier.widthIn(max = 220.dp), color = Am.OnDark, fontSize = 14.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(ChromeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.OnDark)
-                    }
-                    Presence(sourceMenu) { ChoiceList(names, { onSourceMenu(false) }) { onSource(sources.getOrNull(it - 1)?.id) } }
-                }
+            val title = if (chosen.isEmpty()) stringResource(R.string.caption_whole_project) else chosen.mapNotNull { id -> sources.firstOrNull { it.id == id } }
+                .joinToString(", ") { layer -> layer.label.ifEmpty { layer.soundUri?.let(state.scene::media)?.title.orEmpty() }.ifEmpty { layer.shownName() } }
+            Line(stringResource(R.string.caption_source)) {
+                Text(title, Modifier.widthIn(max = 220.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (!locked) Action(stringResource(R.string.caption_select_source), Modifier.fillMaxWidth().padding(top = 4.dp), onClick = onPick)
             Spacer(Modifier.height(8.dp))
+            }
+            val optionsContent: @Composable () -> Unit = {
             PreviewSample(style, state.engine.fonts)
             Line(stringResource(R.string.settings_language)) { Choices(listOf(stringResource(R.string.caption_language_auto), stringResource(R.string.caption_language_english)), if (style.english) 1 else 0) { onStyle(style.copy(english = it == 1)) } }
             Line(stringResource(R.string.caption_words_per_caption)) {
@@ -318,7 +345,8 @@ private fun SetupScreen(
                 Text(stringResource(R.string.caption_model), color = Am.OnDark, fontSize = 14.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    Choices(listOf(stringResource(R.string.caption_model_standard), stringResource(R.string.caption_model_precision)), if (style.highPrecision) 1 else 0) { onStyle(style.copy(highPrecision = it == 1)) }
+                    Choices(listOf(stringResource(R.string.caption_model_standard), stringResource(R.string.caption_model_precision)).mapIndexed { i, text -> if (installed[i]) modelName(text) else text },
+                        if (style.highPrecision) 1 else 0) { onStyle(style.copy(highPrecision = it == 1)) }
                 }
             }
             Line(stringResource(R.string.caption_appearance), Modifier.clickable { onAppearance(!appearanceOpen) }) {
@@ -331,7 +359,7 @@ private fun SetupScreen(
                 Icon(ChromeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.OnDark)
             }
             Line(stringResource(R.string.caption_size)) {
-                Steps(style.sizePercent, 50..200, 10, "${style.sizePercent}%") { onStyle(style.copy(sizePercent = it)) }
+                Steps(style.sizePercent, 50..200, 10, "${style.sizePercent}%", "%") { onStyle(style.copy(sizePercent = it)) }
             }
             CaptionColours(stringResource(R.string.color), style.color, { onStyle(style.copy(color = it)) }) {
                 state.fullColor = FullColor(style.color) { color, _ -> onStyle(style.copy(color = color)) }
@@ -349,13 +377,26 @@ private fun SetupScreen(
                 }
             }
             }
+            }
+            if (app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1f)) { sourceContent() }
+                    Column(Modifier.weight(1f)) { optionsContent() }
+                }
+            } else {
+                sourceContent()
+                optionsContent()
+            }
             Spacer(Modifier.height(16.dp))
         }
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             if (message.isNotEmpty()) {
                 Text(message, Modifier.fillMaxWidth().padding(bottom = 8.dp), color = Warning, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
             }
-            Action(stringResource(R.string.caption_generate), Modifier.fillMaxWidth(), primary = true, onClick = onGenerate)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Action(stringResource(R.string.caption_import_srt), Modifier.weight(1f), onClick = onImport)
+                Action(stringResource(R.string.caption_generate), Modifier.weight(1f), primary = true, onClick = onGenerate)
+            }
         }
     }
 }
@@ -492,17 +533,43 @@ internal fun Choices(options: List<String>, chosen: Int, onChoose: (Int) -> Unit
 }
 
 @Composable
-internal fun Steps(value: Int, range: IntRange, step: Int, text: String, onChange: (Int) -> Unit) {
+internal fun Steps(value: Int, range: IntRange, step: Int, text: String, unit: String = "", onChange: (Int) -> Unit) {
     ThinSlider(
         value.toFloat(), { onChange((it / step).roundToInt() * step) }, Modifier.width(180.dp),
         valueRange = range.first.toFloat()..range.last.toFloat(), inactive = Am.Field,
     )
-    Text(text, Modifier.width(44.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1, textAlign = TextAlign.End)
+    TypedValue(KeypadField("", value.toFloat(), unit, range.first.toFloat(), range.last.toFloat()), Modifier.width(44.dp), onDone = { onChange(it.roundToInt().coerceIn(range)) }) {
+        Text(text, Modifier.fillMaxWidth(), color = Am.OnDark, fontSize = 14.sp, maxLines = 1, textAlign = TextAlign.End)
+    }
 }
 
 @Composable
-internal fun Action(label: String, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 40.dp).clip(ChoiceShape).background(if (primary) Am.Accent else Am.Button).clickable(onClick = onClick).padding(horizontal = 8.dp), Alignment.Center) {
+internal fun Action(label: String, modifier: Modifier, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(modifier.heightIn(min = 40.dp).alpha(if (enabled) 1f else 0.4f).clip(ChoiceShape).background(if (primary) Am.Accent else Am.Button).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp), Alignment.Center) {
         Text(label, color = if (primary) Am.OnAccent else Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+internal fun modelName(label: String): String = label.substringBefore("·").substringBefore("・").trim()
+
+internal val SourcePickBarHeight = 108.dp
+
+@Composable
+internal fun SourcePickBar(state: EditorState, modifier: Modifier) {
+    val pick = state.sourcePick ?: return
+    app.absentmotion.platform.BackHandler { pick.done(null) }
+    LaunchedEffect(pick) {
+        snapshotFlow { state.selectedId }.collect { id ->
+            if (id == null) return@collect
+            if (id in pick.usable && !MultiSelect.active) pick.done(listOf(id)) else state.selectedId = null
+        }
+    }
+    val picked = MultiSelect.ids.filter { it in pick.usable }
+    Column(modifier.height(SourcePickBarHeight).background(Am.Panel).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.caption_pick_hint), color = Am.OnDark, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Action(stringResource(R.string.cancel), Modifier.weight(1f)) { pick.done(null) }
+            Action(stringResource(R.string.done), Modifier.weight(1f), primary = true) { pick.done(picked) }
+        }
     }
 }

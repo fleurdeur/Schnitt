@@ -1,9 +1,14 @@
 package app.absentmotion.ui.home
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,17 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -50,14 +50,24 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.R
+import app.absentmotion.export.NotifyAsk
 import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.LocalContext
-import app.absentmotion.library.AppSettings
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.adaptive.AdaptiveWindow
+import app.absentmotion.ui.adaptive.adaptiveWindowIsWide
+import app.absentmotion.platform.sheetDialogProperties
+
+internal fun updateDownloadHint(canNotify: Boolean) = if (canNotify) R.string.update_background_hint else R.string.update_foreground_hint
 
 @Composable
-internal fun UpdateDialog(settings: AppSettings) {
+internal fun UpdateDialog() {
     val context = LocalContext.current
+    val notify = rememberUpdateNotifyAsk()
+    fun start(release: Release) {
+        val download = { Updates.answer = null; Updater.start(context, release) }
+        if (notify.ready(download)) download()
+    }
     val step = Updater.step
     val prompt = Updater.confirm
     LaunchedEffect(prompt) {
@@ -67,12 +77,11 @@ internal fun UpdateDialog(settings: AppSettings) {
         Updater.confirmShown(context, failed)
     }
     if (step != UpdateStep.Idle) {
-        if (!Updater.hidden) UpdateFlowDialog(step)
+        if (!Updater.hidden) UpdateFlowDialog(step, ::start)
         return
     }
     val shown = Updates.answer ?: return
     val close = { Updates.answer = null }
-    val ignore = { settings.ignoredUpdate = (Updates.answer as? UpdateAnswer.Available)?.release?.version; Updates.answer = null }
     val available = shown as? UpdateAnswer.Available
     if (available == null) {
         UpdateCard(app.absentmotion.ui.editor.PanelIcons.Check, stringResource(if (shown == UpdateAnswer.Latest) R.string.update_latest else R.string.update_failed), close) {
@@ -81,65 +90,53 @@ internal fun UpdateDialog(settings: AppSettings) {
         return
     }
     val release = available.release
-    val choices = release.choices
-    var selected by remember(release.version, choices) { mutableStateOf(preferredApk(release, choices)) }
     val links = LocalUriHandler.current
     fun open(link: String) = runCatching { links.openUri(link) }.onFailure {
         android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()
     }
     UpdateCard(HomeIcons.ArrowDown, stringResource(R.string.update_available, release.version), close) {
-        Detail(stringResource(R.string.update_installed, Updates.installed(context)))
-        if (choices.size > 1 && !available.external) {
-            Text("Choose an APK", Modifier.padding(top = 16.dp, bottom = 6.dp), color = Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            choices.forEach { asset ->
-                val active = selected?.name == asset.name
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Am.Navy.copy(alpha = 0.08f) else Am.HomeBg)
-                        .border(if (active) 1.dp else 0.dp, if (active) Am.Navy else Color.Transparent, RoundedCornerShape(12.dp))
-                        .clickable { selected = asset }.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(if (active) Am.Navy else Am.HomeLine), Alignment.Center) {
-                        if (active) Box(Modifier.size(7.dp).clip(CircleShape).background(Am.OnNavy))
-                    }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(apkLabel(asset.name), color = Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(formatBytes(asset.size), color = Am.HomeMid, fontSize = 12.sp)
-                    }
-                }
-            }
-        } else choices.firstOrNull()?.let { Detail(stringResource(R.string.update_size, formatBytes(it.size))) }
-        if (available.external) Detail(stringResource(R.string.update_external))
-        if (warnMetered(available, remember(available) { Updater.metered(context) })) Detail(stringResource(R.string.update_metered))
-        Updates.source.label?.let { Detail(it) }
-        Buttons {
-            Secondary(stringResource(R.string.update_changelog)) { open(release.link) }
-            Secondary("Don't show again") { ignore() }
-            Secondary(stringResource(R.string.update_later), close)
-            val picked = selected ?: release.apk
-            if (picked != null && !available.external) Primary(stringResource(R.string.update_download_update)) { close(); Updater.start(context, release.copy(apk = picked, assets = choices)) }
-            else Primary(stringResource(R.string.update_download)) { close(); open(release.link) }
-        }
+        UpdateOfferContent(
+            available, Updates.installed(context), warnMetered(available, remember(available) { Updater.metered(context) }), Updates.source.label,
+            onChangelog = { open(release.link) }, onLater = close, onDownload = {
+                if (release.apk != null) start(release) else { close(); open(release.link) }
+            },
+        )
     }
 }
 
 @Composable
-private fun UpdateFlowDialog(step: UpdateStep) {
+private fun rememberUpdateNotifyAsk(): NotifyAsk {
+    val context = LocalContext.current
+    val launcher = remember { arrayOfNulls<ActivityResultLauncher<String>>(1) }
+    val ask = remember {
+        val prefs = context.getSharedPreferences("update_settings", Context.MODE_PRIVATE)
+        NotifyAsk(Build.VERSION.SDK_INT,
+            { context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED },
+            { prefs.getBoolean("notifyAsked", false) },
+            { prefs.edit().putBoolean("notifyAsked", true).apply() },
+            { launcher[0]?.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        )
+    }
+    launcher[0] = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ask.answered() }
+    return ask
+}
+
+@Composable
+private fun UpdateFlowDialog(step: UpdateStep, start: (Release) -> Unit) {
     val context = LocalContext.current
     val release = step.release ?: return
     val hide = Updater::hide
     val cancel = { Updater.cancel(context) }
     when (step) {
         is UpdateStep.Downloading -> UpdateCard(HomeIcons.ArrowDown, stringResource(R.string.update_downloading), hide, release.version) {
+            Body(stringResource(updateDownloadHint(UpdateService.canNotify(context))), live = false)
             val fraction = if (step.total > 0) step.done.toFloat() / step.total else 0f
             LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(4.dp)), color = Am.Accent, trackColor = Am.Navy.copy(alpha = 0.12f))
             Row(Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(stringResource(R.string.update_progress, formatBytes(step.done), formatBytes(step.total)), Modifier.weight(1f), color = Am.HomeMid, fontSize = 14.sp)
-                Text("${(fraction * 100).toInt()}%", color = Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("${updatePercent(step.done, step.total)}%", color = Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
             if (step.waiting) Body(stringResource(R.string.update_reconnecting), live = true)
-            Body(stringResource(if (UpdateService.canNotify(context)) R.string.update_background_hint else R.string.update_foreground_hint), live = false)
             Buttons {
                 Secondary(stringResource(R.string.cancel), cancel)
                 Secondary(stringResource(R.string.update_hide), hide)
@@ -169,15 +166,10 @@ private fun UpdateFlowDialog(step: UpdateStep) {
         }
         is UpdateStep.Failed -> UpdateCard(HomeIcons.ArrowDown, stringResource(R.string.update_stopped), cancel, release.version) {
             val failure = step.failure
-            val text = when (failure) {
-                is UpdateFailure.Server -> stringResource(failure.message, failure.code.toString())
-                is UpdateFailure.Storage -> stringResource(failure.message, formatBytes(failure.needed))
-                else -> stringResource(failure.message)
-            }
-            Body(text, live = true)
+            Body(failure.text(context), live = true)
             Buttons {
                 Secondary(stringResource(R.string.update_later), cancel)
-                if (failure.retry) Primary(stringResource(R.string.home_save_failed_retry)) { Updater.start(context, release) }
+                if (failure.retry) Primary(stringResource(R.string.home_save_failed_retry)) { start(release) }
             }
         }
         UpdateStep.Idle -> Unit
@@ -186,6 +178,13 @@ private fun UpdateFlowDialog(step: UpdateStep) {
 
 @Composable
 private fun UpdateCard(icon: ImageVector, title: String, onDismiss: () -> Unit, version: String? = null, content: @Composable () -> Unit) {
+    val wide = adaptiveWindowIsWide()
+    if (wide) {
+        Dialog(onDismiss, sheetDialogProperties()) {
+            AdaptiveWindow(1000.dp, 440.dp) { WideUpdateCard(icon, title, version, content) }
+        }
+        return
+    }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Am.Card, shadowElevation = 6.dp) {
@@ -209,20 +208,17 @@ private fun UpdateCard(icon: ImageVector, title: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun Detail(text: String) = Text(text, Modifier.padding(top = 6.dp), color = Am.HomeMid, fontSize = 14.sp, lineHeight = 20.sp)
-
-@Composable
 private fun Body(text: String, live: Boolean) =
     Text(text, Modifier.padding(top = 10.dp).then(if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), color = Am.HomeInk, fontSize = 15.sp, lineHeight = 22.sp)
 
 @Composable
 private fun Buttons(content: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 @Composable
 private fun Secondary(label: String, onClick: () -> Unit) {
-    TextButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(label, color = Am.Navy, fontSize = 15.sp) }
+    DialogPill(label, primary = false, onClick = onClick)
 }
 
 @Composable
@@ -230,26 +226,4 @@ private fun Primary(label: String, onClick: () -> Unit) {
     Button(onClick, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Am.Navy, contentColor = Am.OnNavy)) {
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
-}
-
-private fun apkLabel(name: String): String = when {
-    name.contains("arm64", true) -> "ARM64 · 64-bit phones"
-    name.contains("armv7", true) || name.contains("armeabi", true) -> "ARMv7 · older phones"
-    name.contains("universal", true) -> "Universal · every phone"
-    name.contains("x86_64", true) -> "x86_64 · emulators and Chromebooks"
-    else -> name
-}
-
-private fun preferredApk(release: Release, choices: List<ApkAsset>): ApkAsset? {
-    release.apk?.let { chosen -> choices.firstOrNull { it.name == chosen.name }?.let { return it } }
-    val abi = deviceAbi().orEmpty()
-    val wanted = when {
-        abi.startsWith("arm64") -> listOf("arm64")
-        abi.startsWith("armeabi") || abi.startsWith("armv7") -> listOf("armv7", "armeabi")
-        abi.startsWith("x86_64") -> listOf("x86_64")
-        else -> emptyList()
-    }
-    return wanted.firstNotNullOfOrNull { tag -> choices.firstOrNull { it.name.contains(tag, true) } }
-        ?: choices.firstOrNull { it.name.contains("universal", true) }
-        ?: choices.firstOrNull()
 }

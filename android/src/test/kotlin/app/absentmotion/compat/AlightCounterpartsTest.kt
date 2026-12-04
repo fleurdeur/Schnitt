@@ -32,13 +32,13 @@ class AlightCounterpartsTest {
 
     private fun XmlNode.has(name: String) = children.any { it.name == "property" && it["name"] == name }
 
-    @Test fun halftoneDotsBecomeTheTwoColorStyleWithOneCellPerAmountAcrossTheLayerHeight() {
+    @Test fun halftoneDotsBecomeTheTwoColorStyleWithOneCellPerAmountAcrossTheScreen() {
         val e = convert("com.alightcreative.effects.halftonedots", f("amount", 60f) + f("angle", 45f) +
             """<property name="color1" type="color" value="#ff103152" /><property name="color2" type="color" value="#fffcecda" />""")
         assertEquals("absent.halftone", e["id"])
         assertEquals(18f, e.number("cell"), 1e-3f)
         assertEquals(45f, e.number("angle"), 1e-3f)
-        assertEquals(1f, e.number("style"), 0f)
+        assertEquals(2f, e.number("style"), 0f)
         assertEquals("#ff103152", e.value("ink"))
         assertEquals("#fffcecda", e.value("paper"))
         assertEquals(54f, convert("com.alightcreative.effects.halftonedots", f("amount", 20f)).number("cell"), 1e-3f)
@@ -50,9 +50,9 @@ class AlightCounterpartsTest {
         assertEquals(style.default, style.missingDefault)
     }
 
-    @Test fun zoomBlurStrengthFollowsTheFittedScale() {
-        assertEquals(0.115f, convert("com.alightcreative.effects.zoomblur", f("strength", 0.15f)).number("amount"), 2e-3f)
-        assertEquals(0.266f, convert("com.alightcreative.effects.zoomblur", f("strength", 0.35f)).number("amount"), 2e-3f)
+    @Test fun zoomBlurStrengthIsAlightsOwn() {
+        assertEquals(0.15f, convert("com.alightcreative.effects.zoomblur", f("strength", 0.15f)).number("zoom"), 2e-3f)
+        assertEquals(0.35f, convert("com.alightcreative.effects.zoomblur", f("strength", 0.35f)).number("zoom"), 2e-3f)
     }
 
     @Test fun rgbSplitAndSpinBlurKeepTheirFittedValues() {
@@ -66,7 +66,7 @@ class AlightCounterpartsTest {
     @Test fun hexTileSizeBecomesTheHexagonTilingScale() {
         val e = convert("com.alightcreative.effects.hextile", """<property name="position" type="vec2" value="0.0,0.0" />""" + f("size", 30f) + f("angle", 20f))
         assertEquals("absent.hexagontiling", e["id"])
-        assertEquals(1.2f, e.number("scale"), 1e-3f)
+        assertEquals(0.6f, e.number("scale"), 1e-3f)
         assertEquals(20f, e.number("angle"), 1e-3f)
     }
 
@@ -89,11 +89,12 @@ class AlightCounterpartsTest {
         }
     }
 
-    @Test fun matteChokeGivesAnEdgeBlurAndAHighThreshold() {
+    @Test fun matteChokeUsesTheSquareErosionMethod() {
         for (id in listOf("com.alightcreative.effects.mattechoke", "com.alightcreative.mattechoke")) {
             val e = convert(id, f("choke", 53.75f) + f("feather", 0.25f) + """<property name="invert" type="bool" value="true" />""")
             assertEquals("absent.mattechoker", e["id"])
-            assertEquals(80.625f, e.number("blur"), 1e-2f)
+            assertEquals(48.375f, e.number("blur"), 1e-2f)
+            assertEquals(1f, e.number("method"), 1e-3f)
             assertEquals(0.045f, e.number("softness"), 1e-3f)
             assertEquals(0.97f, e.number("amount"), 1e-3f)
             assertEquals("true", e.value("invert"))
@@ -107,7 +108,7 @@ class AlightCounterpartsTest {
             assertEquals(0.7f, e.number("ambient"), 1e-3f)
             assertEquals(0.85f, e.number("shine"), 1e-3f)
             assertEquals("#FF3366CC", e.value("light"))
-            assertEquals(0.325f, e.number("height"), 1e-3f)
+            assertTrue(!e.has("height"))
         }
     }
 }

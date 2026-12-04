@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
 project(amengine C CXX)
-option(AM_ENGINE_ONLY "Build only the Skia render engine" OFF)
 
 get_filename_component(AM_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 add_compile_options("-ffile-prefix-map=${AM_ROOT}=." "-fdebug-prefix-map=${AM_ROOT}=.")
@@ -22,10 +21,7 @@ endif()
 if(AM_COMPAT)
     set(SKIA_OUT ${SKIA_OUT}-compat)
     add_compile_definitions(__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__)
-    # API 26 helpers are called only when a hardware buffer actually exists.
-    # Keep the warning visible but do not fail the Android 7 build; every such
-    # path returns early on API 24 and 25.
-    add_compile_options(-Werror=unguarded-availability -Wno-error=unguarded-availability)
+    add_compile_options(-Werror=unguarded-availability)
 endif()
 
 set(RNNOISE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/rnnoise)
@@ -45,6 +41,14 @@ add_library(motion_tracker OBJECT tracker/tracker.cpp tracker_jni.cpp)
 set_target_properties(motion_tracker PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(motion_tracker PRIVATE -O3 -fvisibility=hidden)
 
+add_library(face_detector OBJECT faces/yunet.cpp faces_jni.cpp)
+set_target_properties(face_detector PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(face_detector PRIVATE -O3 -fvisibility=hidden)
+
+add_library(deep_filter OBJECT deepfilter/deepfilter.cpp)
+set_target_properties(deep_filter PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(deep_filter PRIVATE -O3 -fvisibility=hidden)
+
 add_library(amengine SHARED ndk_images.cpp preview.cpp camera.cpp depth.cpp drawing.cpp effects.cpp easing.cpp engine.cpp gl_yuv.cpp interpolation.cpp jni.cpp model.cpp motion.cpp particles.cpp pieces3d.cpp scene.cpp shapes.cpp styles.cpp text.cpp textanim.cpp warp.cpp xml.cpp denoise_jni.cpp audio_dsp.cpp audio_fx_jni.cpp)
 if(AM_COMPAT)
     target_sources(amengine PRIVATE encoder_copy.cpp)
@@ -61,20 +65,10 @@ if(ANDROID_ABI STREQUAL "x86_64")
 endif()
 list(TRANSFORM SKIA_LIBS PREPEND ${SKIA_OUT}/lib)
 list(TRANSFORM SKIA_LIBS APPEND .a)
-set(AM_PLATFORM_LIBS m vulkan android jnigraphics mediandk EGL GLESv3 log)
-if(NOT AM_COMPAT)
-    # libnativewindow only exists from Android 8. On Android 7 the few window
-    # helpers are weak symbols and every path returns before calling them.
-    list(APPEND AM_PLATFORM_LIBS nativewindow)
-endif()
 target_link_libraries(amengine PRIVATE
     -Wl,--start-group ${SKIA_LIBS} -Wl,--end-group
     -Wl,--gc-sections
-    rnnoise absent_bg motion_tracker ${AM_PLATFORM_LIBS})
-
-if(AM_ENGINE_ONLY)
-    return()
-endif()
+    rnnoise absent_bg motion_tracker face_detector deep_filter m vulkan android nativewindow jnigraphics mediandk EGL GLESv3 log)
 
 set(LAME_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/lame)
 set(LAME_SOURCES bitstream encoder fft gain_analysis id3tag lame mpglib_interface newmdct presets psymodel quantize
@@ -113,27 +107,33 @@ target_link_libraries(whisper_jni PRIVATE whisper -Wl,--gc-sections -Wl,--exclud
 get_target_property(GGML_CPU_DIR ggml-cpu SOURCE_DIR)
 get_target_property(GGML_CPU_SOURCES ggml-cpu SOURCES)
 list(TRANSFORM GGML_CPU_SOURCES PREPEND ${GGML_CPU_DIR}/)
-add_library(ggml-cpu-fast STATIC EXCLUDE_FROM_ALL ${GGML_CPU_SOURCES})
-foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FEATURES C_STANDARD C_EXTENSIONS CXX_STANDARD CXX_EXTENSIONS
-                 POSITION_INDEPENDENT_CODE LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
-    get_target_property(value ggml-cpu ${property})
-    if(value)
-        list(TRANSFORM value REPLACE "^-march=armv8-a$" "-march=armv8.2-a+dotprod+fp16")
-        set_target_properties(ggml-cpu-fast PROPERTIES ${property} "${value}")
-    endif()
-endforeach()
-if(ANDROID_ABI STREQUAL "x86_64")
-    target_compile_options(ggml-cpu-fast PRIVATE -mavx -mavx2 -mfma -mf16c)
-endif()
 get_directory_property(GGML_CPU_DIR_DEFINITIONS DIRECTORY ${GGML_CPU_DIR} COMPILE_DEFINITIONS)
-target_compile_definitions(ggml-cpu-fast PRIVATE ${GGML_CPU_DIR_DEFINITIONS})
-add_library(whisper_jni_fast SHARED whisper_jni.cpp)
-target_compile_options(whisper_jni_fast PRIVATE -O3 -g0 -fvisibility=hidden -Wall)
-target_include_directories(whisper_jni_fast PRIVATE $<TARGET_PROPERTY:whisper,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:ggml,INTERFACE_INCLUDE_DIRECTORIES>
-                           $<TARGET_PROPERTY:ggml-base,INTERFACE_INCLUDE_DIRECTORIES>)
-target_link_libraries(whisper_jni_fast PRIVATE $<TARGET_FILE:whisper> -Wl,--gc-sections -Wl,--exclude-libs,ALL $<TARGET_FILE:ggml> ggml-cpu-fast
-                      $<TARGET_FILE:ggml-base> m dl atomic)
-add_dependencies(whisper_jni_fast whisper ggml ggml-base)
+function(caption_library suffix arch)
+    add_library(ggml-cpu-${suffix} STATIC EXCLUDE_FROM_ALL ${GGML_CPU_SOURCES})
+    foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FEATURES C_STANDARD C_EXTENSIONS CXX_STANDARD CXX_EXTENSIONS
+                     POSITION_INDEPENDENT_CODE LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(value ggml-cpu ${property})
+        if(value)
+            list(TRANSFORM value REPLACE "^-march=armv8-a$" "-march=${arch}")
+            set_target_properties(ggml-cpu-${suffix} PROPERTIES ${property} "${value}")
+        endif()
+    endforeach()
+    if(ANDROID_ABI STREQUAL "x86_64")
+        target_compile_options(ggml-cpu-${suffix} PRIVATE -mavx -mavx2 -mfma -mf16c)
+    endif()
+    target_compile_definitions(ggml-cpu-${suffix} PRIVATE ${GGML_CPU_DIR_DEFINITIONS})
+    add_library(whisper_jni_${suffix} SHARED whisper_jni.cpp)
+    target_compile_options(whisper_jni_${suffix} PRIVATE -O3 -g0 -fvisibility=hidden -Wall)
+    target_include_directories(whisper_jni_${suffix} PRIVATE $<TARGET_PROPERTY:whisper,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:ggml,INTERFACE_INCLUDE_DIRECTORIES>
+                               $<TARGET_PROPERTY:ggml-base,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_link_libraries(whisper_jni_${suffix} PRIVATE $<TARGET_FILE:whisper> -Wl,--gc-sections -Wl,--exclude-libs,ALL $<TARGET_FILE:ggml> ggml-cpu-${suffix}
+                          $<TARGET_FILE:ggml-base> m dl atomic)
+    add_dependencies(whisper_jni_${suffix} whisper ggml ggml-base)
+endfunction()
+caption_library(fast armv8.2-a+dotprod+fp16)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    caption_library(i8 armv8.2-a+dotprod+fp16+i8mm)
+endif()
 
 set(NCNN_DIR ${AM_ROOT}/third_party/ncnn)
 set(RIFE_WARP_DIR ${AM_ROOT}/third_party/rife_warp)
@@ -147,7 +147,8 @@ foreach(option NCNN_SHARED_LIB NCNN_INSTALL_SDK NCNN_BUILD_TOOLS NCNN_BUILD_EXAM
     set(${option} OFF CACHE BOOL "" FORCE)
 endforeach()
 set(NCNN_LAYERS input split concat convolution convolutiondepthwise deconvolution crop padding pooling interp memorydata pixelshuffle
-    relu prelu sigmoid slice eltwise binaryop packing cast gemm reshape flatten noop innerproduct layernorm multiheadattention permute softmax)
+    relu prelu sigmoid slice eltwise binaryop packing cast gemm reshape flatten noop innerproduct layernorm multiheadattention permute softmax
+    clip matmul batchnorm unaryop)
 file(STRINGS ${NCNN_DIR}/src/CMakeLists.txt NCNN_LAYER_LINES REGEX "^ncnn_add_layer\\(")
 foreach(line ${NCNN_LAYER_LINES})
     string(REGEX REPLACE "^ncnn_add_layer\\(([A-Za-z0-9]+).*" "\\1" layer "${line}")
@@ -173,7 +174,24 @@ foreach(shader ${RIFE_SHADERS})
     list(APPEND RIFE_SHADER_HEADERS ${header})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
-add_library(absent_ai SHARED ai_jni.cpp cutout.cpp ${RIFE_WARP_DIR}/warp.cpp ${RIFE_SHADER_HEADERS})
+add_library(absent_ai SHARED ai_jni.cpp cutout.cpp inpaint.cpp ${RIFE_WARP_DIR}/warp.cpp ${RIFE_SHADER_HEADERS})
 target_include_directories(absent_ai PRIVATE ${RIFE_WARP_DIR} ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
 target_compile_options(absent_ai PRIVATE -O3 -g0 -fno-rtti -fno-exceptions -fvisibility=hidden -ffunction-sections -fdata-sections)
 target_link_libraries(absent_ai PRIVATE ncnn -Wl,--gc-sections -Wl,--exclude-libs,ALL jnigraphics log)
+
+set(FFAMP_DIR ${CMAKE_CURRENT_LIST_DIR}/../../third_party/FFamp)
+if(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS ${FFAMP_DIR}/include/absent/android.h)
+    set(FFAMP_ANDROID_DEPS ${CMAKE_CURRENT_LIST_DIR}/../../build/ffamp-android/${ANDROID_ABI})
+    if(EXISTS ${FFAMP_ANDROID_DEPS}/lib/libxvidcore.a)
+        set(XVID_LIBRARY ${FFAMP_ANDROID_DEPS}/lib/libxvidcore.a CACHE FILEPATH "" FORCE)
+        set(XVID_INCLUDE ${FFAMP_ANDROID_DEPS}/include CACHE PATH "" FORCE)
+    endif()
+    if(ANDROID_ABI STREQUAL "x86_64")
+        set(ABSENT_H264_ASM OFF CACHE BOOL "" FORCE)
+    endif()
+    add_subdirectory(${FFAMP_DIR} ffamp EXCLUDE_FROM_ALL)
+    target_compile_options(ffamp_lib PRIVATE -O3 -g0 -ffunction-sections -fdata-sections -fvisibility=hidden)
+    add_library(amffamp SHARED ffamp_jni.cpp)
+    target_compile_options(amffamp PRIVATE -O3 -g0 -Wall -fvisibility=hidden)
+    target_link_libraries(amffamp PRIVATE ffamp_lib -Wl,--gc-sections -Wl,--exclude-libs,ALL android log)
+endif()

@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -59,7 +57,6 @@ import app.absentmotion.R
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.PreviewCache
-import app.absentmotion.engine.PreviewLoad
 import app.absentmotion.engine.RenderedView
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
@@ -67,6 +64,8 @@ import app.absentmotion.ui.theme.presence
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import app.absentmotion.ui.home.DialogPill
+import app.absentmotion.ui.home.AccentPill
 
 const val RENDER_PREVIEW_TAG = "render_preview"
 
@@ -109,7 +108,7 @@ internal class LiveHandoff {
 
     fun draws(playing: Boolean, frame: Int, timeMs: Int, covered: Boolean, rendered: RenderedView, shownFrame: Int?): Boolean {
         if (shownFrame == null || !active(playing, timeMs, covered, rendered)) return false
-        return shownFrame == frame || (handing(playing, covered, rendered.serial) && shownFrame in cachedFrom..cachedTo)
+        return shownFrame == frame || ((cached || handing(playing, covered, rendered.serial)) && shownFrame in cachedFrom..cachedTo)
     }
 
     private fun handing(playing: Boolean, covered: Boolean, renderedSerial: Long): Boolean =
@@ -204,7 +203,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
         drawRect(background)
         drawImage(
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
-            dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Medium,
+            dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Low,
         )
     }
 }
@@ -251,9 +250,7 @@ internal fun RenderPreviewNotes(state: EditorState, cachedPlaying: State<Boolean
         Presence(stale && !rendering) {
             Note(Modifier.presence(rise = (-8).dp)) {
                 Text(stringResource(R.string.prerender_outdated), Modifier.weight(1f), color = Am.OnDark, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2)
-                TextButton({ stale = false; PreviewCache.render(state, context, scope) }) {
-                    Text(stringResource(R.string.prerender_again), color = Am.Accent, fontSize = 13.sp, maxLines = 1)
-                }
+                DialogPill(stringResource(R.string.prerender_again), Modifier.padding(start = 8.dp)) { stale = false; PreviewCache.render(state, context, scope) }
             }
         }
         Presence(rendering) {
@@ -267,30 +264,8 @@ internal fun RenderPreviewNotes(state: EditorState, cachedPlaying: State<Boolean
                         Box(Modifier.fillMaxWidth(PreviewCache.progress.coerceIn(0f, 1f)).height(3.dp).background(Am.Accent))
                     }
                 }
-                TextButton({ PreviewCache.cancel() }) { Text(stringResource(R.string.cancel), color = Am.Accent, fontSize = 13.sp, maxLines = 1) }
+                AccentPill(stringResource(R.string.cancel), Modifier.padding(start = 8.dp), primary = false) { PreviewCache.cancel() }
             }
-        }
-    }
-}
-
-@Composable
-internal fun PreviewLoadingHint(state: EditorState, modifier: Modifier) {
-    val loads by state.engine.previewLoading.collectAsState()
-    var show by remember { mutableStateOf(false) }
-    LaunchedEffect(loads) {
-        if (loads.isEmpty()) { show = false; return@LaunchedEffect }
-        delay(180)
-        show = loads.isNotEmpty()
-    }
-    val text = when {
-        PreviewLoad.Effects in loads -> stringResource(R.string.preview_loading_effects)
-        PreviewLoad.Assets in loads -> stringResource(R.string.preview_loading_assets)
-        else -> stringResource(R.string.preview_loading_text)
-    }
-    Presence(show) {
-        Note(Modifier.presence()) {
-            CircularProgressIndicator(Modifier.size(15.dp), color = Am.Accent, strokeWidth = 2.dp)
-            Text(text, Modifier.weight(1f).padding(start = 8.dp), color = Am.OnDark, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -304,18 +279,17 @@ private fun AutomaticPreview(state: EditorState) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resources by state.engine.mediaRevision.collectAsState()
-    val loading by state.engine.previewLoading.collectAsState()
     val thermal = remember(context) { app.absentmotion.export.ThermalMonitor.of(context) }
     val enabled = state.settings.backgroundPreview
     LaunchedEffect(enabled) { if (!enabled && PreviewCache.automatic) PreviewCache.clear() }
-    LaunchedEffect(state, lifecycle, resources, enabled, loading) {
+    LaunchedEffect(state, lifecycle, resources, enabled) {
         if (!enabled) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             thermal.start()
             try {
                 snapshotFlow {
-                    PreparationRequest(PreviewCache.keyOf(state), if (state.playing) -1 else state.frame,
-                        !state.playing && !state.exportOpen && loading.isEmpty() && state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
+                    PreparationRequest(PreviewCache.keyOf(state), state.frame,
+                        !state.playing && !state.exportOpen && state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
                             state.drawing == null && state.panel != EditorPanel.EditText &&
                             (state.cameraMode || state.scene.layers.none { it.kind == "camera" }), PreviewCache.fit, PreviewCache.checkerCell)
                 }.collectLatest { request ->
@@ -325,7 +299,7 @@ private fun AutomaticPreview(state: EditorState) {
                     delay(PreviewCache.idleMs - 100)
                     while (!PreviewCache.idle()) delay(80)
                     fun current() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && PreviewCache.idle() && !thermal.hot &&
-                        state.engine.previewLoading.value.isEmpty() && !state.playing && !state.exportOpen && state.scene == request.key.scene && state.frame == request.frame &&
+                        !state.playing && !state.exportOpen && state.scene == request.key.scene && state.frame == request.frame &&
                         state.settings.fullMotionBlur == request.key.accurateBlur && state.settings.androidEmoji == request.key.androidEmoji &&
                         state.settings.previewQuality.divisor == request.key.divisor &&
                         state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && state.drawing == null && state.panel != EditorPanel.EditText

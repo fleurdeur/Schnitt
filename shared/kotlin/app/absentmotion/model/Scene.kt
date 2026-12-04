@@ -1,37 +1,21 @@
 package app.absentmotion.model
 
-import app.absentmotion.compat.EffectAliases
-import app.absentmotion.compat.ForeignEffectIds
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
+const val NATIVE_AMVER = "1002592"
+
 @JvmInline
 value class Scene(val node: XmlNode) {
     val title: String get() = node["title"] ?: ""
-    val fromAlight: Boolean get() = node["amver"] != null || node["am"]?.startsWith("com.alightcreative") == true
-    private data class Metrics(val width: Int, val height: Int, val fps: Int, val bgColor: Int, val totalTime: Int)
-
-    private fun metrics(): Metrics {
-        val cached = metricsCache.get()
-        if (cached != null && cached.first === node) return cached.second
-        val made = Metrics(
-            node["width"]?.toIntOrNull() ?: 1080,
-            node["height"]?.toIntOrNull() ?: 1080,
-            node["fps"]?.toIntOrNull()?.takeIf { it > 0 } ?: 30,
-            parseColor(node["bgcolor"]) ?: 0,
-            node["totalTime"]?.toIntOrNull() ?: 0,
-        )
-        metricsCache.set(node to made)
-        return made
-    }
-
-    val width: Int get() = metrics().width
-    val height: Int get() = metrics().height
-    val fps: Int get() = metrics().fps
-    val bgColor: Int get() = metrics().bgColor
-    val totalTime: Int get() = metrics().totalTime
+    val fromAlight: Boolean get() = node["am"]?.startsWith("com.alightcreative") == true || node["alightImport"] == "true" || node["amver"].let { it != null && it != NATIVE_AMVER }
+    val width: Int get() = node["width"]?.toIntOrNull() ?: 1080
+    val height: Int get() = node["height"]?.toIntOrNull() ?: 1080
+    val fps: Int get() = node["fps"]?.toIntOrNull()?.takeIf { it > 0 } ?: 30
+    val bgColor: Int get() = parseColor(node["bgcolor"]) ?: 0
+    val totalTime: Int get() = node["totalTime"]?.toIntOrNull() ?: 0
     val depthOrder: Boolean get() = node["depthOrder"] == "true"
     val pieceOrder: Boolean get() = node["depthSort"] == "piece"
 
@@ -44,33 +28,11 @@ value class Scene(val node: XmlNode) {
     val retimeIn: Int get() = node["retimeIn"]?.toIntOrNull() ?: 0
     val retimeOut: Int get() = node["retimeOut"]?.toIntOrNull() ?: 0
 
-    val layers: List<Layer>
-        get() {
-            val cached = layerCache.get()
-            if (cached != null && cached.first === node) return cached.second
-            val made = node.children.filter { it.name in LAYER_TAGS }.map { Layer(it) }
-            layerCache.set(node to made)
-            return made
-        }
+    val layers: List<Layer> get() = node.children.filter { it.name in LAYER_TAGS }.map { Layer(it) }
 
-    val media: List<MediaDeclaration>
-        get() {
-            val cached = mediaCache.get()
-            if (cached != null && cached.first === node) return cached.second
-            val made = node.children.filter { it.name == "media" }.map(::MediaDeclaration)
-            mediaCache.set(node to made)
-            return made
-        }
+    val media: List<MediaDeclaration> get() = node.children.filter { it.name == "media" }.map(::MediaDeclaration)
 
-    fun media(uri: String): MediaDeclaration? {
-        val list = media
-        val cached = mediaMapCache.get()
-        if (cached != null && cached.first === list) return cached.second[uri]
-        val made = LinkedHashMap<String, MediaDeclaration>(list.size * 2)
-        list.forEach { made.putIfAbsent(it.uri, it) }
-        mediaMapCache.set(list to made)
-        return made[uri]
-    }
+    fun media(uri: String): MediaDeclaration? = media.firstOrNull { it.uri == uri }
     fun isMissing(uri: String): Boolean = media(uri)?.node?.get("missing") == "true"
 
     val bookmarks: List<Int> get() = node.children.filter { it.name == "bookmark" }.mapNotNull { it["t"]?.toIntOrNull() }.sorted()
@@ -80,6 +42,8 @@ value class Scene(val node: XmlNode) {
         return if (node.children.any(here)) Scene(node.copy(children = node.children.filterNot(here)))
         else withBookmarks(listOf(frameStart(frame)))
     }
+
+    fun withoutBookmarks(): Scene = if (node.children.none { it.name == "bookmark" }) this else Scene(node.copy(children = node.children.filter { it.name != "bookmark" }))
 
     fun withBookmarks(times: List<Int>): Scene {
         val have = bookmarks.toHashSet()
@@ -97,15 +61,7 @@ value class Scene(val node: XmlNode) {
         return Scene(node.copy(children = node.children.toMutableList().also { it.add(index, media.node) }))
     }
 
-    fun layer(id: Long): Layer? {
-        val list = layers
-        val cached = layerMapCache.get()
-        if (cached != null && cached.first === list) return cached.second[id]
-        val made = HashMap<Long, Layer>(list.size * 2)
-        list.forEach { made.putIfAbsent(it.id, it) }
-        layerMapCache.set(list to made)
-        return made[id]
-    }
+    fun layer(id: Long): Layer? = node.children.firstOrNull { it.name in LAYER_TAGS && (it["id"]?.toLongOrNull() ?: 0L) == id }?.let { Layer(it) }
 
     fun layerAt(id: Long, timeMs: Int): Layer? = layer(id)?.at(timeMs, fps)
 
@@ -117,7 +73,7 @@ value class Scene(val node: XmlNode) {
     fun firstShownFrame(start: Int): Int = frameAt(start).let { if (frameTime(it) < start) it + 1 else it }
     fun lastShownFrame(end: Int): Int = frameAt(end).let { if (frameTime(it) > end) it - 1 else it }
     fun showsAnyFrame(start: Int, end: Int): Boolean = firstShownFrame(start) <= lastShownFrame(end)
-    val lastFrame: Int get() = frameAt(metrics().totalTime)
+    val lastFrame: Int get() = frameAt(totalTime)
 
     fun drawnFrames(start: Int, end: Int): Int = (frameAt(end) - frameAt(start - 1)).coerceAtLeast(0)
 
@@ -145,14 +101,14 @@ value class Scene(val node: XmlNode) {
 
     fun update(id: Long, timeMs: Int? = null, change: (Layer) -> Layer): Scene = withChildren(
         node.children.map {
-            if (it.name !in LAYER_TAGS || (it["id"]?.toLongOrNull() ?: 0L) != id) it
+            if (it.name !in LAYER_TAGS || Layer(it).id != id) it
             else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps)).node
         },
     )
 
     fun updateAll(ids: Set<Long>, timeMs: Int? = null, change: (Layer) -> Layer): Scene = withChildren(
         node.children.map {
-            if (it.name !in LAYER_TAGS || (it["id"]?.toLongOrNull() ?: 0L) !in ids) it
+            if (it.name !in LAYER_TAGS || Layer(it).id !in ids) it
             else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps)).node
         },
     )
@@ -162,8 +118,16 @@ value class Scene(val node: XmlNode) {
         layer.node.mediaUris().forEach { uri ->
             next = next.withMedia(MediaDeclaration(XmlNode("media", mapOf("uri" to uri))))
         }
-        val unique = if (this.layer(layer.id) == null) layer else layer.withId(generateSequence { Layer.newId() }.first { this.layer(it) == null })
-        return next.withChildren(next.node.children + unique.node)
+        return next.withChildren(next.node.children + unique(layer).node)
+    }
+
+    fun freeLayerId(): Long = node.layerIds().toHashSet().let { taken -> generateSequence { Layer.newId() }.first { it !in taken } }
+
+    private fun unique(layer: Layer): Layer {
+        val taken = node.layerIds().toHashSet()
+        val incoming = layer.node.layerIds().filter { it != 0L }
+        if (incoming.none { it in taken } && incoming.size == incoming.toHashSet().size) return layer
+        return layer.copy(node = XmlNode("scene", children = listOf(layer.node)).withUniqueLayerIds(taken).children.single())
     }
 
     fun remove(id: Long): Scene = withChildren(node.children.filterNot { it.name in LAYER_TAGS && Layer(it).id == id }.map { it.withoutValueLinks(setOf(id)) })
@@ -187,7 +151,8 @@ value class Scene(val node: XmlNode) {
         if (index < 0) return add(layer)
         var end = index + 1
         if (!list.isMask(index)) while (end < list.size && list[end].leansOnBelow) end++
-        return add(layer).move(layer.id, end)
+        val unique = unique(layer)
+        return add(unique).move(unique.id, end)
     }
 
     fun withCopiesAbove(copies: Map<Long, Layer>): Scene {
@@ -228,43 +193,48 @@ value class Scene(val node: XmlNode) {
     fun toXml(): String = node.with("modifiedTime", "${System.currentTimeMillis()}").toXml()
 
     companion object {
-        // Scenes are immutable; the editor asks for the same layer list many
-        // times per frame. Keep the most recent one without retaining edits.
-        private val layerCache = java.util.concurrent.atomic.AtomicReference<Pair<XmlNode, List<Layer>>?>(null)
-        private val mediaCache = java.util.concurrent.atomic.AtomicReference<Pair<XmlNode, List<MediaDeclaration>>?>(null)
-        private val layerMapCache = java.util.concurrent.atomic.AtomicReference<Pair<List<Layer>, Map<Long, Layer>>?>(null)
-        private val mediaMapCache = java.util.concurrent.atomic.AtomicReference<Pair<List<MediaDeclaration>, Map<String, MediaDeclaration>>?>(null)
-        private val metricsCache = java.util.concurrent.atomic.AtomicReference<Pair<XmlNode, Metrics>?>(null)
-
         val LAYER_TAGS = setOf("shape", "text", "drawing", "embedScene", "camera", "audio", "nullobj", "model", "light")
 
-        fun parse(xml: String): Scene {
-            var node = XmlNode.parse(xml).withoutAnyValueLinks()
-            // Alight already stores every property keyframe in visible-layer
-            // 0..1 time. Keys outside that range are intentional: they belong
-            // to a longer animation that was trimmed. Dividing them again made
-            // effects bunch up at the end of a clip, so raw projects are now
-            // marked as native without touching a single key.
-            val rawAlight = node["am"]?.startsWith("com.alightcreative") == true
-            val oldImport = node["am"] == "app.absentmotion" && node["amver"] != null && node["amver"] != "1002592"
-            if (rawAlight || oldImport) {
-                // Builds before 5.21 wrote alightKeyTimes="normalized" after
-                // dividing every key by the layer duration. Multiply those
-                // keys back exactly once so existing edits are repaired when
-                // the project is opened, without asking the user to re-import.
-                node = when (node["alightKeyTimes"]) {
-                    null -> node.withNormalizedAlightKeyTimes()
-                    "normalized" -> node.withRestoredAlightKeyTimes()
-                    else -> node
-                }
+        fun parse(xml: String) = Scene(XmlNode.parse(xml).withStableEffectProperties().withoutAnyValueLinks().uniqueIds())
+
+        fun parseForEngine(xml: String): Pair<Scene, String> {
+            val parsed = XmlNode.parse(xml).withStableEffectProperties()
+            return parsed.withoutAnyValueLinks().let { raw ->
+                raw.uniqueIds().let { node -> Scene(node) to if (node === parsed) xml else node.toXml() }
             }
-            if ((rawAlight || oldImport) && node["alightEffectRepair"] != "3") node = node.withRepairedImportedEffects()
-            // Wave Warp controls were renamed after the first Alight port. An
-            // already-imported project can still carry the old spellings; map
-            // them once so links and old saves keep their animation.
-            node = node.withStableEffectProperties()
-            return Scene(node)
         }
+
+        /**
+         * AbsentMotion 5.x writes built-in effects with short keys (wavewarp)
+         * and some controls under older names. Canonicalising both on read
+         * repairs already-imported projects, links and old saves without
+         * touching the effect definitions. Alight's full ids are left alone
+         * for the curated foreign-effect migration.
+         */
+        internal fun XmlNode.withStableEffectProperties(): XmlNode {
+            fun visit(node: XmlNode): XmlNode {
+                val raw = node["id"]
+                val key = when {
+                    raw.isNullOrBlank() || raw == "textspacing" -> null
+                    raw.startsWith("absent.") -> raw.removePrefix("absent.")
+                    !raw.contains('.') -> raw
+                    else -> null
+                }
+                val mapped = if (node.name == "effect" && key != null) {
+                    val present = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }.toSet()
+                    node.copy(children = node.children.map { child ->
+                        val target = if (child.name == "property") child["name"]?.let { app.absentmotion.compat.EffectAliases.target(key, it) } else null
+                        if (target != null && target !in present) child.with("name", target) else child
+                    })
+                } else node
+                val attrs = if (node.name == "effect" && raw == "textspacing") mapped.attrs + ("id" to app.absentmotion.compat.ForeignEffectIds.TEXT_SPACING) else mapped.attrs
+                val result = mapped.copy(attrs = attrs)
+                return if (result.children.isEmpty()) result else result.copy(children = result.children.map(::visit))
+            }
+            return visit(this)
+        }
+
+        private fun XmlNode.uniqueIds(): XmlNode = if (duplicateLayerIds()) withUniqueLayerIds() else this
 
         fun create(title: String, width: Int, height: Int, fps: Int, bgColor: Int) = Scene(
             XmlNode(
@@ -273,77 +243,12 @@ value class Scene(val node: XmlNode) {
                     "title" to title, "width" to "$width", "height" to "$height",
                     "exportWidth" to "$width", "exportHeight" to "$height", "precompose" to "dynamicResolution",
                     "bgcolor" to formatColor(bgColor), "totalTime" to "0", "fps" to "$fps", "depthOrder" to "true",
-                    "amver" to "1002592", "ffver" to "106",
+                    "amver" to NATIVE_AMVER, "ffver" to "106",
                     "am" to "app.absentmotion", "amplatform" to "android", "retime" to "freeze", "retimeAdaptFPS" to "false",
                 ),
             ),
         )
     }
-}
-
-/**
- * AbsentMotion 5.x writes built-in effects with short keys (`wavewarp`) and
- * some controls under older names. Canonicalising both on read repairs
- * already-imported projects, links and old saves without touching the effect
- * definitions or asking the user to replace anything. Alight's full ids are
- * left alone for the curated foreign-effect migration.
- */
-internal fun XmlNode.withStableEffectProperties(): XmlNode {
-    fun visit(node: XmlNode): XmlNode {
-        val raw = node["id"]
-        val key = when {
-            raw.isNullOrBlank() || raw == "textspacing" -> null
-            raw.startsWith("absent.") -> raw.removePrefix("absent.")
-            !raw.contains('.') -> raw
-            else -> null
-        }
-        val stable = when {
-            raw == "textspacing" -> ForeignEffectIds.TEXT_SPACING
-            key != null && !raw!!.startsWith("absent.") -> "absent.$key"
-            else -> raw
-        }
-        val mapped = if (node.name == "effect" && key != null) {
-            val present = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }.toSet()
-            node.copy(children = node.children.map { child ->
-                val target = if (child.name == "property") child["name"]?.let { EffectAliases.target(key, it) } else null
-                if (target != null && target !in present) child.with("name", target) else child
-            })
-        } else node
-        val attrs = if (node.name == "effect" && stable != null && stable != raw) mapped.attrs + ("id" to stable) else mapped.attrs
-        val result = mapped.copy(attrs = attrs)
-        return if (result.children.isEmpty()) result else result.copy(children = result.children.map(::visit))
-    }
-    return visit(this)
-}
-
-/** Marks a raw Alight project as already using native 0..1 key times. */
-internal fun XmlNode.withNormalizedAlightKeyTimes(): XmlNode = with("alightKeyTimes", "native")
-
-/**
- * Reverses the old import-time division that shrank every keyframe. The old
- * code multiplied a key by the layer duration, including intentional keys
- * outside 0..1, so multiplying by the same duration restores the source
- * exactly. This runs once; the marker then becomes "native".
- */
-internal fun XmlNode.withRestoredAlightKeyTimes(): XmlNode {
-    fun visit(node: XmlNode, span: Float): XmlNode {
-        if (node.name == "speedMap") return node
-        if (node.name == "kf") {
-            val t = node["t"]?.finiteFloat() ?: return node
-            return if (span > 0f) node.with("t", String.format(Locale.US, "%.6f", t * span)) else node
-        }
-        if (node.name in Scene.LAYER_TAGS) {
-            val start = node["startTime"]?.toIntOrNull() ?: 0
-            val end = node["endTime"]?.toIntOrNull() ?: start
-            val speed = node["speed"]?.finiteFloat()?.takeIf { it > 0f } ?: 1f
-            val inner = if (end > start) (end - start) / 1000f * speed else 0f
-            return node.copy(children = node.children.map { child ->
-                if (child.name == "scene") visit(child, 0f) else visit(child, inner)
-            })
-        }
-        return if (node.children.isEmpty()) node else node.copy(children = node.children.map { visit(it, span) })
-    }
-    return visit(this, 0f).with("alightKeyTimes", "native")
 }
 
 enum class LabelColour(val id: String, val start: Int, val end: Int) {
@@ -377,7 +282,7 @@ fun Scene.pinnedPath(layer: Layer): Layer {
 fun Layer.withPinnedClock(): Layer =
     if (nested == null || node["retimeLength"] != null) this else copy(node = node.with("retimeLength", "${endTime - startTime + nestedCut}"))
 
-data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingPointRange<Float> = t..t, val displayNumbers: Map<PropRef, FloatArray> = emptyMap()) {
+data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingPointRange<Float> = t..t) {
     val mediaFill: MediaFill? get() {
         if (fillType != "media") return null
         val uri = node["fillImage"] ?: node["fillVideo"] ?: return null
@@ -398,6 +303,8 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     val startTime: Int get() = node["startTime"]?.toIntOrNull() ?: 0
     val endTime: Int get() = maxOf(startTime, node["endTime"]?.toIntOrNull() ?: 0)
     val hidden: Boolean get() = node["hidden"] == "true"
+    val locked: Boolean get() = node["lock"] == "all"
+    val timingLocked: Boolean get() = node["lock"] == "all" || node["lock"] == "timing"
     val mixesPieces: Boolean get() = node["mixPieces"] != "false"
     fun withMixPieces(on: Boolean) = copy(node = node.with("mixPieces", if (on) null else "false"))
     val fillType: String get() = node["fillType"] ?: "none"
@@ -415,7 +322,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     val tilt: FloatArray get() = transform("tilt", 0f, 0f)
 
     fun transform(name: String, vararg defaults: Float): FloatArray =
-        displayNumbers[PropRef(PropRef.Kind.Transform, name)]?.copyOf(defaults.size) ?: floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
+        floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
 
     fun propText(name: String): String? = element(PropRef.shape(name))?.valueAt(t)
 
@@ -438,6 +345,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
 
     fun withLabelColour(colour: LabelColour?) = copy(node = node.with("tag", colour?.id))
     fun withHidden(hidden: Boolean) = copy(node = node.with("hidden", if (hidden) "true" else null))
+    fun withLock(lock: String?) = copy(node = node.with("lock", lock))
     fun withId(id: Long) = copy(node = node.with("id", "$id"))
 
     fun withTimes(startTime: Int, endTime: Int) = copy(
@@ -492,7 +400,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     fun withValue(ref: PropRef, value: String): Layer =
         withElement(ref, (element(ref) ?: XmlNode(ref.name)).withValueAt(t, value, snap))
 
-    fun keyframes(ref: PropRef): List<Keyframe> = element(ref)?.keyframes?.filterNot { it.gen == "expression" } ?: emptyList()
+    fun keyframes(ref: PropRef): List<Keyframe> = element(ref)?.keyframes ?: emptyList()
 
     fun onKeyframe(ref: PropRef): Boolean = (element(ref)?.keyframeAt(snap) ?: -1) >= 0
 
@@ -513,8 +421,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         if (index < 0) return null
         val keys = element.keyframes
         val span = keys[index].t - keys[index - 1].t
-        if (span <= 0f) return 0f
-        return ((t - keys[index - 1].t) / span).coerceIn(0f, 1f)
+        return if (span > 0f) (t - keys[index - 1].t) / span else null
     }
 
     fun withEasing(ref: PropRef, easing: Easing): Layer {
@@ -538,12 +445,14 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
                 if (scope?.ref != SpeedRef) return
                 val timing = VideoTiming(this)
                 n.keyframes.forEach { out.add(startTime + timing.localMs(it.t.toDouble() / 1_000_000).roundToInt()) }
-            } else if (n.name == "kf") n["t"]?.finiteFloat()?.takeIf { n["gen"] != "expression" }?.let { out.add(timeOf(it)) }
+            } else if (n.name == "kf") n["t"]?.finiteFloat()?.let { out.add(timeOf(it)) }
             else if (n.name != "scene") n.children.forEach(::walk)
         }
         walk(if (scope == null) node else scopeNode(scope) ?: return emptyList())
         return out.toList()
     }
+
+    fun otherKeyframeTimes(scope: KeyScope): List<Int> = keyframeTimes() - keyframeTimes(scope).toSet()
 
     private fun scopeNode(scope: KeyScope): XmlNode? = if (scope.ref != null) element(scope.ref) else effects.getOrNull(scope.effectIndex)
 
@@ -565,61 +474,3 @@ fun formatFloats(values: FloatArray): String = values.joinToString(",") { String
 fun parseColor(text: String?): Int? = text?.removePrefix("#")?.takeIf { it.length == 8 }?.toLongOrNull(16)?.toInt()
 
 fun formatColor(argb: Int): String = String.format(Locale.US, "#%08x", argb)
-
-/**
- * Older imports mapped Alight's lens blur to the native Spin/Zoom effect and
- * multiplied zoom-blur strength by five. Both are wrong now that radial blur
- * reproduces Alight's sampling. Repair saved projects once, preserving every
- * keyframe and its easing, so users do not have to import the project again.
- */
-internal fun XmlNode.withRepairedImportedEffects(): XmlNode {
-    fun fmt(value: Float) = String.format(Locale.US, "%.6f", value)
-    fun property(source: XmlNode, name: String) = source.children.firstOrNull { it.name == "property" && it["name"] == name }
-    fun scaled(source: XmlNode, name: String, factor: Float): XmlNode {
-        var out = source.with("name", name)
-        source["value"]?.toFloatOrNull()?.let { out = out.with("value", fmt(it * factor)) }
-        out = out.copy(children = out.children.map { child ->
-            if (child.name != "kf") child
-            else child["v"]?.toFloatOrNull()?.let { child.with("v", fmt(it * factor)) } ?: child
-        })
-        return out
-    }
-    fun visit(node: XmlNode): XmlNode {
-        if (node.name == "effect") {
-            val id = node["id"]
-            val lens = id == "absent.lensblur" && node.child("effect") == null
-            val oldLens = lens && node.children.none { it.name == "property" && it["name"] == "blur" } &&
-                (node.children.any { it.name == "property" && it["name"] == "sweep" })
-            if (oldLens) {
-                val center = property(node, "center")
-                val feather = property(node, "feather")
-                val radius = property(node, "radius")
-                val rebuilt = buildList {
-                    center?.let { add(it) }
-                    if (feather != null) add(scaled(feather, "amount", 0.5f))
-                    if (radius != null) add(radius.with("name", "inner"))
-                    add(XmlNode("property", linkedMapOf("name" to "streak", "type" to "float", "value" to "1.000000")))
-                    add(XmlNode("property", linkedMapOf("name" to "adaptive", "type" to "float", "value" to "0.000000")))
-                }
-                if (rebuilt.size >= 2) return node.with("id", "absent.radialblur").copy(children = rebuilt)
-            }
-            if (id == "absent.radialblur" && node.children.none { it.name == "property" && it["name"] == "adaptive" }) {
-                val amount = property(node, "amount")
-                if (amount != null) {
-                    // The old mapping stored zoom strength at 5x and the old
-                    // shader treated it as screen texels. Alight's amount is
-                    // relative, and the current mapping uses half of it.
-                    val repaired = scaled(amount, "amount", 0.1f)
-                    val extras = listOf(
-                        XmlNode("property", linkedMapOf("name" to "streak", "type" to "float", "value" to "0.000000")),
-                        XmlNode("property", linkedMapOf("name" to "inner", "type" to "float", "value" to "0.000000")),
-                        XmlNode("property", linkedMapOf("name" to "adaptive", "type" to "float", "value" to "1.000000")),
-                    )
-                    return node.copy(children = node.children.map { if (it === amount) repaired else it } + extras)
-                }
-            }
-        }
-        return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))
-    }
-    return visit(this).with("alightEffectRepair", "3")
-}

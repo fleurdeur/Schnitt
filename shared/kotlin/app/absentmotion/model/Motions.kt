@@ -54,7 +54,7 @@ private val Drop = Look("location") { r, _, h, _ -> r.copyOf().also { it[1] -= 0
 private fun number(v: Float) = formatFloats(floatArrayOf(v))
 private fun overlay(color: String) = Fx("absent.solid", mapOf("amount" to (0f to 1f)), mapOf("color" to color, "blend" to number(0f)))
 private val BlurFx = Fx("absent.blur", mapOf("strength" to (0f to 60f)))
-private val ZoomBlurFx = Fx("absent.radialblur", mapOf("amount" to (0f to 0.3f)))
+private val ZoomBlurFx = Fx("absent.radialblur", mapOf("zoom" to (0f to 0.375f)))
 
 object Animations {
     val InOut: List<Motion> = listOf(
@@ -81,7 +81,7 @@ object Animations {
         val hz = 1000f / ms
         return when (id) {
             "pulse" -> Fx("absent.pulsesize", emptyMap(), mapOf("shrink" to number(0.92f), "grow" to number(1.08f), "frequency" to number(hz)))
-            "wobble" -> Fx("absent.swing", emptyMap(), mapOf("angle1" to number(-6f), "angle2" to number(6f), "frequency" to number(hz)))
+            "wobble" -> Fx("absent.swing", emptyMap(), mapOf("angle1" to number(-6f), "angle2" to number(6f), "freq" to number(2 * hz)))
             "float" -> Fx("absent.oscillate", emptyMap(), mapOf("angle" to number(90f), "magnitude" to number(0.02f * h), "frequency" to number(hz)))
             "rotate" -> Fx("absent.spin", emptyMap(), mapOf("rpm" to number(60f * hz)))
             else -> null
@@ -183,7 +183,9 @@ private fun Fx.node(slot: MotionSlot, t0: Float, t1: Float, ease: String?, inSid
         },
 )
 
-private fun Layer.withSide(m: Motion, slot: MotionSlot, inSide: Boolean, from: Int, to: Int, w: Float, h: Float): Layer {
+private fun List<XmlNode>.insertedAt(at: Int, more: List<XmlNode>) = if (at in 0..size) take(at) + more + drop(at) else this + more
+
+private fun Layer.withSide(m: Motion, slot: MotionSlot, inSide: Boolean, from: Int, to: Int, w: Float, h: Float, at: Int = -1): Layer {
     val span = length.coerceAtLeast(1).toFloat()
     val t0 = ((from - startTime) / span).coerceIn(0f, 1f)
     val t1 = ((to - startTime) / span).coerceIn(t0, 1f)
@@ -200,7 +202,7 @@ private fun Layer.withSide(m: Motion, slot: MotionSlot, inSide: Boolean, from: I
         val keys = kept + Keyframe(t0, formatFloats(first), gen = slot.xml) + Keyframe(t1, formatFloats(second), ease, slot.xml)
         n = n.withChild("transform", transform.withChild(look.prop, element.withKeyframes(keys)))
     }
-    for (fx in m.fx) n = n.copy(children = n.children + fx.node(slot, t0, t1, ease, inSide))
+    n = n.copy(children = n.children.insertedAt(at, m.fx.map { it.node(slot, t0, t1, ease, inSide) }))
     return copy(node = n)
 }
 
@@ -221,10 +223,10 @@ internal fun Layer.withoutMotionMarks(slot: MotionSlot): Layer {
     return copy(node = n)
 }
 
-fun Layer.withoutMotion(slot: MotionSlot): Layer {
+fun Layer.withoutMotion(slot: MotionSlot, restore: Boolean = true): Layer {
     val record = motion(slot)
     var l = withoutMotionMarks(slot)
-    if (record?.transition != true) return l
+    if (record?.transition != true || !restore) return l
     if (slot == MotionSlot.Out && record.extend in 1 until l.length) l = l.trimmedTo(l.startTime, l.endTime - record.extend)
     if (slot == MotionSlot.In) {
         if (record.shift > 0) l = l.movedTo(l.startTime + record.shift)
@@ -234,24 +236,27 @@ fun Layer.withoutMotion(slot: MotionSlot): Layer {
 }
 
 fun Scene.withoutMotion(id: Long, slot: MotionSlot): Scene {
-    val record = layer(id)?.motion(slot)
-    var s = update(id) { it.withoutMotion(slot) }
-    if (record != null && record.transition && slot != MotionSlot.Loop) {
-        val other = if (slot == MotionSlot.In) MotionSlot.Out else MotionSlot.In
-        val back = s.layer(record.partner)?.motion(other)
-        if (back?.transition == true && back.partner == id) s = s.update(record.partner) { it.withoutMotion(other) }
-    }
-    return s
+    val record = layer(id)?.motion(slot)?.takeIf { it.transition && slot != MotionSlot.Loop } ?: return update(id) { it.withoutMotion(slot) }
+    val other = if (slot == MotionSlot.In) MotionSlot.Out else MotionSlot.In
+    val partner = layer(record.partner)?.takeIf { p -> p.motion(other)?.let { it.transition && it.partner == id } == true }
+        ?: return update(id) { it.withoutMotion(slot) }
+    val (a, b) = if (slot == MotionSlot.Out) layer(id)!! to partner else partner to layer(id)!!
+    val into = b.motion(MotionSlot.In)!!
+    val made = a.motion(MotionSlot.Out)!!.extend + into.extend + into.shift
+    val near = (2000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
+    val restore = made == 0 || a.endTime - b.startTime - made in -near until into.ms
+    return update(id) { it.withoutMotion(slot, restore) }.update(partner.id) { it.withoutMotion(other, restore) }
 }
 
 fun Scene.withAnimation(id: Long, slot: MotionSlot, motionId: String?, ms: Int): Scene {
+    val at = layer(id)?.node?.children?.indexOfFirst { it.name == "effect" && it["gen"] == slot.xml } ?: -1
     val s = withoutMotion(id, slot)
     val layer = s.layer(id) ?: return this
     if (motionId == null || !layer.canAnimate) return s
     if (slot == MotionSlot.Loop) {
         val d = ms.coerceIn(LOOP_MIN_MS, LOOP_MAX_MS)
         val fx = Animations.loop(motionId, d, height.toFloat()) ?: return s
-        return s.update(id) { it.copy(node = it.node.copy(children = it.node.children + fx.node(slot, 0f, 1f, null, true))
+        return s.update(id) { it.copy(node = it.node.copy(children = it.node.children.insertedAt(at, listOf(fx.node(slot, 0f, 1f, null, true))))
             .with(slot.attr, MotionRecord(false, motionId, d).toString())) }
     }
     val motion = Animations.find(motionId) ?: return s
@@ -259,7 +264,7 @@ fun Scene.withAnimation(id: Long, slot: MotionSlot, motionId: String?, ms: Int):
     val span = min(d, layer.length)
     val (from, to) = if (slot == MotionSlot.In) layer.startTime to layer.startTime + span else layer.endTime - span to layer.endTime
     return s.update(id) {
-        val done = it.withSide(motion, slot, slot == MotionSlot.In, from, to, width.toFloat(), height.toFloat())
+        val done = it.withSide(motion, slot, slot == MotionSlot.In, from, to, width.toFloat(), height.toFloat(), at)
         done.copy(node = done.node.with(slot.attr, MotionRecord(false, motionId, d).toString()))
     }
 }

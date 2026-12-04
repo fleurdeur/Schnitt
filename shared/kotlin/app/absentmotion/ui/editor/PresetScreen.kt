@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import androidx.compose.foundation.layout.widthIn
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Toast
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.Canvas
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +32,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.applyPreset
+import app.absentmotion.editor.canSavePreset
+import app.absentmotion.editor.savePreset
 import app.absentmotion.editor.applyPresetToLayers
 import app.absentmotion.editor.MultiSelect
 import app.absentmotion.engine.PreviewView
@@ -77,6 +80,7 @@ import app.absentmotion.library.SavedPreset
 import app.absentmotion.model.Scene
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
+import app.absentmotion.ui.theme.withUiFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +88,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
+import app.absentmotion.ui.home.DialogPill
 
 private val RowShape = RoundedCornerShape(12.dp)
 private val Orange get() = Am.Accent
@@ -102,6 +108,7 @@ fun PresetScreen(state: EditorState) {
     var renaming by remember { mutableStateOf<SavedPreset?>(null) }
     var deleting by remember { mutableStateOf<SavedPreset?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var savedNew by remember { mutableStateOf<SavedPreset?>(null) }
     var playing by remember { mutableStateOf(false) }
     var pos by remember { mutableIntStateOf(0) }
     var box by remember { mutableStateOf(IntSize.Zero) }
@@ -124,7 +131,12 @@ fun PresetScreen(state: EditorState) {
     fun timecode(ms: Int) = TimelineMath.timecode((ms * fps / 1000f).roundToInt(), fps)
 
     LaunchedEffect(scene) { state.engine.setScene(scene) }
-    DisposableEffect(Unit) { onDispose { state.engine.setScene(state.scene) } }
+    DisposableEffect(Unit) {
+        onDispose {
+            state.engine.setScene(state.scene)
+            state.previewView?.let { state.engine.setView(it.copy(timeMs = state.timeMs)) }
+        }
+    }
     val fit = if (box.width == 0) 1f else min(box.width.toFloat() / scene.width, box.height.toFloat() / scene.height)
     LaunchedEffect(fit, pos, scene) {
         if (box.width > 0) state.engine.setView(PreviewView(shown.startTime + pos, fit, (box.width - scene.width * fit) / 2, (box.height - scene.height * fit) / 2, 0, -1))
@@ -152,10 +164,34 @@ fun PresetScreen(state: EditorState) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
-    val desk = app.absentmotion.platform.PlatformFeatures.desktop
+    val desk = deskLayout
+    val canSave = targets.isEmpty() && canSavePreset(base)
+    val savePill: @Composable () -> Unit = {
+        Row(
+            Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(Am.Button).alpha(if (canSave) 1f else DimAlpha)
+                .then(if (canSave) Modifier.clickable {
+                    scope.launch {
+                        savedNew = try {
+                            state.savePreset(store)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            Toast.makeText(context, context.getString(R.string.preset_save_failed), Toast.LENGTH_LONG).show()
+                            null
+                        }
+                        rev++
+                    }
+                } else Modifier).padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ChromeIcons.Plus, null, Modifier.size(18.dp), tint = Am.OnDark)
+            Text(stringResource(R.string.menu_save_preset), Modifier.padding(start = 4.dp), color = Am.OnDark, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
     Column(Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding()) {
         if (desk) Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.try_a_preset), Modifier.weight(1f), color = Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Box(Modifier.padding(end = 8.dp)) { savePill() }
             Box(
                 Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (current == null) Am.Field else Am.Accent)
                     .then(if (current == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = applyChosen)).padding(horizontal = 16.dp),
@@ -167,6 +203,7 @@ fun PresetScreen(state: EditorState) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).padding(start = 4.dp).clickable { state.presetsOpen = false }, Alignment.Center) {
                 DeskTip(stringResource(R.string.preset_back)) { Icon(ChromeIcons.Back, stringResource(R.string.preset_back), Modifier.size(24.dp), tint = Am.OnDark) }
+                HoldName(stringResource(R.string.preset_back))
             }
             Text(stringResource(R.string.try_a_preset), Modifier.weight(1f).padding(horizontal = 4.dp), color = Am.OnDark, fontWeight = FontWeight.Bold, maxLines = 1,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 22.sp))
@@ -176,15 +213,18 @@ fun PresetScreen(state: EditorState) {
                 Alignment.Center,
             ) { Text(stringResource(R.string.apply), color = Am.OnDark, fontSize = 18.sp, maxLines = 1) }
         }
-        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Alignment.Center) { savePill() }
         }
+        val wide = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
+        val previewContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Box(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(if (desk) Modifier.weight(1f) else Modifier.height(352.dp)).clip(RowShape).background(Am.PreviewBg)
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(if (desk || wide) Modifier.weight(1f) else Modifier.height(352.dp)).clip(RowShape).background(Am.PreviewBg)
                 .onSizeChanged { box = it }.clickable { playing = !playing },
         ) {
             app.absentmotion.platform.SceneSurface(state.engine, 1, box, Modifier.fillMaxSize())
             if (!playing) Box(Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Color(0x66000000)), Alignment.Center) {
                 Icon(ChromeIcons.Play, stringResource(R.string.preset_play), Modifier.size(32.dp), tint = Color.White)
+                HoldName(stringResource(R.string.preset_play))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -193,8 +233,10 @@ fun PresetScreen(state: EditorState) {
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(80.dp),
         ) { playing = false; pos = (it * length).roundToInt() }
         Spacer(Modifier.height(16.dp))
+        }
+        val listContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         val presetList = rememberLazyListState()
-        LazyColumn(Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(if (desk) Modifier.heightIn(min = 120.dp, max = 204.dp).deskScrollbar(presetList) else Modifier.weight(1f)), presetList) {
+        LazyColumn(Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(if (wide) Modifier.fillMaxSize() else if (desk) Modifier.heightIn(min = 120.dp, max = 204.dp).deskScrollbar(presetList) else Modifier.weight(1f)), presetList) {
             if (loaded?.isEmpty() == true) item {
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.no_presets_saved_yet), color = Am.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -217,6 +259,7 @@ fun PresetScreen(state: EditorState) {
                     )
                     Box(Modifier.size(48.dp).clickable { menuFor = preset.id }, Alignment.Center) {
                         DeskTip(stringResource(R.string.preset_more)) { Icon(PanelIcons.More, stringResource(R.string.preset_more), Modifier.size(24.dp), tint = Am.OnDark) }
+                HoldName(stringResource(R.string.preset_more))
                         Presence(menuFor == preset.id) {
                             MenuPopup(DropOrRise, { menuFor = null }) {
                                 MenuRow(stringResource(R.string.rename)) { menuFor = null; renaming = preset }
@@ -227,7 +270,17 @@ fun PresetScreen(state: EditorState) {
                 }
             }
         }
+        }
+        if (wide) Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(3f).fillMaxHeight(), content = previewContent)
+            Column(Modifier.weight(2f).fillMaxHeight(), content = listContent)
+        } else {
+            previewContent()
+            listContent()
+        }
     }
+
+    savedNew?.let { PresetSavedDialog(it, store) { savedNew = null; rev++ } }
     renaming?.let { preset ->
         RenamePresetDialog(preset.title, onDone = { title ->
             scope.launch {
@@ -241,14 +294,14 @@ fun PresetScreen(state: EditorState) {
         AlertDialog(
             onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.template_delete_preset)) },
             confirmButton = {
-                TextButton({
+                DialogPill(stringResource(R.string.delete)) {
                     deleting = null
                     scope.launch { withContext(Dispatchers.IO) { store.delete(preset.id) }; rev++ }
                     if (chosen == preset.id) { chosen = null; pos = pos.coerceAtMost((base.endTime - base.startTime).coerceAtLeast(1)) }
                     Toast.makeText(context, context.getString(R.string.preset_deleted), Toast.LENGTH_SHORT).show()
-                }) { Text(stringResource(R.string.delete), color = Am.Accent) }
+                }
             },
-            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+            dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { deleting = null } },
             containerColor = Am.Field, titleContentColor = Am.OnDark,
         )
     }
@@ -303,12 +356,12 @@ internal fun RenamePresetDialog(title: String, onDone: (String) -> Unit, onDismi
         text = {
             BasicTextField(
                 text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Am.Panel).padding(12.dp),
-                textStyle = TextStyle(color = Am.OnDark, fontSize = 16.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content), singleLine = true, cursorBrush = SolidColor(Am.Accent),
+                textStyle = TextStyle(color = Am.OnDark, fontSize = 16.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content).withUiFont(), singleLine = true, cursorBrush = SolidColor(Am.Accent),
                 decorationBox = { field -> Box { if (text.isEmpty()) Text(title, color = Am.OnDarkDim, fontSize = 16.sp); field() } },
             )
         },
-        confirmButton = { TextButton({ onDone(text.ifBlank { title }) }) { Text(stringResource(R.string.done), color = Am.Accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(R.string.done)) { onDone(text.ifBlank { title }) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true, onClick = onDismiss) },
         containerColor = Am.Field, titleContentColor = Am.OnDark, textContentColor = Am.OnDark,
     )
 }
@@ -329,8 +382,8 @@ internal fun PresetSavedDialog(preset: SavedPreset, store: PresetStore, onDismis
     }
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text(stringResource(R.string.preset_stored)) },
-        confirmButton = { TextButton({ renaming = true }) { Text(stringResource(R.string.name_it), color = Am.Accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.action_close), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(R.string.name_it)) { renaming = true } },
+        dismissButton = { DialogPill(stringResource(R.string.action_close), primary = false, editor = true, onClick = onDismiss) },
         containerColor = Am.Field, titleContentColor = Am.OnDark,
     )
 }

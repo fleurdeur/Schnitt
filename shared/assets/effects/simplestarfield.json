@@ -1,7 +1,7 @@
 {
  "id": "simplestarfield",
  "name": "Simple Starfield",
- "category": "stylize",
+ "category": "procedural",
  "since": "4.0.0",
  "description": "Scatters small stars in layers of depth over the opaque parts of the layer. Position moves the field with parallax, Depth flies through it, Scale zooms it, Size and Feather shape each star and Amount sets how many there are.",
  "params": [
@@ -77,7 +77,8 @@
    "default": 25,
    "min": 0,
    "max": 100,
-   "step": 0.1
+   "step": 0.1,
+   "slider": true
   },
   {
    "id": "brightness",

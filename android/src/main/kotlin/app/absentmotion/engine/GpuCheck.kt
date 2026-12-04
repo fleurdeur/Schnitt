@@ -16,7 +16,6 @@ import app.absentmotion.BuildConfig
 internal class GpuCheck(private val context: Context) {
     private val prefs = context.getSharedPreferences("gpu_check", Context.MODE_PRIVATE)
     private var backend: String? = null
-    private var active: Boolean? = null
     private var away = false
     private val shown = HashSet<Activity>()
     private val app = context.applicationContext as? Application
@@ -42,29 +41,11 @@ internal class GpuCheck(private val context: Context) {
     fun knownBad(gl: Boolean): Boolean = bad(state(gl))
 
     fun recover() {
-        val trying = prefs.getString(TRYING, null)
-        val record = trying ?: prefs.getString(ACTIVE, null) ?: return
+        val record = prefs.getString(TRYING, null) ?: return
         val pid = record.substringBefore(':').toIntOrNull()
         if (pid == Process.myPid()) return
-        val edit = prefs.edit().remove(TRYING).remove(ACTIVE)
-        val reason = pid?.let(::exitReason)
-        if (trying == null) {
-            // A crash while editing is still a graphics-driver death unless the
-            // app was already in the background.  Remember the backend that was
-            // in use so the next start chooses the other one instead of looping.
-            val gl = when (record.substringAfter(':', "").removeSuffix(AWAY)) {
-                "gl" -> true
-                "vk" -> false
-                else -> null
-            }
-            if (gl != null && reason == ApplicationExitInfo.REASON_CRASH_NATIVE && !record.endsWith(AWAY)) {
-                edit.putString(key(gl), CRASHED)
-                Log.w("AMEngine", "the app closed while ${if (gl) "OpenGL" else "Vulkan"} was in use, so it is skipped from now on")
-            }
-            edit.commit()
-            return
-        }
-        val (badGl, strike) = judge(trying, reason, prefs.getString(STRIKE, null))
+        val (badGl, strike) = judge(record, pid?.let(::exitReason), prefs.getString(STRIKE, null))
+        val edit = prefs.edit().remove(TRYING)
         if (strike == null) edit.remove(STRIKE) else edit.putString(STRIKE, strike)
         badGl?.let { gl ->
             edit.putString(key(gl), CRASHED)
@@ -75,29 +56,35 @@ internal class GpuCheck(private val context: Context) {
 
     @Synchronized fun trying(gl: Boolean) {
         backend = name(gl)
-        active = gl
         write()
     }
 
-    @Synchronized fun survived() {
-        val gl = active ?: return
+    @Synchronized fun keep(gl: Boolean) {
+        if (backend == null) trying(gl)
+    }
+
+    @Synchronized fun pause(): Boolean {
+        if (backend == null) return false
         backend = null
-        active = gl
-        prefs.edit().remove(TRYING).remove(STRIKE).putString(ACTIVE, "${Process.myPid()}:${name(gl)}${if (away) AWAY else ""}").apply()
+        prefs.edit().remove(TRYING).apply()
+        return true
+    }
+
+    @Synchronized fun survived() {
+        if (backend == null) return
+        backend = null
+        prefs.edit().remove(TRYING).remove(STRIKE).apply()
     }
 
     fun close() {
         app?.unregisterActivityLifecycleCallbacks(watcher)
-        backend = null
-        active = null
-        prefs.edit().remove(TRYING).remove(ACTIVE).apply()
+        survived()
     }
 
     @Synchronized private fun seen(away: Boolean) {
         if (this.away == away) return
         this.away = away
         if (backend != null) write()
-        else active?.let { gl -> prefs.edit().putString(ACTIVE, "${Process.myPid()}:${name(gl)}${if (away) AWAY else ""}").apply() }
     }
 
     private fun write() { prefs.edit().putString(TRYING, "${Process.myPid()}:$backend${if (away) AWAY else ""}").commit() }
@@ -119,7 +106,6 @@ internal class GpuCheck(private val context: Context) {
 
     companion object {
         private val TRYING = "trying.${BuildConfig.VERSION_CODE}"
-        private val ACTIVE = "active.${BuildConfig.VERSION_CODE}"
         private val STRIKE = "strike.${BuildConfig.VERSION_CODE}"
         internal const val CRASHED = "crashed"
         private const val AWAY = "~"
@@ -190,6 +176,8 @@ internal class GpuCheck(private val context: Context) {
 
         private const val ARM = 0x13B5
         private const val IMAGINATION = 0x1010
+        private const val QUALCOMM = 0x5143
+        private val GlitchyAdreno = Regex("""^Adreno \(TM\) 735\b""")
         private val SlowMali = Regex("""^Mali-(G31|G51|G52|T\d+)\b""")
         private val NewPowerVr = Regex("""^PowerVR [D-Z]-Series""")
 
@@ -199,6 +187,7 @@ internal class GpuCheck(private val context: Context) {
             return when (vendor) {
                 ARM -> SlowMali.containsMatchIn(name)
                 IMAGINATION -> !NewPowerVr.containsMatchIn(name)
+                QUALCOMM -> GlitchyAdreno.containsMatchIn(name)
                 else -> false
             }
         }

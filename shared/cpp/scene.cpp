@@ -158,6 +158,13 @@ float Anim::get(int i, float t, float fallback) const {
         const float u = (t - lead.t) / (keys.front().t - lead.t);
         return at(lead.v) + (at(keys.front().v) - at(lead.v)) * u;
     }
+    if (extend && keys.size() > 1 && ((t < keys.front().t && keys.front().t <= 0) || (t > keys.back().t && keys.back().t >= 1)) && ShutterAnyTime()) {
+        const bool early = t < keys.front().t;
+        const Keyframe& a = early ? keys[0] : keys[keys.size() - 2];
+        const Keyframe& b = early ? keys[1] : keys.back();
+        if (b.t > a.t && (b.easing.type == Easing::kLinear || b.easing.type == Easing::kCubicBezier))
+            return at(a.v) + (at(b.v) - at(a.v)) * Ease(b.easing, (t - a.t) / (b.t - a.t));
+    }
     if (t <= keys.front().t) return at(keys.front().v);
     if (t >= keys.back().t) return at(keys.back().v);
     auto next = std::upper_bound(keys.begin(), keys.end(), t,
@@ -401,7 +408,7 @@ void LeadIn(Anim* location, float frame) {
 
 int IntAttr(const XmlNode& n, const char* key, int fallback) {
     const char* v = n.attr(key);
-    return v ? (int)strtol(v, nullptr, 10) : fallback;
+    return v ? (int)std::clamp(std::strtoll(v, nullptr, 10), (long long)INT32_MIN, (long long)INT32_MAX) : fallback;
 }
 
 int FpsAttr(const XmlNode& n) {
@@ -543,7 +550,19 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
     l.fillType = StrAttr(*n, "fillType");
     l.mediaUri = StrAttr(*n, "fillImage");
     if (l.mediaUri.empty()) l.mediaUri = StrAttr(*n, "fillVideo");
-    if (l.kind == "model") l.mediaUri = (StrAttr(*n, "pose") == "skin" ? "skin:" : "") + StrAttr(*n, "src");
+    if (l.kind == "model") {
+        l.mediaUri = (StrAttr(*n, "pose") == "skin" ? "skin:" : "") + StrAttr(*n, "src");
+        std::string looks;
+        for (const auto& c : n->children) {
+            if (c->name != "material") continue;
+            const char* index = c->attr("index");
+            const char* picture = c->attr("picture");
+            const char* tint = c->attr("tint");
+            if (index && picture) looks += (looks.empty() ? "" : "\x1d") + std::string(index) + "\x1f" + picture;
+            if (index && tint && *tint == '#') l.tints.emplace_back(atoi(index), (uint32_t)strtoul(tint + 1, nullptr, 16));
+        }
+        if (!looks.empty()) l.mediaUri += "\x1e" + looks;
+    }
     l.video = l.fillType == "media" && StrAttr(*n, "fillImage").empty() && !l.mediaUri.empty();
     l.mediaFillMode = StrAttr(*n, "mediaFillMode");
     l.startTime = IntAttr(*n, "startTime", 0);
@@ -557,6 +576,7 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
         l.pivot = ParseAnim(t->child("pivot"));
         l.scale = ParseAnim(t->child("scale"));
         l.rotation = ParseAnim(t->child("rotation"));
+        l.location.extend = l.scale.extend = l.rotation.extend = true;
         l.tilt = ParseAnim(t->child("tilt"));
         l.skew = ParseAnim(t->child("skew"));
         l.opacity = ParseAnim(t->child("opacity"));
@@ -569,6 +589,7 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
         l.outlineEdited = !l.outlineShape.empty() && (!d || StrAttr(*n, "outlineMark") != OutlineMark(d));
     }
     if (l.kind == "drawing") ParseStrokes(*n, &l);
+    ParsePaint(*n, &l);
     if (const XmlNode* stroke = n->child("path-stroke")) {
         l.stroke.present = true;
         l.stroke.direction = StrAttr(*stroke, "direction");
@@ -584,8 +605,40 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
             effect.hidden = StrAttr(*c, "hidden") == "true";
             effect.locallyApplied = StrAttr(*c, "locallyApplied") == "true";
             effect.toChildren = StrAttr(*c, "applyToChildren") == "true";
-            for (const auto& p : c->children) if (p->name == "property")
-                effect.props.push_back({StrAttr(*p, "name"), StrAttr(*p, "type"), ParseAnim(p.get()), StrAttr(*p, "value")});
+            for (const auto& p : c->children) if (p->name == "property") {
+                std::string text = StrAttr(*p, "value");
+                if (!p->attr("value")) {
+                    const auto key = std::find_if(p->children.begin(), p->children.end(), [](const auto& k) { return k->name == "kf" && k->attr("v"); });
+                    if (key != p->children.end()) text = (*key)->attr("v");
+                }
+                effect.props.push_back({StrAttr(*p, "name"), StrAttr(*p, "type"), ParseAnim(p.get()), std::move(text)});
+            }
+            for (const auto& p : c->children) if (p->name == "facepath") {
+                Property path{"facepath", "path", {}, ""};
+                const std::vector<float> v = ParseValue(p->attr("path"));
+                for (size_t i = 0; i + 3 < v.size(); i += 4) {
+                    if (std::isfinite(v[i]) && std::isfinite(v[i + 1]) && std::isfinite(v[i + 2]) && v[i + 3] > 0) path.anim.keys.push_back({v[i], {v[i + 1], v[i + 2], v[i + 3]}, Easing{}});
+                }
+                std::stable_sort(path.anim.keys.begin(), path.anim.keys.end(), [](const Keyframe& x, const Keyframe& y) { return x.t < y.t; });
+                Property base{"facebase", "path", {}, ""};
+                base.anim.value = {strtof(StrAttr(*p, "size").c_str(), nullptr), (float)IntAttr(*p, "w", 0), (float)IntAttr(*p, "h", 0)};
+                effect.props.push_back(std::move(path));
+                effect.props.push_back(std::move(base));
+                break;
+            }
+            for (const auto& p : c->children) if (p->name == "stabpath") {
+                Property path{"stabpath", "path", {}, ""};
+                const std::vector<float> v = ParseValue(p->attr("path"));
+                for (size_t i = 0; i + 3 < v.size(); i += 4) {
+                    if (std::isfinite(v[i]) && std::isfinite(v[i + 1]) && std::isfinite(v[i + 2]) && std::isfinite(v[i + 3])) path.anim.keys.push_back({v[i], {v[i + 1], v[i + 2], v[i + 3]}, Easing{}});
+                }
+                std::stable_sort(path.anim.keys.begin(), path.anim.keys.end(), [](const Keyframe& x, const Keyframe& y) { return x.t < y.t; });
+                Property zoom{"stabzoom", "path", {}, ""};
+                zoom.anim.value = {strtof(StrAttr(*p, "zoom").c_str(), nullptr)};
+                effect.props.push_back(std::move(path));
+                effect.props.push_back(std::move(zoom));
+                break;
+            }
             l.effects.push_back(std::move(effect));
         }
         if (c->name != "property") continue;
@@ -596,6 +649,14 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
     return true;
 }
 
+}
+
+static void MarkAlight(std::vector<Layer>* layers) {
+    for (Layer& l : *layers) {
+        l.alight = true;
+        if (l.text) AlightText(*l.text, std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) { return !e.hidden && e.id == "absent.texttransform"; }));
+        if (l.children) MarkAlight(l.children.get());
+    }
 }
 
 bool ParseScene(const std::string& xml, Scene* scene, std::string* error) {
@@ -631,6 +692,7 @@ bool ParseScene(const std::string& xml, Scene* scene, std::string* error) {
         Layer l;
         if (ParseLayer(*n, next.fps, &l)) next.layers.push_back(std::move(l));
     }
+    if (StrAttr(*root, "alightImport") == "true") MarkAlight(&next.layers);
     BindLinks(next.layers);
     std::sort(next.beats.begin(), next.beats.end());
     next.beats.erase(std::unique(next.beats.begin(), next.beats.end()), next.beats.end());
@@ -729,20 +791,53 @@ SkRect MediaRect(const Layer& layer, const SkRect& bounds, int width, int height
     return SkRect::MakeXYWH(bounds.centerX() - w / 2, bounds.centerY() - h / 2, w, h);
 }
 
+static bool Steadied(const Layer& layer, float t, const SkRect& dst, SkMatrix* m) {
+    if (!(t >= 0)) return false;
+    for (const LayerEffect& e : layer.effects) {
+        if (e.hidden || e.id != "absent.stabilizer") continue;
+        const Property* path = e.prop("stabpath");
+        const Property* zoom = e.prop("stabzoom");
+        if (!path || path->anim.keys.empty() || !zoom || zoom->anim.value.empty()) return false;
+        const float z = std::clamp(zoom->anim.value[0], 1.0f, 4.0f);
+        const float w = dst.width();
+        m->setTranslate(dst.centerX(), dst.centerY());
+        m->preScale(z, z);
+        m->preTranslate(path->anim.get(0, t, 0) * w, path->anim.get(1, t, 0) * w);
+        m->preRotate(path->anim.get(2, t, 0));
+        m->preTranslate(-dst.centerX(), -dst.centerY());
+        return m->isFinite();
+    }
+    return false;
+}
+
 void DrawMedia(SkCanvas* canvas, const Layer& layer, const SkPath& path, float opacity,
-               const MediaPictures& pictures) {
+               const MediaPictures& pictures, float t) {
     auto image = pictures(layer.mediaUri, layer.id);
     if (!image) return;
     const SkRect bounds = path.getBounds();
     if (bounds.isEmpty()) return;
     const SkRect dst = MediaRect(layer, bounds, image->width(), image->height());
+    const bool hard = layer.alight && path.isRect(nullptr);
     SkPaint paint;
-    paint.setAntiAlias(true);
+    paint.setAntiAlias(!hard);
     paint.setAlphaf(std::clamp(opacity, 0.0f, 1.0f));
+    SkMatrix steady;
+    const bool steadied = Steadied(layer, t, dst, &steady);
+    if (canvas->getTotalMatrix().hasPerspective()) {
+        SkMatrix local = SkMatrix::RectToRect(SkRect::MakeIWH(image->width(), image->height()), dst);
+        if (steadied) local.postConcat(steady);
+        const SkPath frame = SkPath::Rect(dst).makeTransform(steadied ? steady : SkMatrix::I());
+        SkPath shape = path;
+        if (!frame.conservativelyContainsRect(bounds) && !Op(path, frame, kIntersect_SkPathOp, &shape)) shape = path;
+        paint.setShader(image->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions(SkFilterMode::kLinear), &local));
+        canvas->drawPath(shape, paint);
+        return;
+    }
     canvas->save();
-    canvas->clipPath(path, true);
+    canvas->clipPath(path, !hard);
+    if (steadied) canvas->concat(steady);
     const float density = canvas->getTotalMatrix().getMinScale() * dst.width() / std::max(image->width(), 1);
-    const bool minified = density > 0 && density < 0.5f && (image->hasMipmaps() || !image->isTextureBacked());
+    const bool minified = !layer.alight && density > 0 && density < 0.25f && (image->hasMipmaps() || !image->isTextureBacked());
     canvas->drawImageRect(image, dst, minified ? SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear) : SkSamplingOptions(SkFilterMode::kLinear), &paint);
     canvas->restore();
 }

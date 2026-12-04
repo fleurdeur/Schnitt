@@ -1,8 +1,6 @@
 package app.absentmotion.library
 
 import app.absentmotion.model.withSlowestSpeeds
-import app.absentmotion.compat.EffectApply
-import app.absentmotion.effects.EffectDefinition
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
 import app.absentmotion.platform.Context
@@ -30,8 +28,8 @@ data class ProjectInfo(
     val damaged: Boolean = false,
 )
 
-class ProjectStore(private val root: File) {
-    constructor(context: Context) : this(context.filesDir)
+class ProjectStore(private val root: File, private val dropProxies: (Collection<String>, (String) -> Boolean) -> Unit = { _, _ -> }) {
+    constructor(context: Context) : this(context.filesDir, proxyDropper(context.applicationContext))
 
     private val dir = File(root, "projects").apply { mkdirs() }
 
@@ -85,7 +83,7 @@ class ProjectStore(private val root: File) {
                 thumbnail = null, isElement = scene.node["type"] == "element",
             )
         }.also { listed[id] = it }
-        return if (info.damaged && !includeDamaged) null else info.copy(thumbnail = thumbnailFile(id).takeIf { it.exists() })
+        return if (info.damaged && !includeDamaged) null else info.copy(thumbnail = thumbnailFile(id).takeIf { it.exists() }, sizeBytes = size + mediaDir(id).walkTopDown().filter { it.isFile }.sumOf { it.length() })
     }
 
     private fun damagedTitle(text: String?): String =
@@ -107,13 +105,7 @@ class ProjectStore(private val root: File) {
 
     private fun recoveryFile(id: String) = File(root, "recovery").child("$id.xml")
 
-    fun load(id: String): Scene? = text(id)?.let { load(id, it) }
-
-    /** Uses the XML already read by the caller, so opening a project reads the file once. */
-    fun load(id: String, text: String): Scene? =
-        projectScene(text)?.let { scene ->
-            (if ("link=" in text) withLinkedElements(scene, id) else scene).withSlowestSpeeds()
-        }
+    fun load(id: String): Scene? = read(id)?.let { withLinkedElements(it, id) }?.withSlowestSpeeds()
 
     private fun read(id: String): Scene? = text(id)?.let(::projectScene)
 
@@ -149,44 +141,6 @@ class ProjectStore(private val root: File) {
     fun linkedBy(id: String): List<String> {
         val link = "link=\"${linkOf(id)}\""
         return list().filter { it.id != id && text(it.id)?.contains(link) == true }.map { it.title }
-    }
-
-    /** Swaps unsupported imported effects for effects the user picked, keeping every property and keyframe. */
-    fun remapEffects(
-        id: String,
-        replacements: Map<String, String>,
-        definitions: Map<String, EffectDefinition>,
-        migration: app.absentmotion.compat.EffectMigration? = null,
-    ): Int {
-        val current = text(id) ?: return 0
-        val root = runCatching { XmlNode.parse(current, XmlNode.IMPORT_NODES) }.getOrNull() ?: return 0
-        var changed = 0
-        fun visit(node: XmlNode): XmlNode {
-            if (node.name == "effect") {
-                // An imported short id is canonicalised to `absent.<id>` when
-                // the scene is parsed, while `importedFrom` keeps the exporter's
-                // spelling. The preview reports the canonical id and the import
-                // report reports the original one, so accept either instead of
-                // silently doing nothing when the user picks a replacement.
-                val source = listOfNotNull(node["importedFrom"], node["id"])
-                    .flatMap { listOf(it, it.removePrefix("absent.")) }
-                    .distinct()
-                    .firstOrNull { it in replacements }
-                    ?: return node.copy(children = node.children.map(::visit))
-                val target = replacements.getValue(source)
-                // The dialog stores effect ids; older callers used catalog
-                // keys. Accept both so a selected replacement always resolves.
-                val definition = definitions[target] ?: definitions.values.firstOrNull { it.key == target }
-                    ?: return node.copy(children = node.children.map(::visit))
-                changed++
-                val translated = migration?.remap(node, definition) ?: EffectApply.remap(node, definition)
-                return translated.copy(children = translated.children.map(::visit))
-            }
-            return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))
-        }
-        val next = visit(root)
-        if (changed > 0) save(id, next.toXml())
-        return changed
     }
 
     fun save(id: String, scene: Scene) = save(id, scene.toXml())
@@ -227,7 +181,7 @@ class ProjectStore(private val root: File) {
                 val old = folderUri(from)
                 val new = folderUri(mediaDir(copy))
                 from.copyRecursively(mediaDir(copy))
-                scene = Scene(scene.node.mapMediaUris { if (it.startsWith(old)) new + it.substring(old.length) else it })
+                scene = Scene(scene.node.mapMediaUris { uri -> fileForm(uri).let { if (it.startsWith(old)) new + it.substring(old.length) else uri } })
             }
             save(copy, scene)
         } catch (e: Exception) {
@@ -239,27 +193,68 @@ class ProjectStore(private val root: File) {
         return copy
     }
 
-    fun delete(id: String, aiDir: File? = null) {
-        val own = listOfNotNull(text(id)) + versions.list(id).mapNotNull { runCatching { it.file.readText() }.getOrNull() }
-        val owners = (listOf(id) + own.flatMap { runCatching { Scene.parse(it).node.keptUris() }.getOrDefault(emptySet()) }.mapNotNull(::ownerOf)).distinct()
-        sceneFile(id).delete()
-        thumbnailFile(id).delete()
-        recoveryFile(id).delete()
-        versions.delete(id)
-        val targets = owners.filter { it == id || !sceneFile(it).exists() }
+    fun replaceWith(id: String, from: String) {
+        val incoming = text(from) ?: throw java.io.IOException("Missing project $from")
+        text(id)?.let { if (projectScene(it) != null) versions.snapshot(id, it) else versions.keepDamaged(id, it) }
+        val source = mediaDir(from)
+        val moved = mediaDir(id).child("from-$from").takeIf { source.isDirectory }
+        val xml = if (moved == null) incoming else {
+            val old = folderUri(source)
+            val new = folderUri(moved)
+            Scene(Scene.parse(incoming).node.mapMediaUris { uri -> fileForm(uri).let { if (it.startsWith(old)) new + it.substring(old.length) else uri } }).toXml()
+        }
+        fun move(a: File, b: File) {
+            b.parentFile?.mkdirs()
+            if (!a.renameTo(b)) { a.copyRecursively(b, overwrite = true); a.deleteRecursively() }
+        }
+        moved?.let { move(source, it) }
+        try {
+            save(id, xml)
+        } catch (t: Throwable) {
+            moved?.let { runCatching { move(it, source) } }
+            throw t
+        }
+        runCatching { thumbnailFile(from).takeIf { it.exists() }?.let { it.copyTo(thumbnailFile(id), overwrite = true); it.delete() } }
+        sceneFile(from).delete()
+        recoveryFile(from).delete()
+        versions.delete(from)
+    }
+
+    fun delete(id: String, aiDir: File? = null) = delete(listOf(id), aiDir)
+
+    fun delete(all: Collection<String>, aiDir: File? = null) {
+        val ids = all.toSet()
+        val ownUris = LinkedHashSet<String>()
+        for (id in ids) {
+            val own = listOfNotNull(text(id)) + versions.list(id).mapNotNull { runCatching { it.file.readText() }.getOrNull() }
+            own.flatMapTo(ownUris) { runCatching { Scene.parse(it).node.keptUris() }.getOrDefault(emptySet()) }
+        }
+        val owners = (ids + ownUris.mapNotNull(::ownerOf)).distinct()
+        for (id in ids) {
+            sceneFile(id).delete()
+            thumbnailFile(id).delete()
+            recoveryFile(id).delete()
+            versions.delete(id)
+        }
+        val others by lazy {
+            (dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() + File(root, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "scene.xml") })
+                .flatMapTo(HashSet()) { f -> runCatching { Scene.parse(f.readText()).node.keptUris().map(::fileForm) }.getOrDefault(emptyList()) }
+        }
+        runCatching { dropProxies(ownUris) { fileForm(it) in others } }
+        val targets = owners.filter { it in ids || !sceneFile(it).exists() }
         if (aiDir?.list().isNullOrEmpty() && targets.all { mediaDir(it).list().isNullOrEmpty() }) {
             targets.forEach { mediaDir(it).delete() }
             return
         }
         val projectFiles = dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList()
         val templateFiles = File(root, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "scene.xml") }.filter { it.exists() }
-        val folders = owners.map { folderUri(mediaDir(it)) }
-        val used = HashSet<String>()
+        val folders = owners.map { folderUri(mediaDir(it)) }.flatMap { listOf(it, otherFileForm(it)) }
+        val used = app.absentmotion.editor.clipboardUris().mapTo(HashSet(), ::fileForm)
         val damaged = ArrayList<String>()
         var unreadable = false
         fun scan(text: String) {
             val uris = runCatching { Scene.parse(text).node.keptUris() }.getOrNull()
-            if (uris != null) used += uris else damaged += text
+            if (uris != null) uris.mapTo(used, ::fileForm) else damaged += text
         }
         fun scanFile(file: File): Boolean {
             val text = try { file.readText() } catch (e: Exception) { return false } catch (e: OutOfMemoryError) { return false }
@@ -276,7 +271,7 @@ class ProjectStore(private val root: File) {
             }
         }
         if (unreadable) return
-        fun mentioned(part: String) = damaged.any { it.contains(part) || it.contains(part.replace("&", "&amp;")) }
+        fun mentioned(part: String) = listOf(part, otherFileForm(part)).any { form -> damaged.any { it.contains(form) || it.contains(form.replace("&", "&amp;")) } }
         for (owner in targets) {
             val folder = mediaDir(owner)
             folder.listFiles()?.filter { f ->
@@ -290,14 +285,21 @@ class ProjectStore(private val root: File) {
 
     fun inMediaFolder(uri: String): Boolean = ownerOf(uri) != null
 
+    fun mentions(part: String): Boolean = (dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() + File(root, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "scene.xml") })
+        .any { f -> f.exists() && runCatching { f.readText().contains(part) }.getOrDefault(true) }
+
     private fun ownerOf(uri: String): String? {
         val media = folderUri(File(root, "media"))
-        return uri.takeIf { it.startsWith(media) }?.removePrefix(media)?.substringBefore('/')?.takeIf(::safeSegment)
+        return fileForm(uri).takeIf { it.startsWith(media) }?.removePrefix(media)?.substringBefore('/')?.takeIf(::safeSegment)
     }
 
     fun thumbnailFile(id: String) = dir.child("$id.png")
 
     private fun folderUri(dir: File) = dir.toURI().toString().trimEnd('/') + "/"
+
+    private fun fileForm(uri: String) = if (uri.startsWith("file:")) runCatching { File(java.net.URI(uri)).toURI().toString() }.getOrDefault(uri) else uri
+
+    private fun otherFileForm(uri: String) = if (uri.startsWith("file:/") && !uri.startsWith("file://")) "file://" + uri.removePrefix("file:") else uri
 
     private fun sceneFile(id: String) = dir.child("$id.xml")
 
@@ -310,6 +312,8 @@ class ProjectStore(private val root: File) {
 internal fun projectScene(text: String): Scene? = runCatching { Scene.parse(text) }.getOrNull()?.takeIf { scene ->
     scene.node.name == "scene" && (scene.node["width"]?.toIntOrNull() ?: 0) > 0 && (scene.node["height"]?.toIntOrNull() ?: 0) > 0
 }
+
+private fun proxyDropper(context: Context): (Collection<String>, (String) -> Boolean) -> Unit = { uris, used -> app.absentmotion.media.VideoProxies.drop(context, uris, used) }
 
 internal fun XmlNode.keptUris(): Set<String> = mediaUris() + buildSet {
     fun walk(n: XmlNode) {
@@ -338,16 +342,22 @@ internal fun writeAtomically(target: File, text: String, sync: Boolean = true) =
             out.write(text.toByteArray())
             if (sync) out.fd.sync()
         }
-        if (!temp.renameTo(target)) {
-            if (target.exists()) target.delete()
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
-            }
-        }
+        replaceAtomically(temp, target)
     } catch (e: java.io.IOException) {
         temp.delete()
         throw e
+    }
+}
+
+internal fun replaceAtomically(temp: File, target: File, tries: Int = if (app.absentmotion.platform.PlatformFeatures.desktop) 4 else 1) {
+    repeat(tries) { attempt ->
+        try {
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            return
+        } catch (e: java.nio.file.FileSystemException) {
+            if (attempt == tries - 1 || e is java.nio.file.NoSuchFileException) throw e
+            Thread.sleep(50)
+        }
     }
 }
 

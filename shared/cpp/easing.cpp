@@ -1,15 +1,11 @@
 #include "easing.h"
 
-#include <algorithm>
-#include <cctype>
 #include <cfloat>
 #include <climits>
 #include <cmath>
-#include <cstdlib>
 #include <locale>
 #include <sstream>
 #include <string>
-#include <vector>
 
 namespace am {
 namespace {
@@ -52,13 +48,14 @@ double CubicBezier(double x1, double y1, double x2, double y2, double u) {
 }
 
 constexpr double kMinBounce = 0.0055;
+constexpr double kBounceSlack = 1e-6;
 
 double Bounce(double L, double b, double u) {
     if (!(L > 0)) return u;
     const double drop = L / 2;
     if (u < drop) return (u / drop) * (u / drop);
     double start = drop, length = L * b, height = b;
-    for (int i = 0; i < 10000 && height >= kMinBounce && start + length <= 1; i++) {
+    for (int i = 0; i < 10000 && height >= kMinBounce && (start + length <= 1 + kBounceSlack || (u < 1 && length >= 0.1 && 3 * (1 - start) >= length)); i++) {
         if (u < start + length) return 1 - 4 * height * (u - start) * (start + length - u) / (length * length);
         start += length;
         length *= b;
@@ -142,56 +139,26 @@ double Curve(const Easing& e, double u) {
 Easing ParseEasing(const char* text) {
     Easing e;
     if (!text) return e;
-    // XML from Alight Motion, older Schnitt builds and third-party editors
-    // spells the same curve several ways. Accept `cubic-bezier(0.42, 0,
-    // 0.58, 1)`, `cubic-bezier 0.42,0,0.58,1`, `ease-in-out` and the
-    // camel-case names instead of silently rendering all of them as linear.
-    std::string raw(text);
-    for (char& c : raw) {
-        if (c == ',' || c == '(' || c == ')') c = ' ';
-    }
-    std::istringstream in(raw);
+    std::istringstream in(text);
     in.imbue(std::locale::classic());
-    std::vector<std::string> words;
     std::string word;
     while (in >> word) {
-        std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-        words.push_back(word);
+        if (word == "reverse") {
+            if (e.reversals < INT_MAX) e.reversals++;
+        } else if (word != "local") {
+            break;
+        }
     }
-    size_t i = 0;
-    while (i < words.size() && (words[i] == "reverse" || words[i] == "local")) {
-        if (words[i] == "reverse" && e.reversals < INT_MAX) e.reversals++;
-        i++;
-    }
-    if (i >= words.size()) return e;
-    const std::string type = words[i++];
-    auto named = [&](float x1, float y1, float x2, float y2) {
-        e.type = Easing::kCubicBezier;
-        e.p[0] = x1; e.p[1] = y1; e.p[2] = x2; e.p[3] = y2;
-        e.count = 4;
+    static const struct { const char* name; Easing::Type type; } kTypes[] = {
+        {"cubicBezier", Easing::kCubicBezier}, {"bounce", Easing::kBounce}, {"elastic", Easing::kElastic},
+        {"cyclic", Easing::kCyclic},           {"random", Easing::kRandom}, {"step", Easing::kStep},
+        {"elasticStep", Easing::kElasticStep},
     };
-    if (type == "ease" || type == "easeinout" || type == "ease-in-out" || type == "smooth" || type == "standard") {
-        named(0.42f, 0.0f, 0.58f, 1.0f);
-        return e;
-    }
-    if (type == "easein" || type == "ease-in") { named(0.42f, 0.0f, 1.0f, 1.0f); return e; }
-    if (type == "easeout" || type == "ease-out") { named(0.0f, 0.0f, 0.58f, 1.0f); return e; }
-    if (type == "none" || type == "linear") return e;
-    if (type == "cubicbezier" || type == "cubic-bezier") e.type = Easing::kCubicBezier;
-    else if (type == "bounce") e.type = Easing::kBounce;
-    else if (type == "elastic") e.type = Easing::kElastic;
-    else if (type == "cyclic") e.type = Easing::kCyclic;
-    else if (type == "random") e.type = Easing::kRandom;
-    else if (type == "step") e.type = Easing::kStep;
-    else if (type == "elasticstep" || type == "elastic-step") e.type = Easing::kElasticStep;
-    else return e;
-    for (; i < words.size() && e.count < 8; i++) {
-        const char* begin = words[i].c_str();
-        char* end = nullptr;
-        const float v = std::strtof(begin, &end);
-        if (end == begin || !std::isfinite(v)) break;
-        e.p[e.count++] = v;
-    }
+    for (const auto& t : kTypes)
+        if (word == t.name) e.type = t.type;
+    if (e.type == Easing::kLinear) return e;
+    float v;
+    while (e.count < 8 && in >> v) e.p[e.count++] = v;
     return e;
 }
 

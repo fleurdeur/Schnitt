@@ -10,10 +10,8 @@ plugins {
 }
 
 val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
-val appAbi = providers.gradleProperty("amAbi").getOrElse("universal")
-require(appAbi in setOf("arm64-v8a", "x86_64", "armeabi-v7a", "universal")) { "amAbi must be arm64-v8a, x86_64 or universal, not $appAbi" }
-val appAbis = if (appAbi == "universal") listOf("arm64-v8a", "x86_64", "armeabi-v7a") else listOf(appAbi)
-val includeAurea = providers.gradleProperty("amAurea").map(String::toBoolean).getOrElse(false)
+val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")
+require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }
 
 android {
     namespace = "app.absentmotion"
@@ -36,7 +34,16 @@ android {
         versionCode = appVersion.getProperty("versionCode").toInt()
         versionName = appVersion.getProperty("versionName")
         buildConfigField("boolean", "COMPATIBLE", "false")
-        buildConfigField("boolean", "EXPERIMENTAL", "false")
+        externalNativeBuild {
+            cmake { arguments += listOf("-DANDROID_STL=c++_static") }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../shared/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     val signingFile = rootProject.file("signing.properties")
@@ -57,11 +64,7 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release")
             vcsInfo.include = false
-            // Keep the proven 5.9.2 packaging path. Aggressive code and
-            // resource shrinking in 5.9.3 could strip classes/resources that
-            // are reached only by native callbacks, installers or reflection.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro"))
         }
     }
@@ -80,7 +83,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -93,21 +95,23 @@ android {
         create("foss") {
             dimension = "distribution"
             manifestPlaceholders["variant"] = "foss"
-            ndk { abiFilters += appAbis }
+            ndk { abiFilters += appAbi }
         }
         create("compat") {
             dimension = "distribution"
             manifestPlaceholders["variant"] = "compat"
-            minSdk = 24
-            ndk { abiFilters += appAbis }
+            minSdk = 26
+            ndk { abiFilters += appAbi }
             buildConfigField("boolean", "COMPATIBLE", "true")
+            externalNativeBuild { cmake { arguments += "-DAM_COMPAT=ON" } }
         }
         create("compat32") {
             dimension = "distribution"
             manifestPlaceholders["variant"] = "compat32"
-            minSdk = 24
+            minSdk = 26
             ndk { abiFilters += "armeabi-v7a" }
             buildConfigField("boolean", "COMPATIBLE", "true")
+            externalNativeBuild { cmake { arguments += "-DAM_COMPAT=ON" } }
         }
     }
 
@@ -115,20 +119,15 @@ android {
         named("main") {
             kotlin.directories += "../shared/kotlin"
             res.directories += "../shared/res"
-            if (includeAurea) jniLibs.srcDir(rootProject.file("third_party/aurea/jniLibs"))
         }
         named("compat") {
             kotlin.directories += "src/foss/kotlin"
             assets.directories += "src/foss/assets"
-            // The compatible build must package the API-24 engine, not the
-            // main source set's API-33 engine. Flavor files override main.
-            jniLibs.srcDir("src/compat/jniLibs")
         }
         named("testCompat") { kotlin.directories += "src/testFoss/kotlin" }
         named("compat32") {
             kotlin.directories += "src/foss/kotlin"
             assets.directories += "src/foss/assets"
-            jniLibs.srcDir("src/compat/jniLibs")
             res.directories += "src/compat/res"
             manifest.srcFile("src/compat/AndroidManifest.xml")
         }
@@ -218,22 +217,11 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.5")
-    implementation("androidx.media3:media3-exoplayer:1.6.1")
-    implementation("androidx.media3:media3-common:1.6.1")
-    implementation("androidx.media3:media3-datasource-okhttp:1.6.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
-    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
-    implementation("org.mozilla:rhino:1.7.15")
-    implementation("org.apache.commons:commons-compress:1.27.1")
-    implementation("org.tukaani:xz:1.10")
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-view:1.6.2")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation("com.google.zxing:core:3.5.4")
+    implementation("org.brotli:dec:0.1.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")

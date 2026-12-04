@@ -2,7 +2,9 @@ package app.absentmotion.audio
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.max
@@ -10,10 +12,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-enum class BeatBand { Full, Bass, Vocal }
-
-data class BeatAnalysis(val bpm: Float, val beats: List<Double>)
 
 object Beats {
     private const val WINDOW = 512
@@ -30,32 +28,23 @@ object Beats {
     private const val CENTRE_BPM = 120.0
 
     private const val GRID_TOLERANCE = 0.12
+    private const val EDGE_FLOOR = 0.07
+    private const val TIGHTNESS = 100.0
+    private const val LOCAL_SECONDS = 8.0
+    private const val LOCAL_STEP_SECONDS = 1.0
+    private const val LOCAL_SPREAD = 0.25
 
     private const val LEAD = 0.34
 
     fun detect(pcm: FloatArray, rate: Int): List<Double> = Stream(rate).also { it.add(pcm, pcm.size) }.beats()
 
-    class Stream(
-        private val rate: Int,
-        private val sensitivity: Float = 1f,
-        private val bandChoice: BeatBand = BeatBand.Full,
-        private val minBpm: Double = MIN_BPM,
-        private val maxBpm: Double = MAX_BPM,
-    ) {
+    class Stream(private val rate: Int) {
         private val hop = (rate * HOP_SECONDS).roundToInt().coerceAtLeast(1)
         private val window = DoubleArray(WINDOW) { 0.5 - 0.5 * cos(2 * PI * it / WINDOW) }
         private val norm = 2.0 / window.sum()
         private val cosines = DoubleArray(WINDOW / 2) { cos(2 * PI * it / WINDOW) }
         private val sines = DoubleArray(WINDOW / 2) { -sin(2 * PI * it / WINDOW) }
-        private val band = IntArray(WINDOW / 2) { k ->
-            val hz = k * rate.toDouble() / WINDOW
-            val keep = hz >= LOW_HZ && when (bandChoice) {
-                BeatBand.Full -> true
-                BeatBand.Bass -> hz <= 190.0
-                BeatBand.Vocal -> hz in 220.0..4200.0
-            }
-            if (keep) (BANDS_PER_OCTAVE * ln(hz / LOW_HZ) / ln(2.0)).toInt() else -1
-        }
+        private val band = IntArray(WINDOW / 2) { k -> if (k * rate.toDouble() / WINDOW < LOW_HZ) -1 else (BANDS_PER_OCTAVE * ln(k * rate.toDouble() / WINDOW / LOW_HZ) / ln(2.0)).toInt() }
         private val bands = band.max() + 1
         private val width = IntArray(bands).also { w -> band.forEach { if (it >= 0) w[it]++ } }
         private val re = DoubleArray(WINDOW)
@@ -109,46 +98,84 @@ object Beats {
             val swap = before; before = now; now = swap
         }
 
-        fun beats(): List<Double> = analysis().beats
-
-        fun analysis(): BeatAnalysis {
-            val usable = frames - 1
-            if (usable < 16) return BeatAnalysis(0f, emptyList())
-            val found = pick(flux.copyOf(usable), hop, rate, sensitivity, minBpm, maxBpm)
-            return BeatAnalysis(found.bpm, found.beats)
+        fun beats(): List<Double> {
+            if (frames < 16) return emptyList()
+            return pick(flux.copyOf(frames), hop, rate)
         }
     }
 
-    private data class Found(val bpm: Float, val beats: List<Double>)
-
-    private fun pick(flux: DoubleArray, hop: Int, rate: Int, sensitivity: Float, minBpm: Double, maxBpm: Double): Found {
+    private fun pick(flux: DoubleArray, hop: Int, rate: Int): List<Double> {
         val hopMs = hop * 1000.0 / rate
-        val sense = sensitivity.coerceIn(0.25f, 4f)
-        val onsets = pickOnsets(flux, (MIN_GAP_SECONDS * 1000 / hopMs).roundToInt().coerceAtLeast(1), (MEAN_SECONDS * 1000 / hopMs).roundToInt(), sense)
+        val gap = (MIN_GAP_SECONDS * 1000 / hopMs).roundToInt().coerceAtLeast(1)
+        val radius = (MEAN_SECONDS * 1000 / hopMs).roundToInt()
+        if (pickOnsets(flux, gap, radius, FLOOR).size < 4) return emptyList()
+        val period = tempo(flux, hopMs)
+        val periods = localPeriods(flux, period, hopMs)
+        val onsets = pickOnsets(flux, gap, radius, EDGE_FLOOR)
+        val edge = GRID_TOLERANCE * period
         val lead = LEAD * WINDOW / hop
-        fun at(frame: Double) = (frame + WINDOW / 2.0 / hop - lead) * hopMs
-        val fallback = onsets.map(::at).filter { it >= 0 }
-        if (onsets.size < 4) return Found(0f, fallback)
-        val (period, phase) = tempo(flux, hopMs, minBpm, maxBpm)
-        val tolerance = GRID_TOLERANCE * period
-        val beats = sortedMapOf<Int, Double>()
-        for (onset in onsets) {
-            val n = ((onset - phase) / period).roundToInt()
-            val off = abs(onset - (phase + n * period))
-            if (off <= tolerance && (n !in beats || off < abs(beats.getValue(n) - (phase + n * period)))) beats[n] = onset
-        }
-        val times = beats.values.map { at(it) }.filter { it >= 0 }
-        var bpm = 60_000.0 / (period * hopMs)
-        while (bpm < minBpm && bpm > 0) bpm *= 2
-        while (bpm > maxBpm && bpm > 0) bpm /= 2
-        return Found(bpm.toFloat(), if (times.isEmpty()) fallback else times)
+        return track(flux, periods).filter { it >= onsets.first() - edge && it <= onsets.last() + edge }.map { at ->
+            val near = onsets.minBy { abs(it - at) }
+            if (abs(near - at) <= GRID_TOLERANCE * periods[at]) near else at.toDouble()
+        }.map { (it + WINDOW / 2.0 / hop - lead) * hopMs }.filter { it >= 0 }
     }
 
-    private fun tempo(flux: DoubleArray, hopMs: Double, minBpm: Double, maxBpm: Double): Pair<Double, Double> {
+    private fun localPeriods(flux: DoubleArray, period: Double, hopMs: Double): DoubleArray {
         val mean = flux.average()
         val x = DoubleArray(flux.size) { max(0.0, flux[it] - mean) }
-        val minLag = 60_000 / maxBpm.coerceAtLeast(20.0) / hopMs
-        val maxLag = 60_000 / minBpm.coerceAtLeast(20.0) / hopMs
+        val half = (LOCAL_SECONDS * 500 / hopMs).toInt()
+        val step = (LOCAL_STEP_SECONDS * 1000 / hopMs).toInt().coerceAtLeast(1)
+        val shortest = (period * 0.6).toInt()
+        val longest = ceil(period * 1.6).toInt()
+        val centres = (x.indices step step).toList()
+        val lags = centres.map { c ->
+            val from = max(0, c - half)
+            val to = min(x.size, c + half)
+            var best = 0.0
+            var pick = period
+            for (lag in shortest..min(longest, to - from - 1)) {
+                var sum = 0.0
+                for (i in from + lag until to) sum += x[i] * x[i - lag]
+                val octaves = ln(lag / period) / ln(2.0) / LOCAL_SPREAD
+                val score = sum * exp(-0.5 * octaves * octaves)
+                if (score > best) { best = score; pick = lag.toDouble() }
+            }
+            if (abs(pick - period) <= 1) period else pick
+        }
+        val smooth = lags.indices.map { i -> lags.subList(max(0, i - 2), min(lags.size, i + 3)).sorted().let { it[it.size / 2] } }
+        return DoubleArray(x.size) { t ->
+            val k = t / step
+            if (k + 1 >= smooth.size) smooth.last() else smooth[k] + (smooth[k + 1] - smooth[k]) * (t - centres[k]) / step
+        }
+    }
+
+    private fun track(flux: DoubleArray, periods: DoubleArray): List<Int> {
+        val n = flux.size
+        val mean = flux.average()
+        val spread = sqrt(flux.sumOf { (it - mean) * (it - mean) } / n)
+        val score = DoubleArray(n)
+        val back = IntArray(n) { -1 }
+        for (t in 0 until n) {
+            val p = periods[t]
+            var best = 0.0
+            for (before in max(0, t - (2 * p).roundToInt())..t - (p / 2).roundToInt()) {
+                val stretch = ln((t - before) / p)
+                val value = score[before] - TIGHTNESS * stretch * stretch
+                if (value > best) { best = value; back[t] = before }
+            }
+            score[t] = (if (spread > 0) flux[t] / spread else flux[t]) + best
+        }
+        val path = ArrayList<Int>()
+        var at = score.indices.maxBy { score[it] }
+        while (at >= 0) { path += at; at = back[at] }
+        return path.asReversed()
+    }
+
+    private fun tempo(flux: DoubleArray, hopMs: Double): Double {
+        val mean = flux.average()
+        val x = DoubleArray(flux.size) { max(0.0, flux[it] - mean) }
+        val minLag = 60_000 / MAX_BPM / hopMs
+        val maxLag = 60_000 / MIN_BPM / hopMs
         fun auto(lag: Int): Double {
             var sum = 0.0
             for (i in lag until x.size) sum += x[i] * x[i - lag]
@@ -169,7 +196,6 @@ object Beats {
             return x[i] + (x[i + 1] - x[i]) * (t - i)
         }
         var period = coarse.toDouble()
-        var phase = 0.0
         var top = Double.NEGATIVE_INFINITY
         var p = coarse * 0.94
         while (p <= coarse * 1.06) {
@@ -179,15 +205,15 @@ object Beats {
                 var points = 0
                 var t = f
                 while (t < x.size) { sum += at(t); points++; t += p }
-                if (sum / points > top) { top = sum / points; period = p; phase = f }
+                if (sum / points > top) { top = sum / points; period = p }
                 f += 0.25
             }
             p += 0.05
         }
-        return period to phase
+        return period
     }
 
-    private fun pickOnsets(flux: DoubleArray, gap: Int, radius: Int, sensitivity: Float = 1f): List<Double> {
+    private fun pickOnsets(flux: DoubleArray, gap: Int, radius: Int, share: Double): List<Double> {
         val sums = DoubleArray(flux.size + 1)
         val squares = DoubleArray(flux.size + 1)
         for (i in flux.indices) { sums[i + 1] = sums[i] + flux[i]; squares[i + 1] = squares[i] + flux[i] * flux[i] }
@@ -199,11 +225,11 @@ object Beats {
             val n = (to - from).toDouble()
             val mean = (sums[to] - sums[from]) / n
             val std = sqrt(max(0.0, (squares[to] - squares[from]) / n - mean * mean))
-            if (flux[i] <= mean + (K / sensitivity) * std || flux[i] < 1e-6) continue
+            if (flux[i] <= mean + K * std || flux[i] < 1e-6) continue
             val last = peaks.lastOrNull()
             if (last == null || i - last >= gap) peaks += i else if (flux[i] > flux[last]) peaks[peaks.lastIndex] = i
         }
-        val floor = (FLOOR / sensitivity) * peaks.sumOf { flux[it] } / max(1, peaks.size)
+        val floor = share * peaks.sumOf { flux[it] } / max(1, peaks.size)
         return peaks.filter { flux[it] >= floor }.map { i ->
             val a = flux[i - 1]
             val b = flux[i]

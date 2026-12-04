@@ -37,6 +37,15 @@ import kotlin.concurrent.thread
 
 data class SizePoint(val width: Int, val height: Int, val maxFps: Double)
 
+internal fun alignedAvc540p(width: Int, height: Int, widthAlign: Int, heightAlign: Int): Pair<Int, Int> {
+    if (minOf(width, height) != 540 || width % 2 != 0 || height % 2 != 0) return width to height
+    fun roundUp(size: Int, alignment: Int): Int {
+        val step = alignment.coerceAtLeast(1)
+        return size + (step - size % step) % step
+    }
+    return roundUp(width, widthAlign) to roundUp(height, heightAlign)
+}
+
 data class EncoderCaps(
     val name: String,
     val mime: String,
@@ -61,6 +70,9 @@ data class EncoderCaps(
 
     fun fitsSize(width: Int, height: Int): Boolean = inRange(width, height) && covering(width, height).isNotEmpty()
 
+    internal fun sizeForExport(width: Int, height: Int): Pair<Int, Int> =
+        if (mime == Codec.H264.mime) alignedAvc540p(width, height, widthAlign, heightAlign) else width to height
+
     fun takesAudio(rate: Int, channels: Int, bitsPerSecond: Int?): Boolean =
         (sampleRates.isEmpty() || rate in sampleRates) && (maxChannels <= 0 || channels <= maxChannels) &&
             (bitsPerSecond == null || bitrates.last <= 0 || bitsPerSecond in bitrates) &&
@@ -69,7 +81,13 @@ data class EncoderCaps(
     fun fits(width: Int, height: Int, fps: Int): Boolean = fitsSize(width, height) &&
         covering(width, height).any { it.maxFps * it.width * it.height >= fps.toDouble() * width * height * 0.999 }
 
-    fun ratedFps(width: Int, height: Int): Double? = covering(width, height).maxOfOrNull { it.maxFps * it.width * it.height / (width.toDouble() * height) }
+    fun ratedFps(width: Int, height: Int): Double? = sizeForExport(width, height).let { (w, h) ->
+        covering(w, h).maxOfOrNull { it.maxFps * it.width * it.height / (w.toDouble() * h) }
+    }
+
+    internal fun fitsExport(width: Int, height: Int, fps: Int = 0): Boolean = sizeForExport(width, height).let { (w, h) ->
+        if (fps > 0) fits(w, h, fps) else fitsSize(w, h)
+    }
 }
 
 data class ProbeResult(val codec: Codec, val width: Int, val height: Int, val frames: Int, val ms: Long, val setupMs: Long = 0) {
@@ -79,7 +97,7 @@ data class ProbeResult(val codec: Codec, val width: Int, val height: Int, val fr
 sealed interface Support {
     data object Supported : Support
     data class SlowSoftwareOnly(val reason: UiText) : Support
-    data class Unsupported(val reason: UiText, val suggestion: ExportSettings?, val sound: Boolean = false) : Support
+    data class Unsupported(val reason: UiText, val suggestion: ExportSettings?, val sound: Boolean = false, val risky: Boolean = false) : Support
 }
 
 data class DeviceReport(
@@ -90,24 +108,29 @@ data class DeviceReport(
     fun hardware(codec: Codec): Boolean = encodersFor(codec.mime).any { it.hardware }
 
     fun encoderFor(codec: Codec, width: Int, height: Int): EncoderCaps? =
-        encodersFor(codec.mime).sortedByDescending { it.hardware }.firstOrNull { it.fitsSize(width, height) }
+        encodersFor(codec.mime).sortedByDescending { it.hardware }.firstOrNull { it.fitsExport(width, height) }
+
+    fun bitrates(s: ExportSettings, width: Int, height: Int): IntRange? = encodeSize(s, width, height).let { (ew, eh) -> encoderFor(s.codec, ew, eh)?.bitrates }
 
     fun encodeSize(s: ExportSettings, width: Int, height: Int): Pair<Int, Int> {
         val hardware = encodersFor(s.codec.mime).filter { it.hardware }
-        val turned = turnsToLandscape(width, height, s.container, hardware.any { it.fitsSize(width, height) }, hardware.any { it.fitsSize(height, width) }, turns)
+        val turned = turnsToLandscape(width, height, s.container, hardware.any { it.fitsExport(width, height) }, hardware.any { it.fitsExport(height, width) }, turns)
         return if (turned) height to width else width to height
     }
 
     val videoCodecs: List<Codec> get() = Codec.entries.filter { encodersFor(it.mime).isNotEmpty() }
 
-    fun unconfirmed(width: Int, height: Int): List<EncoderCaps> = encoders.filter { it.video && it.inRange(width, height) && !it.fitsSize(width, height) }
+    fun unconfirmed(width: Int, height: Int): List<EncoderCaps> = encoders.filter { encoder ->
+        val (w, h) = encoder.sizeForExport(width, height)
+        encoder.video && encoder.inRange(w, h) && !encoder.fitsSize(w, h)
+    }
 
     fun withSizes(found: Map<String, SizePoint>): DeviceReport =
         copy(encoders = encoders.map { e -> found["${e.name} ${e.mime}"]?.let { e.copy(sizes = e.sizes + it) } ?: e })
 
     fun check(s: ExportSettings, width: Int, height: Int, hasAudio: Boolean = true): Support {
         formatProblem(s, hasAudio, sdk)?.let { reason ->
-            val fixed = s.fixedFormat(sdk)
+            val fixed = s.fixedFormat(sdk).let { if (hasAudio && encodersFor(it.audio.codec.mime).isEmpty()) withAac(it) else it }
             return Support.Unsupported(reason, if (formatProblem(fixed, hasAudio, sdk) == null) fixed else alternative(s, width, height))
         }
         val all = encodersFor(s.codec.mime)
@@ -115,9 +138,9 @@ data class DeviceReport(
             return Support.Unsupported(txt(R.string.export_support_no_encoder, s.codec.label), alternative(s, width, height))
         }
         val (encodeWidth, encodeHeight) = encodeSize(s, width, height)
-        val sized = all.filter { it.fitsSize(encodeWidth, encodeHeight) }
+        val sized = all.filter { it.fitsExport(encodeWidth, encodeHeight) }
         if (sized.isEmpty()) {
-            return Support.Unsupported(txt(R.string.export_support_cannot_encode, s.codec.label, "${width}x$height"), alternative(s, width, height))
+            return Support.Unsupported(txt(R.string.export_support_cannot_encode, s.codec.label, "${width}x$height"), alternative(s, width, height), risky = true)
         }
         if (hasAudio && encodersFor(s.audio.codec.mime).isEmpty()) {
             return Support.Unsupported(txt(R.string.export_support_no_encoder, s.audio.codec.label), withAac(s), sound = true)
@@ -128,7 +151,7 @@ data class DeviceReport(
         if (sized.none { it.hardware }) {
             return Support.SlowSoftwareOnly(txt(R.string.export_support_software_only, s.codec.label))
         }
-        if (sized.none { it.hardware && it.fits(encodeWidth, encodeHeight, s.fps) }) {
+        if (sized.none { it.hardware && it.fitsExport(encodeWidth, encodeHeight, s.fps) }) {
             return Support.SlowSoftwareOnly(txt(R.string.export_support_rated_below, s.codec.label, s.fps.toString(), "${width}x$height"))
         }
         return Support.Supported
@@ -187,7 +210,7 @@ data class DeviceReport(
         )
         fun fit(codec: Codec, side: Int, hardware: Boolean): Boolean {
             val (w, h) = if (side == s.shortSide) width to height else size(side)
-            return encodersFor(codec.mime).any { (it.hardware || !hardware) && it.fitsSize(w, h) }
+            return encodersFor(codec.mime).any { (it.hardware || !hardware) && it.fitsExport(w, h) }
         }
         val order = codecs.filter { it != s.codec }.map { it to s.shortSide } +
             sides.flatMap { side -> (listOf(s.codec) + codecs).distinct().map { it to side } }
@@ -269,12 +292,15 @@ class DeviceCapabilities private constructor(context: Context) {
         if (found.isNotEmpty()) lock.withLock { state.value?.let { state.value = it.withSizes(found) } }
     }
 
-    fun check(settings: ExportSettings, width: Int, height: Int, hasAudio: Boolean = true): Support = Support.Supported
+    fun check(settings: ExportSettings, width: Int, height: Int, hasAudio: Boolean = true): Support =
+        state.value?.check(settings, width, height, hasAudio)
+            ?: formatProblem(settings, hasAudio, Build.VERSION.SDK_INT)?.let { Support.Unsupported(it, settings.fixedFormat(Build.VERSION.SDK_INT)) } ?: Support.Supported
 
     fun check(settings: ExportSettings, scene: Scene, hasAudio: Boolean = true): Support =
         exportSize(scene, settings.shortSide, even = true).let { (w, h) -> check(settings, w, h, hasAudio) }
 
-    fun checkAudioOnly(settings: ExportSettings): UiText? = null
+    fun checkAudioOnly(settings: ExportSettings): UiText? =
+        state.value?.checkAudioOnly(settings) ?: audioFormatProblem(settings.audioFormat, Build.VERSION.SDK_INT)
 
     private fun store(report: DeviceReport) {
         runCatching { prefs.edit().putString("report", report.toJson().toString()).apply() }
@@ -355,8 +381,9 @@ private fun exactSizes(open: List<EncoderCaps>, width: Int, height: Int): Map<St
     val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.associateBy { it.name }
     return open.mapNotNull { caps ->
         val video = infos[caps.name]?.takeIf { it.isEncoder }?.let { runCatching { it.getCapabilitiesForType(caps.mime).videoCapabilities }.getOrNull() }
-        if (video == null || !video.isSizeSupported(width, height)) null
-        else "${caps.name} ${caps.mime}" to SizePoint(width, height, runCatching { video.getSupportedFrameRatesFor(width, height).upper }.getOrDefault(0.0))
+        val (w, h) = caps.sizeForExport(width, height)
+        if (video == null || !video.isSizeSupported(w, h)) null
+        else "${caps.name} ${caps.mime}" to SizePoint(w, h, runCatching { video.getSupportedFrameRatesFor(w, h).upper }.getOrDefault(0.0))
     }.toMap()
 }
 
@@ -378,12 +405,14 @@ internal val ProbeSizes = VideoResolutions.map { it.shortSide }.flatMap { side -
 
 internal fun analyseEncoders(): List<EncoderCaps> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
     .filter { it.isEncoder && !it.alias }
-    .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } }
+    .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } } +
+    listOfNotNull(EncoderCaps("ffamp-pcm", AudioCodec.Pcm.mime, false, maxChannels = 2).takeIf { app.absentmotion.platform.PlatformFeatures.ffamp })
 
 private fun encoderCaps(info: MediaCodecInfo, mime: String): EncoderCaps? {
     val caps = info.getCapabilitiesForType(mime)
     caps.videoCapabilities?.let { v ->
-        val sizes = ProbeSizes.filter { (w, h) -> v.isSizeSupported(w, h) }.map { (w, h) -> SizePoint(w, h, v.getSupportedFrameRatesFor(w, h).upper) }
+        val probes = if (mime == Codec.H264.mime) ProbeSizes.map { (w, h) -> alignedAvc540p(w, h, v.widthAlignment, v.heightAlignment) }.distinct() else ProbeSizes
+        val sizes = probes.filter { (w, h) -> v.isSizeSupported(w, h) }.map { (w, h) -> SizePoint(w, h, v.getSupportedFrameRatesFor(w, h).upper) }
         return EncoderCaps(
             info.name, mime, info.hardware,
             v.supportedWidths.lower..v.supportedWidths.upper, v.supportedHeights.lower..v.supportedHeights.upper,

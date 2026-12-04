@@ -20,12 +20,19 @@ class PreviewCacheTest {
         assertTrue(previewCacheBudget(0, lowRam = true, compatible = true) > 0)
     }
 
+    @Test fun computersWithEightGigabytesOrLessKeepASixteenthOfTheirMemoryForRawFrames() {
+        val gib = 1L shl 30
+        assertEquals(6 * gib / 16, rawStoreBudget(3600 * mib, 6 * gib))
+        assertEquals(8 * gib / 16, rawStoreBudget(4 * gib, 8 * gib))
+        assertEquals(16 * gib / 8, rawStoreBudget(16 * gib, 16 * gib))
+    }
+
     @Test fun theFrameSizeFollowsThePreviewQualityAndNeverUpscales() {
         assertEquals(540 to 960, cacheFrameSize(1080, 1920, 0.5f, 1))
         assertEquals(270 to 480, cacheFrameSize(1080, 1920, 0.5f, 2))
         assertEquals(135 to 240, cacheFrameSize(1080, 1920, 0.5f, 4))
         assertEquals(1080 to 1920, cacheFrameSize(1080, 1920, 3f, 1))
-        assertEquals(3840 to 2160, cacheFrameSize(3840, 2160, 1f, 1))
+        assertEquals(1920 to 1080, cacheFrameSize(3840, 2160, 1f, 1))
         assertEquals(960 to 540, cacheFrameSize(3840, 2160, 0f, 2))
     }
 
@@ -148,6 +155,6 @@ class PreviewCacheTest {
         val mib = 1L shl 20
         assertEquals(0L, diskBudget(512 * mib))
         assertEquals(256 * mib, diskBudget(2048 * mib))
-        assertEquals(256 * mib, diskBudget(100_000 * mib))
+        assertEquals(1024 * mib, diskBudget(100_000 * mib))
     }
 }

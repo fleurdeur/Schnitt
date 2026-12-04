@@ -14,7 +14,9 @@
 
 #include "easing.h"
 #include "engine.h"
+#include "gl_yuv.h"
 #include "scene.h"
+#include "text.h"
 #include "textanim.h"
 
 #define JNI_FN(name) Java_app_absentmotion_engine_NativeEngine_##name
@@ -93,17 +95,21 @@ JNIEXPORT jstring JNICALL JNI_FN(nativeTiming)(JNIEnv* env, jclass, jlong engine
     return env->NewStringUTF(engineOf(engine)->timing(targetOf(target)).c_str());
 }
 
-JNIEXPORT jstring JNICALL JNI_FN(nativeSetScene)(JNIEnv* env, jclass, jlong engine, jbyteArray xml) {
+JNIEXPORT jstring JNICALL JNI_FN(nativeSetScene)(JNIEnv* env, jclass, jlong engine, jbyteArray xml, jboolean keepHeld) {
     std::string text((size_t)env->GetArrayLength(xml), '\0');
     env->GetByteArrayRegion(xml, 0, (jsize)text.size(), reinterpret_cast<jbyte*>(text.data()));
     std::string error;
-    return engineOf(engine)->setScene(text, &error) ? nullptr : env->NewStringUTF(error.c_str());
+    return engineOf(engine)->setScene(text, &error, keepHeld) ? nullptr : env->NewStringUTF(error.c_str());
 }
 
 JNIEXPORT jstring JNICALL JNI_FN(nativeLoadEffect)(JNIEnv* env, jclass, jlong engine, jbyteArray xml) {
     std::string text((size_t)env->GetArrayLength(xml), '\0');
     env->GetByteArrayRegion(xml, 0, (jsize)text.size(), reinterpret_cast<jbyte*>(text.data()));
     return env->NewStringUTF(engineOf(engine)->loadEffect(text).c_str());
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeForgetHeld)(JNIEnv*, jclass, jlong engine) {
+    engineOf(engine)->forgetHeld();
 }
 
 JNIEXPORT jint JNICALL JNI_FN(nativeMaxPictureSize)(JNIEnv*, jclass, jlong engine) {
@@ -254,15 +260,24 @@ JNIEXPORT void JNICALL JNI_FN(nativeSetAccurateBlur)(JNIEnv*, jclass, jlong engi
     engineOf(engine)->setAccurateBlur(on);
 }
 
-JNIEXPORT jboolean JNICALL JNI_FN(nativeFastCaptionCpu)(JNIEnv*, jclass) {
+JNIEXPORT jint JNICALL JNI_FN(nativeCaptionCpuLevel)(JNIEnv*, jclass) {
 #if defined(__aarch64__)
     const unsigned long need = HWCAP_ASIMDDP | HWCAP_ASIMDHP | HWCAP_FPHP | HWCAP_ATOMICS | HWCAP_ASIMDRDM | HWCAP_CRC32;
-    return (getauxval(AT_HWCAP) & need) == need;
+    if ((getauxval(AT_HWCAP) & need) != need) return 0;
+    return (getauxval(AT_HWCAP2) & HWCAP2_I8MM) ? 2 : 1;
 #elif defined(__x86_64__)
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c");
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c") ? 1 : 0;
 #else
-    return false;
+    return 0;
 #endif
+}
+
+JNIEXPORT jintArray JNICALL JNI_FN(nativeFrameDebug)(JNIEnv* env, jclass, jint poison) {
+    const jint seen[] = {gFrameDebug.sampler, gFrameDebug.divisor, gFrameDebug.hits, gFrameDebug.layout, gFrameDebug.queue};
+    gFrameDebug = {poison};
+    jintArray out = env->NewIntArray(5);
+    if (out) env->SetIntArrayRegion(out, 0, 5, seen);
+    return out;
 }
 
 JNIEXPORT jfloatArray JNICALL JNI_FN(nativeEase)(JNIEnv* env, jclass, jstring easing, jfloatArray us) {
@@ -285,6 +300,12 @@ JNIEXPORT jstring JNICALL JNI_FN(nativeShapeOutline)(JNIEnv* env, jclass, jbyteA
     std::string svg;
     if (!am::ShapeOutlineSvg(xml, t, rounded, &svg)) return nullptr;
     return env->NewStringUTF(svg.c_str());
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeFontOpens)(JNIEnv* env, jclass, jbyteArray data, jint faces) {
+    std::vector<jbyte> bytes((size_t)env->GetArrayLength(data));
+    env->GetByteArrayRegion(data, 0, (jsize)bytes.size(), bytes.data());
+    return am::FontOpens(bytes.data(), bytes.size(), faces);
 }
 
 JNIEXPORT jfloatArray JNICALL JNI_FN(nativeBlipTimes)(JNIEnv* env, jclass, jbyteArray text, jfloat speed, jfloat pause, jint every) {
@@ -347,6 +368,18 @@ JNIEXPORT jfloatArray JNICALL JNI_FN(nativeLayerBounds)(JNIEnv* env, jclass, jlo
     return out;
 }
 
+JNIEXPORT jfloatArray JNICALL JNI_FN(nativeModelJoints)(JNIEnv* env, jclass, jlong engine, jlong layerId, jdouble timeMs) {
+    const std::vector<float> xy = engineOf(engine)->modelJoints(layerId, timeMs);
+    if (xy.empty()) return nullptr;
+    jfloatArray out = env->NewFloatArray((jsize)xy.size());
+    if (!out) {
+        env->ExceptionClear();
+        return nullptr;
+    }
+    env->SetFloatArrayRegion(out, 0, (jsize)xy.size(), xy.data());
+    return out;
+}
+
 JNIEXPORT jstring JNICALL JNI_FN(nativeLayerOutline)(JNIEnv* env, jclass, jlong engine, jlong layerId, jdouble timeMs) {
     std::string svg;
     if (!engineOf(engine)->layerOutline(layerId, timeMs, &svg)) return nullptr;
@@ -400,7 +433,7 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(nativeShapeIcon)(JNIEnv* env, jclass, jlong 
 
 JNIEXPORT jboolean JNICALL JNI_FN(nativeSetModel)(JNIEnv* env, jclass, jbyteArray uri, jfloatArray positions, jfloatArray normals,
                                                  jfloatArray uvs, jintArray colors, jintArray triangles, jintArray slots, jboolean twoSided,
-                                                 jintArray partOfVertex, jfloatArray partCenters, jintArray partParents) {
+                                                 jintArray parts, jintArray skinInts, jfloatArray skinFloats) {
     std::string key((size_t)env->GetArrayLength(uri), '\0');
     env->GetByteArrayRegion(uri, 0, (jsize)key.size(), reinterpret_cast<jbyte*>(key.data()));
     if (!positions) {
@@ -408,13 +441,13 @@ JNIEXPORT jboolean JNICALL JNI_FN(nativeSetModel)(JNIEnv* env, jclass, jbyteArra
         return true;
     }
     auto floats = [&](jfloatArray a) {
-        std::vector<float> v((size_t)env->GetArrayLength(a));
-        env->GetFloatArrayRegion(a, 0, (jsize)v.size(), v.data());
+        std::vector<float> v(a ? (size_t)env->GetArrayLength(a) : 0);
+        if (a) env->GetFloatArrayRegion(a, 0, (jsize)v.size(), v.data());
         return v;
     };
     auto ints = [&](jintArray a) {
-        std::vector<int> v((size_t)env->GetArrayLength(a));
-        env->GetIntArrayRegion(a, 0, (jsize)v.size(), v.data());
+        std::vector<int> v(a ? (size_t)env->GetArrayLength(a) : 0);
+        if (a) env->GetIntArrayRegion(a, 0, (jsize)v.size(), v.data());
         return v;
     };
     auto model = std::make_shared<am::Model>();
@@ -425,17 +458,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(nativeSetModel)(JNIEnv* env, jclass, jbyteArra
     model->colors.assign(argb.begin(), argb.end());
     model->triangles = ints(triangles);
     model->slots = ints(slots);
-    model->partOfVertex = partOfVertex ? ints(partOfVertex) : std::vector<int>{};
-    model->partCenters = partCenters ? floats(partCenters) : std::vector<float>{};
-    model->partParents = partParents ? ints(partParents) : std::vector<int>{};
     model->twoSided = twoSided;
     const size_t count = model->positions.size() / 3;
     const bool ok = model->positions.size() == count * 3 && model->normals.size() == count * 3 && model->uvs.size() == count * 2 &&
                     model->colors.size() == count && model->triangles.size() % 3 == 0 && model->slots.size() == model->triangles.size() / 3 &&
                     std::all_of(model->triangles.begin(), model->triangles.end(), [&](int i) { return i >= 0 && (size_t)i < count; }) &&
-                    (model->partOfVertex.empty() || model->partOfVertex.size() == count) && model->partCenters.size() % 3 == 0 &&
-                    std::all_of(model->partOfVertex.begin(), model->partOfVertex.end(), [&](int i) { return i >= 0 && (size_t)i < model->partCenters.size() / 3; }) &&
-                    std::all_of(model->partParents.begin(), model->partParents.end(), [&](int i) { return i >= -1 && (i < 0 || (size_t)i < model->partCenters.size() / 3); });
+                    am::SetModelParts(model.get(), ints(parts), ints(skinInts), floats(skinFloats));
     if (ok) am::SetModel(key, std::move(model));
     return ok;
 }

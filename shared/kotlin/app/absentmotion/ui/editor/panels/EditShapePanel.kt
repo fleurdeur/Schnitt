@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor.panels
 
 import androidx.compose.foundation.selection.toggleable
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.editor.deskSp
 import app.absentmotion.ui.editor.deskVerticalScroll
 import app.absentmotion.model.finiteFloat
@@ -100,7 +101,15 @@ private fun AdvancedRow(open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-private class ShapeEdit(val state: EditorState, val layer: Layer, val param: ShapeParam, val label: String) {
+private fun ShapeParam.capped(layer: Layer): ShapeParam {
+    if (prop != "roundCorners" && prop != "cornerRadius") return this
+    val size = layer.propText("size")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size >= 2 } ?: return this
+    val full = minOf(kotlin.math.abs(size[0]), kotlin.math.abs(size[1]))
+    return if (full > 0f) copy(max = maxOf(full, 1f)) else this
+}
+
+private class ShapeEdit(val state: EditorState, val layer: Layer, raw: ShapeParam, val label: String) {
+    val param = raw.capped(layer)
     val values = numbers(layer, param)
     val isOn = (layer.propText(param.prop) ?: param.default).trim() == "true"
 
@@ -108,6 +117,18 @@ private class ShapeEdit(val state: EditorState, val layer: Layer, val param: Sha
         val v = numbers(l, param)
         v[box] = param.bounded(f(v[box]))
         l.withProp(param.prop, param.kind.type, formatFloats(v))
+    }
+
+    fun held(drag: FloatArray, raw: Float): Float {
+        val kept = param.bounded(raw)
+        if (kept != raw) { drag[0] = kept; drag[1] = 0f }
+        return kept
+    }
+
+    fun atLimit(box: Int, travel: Float): Boolean {
+        val v = live(box)
+        val next = step(param.kind, v, travel, param.decimals)
+        return (param.max?.let { v >= it && next > v } ?: false) || (param.min?.let { v <= it && next < v } ?: false)
     }
 
     fun live(box: Int): Float = (state.selected?.let { numbers(it, param) } ?: values).getOrElse(box) { 0f }
@@ -150,15 +171,15 @@ private fun LabelTile(edit: ShapeEdit, active: Boolean, topPad: Dp, onActivate: 
     ) {
         Text(
             edit.label, Modifier.padding(horizontal = 1.dp), color = if (active) Am.Accent else Am.OnDark, fontSize = deskSp(10.5f),
-            lineHeight = 13.sp, maxLines = if (app.absentmotion.platform.PlatformFeatures.desktop) 2 else 1, softWrap = app.absentmotion.platform.PlatformFeatures.desktop, textAlign = TextAlign.Center,
+            lineHeight = 13.sp, maxLines = if (deskLayout) 2 else 1, softWrap = deskLayout, textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun ValueTile(text: String, topPad: Dp, onClick: () -> Unit) {
+private fun ValueTile(text: String, topPad: Dp, onSelect: () -> Unit, onType: () -> Unit) {
     Box(
-        Modifier.padding(top = topPad).size(158.px, 127.px).clip(PanelShape).background(ValueTileBg).clickable(onClick = onClick),
+        Modifier.padding(top = topPad).size(158.px, 127.px).clip(PanelShape).background(ValueTileBg).typeOnDoubleTap(onSelect = onSelect, onType = onType),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Text(text, Modifier.padding(end = 26.px), color = Am.OnDark, fontSize = 13.5.sp, maxLines = 1, softWrap = false)
@@ -174,14 +195,15 @@ private fun NumberRow(edit: ShapeEdit, active: Boolean, onActivate: () -> Unit) 
         val drag = remember { floatArrayOf(0f, 0f) }
         RulerSpinner(
             PanelGreen,
-            onDrag = { dx -> drag[1] += dx; edit.change(0) { step(param.kind, drag[0], drag[1], param.decimals) } },
+            onDrag = { dx -> drag[1] += dx; edit.change(0) { edit.held(drag, step(param.kind, drag[0], drag[1], param.decimals)) } },
             onEnd = { edit.state.endGesture() },
+            atLimit = { t -> edit.atLimit(0, t) },
             modifier = Modifier.weight(1f).height(158.px),
             onStart = { onActivate(); drag[0] = edit.live(0); drag[1] = 0f },
             tickSpacing = 5.33.dp,
         )
         Spacer(Modifier.width(3.px))
-        ValueTile(edit.show(edit.values[0]), RowTop) {
+        ValueTile(edit.show(edit.values[0]), RowTop, onActivate) {
             onActivate()
             edit.openKeypad(0)
         }
@@ -199,8 +221,9 @@ private fun PairRow(edit: ShapeEdit, active: Boolean, onActivate: () -> Unit) {
         val drag = remember { floatArrayOf(0f, 0f) }
         RulerSpinner(
             PanelGreen,
-            onDrag = { dx -> drag[1] += dx; edit.change(box) { step(param.kind, drag[0], drag[1], param.decimals) } },
+            onDrag = { dx -> drag[1] += dx; edit.change(box) { edit.held(drag, step(param.kind, drag[0], drag[1], param.decimals)) } },
             onEnd = { edit.state.endGesture() },
+            atLimit = { t -> edit.atLimit(box, t) },
             modifier = Modifier.weight(1f).height(158.px),
             onStart = { onActivate(); drag[0] = edit.live(box); drag[1] = 0f },
             tickSpacing = 5.33.dp,
@@ -216,10 +239,10 @@ private fun PairRow(edit: ShapeEdit, active: Boolean, onActivate: () -> Unit) {
             for (i in 0..1) {
                 val on = box == i
                 Box(
-                    Modifier.fillMaxWidth().height(57.px).clip(PanelShape).background(if (on) PanelDark else Am.PanelInset).clickable {
-                        if (active && on) edit.openKeypad(i)
+                    Modifier.fillMaxWidth().height(57.px).clip(PanelShape).background(if (on) PanelDark else Am.PanelInset).typeOnDoubleTap(onSelect = { box = i; onActivate() }) {
                         box = i
                         onActivate()
+                        edit.openKeypad(i)
                     },
                     contentAlignment = Alignment.CenterEnd,
                 ) {
@@ -253,7 +276,7 @@ private fun CountRow(edit: ShapeEdit, active: Boolean, onActivate: () -> Unit) {
             Modifier.width(483.px).fillMaxHeight(),
         )
         Spacer(Modifier.width(23.px))
-        ValueTile(edit.show(edit.values[0]), top) {
+        ValueTile(edit.show(edit.values[0]), top, onActivate) {
             onActivate()
             edit.openKeypad(0)
         }

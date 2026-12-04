@@ -106,6 +106,13 @@ private fun Layer.integral(effect: XmlNode, name: String, seconds: Double, fallb
     return sum
 }
 
+private fun Layer.swingCycles(effect: XmlNode, seconds: Double): Double {
+    val p = effect.effectProperty("freq")
+    val span = Math.round((endTime - startTime) * 0.12) / 120.0
+    if (p == null || p.keyframes.isEmpty() || span <= 0) return integral(effect, "freq", seconds, 2f)
+    return (0..Math.round(seconds * 120)).sumOf { k -> floats(p.valueAt((k / 120.0 / span).toFloat()), floatArrayOf(2f))[0].toDouble() } / 120
+}
+
 private fun Layer.tOf(ms: Double) = ((ms - startTime) / (endTime - startTime).coerceAtLeast(1)).toFloat()
 
 private fun Layer.msOf(t: Float) = startTime + t.toDouble() * (endTime - startTime)
@@ -135,7 +142,8 @@ private fun Layer.motion(ms: Double): Pair<Double, Double> {
             "absent.swing" -> {
                 val a1 = param("angle1", -30f)
                 val a2 = param("angle2", 30f)
-                rotation += (a1 + a2) / 2 + (a2 - a1) / 2 * cycle()
+                val swings = (swingCycles(e, seconds) + param("phase", 0f)) / 2
+                rotation += (a1 + a2) / 2 + (a2 - a1) / 2 * wave(swings, param("wave", 0f).toFloat())
             }
             "absent.spin" -> rotation += (6 * integral(e, "rpm", seconds, 60f)) % 360.0
             "absent.pulsesize" -> {
@@ -261,12 +269,12 @@ private fun List<Keyframe>.split(t: Float, zeros: FloatArray): List<Keyframe> {
     val a = this[next - 1]
     val b = this[next]
     val u = ((t - a.t) / (b.t - a.t)).toDouble()
+    val left = part(b.e, 0.0, u) ?: return this
+    val right = part(b.e, u, 1.0) ?: return this
     val from = floats(a.v, zeros)
     val to = floats(b.v, zeros)
     val k = ease(b.e, u)
     val value = FloatArray(max(from.size, to.size)) { i -> (from.getOrElse(i) { 0f } + (to.getOrElse(i) { 0f } - from.getOrElse(i) { 0f }) * k).toFloat() }
-    val left = part(b.e, 0.0, u) ?: Easing.parse(b.e)
-    val right = part(b.e, u, 1.0) ?: Easing.parse(b.e)
     return toMutableList().apply {
         set(next, b.copy(e = right.text))
         add(next, Keyframe(t, formatFloats(value), left.text))
@@ -339,6 +347,10 @@ private fun Layer.withPivotKey(x: Float, y: Float): PivotEdit? {
     var j = keys.indexOfFirst { it.t in snap }
     if (j < 0) {
         keys = keys.split(t, zeros)
+        j = keys.indexOfFirst { abs(it.t - t) < 1e-6f }
+    }
+    if (j < 0) {
+        keys = (keys + Keyframe(t, pivot.valueAt(t) ?: formatFloats(zeros))).sortedBy { it.t }
         j = keys.indexOfFirst { abs(it.t - t) < 1e-6f }
     }
     val old = floats(keys[j].v, zeros)
@@ -419,7 +431,7 @@ internal fun Scene.withPivotMoved(id: Long, timeMs: Int, x: Float, y: Float, see
 fun EditorState.setPivot(x: Float, y: Float, key: Any? = null) {
     val id = selectedId ?: return
     if (scene.layer(id)?.kind == "camera") return
-    edit(key) { it.withPivotMoved(id, sampleMs, x, y, timeMs) }
+    edit(key, pivot = id) { it.withPivotMoved(id, sampleMs, x, y, timeMs) }
 }
 
 internal fun Scene.withPivotReset(id: Long, timeMs: Int, seenMs: Int = timeMs): Scene {
@@ -434,4 +446,47 @@ internal fun Scene.withPivotReset(id: Long, timeMs: Int, seenMs: Int = timeMs): 
 fun EditorState.resetPivot() {
     val id = selectedId ?: return
     edit { it.withPivotReset(id, sampleMs, timeMs) }
+}
+
+internal fun Scene.withRecordedPivot(id: Long, pivot: XmlNode): Scene {
+    val layer = layer(id) ?: return this
+    val oldPivot = layer.element(PropRef.Pivot) ?: return this
+    val pulls = HashMap<Double, Pull>()
+    fun pullAt(ms: Double): Pull = pulls.getOrPut(ms) {
+        val t = layer.tOf(ms)
+        val before = floats(oldPivot.valueAt(t), floatArrayOf(0f, 0f, 0f))
+        val after = floats(pivot.valueAt(t), floatArrayOf(0f, 0f, 0f))
+        pull(layer, ms, after[0] - before[0], after[1] - before[1])
+    }
+    fun compensate(target: Layer, ref: PropRef, fallback: FloatArray, pick: (Pull) -> DoubleArray): Layer {
+        val element = target.element(ref) ?: XmlNode(ref.name, mapOf("value" to formatFloats(fallback)))
+        val first = frameAt(target.startTime)
+        val last = frameAt(target.endTime)
+        val times = ((first..last).map { frameTime(it).toDouble().coerceIn(target.startTime.toDouble(), target.endTime.toDouble()) } +
+            element.keyframes.map { target.msOf(it.t) } + pivot.keyframes.map { layer.msOf(it.t) } +
+            listOf(target.startTime.toDouble(), target.endTime.toDouble())).distinct().sorted()
+        var moved = false
+        var tolerance = 0.05f
+        val samples = times.mapIndexed { index, ms ->
+            val t = target.tOf(ms)
+            val shift = pick(pullAt(ms))
+            if (shift.any { abs(it) > 1e-9 }) moved = true
+            val at = place(target, ms.toInt())
+            tolerance = minOf(tolerance, 0.05f / maxOf(1f, abs(at.sx), abs(at.sy)))
+            val value = formatFloats(floats(element.valueAt(t), fallback).plus(shift, 1.0))
+            RecordedSample(index, t, value, t, t)
+        }
+        if (!moved) return target
+        val keys = simplifyRecording(samples, tolerance).map { Keyframe(it.time, it.value) }
+        return target.withElement(ref, element.withKeyframes(keys))
+    }
+    var next = update(id) { compensate(it, PropRef.Location, floatArrayOf(0f, 0f, 0f), Pull::own).withElement(PropRef.Pivot, pivot) }
+    if (layer.followsPath(this)) {
+        val index = layer.effects.indexOfFirst { it["id"] == "absent.movealongpath" && it["hidden"] != "true" }
+        next = next.update(id) { compensate(it, PropRef.effect(index, "offset"), floatArrayOf(0f, 0f), Pull::world) }
+    }
+    for (child in layers.filter { it.id != id && it.node["parent"]?.toLongOrNull() == id }) {
+        next = next.update(child.id) { compensate(it, PropRef.Location, floatArrayOf(0f, 0f, 0f), Pull::child) }
+    }
+    return next
 }

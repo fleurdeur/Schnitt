@@ -60,7 +60,7 @@ private class ImageFrames(width: Int, height: Int, count: Int) : DecodedFrames {
 }
 
 internal object NdkImages {
-    init { app.absentmotion.platform.loadEngineLibrary() }
+    init { System.loadLibrary("amengine") }
     external fun open(width: Int, height: Int, count: Int): Long
     external fun surface(handle: Long): Surface?
     external fun poll(handle: Long, timeoutMs: Long): Long

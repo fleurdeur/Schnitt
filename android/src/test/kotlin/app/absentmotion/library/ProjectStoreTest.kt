@@ -12,12 +12,41 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
+import java.io.File
 
 class ProjectStoreTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private fun scene(vararg layers: XmlNode) = Scene(XmlNode("scene", linkedMapOf("width" to "100", "height" to "100", "fps" to "30"), layers.toList()))
     private fun image(uri: String) = XmlNode("shape", linkedMapOf("id" to "1", "startTime" to "0", "endTime" to "99", "fillType" to "media", "fillImage" to uri))
+
+    @Test fun deletingAProjectDropsTheProxiesOfVideosNoOtherProjectUses() {
+        fun video(id: String, uri: String) = XmlNode("shape", linkedMapOf("id" to id, "startTime" to "0", "endTime" to "99", "fillType" to "media", "fillVideo" to uri))
+        val shared = "file:///videos/shared.mp4"
+        val own = "file:///videos/own.mp4"
+        var asked: Collection<String> = emptyList()
+        var used: (String) -> Boolean = { true }
+        val store = ProjectStore(tmp.newFolder()) { uris, stillUsed -> asked = uris; used = stillUsed }
+        store.create(scene(video("1", shared)))
+        store.delete(store.create(scene(video("1", shared), video("2", own))))
+        assertEquals(setOf(shared, own), asked.toSet())
+        assertTrue(used(shared))
+        assertFalse(used(own))
+    }
+
+    @Test fun aLinkedFolderStaysInUseWhileAProjectOrTemplateHasAClipFromIt() {
+        val root = tmp.newFolder()
+        val store = ProjectStore(root)
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMovies"
+        val clip = "$tree/document/primary%3AMovies%2Fclip.mp4"
+        assertFalse(store.mentions("$tree/document/"))
+        val id = store.create(scene(image(clip)))
+        assertTrue(store.mentions("$tree/document/"))
+        store.delete(id)
+        assertFalse(store.mentions("$tree/document/"))
+        File(root, "templates/t1").apply { mkdirs() }.resolve("scene.xml").writeText(scene(image(clip)).toXml())
+        assertTrue(store.mentions("$tree/document/"))
+    }
 
     @Test fun listIsServedFromTheSavedIndexUntilAProjectChanges() {
         val root = tmp.newFolder()
@@ -52,6 +81,38 @@ class ProjectStoreTest {
         store.delete(b)
         assertFalse(used.exists())
         assertFalse(store.mediaDir(a).exists())
+    }
+
+    @Test fun mediaWrittenWithThreeSlashesIsCopiedByDuplicateAndKeptByDelete() {
+        val store = ProjectStore(tmp.newFolder())
+        val a = store.create(scene())
+        store.mediaDir(a).mkdirs()
+        val sample = store.mediaDir(a).resolve("sample picture.jpg").apply { writeText("x") }
+        val wide = "file://" + sample.toURI().toString().removePrefix("file:")
+        store.save(a, scene(image(wide)))
+        val copy = store.duplicate(a)!!
+        assertEquals(store.mediaDir(copy).resolve("sample picture.jpg").toURI().toString(), store.load(copy)!!.layers.single().node["fillImage"])
+        val b = store.create(scene(image(wide)))
+        store.delete(a)
+        assertTrue(sample.exists())
+        store.delete(b)
+        assertFalse(sample.exists())
+    }
+
+    @Test fun deleteKeepsMediaOnTheClipboardWrittenWithThreeSlashes() {
+        val store = ProjectStore(tmp.newFolder())
+        val a = store.create(scene())
+        store.mediaDir(a).mkdirs()
+        val sample = store.mediaDir(a).resolve("copied.png").apply { writeText("x") }
+        val wide = "file://" + sample.toURI().toString().removePrefix("file:")
+        store.save(a, scene(image(wide)))
+        app.absentmotion.editor.EffectClipboard.copy(listOf(XmlNode("effect", children = listOf(XmlNode("ai", linkedMapOf("original" to wide))))), setOf(0))
+        try {
+            store.delete(a)
+            assertTrue(sample.exists())
+        } finally {
+            app.absentmotion.editor.EffectClipboard.copy(listOf(XmlNode("effect")), setOf(0))
+        }
     }
 
     @Test fun deleteRemovesOnlyAiFilesThatNoProjectOrTemplateUses() {
@@ -291,6 +352,19 @@ class ProjectStoreTest {
         assertEquals("three", store.list().single().title)
         store.thumbnailFile(id).delete()
         assertEquals(null, store.list().single().thumbnail)
+    }
+
+    @Test fun theListedSizeCountsTheProjectsKeptMedia() {
+        val root = tmp.newFolder()
+        val store = ProjectStore(root)
+        val id = store.create(scene())
+        val xml = root.resolve("projects/$id.xml").length()
+        assertEquals(xml, store.list().single().sizeBytes)
+        store.mediaDir(id).resolve("clips").mkdirs()
+        store.mediaDir(id).resolve("clips/a.mp4").writeBytes(ByteArray(5000))
+        store.mediaDir(id).resolve("b.png").writeBytes(ByteArray(300))
+        assertEquals(xml + 5300, store.list().single().sizeBytes)
+        assertEquals(xml + 5300, ProjectStore(root).list().single().sizeBytes)
     }
 
     @Test fun xmlWithoutAnElementIsRejected() {

@@ -1,6 +1,7 @@
 package app.absentmotion.ui.home
 
 import android.content.pm.PackageInstaller
+import app.absentmotion.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
+import java.util.Locale
 
 class UpdateFlowTest {
     private val release = Release("4.1.4", HOME_PAGE, ApkAsset("Schnitt-4.1.4-foss.apk", "$HOME_PAGE/releases/download/v4.1.4/Schnitt-4.1.4-foss.apk", 1000, "a".repeat(64), null))
@@ -41,6 +43,21 @@ class UpdateFlowTest {
         assertEquals(downloading.copy(done = 0), run(UpdateEvent.Start(release), UpdateEvent.Progress(-5)))
         assertEquals(UpdateStep.Idle, run(UpdateEvent.Start(release), UpdateEvent.Cancel, UpdateEvent.Progress(500)))
         assertEquals(UpdateStep.Idle, run(UpdateEvent.Start(release), UpdateEvent.Cancel, UpdateEvent.Downloaded))
+    }
+
+    @Test fun theNotificationShowsMegabytesAndDeterminateProgress() {
+        assertEquals("0", updateMegabytes(0, Locale.US))
+        assertEquals("1.5", updateMegabytes(3L shl 19, Locale.US))
+        assertEquals("1,5", updateMegabytes(3L shl 19, Locale.FRANCE))
+        assertEquals(0, updatePercent(10, 0))
+        assertEquals(0, updatePercent(-10, 1000))
+        assertEquals(33, updatePercent(333, 1000))
+        assertEquals(100, updatePercent(1100, 1000))
+    }
+
+    @Test fun theBackgroundHintDependsOnNotifications() {
+        assertEquals(R.string.update_background_hint, updateDownloadHint(canNotify = true))
+        assertEquals(R.string.update_foreground_hint, updateDownloadHint(canNotify = false))
     }
 
     @Test fun failuresCanBeRetriedOrClosed() {
@@ -71,7 +88,7 @@ class UpdateFlowTest {
         assertEquals(installing, reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_PENDING_USER_ACTION)))
         assertEquals(UpdateStep.Idle, reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_SUCCESS)))
         val notInstalled = reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED))
-        assertEquals(UpdateStep.NotInstalled(release, ready = true), notInstalled)
+        assertEquals(UpdateStep.NotInstalled(release), notInstalled)
         assertEquals(UpdateStep.Installing(release), reduce(notInstalled, UpdateEvent.Install))
         assertEquals(UpdateStep.Permission(release, false), reduce(notInstalled, UpdateEvent.NeedsPermission))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.Signature), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_CONFLICT)))
@@ -200,6 +217,13 @@ class UpdateFlowTest {
         assertEquals(UpdateStep.Idle, reduce(stopped, UpdateEvent.Cancel))
     }
 
+    @Test fun aRestoredFailureKeepsItsOriginalReason() {
+        val failure = UpdateFailure.Server(503)
+        val stopped = UpdateEvent.Stopped(release, failure)
+        assertEquals(UpdateStep.Failed(release, failure), run(stopped))
+        assertSame(downloading, reduce(downloading, stopped))
+    }
+
     @Test fun aReconnectIsShownUntilBytesMoveAgain() {
         val waiting = run(UpdateEvent.Start(release), UpdateEvent.Progress(300), UpdateEvent.Waiting)
         assertEquals(downloading.copy(done = 300, waiting = true), waiting)
@@ -271,7 +295,7 @@ class UpdateFlowTest {
             assertFalse(autoBlocker(maker, attempt(null, PackageInstaller.STATUS_FAILURE_ABORTED, verifierRefused), PackageInstaller.STATUS_FAILURE_ABORTED, verifierRefused))
         }
         val installing = UpdateStep.Installing(release)
-        assertEquals(UpdateStep.NotInstalled(release, ready = true), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = false)))
+        assertEquals(UpdateStep.NotInstalled(release), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = false)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.InstallFailed), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE, blocked = false)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.AutoBlocker), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, blocked = true)))
         assertEquals(UpdateStep.Failed(release, UpdateFailure.AutoBlocker), reduce(installing, UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE, blocked = true)))
@@ -305,7 +329,7 @@ class UpdateFlowTest {
         assertEquals(1, tryStarted(cancelledInTheApp, "4.1.3", "4.1.4").failed)
         val afterTwo = attempt(attempt(null, PackageInstaller.STATUS_FAILURE), PackageInstaller.STATUS_FAILURE)
         assertFalse(autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))
-        assertEquals(UpdateStep.NotInstalled(release, ready = true), reduce(UpdateStep.Installing(release), UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))))
+        assertEquals(UpdateStep.NotInstalled(release), reduce(UpdateStep.Installing(release), UpdateEvent.Answer(PackageInstaller.STATUS_FAILURE_ABORTED, autoBlocker("samsung", afterTwo, PackageInstaller.STATUS_FAILURE_ABORTED, userDeclined))))
     }
 
     @Test fun theCountStartsAgainAfterAnUpdateOrANewRelease() {

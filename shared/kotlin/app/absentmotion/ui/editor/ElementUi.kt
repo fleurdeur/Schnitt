@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +54,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
+import app.absentmotion.ui.home.DialogPill
 
 internal val PrecomposeOptions = listOf("dynamicResolution" to R.string.element_adaptive_resolution, "fixedResolution" to R.string.element_locked_resolution)
 internal val RetimingOptions = listOf(
@@ -72,7 +73,7 @@ private fun rememberStore(): ProjectStore {
 internal fun rememberSaveToMyElements(state: EditorState): (done: () -> Unit) -> Unit {
     val context = LocalContext.current
     val store = rememberStore()
-    val scope = rememberCoroutineScope()
+    val scope = LocalEditorScope.current
     return { done ->
         scope.launch {
             try {
@@ -89,6 +90,7 @@ internal fun rememberSaveToMyElements(state: EditorState): (done: () -> Unit) ->
 
 @Composable
 internal fun ElementPicker(state: EditorState, modifier: Modifier) {
+    val context = LocalContext.current
     val store = rememberStore()
     val scope = LocalEditorScope.current
     var items by remember { mutableStateOf<List<ProjectInfo>?>(null) }
@@ -110,7 +112,7 @@ internal fun ElementPicker(state: EditorState, modifier: Modifier) {
             shown.isEmpty() -> NoMatches(query, R.string.search_no_assets_or_projects, body)
             else -> LazyRow(body.padding(start = 8.5.dp), verticalAlignment = Alignment.CenterVertically) {
                 items(shown, key = { it.id }) { info -> ElementCard(info) {
-                    if (!state.addingMedia) scope.launch { state.addingMedia = true; try { state.addElement(store, info.id, link = info.isElement) } finally { state.addingMedia = false } }
+                    if (!state.addingMedia) scope.launch { state.addingMedia = true; try { state.addElement(store, info.id, link = info.isElement)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } } finally { state.addingMedia = false } }
                 } }
             }
         }
@@ -145,7 +147,7 @@ internal fun ElementProperties(state: EditorState, onBack: () -> Unit, modifier:
     }
     Column(modifier.background(Am.Panel)) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clickable(onClick = onBack), Alignment.Center) { Icon(ChromeIcons.Back, stringResource(R.string.topbar_back), Modifier.size(24.dp), tint = Am.OnDark) }
+            Box(Modifier.size(40.dp).clickable(onClick = onBack), Alignment.Center) { Icon(ChromeIcons.Back, stringResource(R.string.topbar_back), Modifier.size(24.dp), tint = Am.OnDark); HoldName(stringResource(R.string.topbar_back)) }
             Text(stringResource(R.string.asset_properties), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,20 +164,18 @@ internal fun ElementProperties(state: EditorState, onBack: () -> Unit, modifier:
         onDismissRequest = { missing = false },
         text = { Text(stringResource(R.string.this_asset_pointed_to_a_project)) },
         confirmButton = {
-            TextButton({
+            DialogPill(stringResource(R.string.rebuild_source_project)) {
                 missing = false
                 val nested = layer.nested
                 scope.launch {
                     val saved = withContext(Dispatchers.IO) { nested != null && runCatching { store.save(store.linkOf(link), nested) }.isSuccess }
                     Toast.makeText(context, context.getString(if (saved) R.string.element_saved_to_my_assets else R.string.element_save_failed), if (saved) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
                 }
-            }) { Text(stringResource(R.string.rebuild_source_project), color = Am.Accent) }
+            }
         },
         dismissButton = {
-            Row {
-                TextButton({ missing = false }) { Text(stringResource(R.string.cancel), color = Am.Accent) }
-                TextButton({ missing = false; unlink() }) { Text(stringResource(R.string.element_unlink), color = Am.Accent) }
-            }
+            DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { missing = false }
+            DialogPill(stringResource(R.string.element_unlink), primary = false, editor = true) { missing = false; unlink() }
         },
         containerColor = Am.Field, textContentColor = Am.OnDark,
     )

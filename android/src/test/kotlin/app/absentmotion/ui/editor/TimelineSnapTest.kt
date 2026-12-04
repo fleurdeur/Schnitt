@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import org.junit.Assert.assertEquals
@@ -48,16 +49,6 @@ class TimelineSnapTest {
         assertEquals(setOf(12, 75, 30, 60, 45, 0, 90, 27), all)
     }
 
-    @Test fun scrubbingSnapsToBookmarksAndFallsBackToTheNearestFrame() {
-        val scene = Scene.create("t", 1080, 1080, fps, 0).withBookmarks(listOf(1000, 2000))
-        val frames = TimelineMath.bookmarkFrames(scene)
-        assertEquals(setOf(30, 60), frames)
-        assertEquals(MoveTarget(30, 30), TimelineMath.scrubTarget(1010f, frames, fps, 20f, 90))
-        assertEquals(MoveTarget(32, null), TimelineMath.scrubTarget(1050f, frames, fps, 20f, 90))
-        assertEquals(MoveTarget(90, null), TimelineMath.scrubTarget(9000f, emptySet(), fps, 20f, 90))
-        assertEquals(MoveTarget(90, null), TimelineMath.scrubTarget(9000f, setOf(300), fps, 20f, 90))
-    }
-
     @Test fun edgesOffTheFrameGridSnapToTheFramesWhereTheClipAppearsAndDisappears() {
         val clip = XmlNode("shape", mapOf("id" to "2", "startTime" to "3482", "endTime" to "3981"))
         val scene = Scene.create("t", 1080, 1080, 60, 0).let { Scene(it.node.copy(children = it.node.children + clip)) }
@@ -65,5 +56,28 @@ class TimelineSnapTest {
         assertEquals(setOf(0, 209, 239), targets)
         assertEquals(scene.firstShownFrame(3482), 209)
         assertEquals(scene.lastShownFrame(3981), 238)
+    }
+
+    @Test fun scrubSnapsToNearbyBookmarksAndLeavesDistantFramesAlone() {
+        val clip = XmlNode("shape", mapOf("id" to "1", "startTime" to "0", "endTime" to "2999"))
+        val scene = Scene.create("t", 1080, 1080, fps, 0).add(Layer(clip)).withBookmarks(listOf(1000, 2512, 5000))
+        val marks = TimelineMath.bookmarkFrames(scene)
+        assertEquals(setOf(30, 75, 150), marks)
+        val zone = 8f / (100f / 1000f)
+        assertEquals(MoveTarget(30, 30), TimelineMath.scrubTarget(1040f, marks, fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(30, 30), TimelineMath.scrubTarget(920f, marks, fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(75, 75), TimelineMath.scrubTarget(2460f, marks, fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(33, null), TimelineMath.scrubTarget(1100f, marks, fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(15, null), TimelineMath.scrubTarget(500f, marks, fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(30, null), TimelineMath.scrubTarget(1000f, emptySet(), fps, zone, scene.lastFrame))
+        assertEquals(MoveTarget(90, null), TimelineMath.scrubTarget(3000f, setOf(150), fps, 5000f, scene.lastFrame))
+    }
+
+    @Test fun phonesScrubFreelyUnlessTheBookmarkSnapSettingIsOn() {
+        val clip = XmlNode("shape", mapOf("id" to "1", "startTime" to "0", "endTime" to "2999"))
+        val scene = Scene.create("t", 1080, 1080, fps, 0).add(Layer(clip)).withBookmarks(listOf(1000, 2512, 5000))
+        assertEquals(emptySet<Int>(), TimelineMath.scrubSnapTargets(scene, desk = false, enabled = false))
+        assertEquals(setOf(30, 75, 150), TimelineMath.scrubSnapTargets(scene, desk = false, enabled = true))
+        assertEquals(emptySet<Int>(), TimelineMath.scrubSnapTargets(scene, desk = true, enabled = true))
     }
 }

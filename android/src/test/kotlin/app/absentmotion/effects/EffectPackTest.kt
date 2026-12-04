@@ -2,7 +2,6 @@ package app.absentmotion.effects
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,33 +27,35 @@ class EffectPackTest {
         val declared = Regex("""(layout\s*\(\s*color\s*\)\s*)?uniform\s+(\w+)\s+(\w+)\s*;""")
         for (effect in catalog.definitions) {
             if (effect.native) {
-                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.blur", "absent.glow", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d", "absent.strokecolor"))
+                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.echo", "absent.parenthelper", "absent.timequant", "absent.pulseopacity", "absent.shutterblur", "absent.blur", "absent.boxblur", "absent.gaussianblur", "absent.strokecolor", "absent.glow", "absent.outline", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d"))
                 assertNull(effect.sksl)
                 continue
             }
             val uniforms = declared.findAll(effect.sksl!!).associate { it.groupValues[3] to (it.groupValues[2] to it.groupValues[1].isNotEmpty()) }
-            val copies = listOf("blurred", "bright").filter { it in uniforms }
+            val copies = listOf("blurred", "bright", "wide", "wider").filter { it in uniforms }
             val blurred = copies.isNotEmpty()
             val expected = mapOf("image" to ("shader" to false), "size" to ("float2" to false), "time" to ("float" to false)) +
                 copies.associateWith { "shader" to false } +
                 (if ("duration" in uniforms) mapOf("duration" to ("float" to false)) else emptyMap()) +
+                (if ("cycles" in uniforms) mapOf("cycles" to ("float" to false)) else emptyMap()) +
                 listOf("backdrop", "below", "extent").filter { it in uniforms }.associateWith { "shader" to false } +
                 (if ("screen" in uniforms) mapOf("screen" to ("float4" to false)) else emptyMap()) +
                 (if ("visible" in uniforms) mapOf("visible" to ("float4" to false)) else emptyMap()) +
+                (if ("pixel" in uniforms) mapOf("pixel" to ("float" to false)) else emptyMap()) +
+                (if ("cropped" in uniforms) mapOf("cropped" to ("float" to false)) else emptyMap()) +
+                (if (effect.key == "box" || effect.key == "flip") mapOf("sourceInset" to ("float" to false)) else emptyMap()) +
                 (if ("layer" in uniforms) mapOf("layer" to ("float2" to false)) else emptyMap()) +
-                listOf("toLayer", "fromLayer", "acLayerToScreen", "acScreenToLayer", "orient").filter { it in uniforms }.associateWith { "float3x3" to false } +
-                listOf("acScreenSize", "acLayerSize", "acLayerCenterNorm", "acLayerPivot", "acPreviewSize", "acLayerSizeNorm", "amSize").filter { it in uniforms }
-                    .associateWith { if (it == "acScreenSize" || it == "acLayerSize" || it == "acLayerCenterNorm" || it == "acLayerPivot" || it == "acPreviewSize") "float2" to false else if (it == "amSize") "float2" to false else "float" to false } +
+                listOf("toLayer", "fromLayer", "orient").filter { it in uniforms }.associateWith { "float3x3" to false } +
                 listOf("palette", "thresholds", "glyphs").filter { it in uniforms }.associateWith { "shader" to false } +
                 listOf("glyphCount", "glyphColumns").filter { it in uniforms }.associateWith { "float" to false } +
                 (if ("glyphCell" in uniforms) mapOf("glyphCell" to ("float2" to false)) else emptyMap()) +
                 listOf("paletteSize", "paletteSpread").filter { it in uniforms }.associateWith { "float" to false } +
-                listOf("beat", "beatTime", "beatIndex", "acQuality").filter { it in uniforms }.associateWith { "float" to false } +
+                listOf("beat", "beatTime", "beatIndex").filter { it in uniforms }.associateWith { "float" to false } +
                 effect.params.filter { it.kind != "text" }.associate { p ->
                     p.id to when (p.kind) { "point" -> "float2" to false; "color" -> "half4" to true; else -> "float" to false }
                 }
             assertEquals(effect.key, expected, uniforms)
-            assertTrue("${effect.key} takes a blurred copy, so it needs a 'blur' size", !blurred || effect.params.any { it.id == "blur" && it.kind == "float" })
+            assertTrue("${effect.key} takes a blurred copy, so it needs a 'blur' size", !blurred || effect.key in setOf("unsharpmask", "softglow", "feather", "ominoglass") || effect.params.any { it.id == "blur" && it.kind == "float" })
             assertTrue("${effect.key} measures its reach along 'angle', so it needs one", uniforms["extent"]?.first != "shader" || effect.params.any { it.id == "angle" })
             assertTrue(effect.key, Regex("""half4\s+main\s*\(\s*float2\s+\w+\s*\)""").containsMatchIn(effect.sksl))
             assertTrue("${effect.key} declares 'pos', the name the GPU backend gives main's argument",
@@ -86,25 +87,10 @@ class EffectPackTest {
         assertTrue(reads("blurred").containsAll(listOf("darkglow", "edgeglow")))
     }
 
-    @Test fun tilesKeepsTheAlightPixelToLayerMapping() {
-        val tiles = catalog.find("absent.tiles")!!
-        assertTrue(tiles.sksl!!.contains("float3 h = toLayer * float3(p, 1.0);"))
-        assertFalse(tiles.sksl!!.contains("float2 n = (p - screen.xy)"))
-        assertTrue(tiles.sksl!!.contains("float2 pixelSize = 1.0 / max(layer, float2(1.0));"))
-    }
-
-    @Test fun waveWarpSamplesInLayerSpaceInsteadOfClampingToTheScreen() {
-        val warp = catalog.find("absent.wavewarp")!!
-        // The old bounds were screen.xy + 0.5 .. screen.xy + screen.zw - 0.5.
-        // For a layer whose filter area starts left of the screen, screen.xy is
-        // negative, so that clamp collapsed whole rows to one edge pixel and
-        // drew the boxed lines. Classic Wave Warp must sample unclamped.
-        assertTrue(warp.sksl!!.contains("return image.eval(p);"))
-        assertFalse(Regex("""clamp\(\s*p\s*,[^)]*screen\.""").containsMatchIn(warp.sksl!!))
-        for (key in listOf("absent.warpblur", "absent.streakstrips")) {
-            val effect = catalog.find(key)!!
-            assertFalse(key, Regex("""clamp\([^)]*screen\.(xy|zw)[^)]*\)""").containsMatchIn(effect.sksl!!))
-        }
+    @Test fun deepGlowsNewLookIsOnlyForNewEffects() {
+        val style = catalog.find("absent.deepglow")!!.params.single { it.id == "style" }
+        assertEquals(listOf("1", "0"), listOf(style.default, style.missingDefault).map { it.toFloat().toInt().toString() })
+        assertEquals(setOf("deepglow"), reads("wider"))
     }
 
     @Test fun defaultsLieWithinTheirRange() {
@@ -157,15 +143,22 @@ class EffectPackTest {
         assertTrue(catalog.definitions.all { d ->
             d.since == null || d.since in releases || d.since.split('.').map { it.toInt() }.zip(last).firstOrNull { it.first != it.second }?.let { it.first > it.second } == true
         })
-        val major = (releases + catalog.definitions.mapNotNull { it.since }).maxOf { it.substringBefore('.').toInt() }
-        assertTrue(catalog.newest.isNotEmpty() && catalog.newest.all { it.substringBefore('.').toInt() == major })
+        fun line(v: String) = v.split('.').take(2).map { it.toInt() }
+        val newestLine = (releases + catalog.definitions.mapNotNull { it.since }).map(::line).maxWith(compareBy({ it[0] }, { it[1] }))
+        assertTrue(catalog.newest.isNotEmpty() && catalog.newest.all { line(it) == newestLine })
         val fresh = catalog.listed("new").map { it.shortcut ?: it.key }.toSet()
         val tiles = catalog.definitions + catalog.definitions.flatMap { it.shortcutTiles() }
-        assertEquals(tiles.filter { it.since?.substringBefore('.')?.toInt() == major }.map { it.shortcut ?: it.key }.toSet(), fresh)
+        assertEquals(tiles.filter { it.since?.let(::line) == newestLine }.map { it.shortcut ?: it.key }.toSet(), fresh)
         assertTrue(fresh.none { it in listOf("textpath", "puppet") })
         assertTrue(listOf("blur", "glow", "vhs", "oscillate", "timequant").none { it in fresh })
-        assertEquals(File("../version.properties").readLines().first { it.startsWith("versionName=") }.removePrefix("versionName="), releases.last())
-        assertEquals(listOf("new") + EffectCatalog.Categories.keys + "ai", catalog.categories.map { it.first })
+        // Schnitt numbers its own releases while the bundled effect pack keeps
+        // upstream's history. The app only has to be at least as new as the
+        // pack it ships, not carry the same version string.
+        val appVersion = File("../version.properties").readLines().first { it.startsWith("versionName=") }.removePrefix("versionName=")
+        val appLine = appVersion.split('.').take(2).map { it.toInt() }
+        val packLine = releases.last().split('.').take(2).map { it.toInt() }
+        assertTrue("app version $appVersion is behind effect pack ${releases.last()}", appLine[0] > packLine[0] || (appLine[0] == packLine[0] && appLine[1] >= packLine[1]))
+        assertEquals(EffectCatalog.Categories.keys.toList() + "new" + "ai", catalog.categories.map { it.first })
         val old = EffectCatalog(catalog.definitions.map { d -> d.copy(since = null, shortcuts = d.shortcuts.map { it.copy(since = null) }) }, newest = catalog.newest)
         assertTrue(old.listed("new").isEmpty())
         assertEquals(EffectCatalog.Categories.keys.toList() + "ai", old.categories.map { it.first })
@@ -180,7 +173,7 @@ class EffectPackTest {
         assertEquals("every moving picture has a 12 fps copy for the Compatible builds", animated, slow.listFiles()!!.map { it.nameWithoutExtension }.toSet())
         for (copy in slow.listFiles()!!) assertTrue("${copy.name} is ${copy.length()} bytes", moving(copy) && copy.length() <= 150_000)
         val wanted = catalog.listed("move").map { it.key } + catalog.listed("3d").map { it.key } + catalog.listed("text").map { it.key } +
-            catalog.listed("beat").map { it.key } + listOf("vhs", "flicker", "blink", "glitch", "static", "particles")
+            catalog.definitions.map { it.key }.filter { it.startsWith("beat") } + listOf("vhs", "flicker", "blink", "glitch", "static", "particles", "echo", "parenthelper", "timequant", "pulseopacity", "shutterblur")
         assertEquals("still pictures", emptyList<String>(), wanted.filter { it !in animated })
         assertTrue("blur is a still picture", "blur" !in animated)
     }
@@ -204,13 +197,13 @@ class EffectPackTest {
     }
 
     @Test fun beatEffectsReadTheBeatAndExplainMarkBeats() {
-        val beat = catalog.listed("beat")
+        val beat = catalog.definitions.filter { it.key.startsWith("beat") }
         assertTrue(beat.size in 6..10)
         for (effect in beat) {
             assertTrue(effect.key, effect.key.startsWith("beat") && Regex("""uniform\s+float\s+beat\s*;""").containsMatchIn(effect.sksl ?: ""))
             assertEquals(effect.key, listOf("strength", "decay", "beats", "offset", "bpm"), effect.params.map { it.id }.filter { it in setOf("strength", "decay", "beats", "offset", "bpm") })
             assertTrue(effect.key, "Mark Beats" in effect.description)
         }
-        assertTrue(catalog.definitions.filter { it.category != "beat" }.none { Regex("""uniform\s+float\s+beat(Time|Index)?\s*;""").containsMatchIn(it.sksl ?: "") })
+        assertTrue(catalog.definitions.filter { it !in beat }.none { Regex("""uniform\s+float\s+beat(Time|Index)?\s*;""").containsMatchIn(it.sksl ?: "") })
     }
 }

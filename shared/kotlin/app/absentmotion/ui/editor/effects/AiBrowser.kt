@@ -15,7 +15,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +34,12 @@ import app.absentmotion.ai.AiEnhance
 import app.absentmotion.ai.AiSmooth
 import app.absentmotion.ai.AiTools
 import app.absentmotion.ai.CutoutQuality
+import app.absentmotion.Feature
+import app.absentmotion.Risk
+import app.absentmotion.Tier
+import app.absentmotion.ai.AiNative
+import app.absentmotion.ui.RiskDialog
+import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ai.AiVerdict
 import app.absentmotion.ai.EnhanceMode
 import app.absentmotion.ai.aiEstimate
@@ -106,6 +111,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
+import app.absentmotion.ui.home.DialogPill
 
 @Composable
 internal fun AiBackdrop(modifier: Modifier, action: AiAction? = null) {
@@ -146,7 +153,16 @@ internal fun AiBackdrop(modifier: Modifier, action: AiAction? = null) {
                 drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.22f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.44f), style = stroke)
                 drawLine(Color.White.copy(alpha = 0.85f), Offset(cx + unit * 0.02f, cy - unit * 0.02f), Offset(cx + unit * 0.15f, cy - unit * 0.15f), unit * 0.025f, StrokeCap.Round)
             }
-            AiAction.Smooth, AiAction.Reverse, AiAction.Dfr, null -> Unit
+            AiAction.Remove -> {
+                drawCircle(Color.White.copy(alpha = 0.35f), unit * 0.1f, Offset(cx, cy - unit * 0.12f))
+                drawPath(Path().apply {
+                    moveTo(cx - unit * 0.22f, cy + unit * 0.22f)
+                    cubicTo(cx - unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy + unit * 0.22f)
+                    close()
+                }, Color.White.copy(alpha = 0.35f))
+                drawLine(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.26f, cy + unit * 0.26f), Offset(cx + unit * 0.26f, cy - unit * 0.26f), unit * 0.05f, StrokeCap.Round)
+            }
+            AiAction.Smooth, AiAction.Reverse, null -> Unit
         }
     }
 }
@@ -158,7 +174,10 @@ internal fun AiTile(action: AiAction, layer: Layer?, tools: AiTools) {
         val press = remember { MutableInteractionSource() }
         Column(Modifier.pressScale(press, TilePress).alpha(if (reason == null) 1f else 0.35f)
             .clickable(press, LocalIndication.current, enabled = reason == null && tools.running == null) { tools.apply(action) }, horizontalAlignment = Alignment.CenterHorizontally) {
-            AiBackdrop(Modifier.size(93.dp).clip(RoundedCornerShape(5.dp)), action)
+            Box {
+                AiBackdrop(Modifier.size(93.dp).clip(RoundedCornerShape(5.dp)), action)
+                if (action == AiAction.Enhance && !Tier.has(Feature.AiEnhance)) Icon(ExportIcons.Warning, null, Modifier.align(Alignment.TopEnd).padding(5.dp).size(16.dp), tint = Am.Warning)
+            }
             Text(stringResource(action.title), Modifier.fillMaxWidth().height(26.dp).padding(top = 4.dp), color = Am.OnDark, fontSize = 8.sp,
                 lineHeight = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
         }
@@ -169,7 +188,7 @@ internal fun AiTile(action: AiAction, layer: Layer?, tools: AiTools) {
 
 private const val PICK_SIDE = 640
 
-private suspend fun pickFrame(context: Context, uri: String, timeUs: Long): ImageBitmap? = withContext(Dispatchers.IO) {
+internal suspend fun pickFrame(context: Context, uri: String, timeUs: Long): ImageBitmap? = withContext(Dispatchers.IO) {
     val retriever = MediaMetadataRetriever()
     try {
         retriever.setDataSource(context, Uri.parse(openableUri(uri)))
@@ -183,7 +202,7 @@ private suspend fun pickFrame(context: Context, uri: String, timeUs: Long): Imag
     }
 }
 
-private suspend fun pickPicture(context: Context, uri: String, turn: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+internal suspend fun pickPicture(context: Context, uri: String, turn: Int): ImageBitmap? = withContext(Dispatchers.IO) {
     val picture = runCatching { decodePicture(context.contentResolver, Uri.parse(openableUri(uri)), PICK_SIDE) }.getOrNull() ?: return@withContext null
     if (Math.floorMod(turn, 360) == 0) return@withContext picture.asImageBitmap()
     runCatching {
@@ -192,7 +211,7 @@ private suspend fun pickPicture(context: Context, uri: String, turn: Int): Image
     }.getOrElse { picture.asImageBitmap() }
 }
 
-private fun fitted(picture: ImageBitmap, width: Float, height: Float): Rect {
+internal fun fitted(picture: ImageBitmap, width: Float, height: Float): Rect {
     val scale = minOf(width / picture.width, height / picture.height)
     val w = picture.width * scale
     val h = picture.height * scale
@@ -259,7 +278,7 @@ internal fun AiVideoDialog(tools: AiTools, scene: Scene) {
                 Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(36.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset)) {
                     for ((side, name) in MatteSides.zip(sizeNames)) {
                         val on = side == tools.videoSide
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(2.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Am.FieldHi else Color.Transparent)
+                        Box(Modifier.weight(1f).padding(2.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Am.FieldHi else Color.Transparent)
                             .clickable { tools.videoSide = side }, Alignment.Center) {
                             Text(stringResource(R.string.aibrowser_size_option, stringResource(name), side.toString()), color = if (on) Am.Accent else Am.OnDark, fontSize = 12.sp, maxLines = 1)
                         }
@@ -280,15 +299,17 @@ internal fun AiVideoDialog(tools: AiTools, scene: Scene) {
             }
         },
         confirmButton = {
-            TextButton({ tools.apply(AiAction.Video, confirmed = true) }, enabled = !tooLong && size != null) { Text(stringResource(R.string.start), color = Am.Accent) }
+            DialogPill(stringResource(R.string.start), enabled = !tooLong && size != null) { tools.apply(AiAction.Video, confirmed = true) }
         },
-        dismissButton = { TextButton({ tools.videoSetup = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.videoSetup = null } },
         containerColor = Am.Field)
 }
 
 @Composable
 internal fun AiNoiseDialog(tools: AiTools) {
     if (tools.noiseSetup == null) return
+    val context = LocalContext.current
+    val missing = if (app.absentmotion.ai.AiModel.revision >= 0 && app.absentmotion.ai.AiModel.Noise.installed(context)) 0L else app.absentmotion.ai.AiModel.Noise.bytes
     AlertDialog(onDismissRequest = { tools.noiseSetup = null },
         title = { Text(stringResource(AiAction.Noise.title), color = Am.OnDark) },
         text = {
@@ -307,10 +328,14 @@ internal fun AiNoiseDialog(tools: AiTools) {
                         }
                     }
                 }
+                Box(Modifier.padding(top = 8.dp)) {
+                    EdgeSlider(stringResource(R.string.audio_param_amount), tools.noiseAmount, 0..100) { tools.noiseAmount = it }
+                }
+                if (missing > 0) Text(stringResource(R.string.ai_download_once, formatBytes(missing)), color = Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
             }
         },
-        confirmButton = { TextButton({ tools.apply(AiAction.Noise, confirmed = true) }) { Text(stringResource(R.string.start), color = Am.Accent) } },
-        dismissButton = { TextButton({ tools.noiseSetup = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start)) { tools.apply(AiAction.Noise, confirmed = true) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.noiseSetup = null } },
         containerColor = Am.Field)
 }
 
@@ -323,7 +348,7 @@ internal fun AiCutoutDialog(tools: AiTools, scene: Scene) {
     val source = mark?.original ?: layer.node["fillImage"]
     val turn = (source?.let(scene::media) ?: mark?.media)?.orientation ?: 0
     val picture by produceState<ImageBitmap?>(null, source, turn) { value = source?.let { pickPicture(context, it, turn) } }
-    val asks = remember(layer.id) { CutoutChoice.of(context).asks(BestCutout.offered) }
+    val asks = remember(layer.id) { BestCutout.offered && (!BestCutout.kept || CutoutChoice.of(context).asks(true)) }
     AlertDialog(onDismissRequest = { tools.cutoutSetup = null },
         title = { Text(stringResource(R.string.ai_remove_background), color = Am.OnDark) },
         text = {
@@ -335,21 +360,23 @@ internal fun AiCutoutDialog(tools: AiTools, scene: Scene) {
                 if (asks) CutoutQualityChoice(tools, size)
             }
         },
-        confirmButton = { TextButton({ tools.apply(AiAction.Background, confirmed = true) }) { Text(stringResource(R.string.start), color = Am.Accent) } },
-        dismissButton = { TextButton({ tools.cutoutSetup = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(R.string.start)) { tools.apply(AiAction.Background, confirmed = true) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.cutoutSetup = null } },
         containerColor = Am.Field)
 }
 
 @Composable
 private fun CutoutQualityChoice(tools: AiTools, size: String) {
     Text(stringResource(R.string.settings_cutout_quality), Modifier.padding(top = 14.dp), color = Am.OnDark, fontSize = 14.sp)
-    Text(stringResource(R.string.cutout_question), Modifier.padding(top = 4.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
+    val risk = Tier.risk(Feature.BestCutout)
+    if (risk == null) Text(stringResource(R.string.cutout_question), Modifier.padding(top = 4.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
     Column(Modifier.padding(top = 8.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (quality in CutoutQuality.entries) {
             val on = quality == tools.cutoutQuality
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (on) Am.FieldHi else Am.PanelInset)
-                .selectable(on, role = Role.RadioButton) { tools.cutoutQuality = quality }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                .selectable(on, role = Role.RadioButton) { if (!on) tools.ask(risk.takeIf { quality == CutoutQuality.Best }) { tools.cutoutQuality = quality } }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
+                if (risk != null && quality == CutoutQuality.Best) Icon(ExportIcons.Warning, null, Modifier.padding(start = 8.dp).size(16.dp), tint = Am.Warning)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(stringResource(quality.title), color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
                     Text(stringResource(quality.hint, size), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
@@ -365,9 +392,10 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
     val context = LocalContext.current
     val media = layer.mediaFill?.uri?.let(scene::media)
     val options = tools.enhance
-    val fits = media != null && options.mode.fits(media.width, media.height)
-    val seconds = media?.let(layer::matteSeconds) ?: 0.0
-    val tooLong = seconds > MAX_MATTE_SECONDS
+    val image = layer.mediaFill?.video == false
+    val fits = media != null && if (image) app.absentmotion.ai.imageFits(media.width, media.height, options) else options.mode.fits(media.width, media.height)
+    val seconds = if (image) 0.0 else media?.let(layer::matteSeconds) ?: 0.0
+    val tooLong = !image && seconds > MAX_MATTE_SECONDS
     var help by remember { mutableStateOf<EnhanceMode?>(null) }
     var estimate by remember { mutableStateOf<String?>(null) }
     var cannot by remember { mutableStateOf(false) }
@@ -377,14 +405,21 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
         cannot = false
         if (media == null || !options.usesAi || !fits) return@LaunchedEffect
         val phone = AiDevice.phone(context)
-        val gmac = seconds * (media.fps ?: 30f) * options.gmacPerFrame(media.width, media.height)
-        aiEstimate(phone, gmac, AiDevice.measured(options.model, phone.usesGpu)).let { estimate = it.text; cannot = it.verdict == AiVerdict.Cannot }
-        AiDevice.benchmark(context, options.model)?.let { rate -> aiEstimate(phone, gmac, rate).let { estimate = it.text; cannot = it.verdict == AiVerdict.Cannot } }
+        val gmac = (if (image) 1.0 else seconds * (media.fps ?: 30f)) * options.gmacPerFrame(media.width, media.height)
+        aiEstimate(phone, gmac, AiDevice.measured(options.model, phone.usesGpu)).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot }
+        AiDevice.benchmark(context, options.model)?.let { rate -> aiEstimate(phone, gmac, rate).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot } }
     }
     AlertDialog(onDismissRequest = { tools.enhanceSetup = null },
         title = { Text(stringResource(R.string.ai_enhance), color = Am.OnDark) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Pills(listOf(false, true), options.cartoon, true, { stringResource(if (it) R.string.ai_enhance_anime else R.string.ai_enhance_realistic) }) { tools.enhance = options.copy(cartoon = it) }
+                Text(stringResource(if (options.cartoon) R.string.ai_enhance_anime_hint else R.string.ai_enhance_realistic_hint), Modifier.padding(top = 4.dp, bottom = 8.dp).heightIn(min = (40f * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
+                if (image && app.absentmotion.platform.PlatformFeatures.desktop) {
+                    Text(stringResource(R.string.ai_enhance_quality), color = Am.OnDark, fontSize = 14.sp)
+                    Pills(listOf(false, true), options.max, true, { stringResource(if (it) R.string.ai_enhance_max else R.string.ai_enhance_standard) }) { tools.enhance = options.copy(max = it) }
+                    Spacer(Modifier.height(8.dp))
+                }
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (mode in EnhanceMode.entries.filter { it != EnhanceMode.Faces || app.absentmotion.platform.PlatformFeatures.aiFaces }) {
                         val on = mode == options.mode
@@ -394,7 +429,7 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
                                 RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(stringResource(mode.title), color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
-                                    Text(stringResource(mode.hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
+                                    Text(stringResource(if (image) mode.imageHint else mode.hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
                                 Box(Modifier.size(32.dp).clip(CircleShape).clickable { help = if (help == mode) null else mode }, Alignment.Center) {
                                     Box(Modifier.size(20.dp).border(1.5.dp, Am.OnDark, CircleShape), Alignment.Center) {
@@ -402,34 +437,39 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
                                     }
                                 }
                             }
-                            if (help == mode) Text(stringResource(mode.help), Modifier.padding(top = 6.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (help == mode) Text(stringResource(if (image) mode.imageHelp else mode.help), Modifier.padding(top = 6.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 17.sp)
                         }
                     }
                 }
-                if (options.mode == EnhanceMode.Sharpen) EnhanceSwitch(stringResource(R.string.ai_enhance_quick), options.quick) { tools.enhance = options.copy(quick = it) }
-                if (options.usesAi && !options.lockedModel) {
-                    EnhanceSwitch(stringResource(R.string.ai_enhance_cartoon), options.cartoon) { tools.enhance = options.copy(cartoon = it) }
-                    if (!options.cartoon) EnhanceSwitch(stringResource(R.string.ai_enhance_grain), options.grain) { tools.enhance = options.copy(grain = it) }
+                if (!image) Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    if (options.mode == EnhanceMode.Sharpen) EnhanceSwitch(stringResource(R.string.ai_enhance_quick), options.quick) { tools.enhance = options.copy(quick = it) }
+                }
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    if (options.usesAi && !options.cartoon && !options.max) EnhanceSwitch(stringResource(R.string.ai_enhance_grain), options.grain) { tools.enhance = options.copy(grain = it) }
                 }
                 val note = when {
                     !options.usesAi -> stringResource(R.string.ai_enhance_quick_note)
                     media == null -> stringResource(R.string.aibrowser_no_size)
                     tooLong -> pluralStringResource(R.plurals.aibrowser_too_long, MAX_MATTE_SECONDS / 60, (MAX_MATTE_SECONDS / 60).toString())
-                    !fits -> AiEnhance.capText(options.mode)
-                    else -> listOfNotNull(estimate ?: stringResource(R.string.ai_checking_phone),
+                    !fits -> if (image) AiEnhance.imageCapText(options) else AiEnhance.capText(options.mode)
+                    else -> listOfNotNull(estimate ?: stringResource(if (image) R.string.ai_checking_device else R.string.ai_checking_phone),
                         if (missing > 0) stringResource(R.string.ai_download_once, formatBytes(missing)) else null).joinToString("\n")
                 }
-                Text(note, Modifier.padding(top = 12.dp).heightIn(min = 40.dp), color = if (!fits || tooLong || cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                Row(Modifier.padding(top = 12.dp).heightIn(min = 40.dp)) {
+                    if (options.usesAi && fits && !tooLong && cannot) Icon(ExportIcons.Warning, null, Modifier.padding(end = 6.dp).size(16.dp), tint = Am.Warning)
+                    Text(note, color = if (!fits || tooLong || cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                }
             }
         },
         confirmButton = {
-            TextButton({
-                if (options.usesAi) tools.apply(AiAction.Enhance, confirmed = true) else { tools.enhanceSetup = null; onQuickSharpen() }
-            }, enabled = !options.usesAi || (fits && !tooLong && !cannot)) {
-                Text(stringResource(if (options.usesAi && missing > 0) R.string.ai_download_and_start else R.string.start), color = Am.Accent)
+            DialogPill(
+                stringResource(if (options.usesAi && missing > 0) R.string.ai_download_and_start else R.string.start),
+                enabled = !options.usesAi || (fits && !tooLong && (!cannot || AiNative.loaded)),
+            ) {
+                if (options.usesAi) tools.apply(AiAction.Enhance, confirmed = true, struggles = cannot) else { tools.enhanceSetup = null; onQuickSharpen() }
             }
         },
-        dismissButton = { TextButton({ tools.enhanceSetup = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.enhanceSetup = null } },
         containerColor = Am.Field)
 }
 
@@ -443,6 +483,7 @@ private fun EnhanceSwitch(label: String, on: Boolean, onChange: (Boolean) -> Uni
 
 @Composable
 internal fun AiProgressDialog(tools: AiTools) {
+    RiskDialog(tools.risk, Am.OnDark, Am.Warning, Am.Field) { tools.risk = null; it?.proceed?.invoke() }
     if (tools.message.isEmpty()) return
     val action = tools.running
     app.absentmotion.ui.theme.ThemeFade.Hold(action != null)
@@ -454,7 +495,7 @@ internal fun AiProgressDialog(tools: AiTools) {
         text = {
             Column(if (action != null) Modifier.keepScreenOn() else Modifier) {
                 Text(tools.message, color = Am.OnDark, fontSize = 14.sp)
-                if (action == null && tools.retry != null) TextButton({ reporting = true }) { Text(stringResource(R.string.report_button), color = Am.Accent) }
+                if (action == null && tools.retry != null) DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false, editor = true) { reporting = true }
                 if (action != null) {
                     Spacer(Modifier.height(16.dp))
                     LinearProgressIndicator(progress = { tools.progress }, Modifier.fillMaxWidth(), color = Am.Accent)
@@ -462,11 +503,11 @@ internal fun AiProgressDialog(tools: AiTools) {
             }
         },
         confirmButton = {
-            TextButton({ if (action != null) tools.cancel() else tools.retry?.let(tools::apply) ?: tools.dismiss() }) {
-                Text(stringResource(if (action != null) R.string.cancel else if (tools.retry != null) R.string.aibrowser_retry else R.string.ok), color = Am.Accent)
+            DialogPill(stringResource(if (action != null) R.string.cancel else if (tools.retry != null) R.string.aibrowser_retry else R.string.ok), primary = action == null, editor = true) {
+                if (action != null) tools.cancel() else tools.retry?.let(tools::apply) ?: tools.dismiss()
             }
         },
-        dismissButton = { if (action == null && tools.retry != null) TextButton(tools::dismiss) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        dismissButton = { if (action == null && tools.retry != null) DialogPill(stringResource(R.string.cancel), primary = false, editor = true, onClick = tools::dismiss) },
         containerColor = Am.Field)
 }
 
@@ -491,6 +532,7 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
                 Text(stringResource(AiAction.Smooth.title), color = Am.OnDark)
                 Box(Modifier.size(36.dp).clickable { help = true }, Alignment.Center) {
                     Icon(app.absentmotion.ui.export.ExportIcons.Help, stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)), Modifier.size(20.dp), tint = Am.Caption)
+                    HoldName(stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)))
                 }
             }
         },
@@ -499,9 +541,10 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
                 Text(stringResource(R.string.smooth_intro), color = Am.OnDark, fontSize = 14.sp)
                 Text(stringResource(R.string.smooth_method), Modifier.padding(top = 12.dp), color = Am.Caption, fontSize = 12.sp)
                 Pills(FrameInterpolation.entries, s.method, true, { stringResource(it.label) },
-                    locked = { it == FrameInterpolation.Ai && !app.absentmotion.Tier.has(app.absentmotion.Feature.AiSmooth) }) { tools.smoothing = s.copy(method = it) }
+                    risk = { Tier.risk(Feature.AiSmooth).takeIf { _ -> it == FrameInterpolation.Ai } ?: Tier.risk(Feature.FlowHigh).takeIf { _ -> it == FrameInterpolation.Flow && s.level == SmoothLevel.High } },
+                    ask = tools::ask) { tools.smoothing = s.copy(method = it) }
                 Pills(SmoothLevel.entries, s.level, s.method != FrameInterpolation.Off, { stringResource(it.label) },
-                    locked = { s.method == FrameInterpolation.Flow && it == SmoothLevel.High && !app.absentmotion.Tier.has(app.absentmotion.Feature.FlowHigh) }) { tools.smoothing = s.copy(level = it) }
+                    risk = { Tier.risk(Feature.FlowHigh).takeIf { _ -> s.method == FrameInterpolation.Flow && it == SmoothLevel.High } }, ask = tools::ask) { tools.smoothing = s.copy(level = it) }
                 Text(stringResource(R.string.export_motion_blur), Modifier.padding(top = 12.dp), color = Am.Caption, fontSize = 12.sp)
                 Pills(MotionBlur.entries, s.blur, true, { stringResource(it.label) }) { tools.smoothing = s.copy(blur = it) }
                 Text(
@@ -515,35 +558,36 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
                     },
                     Modifier.padding(top = 12.dp).height(54.dp), color = if (plan == null || tooLong) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp,
                 )
-                if (ai && plan != null && !tooLong) Text(app.absentmotion.ui.export.aiSmoothNote(estimate, s.level, clip = true), Modifier.padding(top = 4.dp),
-                    color = if (cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                if (ai && plan != null && !tooLong) Row(Modifier.padding(top = 4.dp)) {
+                    if (cannot) Icon(ExportIcons.Warning, null, Modifier.padding(end = 6.dp).size(16.dp), tint = Am.Warning)
+                    Text(app.absentmotion.ui.export.aiSmoothNote(estimate, s.level, clip = true), color = if (cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                }
             }
         },
         confirmButton = {
-            TextButton({ tools.apply(AiAction.Smooth, confirmed = true) }, enabled = plan != null && !tooLong && !cannot) {
-                Text(stringResource(if (download) R.string.ai_download_and_start else R.string.start), color = Am.Accent)
+            DialogPill(stringResource(if (download) R.string.ai_download_and_start else R.string.start), enabled = plan != null && !tooLong && (!cannot || AiNative.loaded)) {
+                tools.apply(AiAction.Smooth, confirmed = true, struggles = cannot)
             }
         },
-        dismissButton = { TextButton({ tools.smoothSetup = null }) { Text(stringResource(R.string.cancel), color = Am.Accent) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.smoothSetup = null } },
         containerColor = Am.Field)
     if (help) AlertDialog(onDismissRequest = { help = false },
         title = { Text(stringResource(R.string.export_interpolation), color = Am.OnDark) },
         text = { SmoothingHelp(Am.OnDark, Modifier.heightIn(max = 420.dp)) },
-        confirmButton = { TextButton({ help = false }) { Text(stringResource(R.string.ok), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(R.string.ok)) { help = false } },
         containerColor = Am.Field)
 }
 
 @Composable
-private fun <T> Pills(options: List<T>, selected: T, enabled: Boolean, label: @Composable (T) -> String, locked: (T) -> Boolean = { false }, onPick: (T) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val needs = stringResource(R.string.tier_needs_latest)
-    Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(36.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset)) {
+internal fun <T> Pills(options: List<T>, selected: T, enabled: Boolean, label: @Composable (T) -> String, risk: (T) -> Risk? = { null },
+                      ask: (Risk?, () -> Unit) -> Unit = { _, go -> go() }, onPick: (T) -> Unit) {
+    Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 36.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset)) {
         for (option in options) {
             val on = option == selected
-            Box(Modifier.weight(1f).fillMaxHeight().padding(2.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Am.FieldHi else Color.Transparent)
-                .clickable(enabled = enabled) { if (locked(option)) android.widget.Toast.makeText(context, needs, android.widget.Toast.LENGTH_SHORT).show() else onPick(option) }, Alignment.Center) {
-                Row(Modifier.alpha(if (locked(option)) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
-                    if (locked(option)) Icon(app.absentmotion.ui.export.ExportIcons.Lock, null, Modifier.size(12.dp), tint = Am.OnDark)
+            Box(Modifier.weight(1f).padding(2.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Am.FieldHi else Color.Transparent)
+                .clickable(enabled = enabled) { if (!on) ask(risk(option)) { onPick(option) } }, Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (risk(option) != null) Icon(ExportIcons.Warning, null, Modifier.padding(end = 3.dp).size(12.dp), tint = Am.Warning)
                     Text(label(option), color = if (on) Am.Accent else Am.OnDark, fontSize = 12.sp, lineHeight = 13.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }

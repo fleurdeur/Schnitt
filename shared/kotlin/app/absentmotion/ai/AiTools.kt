@@ -1,7 +1,13 @@
 package app.absentmotion.ai
 
 import androidx.annotation.StringRes
+import app.absentmotion.Feature
 import app.absentmotion.R
+import app.absentmotion.Risk
+import app.absentmotion.RiskAsk
+import app.absentmotion.Tier
+import app.absentmotion.Unlock
+import app.absentmotion.export.SmoothLevel
 import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
@@ -33,23 +39,39 @@ import kotlin.math.sqrt
 
 enum class AiAction(@StringRes val title: Int) {
     Background(R.string.ai_remove_background), Noise(R.string.ai_reduce_noise), Video(R.string.ai_remove_background_video), Smooth(R.string.smooth_clip),
-    Enhance(R.string.ai_enhance), Reverse(R.string.speed_reverse), Dfr(R.string.ai_dfr);
+    Enhance(R.string.ai_enhance), Reverse(R.string.speed_reverse), Remove(R.string.ai_remove_object);
 
     val offered: Boolean get() = when (this) {
         Noise -> true
         Enhance -> true
+        Remove -> true
         Video -> BackgroundRemoval.AVAILABLE
         Background -> BackgroundRemoval.AVAILABLE
-        Smooth, Reverse, Dfr -> false
+        Smooth, Reverse -> false
     }
 
     fun unavailable(layer: Layer?): UiText? = when (this) {
-        Background -> if (layer?.mediaFill?.video == false) null else txt(R.string.ai_select_image_layer)
+        Background -> when {
+            layer?.mediaFill?.video != false -> txt(R.string.ai_select_image_layer)
+            layer.aiBuried(AiKind.Background) -> txt(R.string.ai_undo_newer_first)
+            else -> null
+        }
         Noise -> if (layer?.kind == "audio") null else txt(R.string.ai_select_audio_layer)
-        Enhance -> app.absentmotion.Tier.reason(app.absentmotion.Feature.AiEnhance) ?: videoReason(layer, AiKind.Enhance)
+        Enhance -> when {
+            layer?.mediaFill == null -> txt(R.string.ai_select_media_layer)
+            layer.aiBuried(AiKind.Enhance) -> txt(R.string.ai_undo_newer_first)
+            else -> null
+        }
+        Remove -> when {
+            layer?.mediaFill == null -> txt(R.string.ai_select_media_layer)
+            layer.aiBuried(AiKind.Remove) -> txt(R.string.ai_undo_newer_first)
+            else -> null
+        }
         Smooth -> videoReason(layer, AiKind.Smooth)
-        Reverse -> videoReason(layer, null) ?: if (layer?.aiMarks.orEmpty().any { it.kind == AiKind.Smooth || it.kind == AiKind.Enhance }) txt(R.string.speed_reverse_remove_ai) else null
-        Dfr -> videoReason(layer, AiKind.Dfr)
+        Reverse -> videoReason(layer, null) ?: layer?.aiMarks.orEmpty().let { marks ->
+            if (marks.any { it.kind == AiKind.Smooth || it.kind == AiKind.Enhance }) txt(R.string.speed_reverse_remove_ai)
+            else if (marks.any { it.kind == AiKind.Remove }) txt(R.string.speed_reverse_remove_object) else null
+        }
         Video -> videoReason(layer, null) ?: if (layer?.shape.isNullOrEmpty()) txt(R.string.ai_select_video_layer) else null
     }
 
@@ -77,6 +99,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
     var videoSetup by mutableStateOf<Layer?>(null)
     var noiseSetup by mutableStateOf<Layer?>(null)
     var noiseSource by mutableStateOf(NoiseSource.Voice)
+    var noiseAmount by mutableIntStateOf(100)
     var smoothSetup by mutableStateOf<Layer?>(null)
     var smoothing by mutableStateOf(Smoothing(FrameInterpolation.Flow))
     var videoSide by mutableIntStateOf(MatteSides[1])
@@ -84,9 +107,28 @@ class AiTools(private val context: Context, private val state: EditorState, priv
     var enhance by mutableStateOf(EnhanceOptions())
     var cutoutSetup by mutableStateOf<Layer?>(null)
     var cutoutQuality by mutableStateOf(CutoutQuality.Standard)
+    var removeSetup by mutableStateOf<Layer?>(null)
+    var removeQuality by mutableStateOf(RemoveQuality.Light)
+    internal var removal by mutableStateOf(RemoveSelection())
     internal var subject by mutableStateOf<List<Tap>>(emptyList())
     internal var edge by mutableStateOf(MatteEdge())
     private var job: Job? = null
+    private val unlock = Unlock()
+    var risk by mutableStateOf<RiskAsk?>(null)
+
+    fun ask(risk: Risk?, go: () -> Unit) {
+        if (risk == null) go() else this.risk = RiskAsk(listOf(risk)) { unlock.confirm(listOf(risk, struggle)); go() }
+    }
+
+    private val struggle = Risk(AiVerdict.Cannot, txt(R.string.ai_phone_cannot))
+
+    private fun risks(action: AiAction, confirmed: Boolean, struggles: Boolean): List<Risk> = listOfNotNull(
+        Tier.risk(Feature.AiEnhance).takeIf { action == AiAction.Enhance },
+        Tier.risk(Feature.AiSmooth).takeIf { confirmed && action == AiAction.Smooth && smoothing.method == FrameInterpolation.Ai },
+        Tier.risk(Feature.FlowHigh).takeIf { confirmed && action == AiAction.Smooth && smoothing.method == FrameInterpolation.Flow && smoothing.level == SmoothLevel.High },
+        Tier.risk(Feature.BestCutout).takeIf { confirmed && action == AiAction.Background && cutoutSetup != null && BestCutout.offered && cutoutQuality == CutoutQuality.Best },
+        struggle.takeIf { struggles },
+    )
 
     private suspend fun <T> holdingPreview(action: AiAction, block: suspend () -> T): T =
         if (action == AiAction.Noise || action == AiAction.Background) block() else holdingVideo(state.engine::holdVideo, state.engine::releaseVideo, block)
@@ -94,11 +136,16 @@ class AiTools(private val context: Context, private val state: EditorState, priv
     fun cancel() { job?.cancel(); message = AppText.get(R.string.ai_cancelling) }
     fun dismiss() { message = ""; retry = null }
 
-    fun apply(action: AiAction, confirmed: Boolean = false, target: Long? = null) {
+    fun apply(action: AiAction, confirmed: Boolean = false, target: Long? = null, struggles: Boolean = false) {
         if (running != null) return
         val layer = (target ?: state.selectedId)?.let(state.scene::layer)
         action.unavailable(layer)?.let { message = AppText.get(it); return }
         layer ?: return
+        val risks = risks(action, confirmed, struggles)
+        unlock.pending(risks).takeIf { it.isNotEmpty() }?.let { open ->
+            risk = RiskAsk(open) { unlock.confirm(open + struggle); apply(action, confirmed, target, struggles) }
+            return
+        }
         if (action == AiAction.Reverse && layer.reverseMark != null) {
             dismiss()
             state.playing = false
@@ -118,12 +165,20 @@ class AiTools(private val context: Context, private val state: EditorState, priv
         }
         if (action == AiAction.Smooth && !confirmed) {
             dismiss()
+            if (risks(action, true, false).isNotEmpty()) smoothing = smoothing.copy(method = FrameInterpolation.Flow, level = SmoothLevel.Medium)
             smoothSetup = layer
             return
         }
         if (action == AiAction.Enhance && !confirmed) {
             dismiss()
+            enhance = EnhanceOptions(max = !layer.mediaFill!!.video && app.absentmotion.platform.PlatformFeatures.desktop)
             enhanceSetup = layer
+            return
+        }
+        if (action == AiAction.Remove && !confirmed) {
+            if (retry != action) removal = RemoveSelection()
+            dismiss()
+            removeSetup = layer
             return
         }
         if (action == AiAction.Background && !confirmed) {
@@ -133,38 +188,72 @@ class AiTools(private val context: Context, private val state: EditorState, priv
             cutoutSetup = layer
             return
         }
-        if (action == AiAction.Background && cutoutSetup != null && CutoutChoice.of(context).asks(BestCutout.offered)) CutoutChoice.of(context).choose(cutoutQuality)
+        if (action == AiAction.Background && cutoutSetup != null && CutoutChoice.of(context).asks(BestCutout.kept)) CutoutChoice.of(context).choose(cutoutQuality)
+        val quality = if (BestCutout.kept) CutoutChoice.of(context).quality(true) else cutoutQuality.takeIf { BestCutout.offered && cutoutSetup != null } ?: CutoutQuality.Standard
+        unlock.spend()
         cutoutSetup = null
         videoSetup = null
         noiseSetup = null
         smoothSetup = null
         enhanceSetup = null
+        removeSetup = null
         state.playing = false
         running = action; last = action; progress = 0f; message = AppText.get(R.string.ai_preparing); retry = null
         job = scope.launch {
             var result: AiMedia? = null
             var committed = false
             var fallback: Int? = null
-            var dfrRemoved = 0
-            var dfrTotal = 0
-            try { CrashLogs.during("running AI ${action.name.lowercase()}") { holdingPreview(action) {
+            try { CrashLogs.during("running AI ${action.name.lowercase()}") { Tier.unlocking(risks.mapNotNull { it.key as? Feature }) { holdingPreview(action) {
                 val report: AiProgress = { fraction, text ->
                     withContext(Dispatchers.Main) { progress = fraction.coerceIn(0f, 1f); message = text }
                 }
                 if (action == AiAction.Enhance) {
-                    val options = enhance
+                    val options = enhance.forPlatform(layer.mediaFill?.video == false, app.absentmotion.platform.PlatformFeatures.desktop)
                     val media = checkNotNull(state.scene.media(layer.mediaFill!!.uri)) { AppText.get(R.string.ai_video_missing) }
                     for (model in options.models) if (!model.installed(context)) {
                         report(0f, AppText.get(R.string.ai_downloading_model))
                         model.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
                     }
-                    val output = withContext(Dispatchers.IO) { AiEnhance.run(context, layer, media, options, report).also { result = it } }
+                    val image = !layer.mediaFill!!.video
+                    val output = withContext(Dispatchers.IO) {
+                        (if (image) AiEnhance.image(context, layer.mediaFill!!.uri, media, options, report) else AiEnhance.run(context, layer, media, options, report)).also { result = it }
+                    }
                     ensureActive()
                     check(state.scene.layer(layer.id) == layer) { AppText.get(R.string.ai_layer_changed) }
                     state.edit { scene ->
                         scene.update(layer.id) {
-                            it.copy(node = it.node.with(AiKind.Enhance.attribute!!, output.declaration.uri))
-                                .withAiMark(AiKind.Enhance, it.node[AiKind.Enhance.attribute], output.declaration.uri, options.xml, media)
+                            val attribute = if (image) "fillImage" else "fillVideo"
+                            it.copy(node = it.node.with(attribute, output.declaration.uri))
+                                .withAiMark(AiKind.Enhance, it.node[attribute], output.declaration.uri, options.xml, media, extra = if (image) mapOf("attribute" to attribute) else emptyMap())
+                        }.withMedia(output.declaration)
+                    }
+                    if (image) {
+                        val prior = layer.aiMarks.firstOrNull { it.kind == AiKind.Enhance }
+                        state.enhanceCompare = app.absentmotion.ui.editor.effects.CompareImages(prior?.original ?: media.uri, output.declaration.uri,
+                            prior?.media?.orientation ?: media.orientation, output.declaration.orientation)
+                    }
+                } else if (action == AiAction.Remove) {
+                    val image = !layer.mediaFill!!.video
+                    val media = checkNotNull(state.scene.media(layer.mediaFill!!.uri)) { AppText.get(R.string.ai_video_missing) }
+                    val quality = removeQuality
+                    val selection = removal
+                    check(!selection.empty) { AppText.get(R.string.remove_nothing) }
+                    if (!quality.model.installed(context)) {
+                        report(0f, AppText.get(R.string.ai_downloading_model))
+                        quality.model.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                    }
+                    val limit = strongSide(aiRam(context), app.absentmotion.platform.PlatformFeatures.desktop)
+                    val output = withContext(Dispatchers.IO) {
+                        (if (image) ObjectRemoval.picture(context, layer.mediaFill!!.uri, media, selection, quality, limit, report)
+                            else ObjectRemoval.video(context, layer, media, selection, quality, limit, report)).also { result = it }
+                    }
+                    ensureActive()
+                    check(state.scene.layer(layer.id) == layer) { AppText.get(R.string.ai_layer_changed) }
+                    state.edit { scene ->
+                        scene.update(layer.id) {
+                            val attribute = if (image) "fillImage" else "fillVideo"
+                            it.copy(node = it.node.with(attribute, output.declaration.uri))
+                                .withAiMark(AiKind.Remove, it.node[attribute], output.declaration.uri, quality.name.lowercase(), media, extra = if (image) mapOf("attribute" to attribute) else emptyMap())
                         }.withMedia(output.declaration)
                     }
                 } else if (action == AiAction.Video) {
@@ -205,19 +294,6 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     state.edit { scene ->
                         scene.update(layer.id) { it.reversedTo(output.media.declaration.uri, output.mirrorUs, media) }.withMedia(output.media.declaration)
                     }
-                } else if (action == AiAction.Dfr) {
-                    val media = checkNotNull(state.scene.media(layer.mediaFill!!.uri)) { AppText.get(R.string.ai_video_missing) }
-                    val output = withContext(Dispatchers.IO) { DeadFrameRemover.run(context, layer, media, report).also { result = it.media } }
-                    dfrRemoved = output.removed
-                    dfrTotal = output.total
-                    ensureActive()
-                    check(state.scene.layer(layer.id) == layer) { AppText.get(R.string.ai_layer_changed) }
-                    state.edit { scene ->
-                        scene.update(layer.id) {
-                            it.copy(node = it.node.with(AiKind.Dfr.attribute!!, output.media.declaration.uri))
-                                .withAiMark(AiKind.Dfr, it.node[AiKind.Dfr.attribute], output.media.declaration.uri, media = media)
-                        }.withMedia(output.media.declaration)
-                    }
                 } else {
                     val mark = layer.backgroundMark?.takeIf { action == AiAction.Background }
                     val source = if (action == AiAction.Noise) layer.node["src"]!! else mark?.original ?: layer.node["fillImage"]!!
@@ -228,7 +304,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                         result = when (action) {
                             AiAction.Background -> {
                                 val limit = state.engine.maxPictureSize()
-                                bestOrStandard(CutoutChoice.of(context).quality(BestCutout.offered),
+                                bestOrStandard(quality,
                                     install = {
                                         if (!AiModel.Cutout.installed(context)) report(0f, AppText.get(R.string.ai_downloading_model))
                                         BestCutout.install(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
@@ -237,7 +313,22 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                     standard = { BackgroundRemoval.run(context, source, original, limit, cutout, report) },
                                 ).also { note = it.note }.value
                             }
-                            else -> NoiseReduction.run(context, source, noiseSource, report)
+                            else -> {
+                                val model = try {
+                                    if (!AiModel.Noise.installed(context)) {
+                                        report(0f, AppText.get(R.string.ai_downloading_model))
+                                        AiModel.Noise.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                                    }
+                                    AiModel.Noise.verify(context)
+                                    AiModel.Noise.file(context, NOISE_MODEL)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    note = R.string.ai_noise_fallback_download
+                                    null
+                                }
+                                NoiseReduction.run(context, source, noiseSource, noiseAmount / 100.0, model, report)
+                            }
                         }
                     }
                     ensureActive()
@@ -255,16 +346,12 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     fallback = note
                 }
                 committed = true
-                message = when {
-                    action == AiAction.Dfr -> AppText.get(R.string.ai_dfr_frames, dfrRemoved.toString(), dfrTotal.toString())
-                    fallback != null -> AppText.get(fallback!!)
-                    else -> ""
-                }
+                message = fallback?.let { AppText.get(it) } ?: ""
                 if (fallback == null && action != AiAction.Reverse && state.panel != EditorPanel.Speed) {
                     state.panel = EditorPanel.Tools
                     state.effectBrowserOpen = false
                 }
-            } } } catch (_: CancellationException) {
+            } } } } catch (_: CancellationException) {
                 message = AppText.get(R.string.ai_cancelled)
             } catch (e: ModelNotReady) {
                 message = e.message ?: AppText.get(R.string.ai_model_not_ready_default); retry = action
@@ -275,7 +362,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
             } catch (_: LinkageError) {
                 message = AppText.get(when (action) {
                     AiAction.Noise -> R.string.ai_noise_unavailable
-                    AiAction.Enhance -> R.string.ai_runtime_unavailable
+                    AiAction.Enhance, AiAction.Remove -> R.string.ai_runtime_unavailable
                     else -> R.string.ai_background_unavailable
                 })
             } finally {

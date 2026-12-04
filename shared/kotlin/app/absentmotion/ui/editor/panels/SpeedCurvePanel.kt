@@ -73,9 +73,7 @@ import app.absentmotion.model.CURVE_FASTEST
 import app.absentmotion.model.CURVE_MOST_POINTS
 import app.absentmotion.model.CURVE_SLOWEST
 import app.absentmotion.model.CurvePoint
-import app.absentmotion.model.FASTEST_SPEED
 import app.absentmotion.model.Layer
-import app.absentmotion.model.SLOWEST_SPEED
 import app.absentmotion.model.SpeedRamp
 import app.absentmotion.model.VideoTiming
 import app.absentmotion.model.curve
@@ -101,6 +99,7 @@ import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.animatedColor
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import app.absentmotion.ui.HoldName
 
 private val Flat = flatCurve(1f)
 private const val SNAP_DP = 3f
@@ -171,6 +170,7 @@ internal fun SpeedCurveEditor(state: EditorState, layer: Layer, ai: AiTools, bas
         Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp, 30.dp).clip(PanelShape).clickable(role = Role.Button, onClick = close), Alignment.Center) {
                 PanelIcon(PanelIcons.Back, Am.OnDark, size = 20.dp, description = stringResource(R.string.topbar_back))
+                HoldName(stringResource(R.string.topbar_back))
             }
             Text(stringResource(points.ramp()?.label ?: R.string.speed_curve_custom), Modifier.padding(start = 2.dp).width(84.dp), color = Am.OnDark,
                 fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -185,7 +185,7 @@ internal fun SpeedCurveEditor(state: EditorState, layer: Layer, ai: AiTools, bas
             drop = { result -> if (result != stored) state.applySpeedCurve(result); dragged = null })
         Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             SpeedValue(chosen?.let { points[it].speed } ?: points.speedAt(playhead ?: 0f), Modifier.width(84.dp).fillMaxHeight(), chosen?.let { i ->
-                { state.askNumber(speedLabel, points[i].speed, "x", SLOWEST_SPEED, FASTEST_SPEED) { v -> state.applySpeedCurve(points.moved(i, points[i].u, steppedSpeed(v))) } }
+                { state.askNumber(speedLabel, points[i].speed, "x", CURVE_SLOWEST, CURVE_FASTEST) { v -> if (v != points[i].speed) state.applySpeedCurve(points.moved(i, points[i].u, steppedSpeed(v).coerceIn(CURVE_SLOWEST, CURVE_FASTEST))) } }
             })
             if (chosen != null) RampChip(stringResource(R.string.speed_curve_delete_point), chosen in 1 until points.lastIndex, modifier = Modifier.weight(1f)) {
                 picked = -1
@@ -216,7 +216,7 @@ private fun CurveGraph(
     val haptic = rememberHaptic(state)
     val outline = remember(points) { points.outline() }
     val measurer = rememberTextMeasurer(cacheSize = 4)
-    val labelStyle = TextStyle(color = PanelCaption, fontSize = deskSp(9f))
+    val labelStyle = TextStyle(color = PanelCaption, fontSize = deskSp(9f), fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily)
     val ink = Am.OnDark
     val accent = Am.Accent
     val guide = PanelCaption

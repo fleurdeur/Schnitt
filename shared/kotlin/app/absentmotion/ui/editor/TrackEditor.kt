@@ -135,13 +135,9 @@ internal fun TrackPanel(state: EditorState, mode: TrackMode) {
     DisposableEffect(mode) { onDispose { mode.job?.cancel() } }
     val idle = !mode.running
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (mode.camera) {
-            Choices("3D camera", listOf("4 points" to 4, "6 points" to 6, "8 points" to 8), mode.points.size, idle) { state.setTrackPointCount(mode, it) }
-        } else {
-            Choices(stringResource(R.string.track_track), listOf(stringResource(R.string.track_position) to 1, stringResource(R.string.track_position_rotation_scale) to 2), mode.points.size, idle) { state.setTrackPointCount(mode, it) }
-        }
+        Choices(stringResource(R.string.track_track), listOf(stringResource(R.string.track_position) to 1, stringResource(R.string.track_position_rotation_scale) to 2), mode.points.size, idle) { state.setTrackPointCount(mode, it) }
         Choices(stringResource(R.string.track_direction), TrackRange.entries.map { stringResource(RangeLabels.getValue(it)) to it }, mode.range, idle && mode.lostFrame == null) { mode.range = it }
-        if (!mode.camera) TargetChoice(state, mode, idle && mode.lostFrame == null)
+        TargetChoice(state, mode, idle && mode.lostFrame == null)
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), Alignment.CenterStart) {
                 if (mode.running) {
@@ -166,7 +162,7 @@ internal fun TrackPanel(state: EditorState, mode: TrackMode) {
 }
 
 @Composable
-private fun <T> Choices(label: String, options: List<Pair<String, T>>, chosen: T, enabled: Boolean, onPick: (T) -> Unit) {
+internal fun <T> Choices(label: String, options: List<Pair<String, T>>, chosen: T, enabled: Boolean, onPick: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().height(34.dp).alpha(if (enabled) 1f else DimAlpha), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(72.dp).padding(end = 4.dp), color = Am.Caption, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 12.sp, 0.5.sp))
         Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Am.PanelInset)) {
@@ -203,7 +199,7 @@ private fun TargetChoice(state: EditorState, mode: TrackMode, enabled: Boolean) 
 }
 
 @Composable
-private fun ActionChip(text: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ActionChip(text: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.padding(start = 8.dp).width(84.dp).height(36.dp).clip(RoundedCornerShape(6.dp)).background(Am.Button)
             .alpha(if (enabled) 1f else DimAlpha).clickable(enabled = enabled, onClick = onClick),

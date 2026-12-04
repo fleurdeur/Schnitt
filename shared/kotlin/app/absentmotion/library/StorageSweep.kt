@@ -1,7 +1,6 @@
 package app.absentmotion.library
 
 import app.absentmotion.model.XmlNode
-import app.absentmotion.media.VideoProxies
 import app.absentmotion.platform.Context
 import app.absentmotion.platform.Log
 import kotlinx.coroutines.Dispatchers
@@ -24,14 +23,18 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
         if (!File(dir, "scene.xml").exists() && old(dir) && dir.deleteRecursively()) removed++
     }
     val owners = File(files, "media").listFiles { f -> f.isDirectory && !File(f, ImportMarker).exists() }.orEmpty().toList() +
-        File(files, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "media") }.filter { it.isDirectory } +
-        listOf(File(files, "image-library")).filter { it.isDirectory }
+        File(files, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "media") }.filter { it.isDirectory }
     val candidates = (owners.flatMap { it.listFiles().orEmpty().toList() } + shared.flatMap { it.listFiles { f -> f.isFile }.orEmpty().toList() })
         .filter(::old).toMutableList()
     if (candidates.isEmpty()) return removed
     val paths = HashSet<String>()
     val names = HashSet<String>()
     val canonical = HashMap<String, String?>()
+    fun keep(uri: String) {
+        names += runCatching { URLDecoder.decode(uri.substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(uri.substringAfterLast('/'))
+        if (uri.startsWith("file:", ignoreCase = true)) canonical.getOrPut(uri) { localFile(uri)?.canonicalPath }?.let(paths::add)
+    }
+    app.absentmotion.editor.clipboardUris().forEach(::keep)
     val texts = projects.listFiles { f -> f.extension == "xml" }.orEmpty().asSequence() +
         versionsRoot.listFiles { f -> f.isDirectory }.orEmpty().asSequence().flatMap { it.listFiles { f -> f.extension == "xml" || f.extension == "damaged" }.orEmpty().asSequence() } +
         File(files, "recovery").listFiles { f -> f.extension == "xml" }.orEmpty().asSequence() +
@@ -44,11 +47,7 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
             candidates.removeAll { f -> listOf(f.name, f.toURI().rawPath.trimEnd('/').substringAfterLast('/')).any { it.isNotEmpty() && (text.contains(it) || text.contains(it.replace("&", "&amp;"))) } }
             continue
         }
-        for (uri in uris) {
-            val leaf = uri.substringAfterLast('/').substringAfterLast('\\')
-            names += runCatching { URLDecoder.decode(leaf.replace("+", "%2B"), "UTF-8") }.getOrDefault(leaf)
-            if (uri.startsWith("file:", ignoreCase = true)) canonical.getOrPut(uri) { fileFromUri(uri)?.canonicalPath }.let { it?.let(paths::add) }
-        }
+        uris.forEach(::keep)
     }
     for (f in candidates) {
         val path = runCatching { f.canonicalPath }.getOrNull() ?: continue
@@ -61,64 +60,12 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
     return removed
 }
 
-/**
- * Cache is regenerable, so it can be budgeted independently from projects.
- * Waveforms are kept hot for recent edits; preview copies have their own
- * 1 GB budget and partial downloads are always disposable.
- */
-internal fun sweepCache(cache: File, now: Long = System.currentTimeMillis()): Int {
-    val maxAge = 14L * 24 * 60 * 60 * 1000
-    var removed = 0
-    for (file in cache.listFiles().orEmpty()) {
-        when {
-            file.name == "proxies" || file.name.startsWith("gpu-") || file.name == "image-library-http" || file.name == "picture-cache" -> continue
-            file.name == "waveforms" && file.isDirectory -> {
-                val files = file.listFiles { f -> f.isFile }.orEmpty().sortedByDescending { it.lastModified() }
-                var total = 0L
-                for (entry in files) {
-                    total += entry.length()
-                    if ((now - entry.lastModified() > 30L * 24 * 60 * 60 * 1000 || total > 32L * 1024 * 1024) && entry.delete()) removed++
-                }
-            }
-            file.isFile && (file.extension == "part" || now - file.lastModified() > maxAge) -> if (file.delete()) removed++
-            file.isDirectory && now - file.lastModified() > maxAge && file.deleteRecursively() -> removed++
-        }
-    }
-    return removed
-}
-
-
-/** Downloaded Google fonts are re-fetchable; keep the most recent 64 MB. */
-internal fun sweepFontCache(files: File, now: Long = System.currentTimeMillis()): Int {
-    val dir = File(files, "fonts/google")
-    if (!dir.isDirectory) return 0
-    var removed = 0
-    var total = 0L
-    for (file in dir.listFiles { f -> f.isFile }.orEmpty().sortedByDescending { it.lastModified() }) {
-        total += file.length()
-        if (total > 64L * 1024 * 1024 && file.delete()) removed++
-    }
-    return removed
-}
 suspend fun sweepStorageDaily(context: Context) = withContext(Dispatchers.IO) {
     val stamp = File(context.noBackupFilesDir, "storage-sweep")
     val now = System.currentTimeMillis()
-    // Preview frames are a cache, not project data. Keep only today's run so
-    // the app does not carry a gigabyte of old tiles between sessions.
-    runCatching {
-        context.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("preview-cache-") && now - f.lastModified() > 6L * 60 * 60 * 1000 }
-            ?.forEach { it.delete() }
-    }
     if (now - stamp.lastModified() in 0 until StaleTempMs) return@withContext
     runCatching { stamp.writeText("") }
-    runCatching { sweepCache(context.cacheDir, now) }
-    runCatching { VideoProxies.sweep(context, now) }
-    runCatching { sweepFontCache(context.filesDir, now) }
     val external = context.getExternalFilesDir(null)
-    runCatching {
-        File(context.filesDir, "extensions").listFiles { f -> f.name.startsWith(".tmp-") && now - f.lastModified() > StaleTempMs }
-            ?.forEach { it.deleteRecursively() }
-    }
     runCatching { external?.resolve("compress")?.listFiles()?.filter { now - it.lastModified() > StaleTempMs }?.forEach { it.deleteRecursively() } }
     runCatching { sweepStorage(context.filesDir, listOfNotNull(external?.resolve("ai"), external?.resolve("gif")), now) }
         .onSuccess { Log.i("AMStore", "storage clean-up removed $it unused files") }

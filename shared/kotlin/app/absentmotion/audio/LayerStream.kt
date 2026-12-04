@@ -13,7 +13,23 @@ internal fun MutableMap<Long, LayerStream>.dropFailed() {
     values.removeAll { stream -> stream.failed.also { if (it) stream.close() } }
 }
 
-internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double? = null, private val open: () -> PcmSource) {
+internal fun MutableMap<Long, LayerStream>.keepFor(clips: List<AudioClip>, t0: Double, silent: (String) -> Boolean, open: (AudioClip) -> PcmSource) {
+    val wanted = HashSet<Long>()
+    for (clip in clips) {
+        if (t0 + LayerStream.AHEAD_MS < clip.startMs || t0 > clip.endMs + LayerStream.BEHIND_MS || silent(clip.uri)) continue
+        wanted += clip.id
+        val (pos, early) = clip.cue(t0)
+        val loopMs = clip.inMs.takeIf { clip.loop }
+        var s = this[clip.id]
+        var tries = 0
+        if (s != null && (s.uri != clip.uri || s.loopMs != loopMs || s.retryDue())) { if (s.failed && s.uri == clip.uri) tries = s.tries + 1; s.close(); s = null }
+        if (s == null) this[clip.id] = LayerStream(clip.uri, pos - LayerStream.LEAD_MS, loopMs, tries) { open(clip) }
+        else if (early) s.prepare(pos)
+    }
+    keys.filter { it !in wanted }.forEach { remove(it)?.close() }
+}
+
+internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double? = null, val tries: Int = 0, private val open: () -> PcmSource) {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var ring = ShortArray(0)
@@ -23,8 +39,9 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     private var keepFrom = 0L
     private var valid = false
     private var eof = false
+    private var blank = false
     private var seekGen = 1
-    private var seekMs = startMs
+    private var seekMs = maxOf(0.0, startMs)
     private var head = ShortArray(0)
     private var headStart = 0L
     private var headEnd = 0L
@@ -38,6 +55,9 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     @Volatile private var closed = false
     @Volatile var failed = false
         private set
+    @Volatile private var failedAt = 0L
+
+    fun retryDue(now: Long = System.nanoTime()): Boolean = failed && tries < MAX_TRIES && now - failedAt >= RETRY_NS shl tries
 
     private val voice = Voice()
 
@@ -58,23 +78,34 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
                     if (seekGen != handled) { handled = seekGen; target = seekMs; fresh = true }
                 }
                 if (fresh) { decoder.seek((target * 1000).toLong()); placed = false }
-                val room = lock.withLock { if (!valid) Long.MAX_VALUE else if (eof) 0L else room() }
+                val room = lock.withLock { if (blank) 0L else if (!valid) Long.MAX_VALUE else if (eof) 0L else room() }
                 if (room < 2048) {
                     lock.withLock { if (seekGen == handled && !closed) changed.await(10, TimeUnit.MILLISECONDS) }
                     continue
                 }
                 val chunk = decoder.next()
                 if (chunk == null) {
-                    if (rate == 0) { failed = true; break }
-                    lock.withLock { if (seekGen == handled) { if (!placed) place(rate, target); placed = true; eof = true; keepHead(true) } }
+                    lock.withLock {
+                        if (seekGen == handled) {
+                            if (rate == 0) blank = true else {
+                                if (!placed) place(rate, target)
+                                placed = true
+                                eof = true
+                                keepHead(true)
+                            }
+                            changed.signalAll()
+                        }
+                    }
                     continue
                 }
                 if (!placed) lock.withLock { if (seekGen == handled) { place(chunk.rate, target); placed = true } }
                 if (placed && append(chunk, handled)) keepHead(false)
             }
         } catch (e: Exception) {
-            Log.w("AMAudio", "Cannot decode $uri", e)
+            failedAt = System.nanoTime()
             failed = true
+            lock.withLock { changed.signalAll() }
+            Log.w("AMAudio", "Cannot decode $uri", e)
         } finally {
             decoder?.close()
         }
@@ -162,6 +193,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
                     }
                     endAbs += n
                     startAbs = maxOf(startAbs, endAbs - cap)
+                    changed.signalAll()
                 } else changed.await(10, TimeUnit.MILLISECONDS)
             }
             done += n
@@ -176,6 +208,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
         seekGen++
         valid = false
         eof = false
+        blank = false
         this.learn = learn
         changed.signalAll()
     }
@@ -202,7 +235,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     fun prepare(posMs: Double, aheadMs: Double = 150.0): Boolean = lock.withLock {
         if (failed) return true
         val r = rate
-        if (r == 0) { if (abs(seekMs - (posMs - LEAD_MS)) > 1.0) request(posMs - LEAD_MS); return false }
+        if (r == 0) { val target = maxOf(0.0, posMs - LEAD_MS); if (abs(seekMs - target) > 1.0) request(target); return blank }
         val lo = floor(posMs * r / 1000.0).toLong() - Resampler.TAPS
         keepFrom = lo - KEEP
         covers(lo, lo + (aheadMs * r / 1000).toLong() + 2 * Resampler.TAPS)
@@ -211,36 +244,43 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     fun restart() { voice.ready = false }
 
     fun mix(
-        dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float,
-        mix0: FloatArray, mix1: FloatArray, quality: Int,
-        clipMs0: Double, dtMs: Double, clipLenMs: Double,
+        dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float, quality: Int,
+        clipMs0: Double, dtMs: Double, clipLenMs: Double, waitUntil: Long = 0, pitchMs: Double = 0.0,
     ): Boolean {
         val r = rate
         val count = to - from
-        if (r == 0 || failed || count <= 0) { voice.ready = false; return false }
+        if (r == 0 || failed || count <= 0) {
+            voice.ready = false
+            if (r == 0 && !failed) lock.withLock { val target = maxOf(0.0, posMs - LEAD_MS); if (blank && target < seekMs - 1.0) request(target) }
+            return false
+        }
         val pos0 = posMs * r / 1000.0
         val step = stepMs * r / 1000.0
-        voice.begin(pos0, step, count)
+        voice.begin(pos0, step, count, pitchMs * r / 1000.0)
         val ok = lock.withLock {
             keepFrom = voice.base - KEEP
             changed.signalAll()
-            if (!covers(voice.base, voice.last)) return@withLock false
+            while (!covers(voice.base, voice.last)) {
+                val left = waitUntil - System.nanoTime()
+                if (waitUntil == 0L || left <= 0 || closed || failed || blank) return@withLock false
+                changed.awaitNanos(left)
+            }
             copyWindow(voice.base, voice.size, voice.win)
             if (voice.jump && holds(voice.ghostBase, voice.ghostBase + voice.ghostSize)) {
-                copyWindow(voice.ghostBase, voice.ghostSize, voice.ghostWindow())
+                copyWindow(voice.ghostBase, voice.ghostSize, voice.ghostWindow(), includePrevious = true)
                 voice.ghostOk = true
             }
             true
         }
         if (!ok) { voice.ready = false; return false }
-        voice.render(dst, from, count, pos0, step, g0, g1, mix0, mix1, quality, clipMs0, dtMs, clipLenMs)
+        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs)
         return true
     }
 
-    private fun copyWindow(base: Long, frames: Int, out: FloatArray) {
+    private fun copyWindow(base: Long, frames: Int, out: FloatArray, includePrevious: Boolean = false) {
         for (i in 0 until frames) {
             val abs = base + i
-            if (abs >= 0 && abs >= startAbs && abs < endAbs) {
+            if ((valid || includePrevious) && abs >= 0 && abs >= startAbs && abs < endAbs) {
                 val at = (abs % cap).toInt() * 2
                 out[2 * i] = ring[at] * INV
                 out[2 * i + 1] = ring[at + 1] * INV
@@ -258,9 +298,39 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     }
 
     companion object {
-        const val LEAD_MS = 20.0
+        const val LEAD_MS = 100.0
+        const val AHEAD_MS = 1500.0
+        const val BEHIND_MS = 300.0
+        const val RETRY_NS = 500_000_000L
+        const val MAX_TRIES = 3
         private const val HEAD_MS = 1000
         private const val KEEP = 64L
         private const val INV = 1f / 32768f
     }
+}
+
+internal fun List<AudioClip>.audibleAfter(startMs: Double, sound: (String) -> Boolean?): Boolean = any { it.endMs > startMs && sound(it.uri) != false }
+
+internal fun mixStreams(
+    clips: List<AudioClip>, out: FloatArray, frames: Int, t0: Double, rate: Int, quality: Int, rack: FxRack, speed: Double = 1.0,
+    stream: (AudioClip) -> LayerStream?,
+) {
+    java.util.Arrays.fill(out, 0, 2 * frames, 0f)
+    val dt = 1000.0 * speed / rate
+    val waitUntil = System.nanoTime() + 4_000_000L
+    for (clip in clips) {
+        stream(clip)?.let { clip.resolveDuration(it.durationUs) }
+        val dst = rack.target(clip, out, frames)
+        var rendered = false
+        var next = 0
+        while (true) {
+            val span = clip.span(t0, frames, dt, next) ?: break
+            next = span.to
+            val source = stream(clip) ?: break
+            if (!span.inMedia) { source.restart(); continue }
+            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs, waitUntil, if (clip.keepPitch) 1000.0 / rate else 0.0)) rendered = true
+        }
+        rack.finish(clip, out, frames, rendered)
+    }
+    rack.sweep()
 }

@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import app.absentmotion.R
 import app.absentmotion.i18n.txt
@@ -46,21 +48,12 @@ internal class PendingExports(private val file: File, private val mine: MutableS
         val next = File(file.path + ".new")
         next.writeText(entries.joinToString("\n", postfix = "\n"))
         try {
-            java.nio.file.Files.move(
-                next.toPath(), file.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-            )
+            java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } catch (e: Exception) {
-            runCatching {
-                java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            }.getOrElse {
-                next.delete()
-                throw IOException("cannot replace " + file.name)
-            }
+            next.delete()
+            throw IOException("cannot replace " + file.name, e)
         }
     }
-
 
     private companion object {
         val Lock = Any()
@@ -82,6 +75,10 @@ class MediaStoreExport(context: Context) : ExportStore {
     private fun abandon(entry: String): Boolean {
         if (entry.startsWith("/")) return File(entry).let { !it.exists() || it.delete() }
         val uri = Uri.parse(entry)
+        if (DocumentsContract.isDocumentUri(app, uri)) {
+            val shown = runCatching { resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+            return shown?.endsWith(PartName) != true || DocumentsContract.deleteDocument(resolver, uri)
+        }
         return when (pendingState(uri) ?: return false) {
             -1, 0 -> true
             else -> { resolver.delete(uri, null, null); true }
@@ -182,6 +179,10 @@ class MediaStoreExport(context: Context) : ExportStore {
     override fun delete(uri: Uri) { discard(uri) }
 
     @Suppress("DEPRECATION")
+    override fun storage(mime: String): ExportSpace =
+        exportSpaceAt(Environment.getExternalStorageDirectory(), folderPath(collection(mime).second, null))
+
+    @Suppress("DEPRECATION")
     override fun sequenceFolder(name: String, mime: String): String =
         freeFolder(File(Environment.getExternalStorageDirectory(), folderPath(collection(mime).second, null)), name)
 
@@ -189,6 +190,8 @@ class MediaStoreExport(context: Context) : ExportStore {
         val swept = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }
+
+private const val PartName = ".part"
 
 internal fun freeFile(dir: File, name: String): File {
     dir.mkdirs()
@@ -198,6 +201,8 @@ internal fun freeFile(dir: File, name: String): File {
 }
 
 class FolderExport(private val dir: File) : ExportStore {
+    override fun storage(mime: String): ExportSpace = exportSpaceAt(dir)
+
     override fun open(folder: String?, name: String, mime: String): OpenExport {
         val file = File(if (folder == null) dir else File(dir, folder), name)
         file.parentFile!!.mkdirs()
@@ -224,6 +229,8 @@ fun ensureStorage() {
     if (freeSpace() < MinFreeBytes) throw StorageFullException()
 }
 
+internal fun needsSeek(mime: String) = mime !in setOf("application/octet-stream", "audio/mpeg", "image/gif")
+
 internal fun fdStream(fd: java.io.FileDescriptor): OutputStream = object : java.io.FilterOutputStream(java.io.FileOutputStream(fd)) {
     override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
     override fun close() = flush()
@@ -232,19 +239,67 @@ internal fun fdStream(fd: java.io.FileDescriptor): OutputStream = object : java.
 class TreeExport(context: Context, private val tree: Uri) : ExportStore {
     private val appContext = context.applicationContext
     private val resolver = context.contentResolver
+    private val pending = PendingExports(File(appContext.noBackupFilesDir, "export-pending.txt"))
 
-    private fun parent(): Uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
+    private fun parent(): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
-    override fun open(folder: String?, name: String, mime: String): OpenExport {
-        val document = runCatching { android.provider.DocumentsContract.createDocument(resolver, parent(), mime, name) }.getOrNull()
-            ?: throw ExportError(txt(R.string.export_error_create, name, location("")))
-        val file = runCatching { resolver.openFileDescriptor(document, "rw") }.getOrNull() ?: runCatching { resolver.openFileDescriptor(document, "w") }.getOrNull()
-            ?: run { runCatching { android.provider.DocumentsContract.deleteDocument(resolver, document) }; throw ExportError(txt(R.string.export_error_create, name, location(""))) }
-        return OpenExport(file.fileDescriptor, file::close, { document }, { android.provider.DocumentsContract.deleteDocument(resolver, document) })
+    private inline fun <T> documentOrNull(action: () -> T?): T? = try {
+        action()
+    } catch (e: Exception) {
+        if (isStorageFailure(e)) throw e
+        null
+    }
+
+    private fun create(name: String, mime: String, under: Uri = parent()): Uri? =
+        documentOrNull { DocumentsContract.createDocument(resolver, under, mime, name) }
+
+    private val folders = HashMap<String, Uri>()
+
+    private fun folder(name: String?): Uri = if (name == null) parent() else synchronized(folders) {
+        folders.getOrPut(name) { create(name, DocumentsContract.Document.MIME_TYPE_DIR) ?: throw ExportError(txt(R.string.export_error_create, name, location(""))) }
+    }
+
+    private fun seekable(file: android.os.ParcelFileDescriptor): Boolean {
+        if (runCatching { android.system.Os.lseek(file.fileDescriptor, 0, android.system.OsConstants.SEEK_CUR) }.isSuccess) return true
+        file.close()
+        return false
+    }
+
+    private fun renames(document: Uri): Boolean = runCatching {
+        resolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { it.moveToFirst() && it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0 }
+    }.getOrNull() == true
+
+    override fun open(folder: String?, name: String, mime: String): OpenExport = open(folder(folder), name, mime, seeks = needsSeek(mime))
+
+    private fun open(dir: Uri, name: String, mime: String, seeks: Boolean): OpenExport {
+        val part = create(name + PartName, "application/octet-stream", dir)?.let { made ->
+            if (renames(made) && pending.add(made.toString())) made else { runCatching { DocumentsContract.deleteDocument(resolver, made) }; null }
+        }
+        val document = part ?: create(name, mime, dir) ?: throw ExportError(txt(R.string.export_error_create, name, location("")))
+        fun discard() {
+            DocumentsContract.deleteDocument(resolver, document)
+            if (part != null) pending.remove(part.toString())
+        }
+        val file = try {
+            documentOrNull { resolver.openFileDescriptor(document, "rw") }
+                ?: documentOrNull { resolver.openFileDescriptor(document, "w") }?.takeIf { !seeks || seekable(it) }
+                ?: throw ExportError(txt(R.string.export_error_create, name, location("")))
+        } catch (e: Exception) {
+            runCatching { discard() }
+            throw e
+        }
+        return OpenExport(file.fileDescriptor, file::close, {
+            if (part == null) document else {
+                val renamed = documentOrNull { DocumentsContract.renameDocument(resolver, part, name) }
+                    ?: throw ExportError(txt(R.string.export_error_create, name, location("")))
+                pending.remove(part.toString())
+                renamed
+            }
+        }, ::discard)
     }
 
     override fun save(folder: String?, name: String, mime: String, write: (OutputStream) -> Unit): Uri {
-        val file = open(folder, name, mime)
+        val file = open(folder(folder), name, mime, seeks = false)
         return try {
             fdStream(file.fd).use(write)
             file.publish()
@@ -254,9 +309,35 @@ class TreeExport(context: Context, private val tree: Uri) : ExportStore {
         }
     }
 
-    override fun location(where: String): String = app.absentmotion.platform.folderLabel(appContext, tree.toString())
+    private val folderLabel by lazy { app.absentmotion.platform.folderLabel(appContext, tree.toString()) }
 
-    override fun delete(uri: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(resolver, uri) } }
+    override fun location(where: String): String = folderLabel
 
-    override fun sequenceFolder(name: String, mime: String): String = name
+    @Suppress("DEPRECATION")
+    override fun storage(mime: String): ExportSpace {
+        val label = location("")
+        val volumeId = if (tree.authority == "com.android.externalstorage.documents") runCatching {
+            DocumentsContract.getTreeDocumentId(tree).substringBefore(':')
+        }.getOrNull() else null
+        val dir = when (volumeId?.lowercase()) {
+            null -> null
+            "primary" -> Environment.getExternalStorageDirectory()
+            else -> runCatching {
+                val manager = appContext.getSystemService(StorageManager::class.java)
+                val volume = manager.storageVolumes.firstOrNull { it.uuid.equals(volumeId, ignoreCase = true) }
+                val mounted = volume?.takeIf { it.state == Environment.MEDIA_MOUNTED }
+                if (Build.VERSION.SDK_INT >= 30) mounted?.directory else mounted?.let {
+                    appContext.getExternalFilesDirs(null).filterNotNull().firstOrNull { path -> manager.getStorageVolume(path)?.uuid.equals(volumeId, ignoreCase = true) }
+                }
+            }.getOrNull()
+        }
+        return dir?.takeIf { it.isDirectory }?.let { exportSpaceAt(it, label) } ?: ExportSpace(label, null)
+    }
+
+    override fun delete(uri: Uri) { runCatching { DocumentsContract.deleteDocument(resolver, uri) } }
+
+    override fun sequenceFolder(name: String, mime: String): String {
+        synchronized(folders) { folders.remove(name) }
+        return name
+    }
 }

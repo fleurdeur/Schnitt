@@ -12,6 +12,7 @@ import app.absentmotion.model.copyLayers
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.mapMediaUris
 import app.absentmotion.model.effects
+import app.absentmotion.editor.withStabPathsFollowing
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -113,6 +114,14 @@ class VideoBackgroundTest {
         assertEquals("0", mask.node.child("gain")!!["value"])
         assertEquals(listOf("absent.timequant", "absent.lumakey"), mask.effects.map { it["id"] })
         assertEquals(listOf("absent.timequant", "absent.glow"), inside[0].effects.map { it["id"] })
+    }
+
+    @Test fun aClippingMaskOnTheVideoStaysAboveTheCutOutGroup() {
+        val text = XmlNode("text", linkedMapOf("id" to "5", "startTime" to "0", "endTime" to "3000", "clippingMask" to "true"))
+        val scene = Scene(Scene.create("t", 1080, 1920, 30, 0).node.copy(children = listOf(XmlNode("media", mapOf("uri" to "v.mp4")), video().node, text)))
+        val out = scene.withVideoMatte(scene.layer(1)!!, MediaDeclaration(XmlNode("media", mapOf("uri" to "m.mp4"))), 200, 100, 2, 3)!!
+        assertEquals(listOf(3L to null, 5L to "true"), out.layers.map { it.id to it.node["clippingMask"] })
+        assertEquals(listOf(1L, 2L), out.layer(3)!!.nested!!.layers.map { it.id })
     }
 
     @Test fun animatedSizeMapsEveryKeyToTheFrameArea() {
@@ -243,8 +252,17 @@ class VideoBackgroundTest {
 
     @Test fun everyMotionAndDistortionEffectIsFollowed() {
         val catalog = EffectCatalog.parse { File("../shared/assets/effects", it).inputStream() }
-        val expected = catalog.definitions.filter { it.category in setOf("move", "distort", "repeat", "3d") }.map { it.id }.toSet() - setOf("absent.timequant", "absent.pulseopacity")
+        val expected = catalog.definitions.filter { it.category in setOf("move", "distort", "repeat", "3d") }.map { it.id }.toSet() +
+            setOf("echo", "parenthelper", "shutterblur", "magnifybackground").map { "absent.$it" } -
+            setOf("beatzoom", "beatshake", "beatrotate", "beatglitch", "vhs", "datamosh", "pixelate").map { "absent.$it" }.toSet()
         assertEquals(expected, MatteFollowedEffects)
+    }
+
+    @Test fun theCutOutKeepsTheStabilizerPathOfItsVideo() {
+        val scene = Scene.parse("""<scene width="100" height="100" fps="30"><shape id="2" startTime="0" endTime="1000" s=".rect" fillType="media" fillVideo="matte.mp4" matteFrame="100,100">
+            <effect id="absent.stabilizer"><stabpath uri="clip.mp4" key="k" path="0 1 2 0.1" zoom="1.1"/></effect></shape></scene>""")
+        val kept = scene.withStabPathsFollowing().layers.single().effects.single().child("stabpath")
+        assertEquals("0 1 2 0.1", kept?.get("path"))
     }
 
     @Test fun copiesKeepTheMaskNoiseLinkedAndMovedMediaRewritesAiMarks() {

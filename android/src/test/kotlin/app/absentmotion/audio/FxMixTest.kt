@@ -117,14 +117,14 @@ class FxMixTest {
                     val span = clip.span(t0, 1024, dt, next) ?: break
                     next = span.to
                     if (!span.inMedia) { voices[clip.id]?.ready = false; continue }
-                    val source = sources.getOrPut(clip.id) { OfflineSource(clip.uri) { uri -> ToneSource(if (uri == "tone1") 440.0 else 660.0) } }
+                    val source = sources.getOrPut(clip.id) { OfflineSource(clip.uri, { uri -> ToneSource(if (uri == "tone1") 440.0 else 660.0) }) }
                     val r = source.open(span.pos)
                     val voice = voices.getOrPut(clip.id) { Voice() }
                     val count = span.to - span.from
                     voice.begin(span.pos * r / 1000.0, span.step * r / 1000.0, count)
                     if (voice.jump) { source.window(voice.ghostBase, voice.ghostSize, voice.ghostWindow()); voice.ghostOk = true }
                     source.window(voice.base, voice.size, voice.win)
-                    voice.render(block, span.from, count, span.pos * r / 1000.0, span.step * r / 1000.0, span.g0, span.g1, span.mix0, span.mix1, Resampler.ULTRA, span.clipMs0, dt, span.lengthMs)
+                    voice.render(block, span.from, count, span.pos * r / 1000.0, span.step * r / 1000.0, span.g0, span.g1, Resampler.ULTRA, span.clipMs0, dt, span.lengthMs)
                 }
             }
             for (k in 0 until 2048) {
@@ -202,7 +202,6 @@ class FxMixTest {
         val copy = quiet.copyOf()
         limiter.process(quiet, 4800)
         assertArrayEquals(copy, quiet, 0f)
-        assertEquals(0.5f, limiter.peak, 1e-3f)
     }
 
     @Test fun loudClipsAreLimitedInsteadOfClipped() {

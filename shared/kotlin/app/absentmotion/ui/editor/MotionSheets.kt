@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import app.absentmotion.ui.tutorial.tutorialTarget
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.tutorial.tutorialGuard
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -79,6 +80,8 @@ import app.absentmotion.model.withAnimation
 import app.absentmotion.model.withTransition
 import app.absentmotion.platform.sheetDialogProperties
 import app.absentmotion.ui.editor.panels.ThinSlider
+import app.absentmotion.ui.editor.panels.TypedValue
+import app.absentmotion.editor.KeypadField
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion as ThemeMotion
 import app.absentmotion.ui.theme.Presence
@@ -111,6 +114,7 @@ import androidx.compose.ui.res.pluralStringResource
 import app.absentmotion.R
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.text
+import app.absentmotion.ui.HoldName
 
 private val TileShape = RoundedCornerShape(6.dp)
 
@@ -122,7 +126,7 @@ internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: B
         var drag by remember { mutableFloatStateOf(0f) }
         val hide = stringResource(R.string.transition_hide)
         val press = remember { MutableInteractionSource() }
-        val desk = app.absentmotion.platform.PlatformFeatures.desktop
+        val desk = deskLayout
         Box(modifier.size(if (desk) 36.dp else if (compact) 46.dp else 73.dp).tutorialGuard()
             .semantics { customActions = listOf(CustomAccessibilityAction(hide) { state.transitionButtonDismissed = true; true }) }
             .pointerInput(state) {
@@ -139,6 +143,7 @@ internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: B
             ) {
                 Icon(ChromeIcons.Transition, stringResource(R.string.transition_title), Modifier.size(if (desk) 16.dp else if (compact) 18.dp else 22.dp), tint = Am.OnDark)
             }
+            HoldName(stringResource(R.string.transition_title))
         }
     }
     open?.let { (a, b) -> TransitionSheet(state, a, b) { open = null } }
@@ -152,12 +157,19 @@ internal fun AnimateButton(state: EditorState, modifier: Modifier) {
     Presence(shown) {
         val press = remember { MutableInteractionSource() }
         Box(
-            (if (app.absentmotion.platform.PlatformFeatures.desktop) modifier.presence(scaleFrom = 0.6f).size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).presence(scaleFrom = 0.6f).size(48.dp)).tutorialTarget("animate").tutorialGuard().pressScale(press)
-                .shadow(if (app.absentmotion.platform.PlatformFeatures.desktop) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (app.absentmotion.platform.PlatformFeatures.desktop) 1.2.dp else 1.8.dp, Am.Accent, CircleShape)
-                .clickable(press, null) { state.selectedId?.let { state.playing = false; open = it } },
+            (if (deskLayout) modifier.presence(scaleFrom = 0.6f).size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).presence(scaleFrom = 0.6f).size(48.dp)).tutorialTarget("animate").tutorialGuard().pressScale(press)
+                .shadow(if (deskLayout) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (deskLayout) 1.2.dp else 1.8.dp, Am.Accent, CircleShape)
+                .clickable(press, null) {
+                    state.selectedId?.let {
+                        state.playing = false
+                        if (deskLayout && app.absentmotion.ui.tutorial.Tutorial.running && state.projectId == state.settings.tutorialProject) state.tutorialAnimation = it
+                        else open = it
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(PanelIcons.Animate, stringResource(R.string.a11y_animate), Modifier.size(if (app.absentmotion.platform.PlatformFeatures.desktop) 18.dp else 24.dp), tint = Am.Accent)
+            Icon(PanelIcons.Animate, stringResource(R.string.a11y_animate), Modifier.size(if (deskLayout) 18.dp else 24.dp), tint = Am.Accent)
+            HoldName(stringResource(R.string.a11y_animate))
         }
     }
     open?.let { AnimationSheet(state, it) { open = null } }
@@ -205,6 +217,14 @@ internal fun AnimationSheet(state: EditorState, id: Long, onClose: () -> Unit) =
 
 @Composable
 internal fun AnimationSheet(state: EditorState, ids: Set<Long>, onClose: () -> Unit) {
+    if (ids.none { state.scene.layer(it)?.canAnimate == true }) return
+    MotionSheet(stringResource(R.string.animation_title), onClose) {
+        AnimationChoices(state, ids)
+    }
+}
+
+@Composable
+internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val id = ids.firstOrNull { state.scene.layer(it)?.canAnimate == true } ?: return
     var tab by remember { mutableIntStateOf(0) }
@@ -220,30 +240,29 @@ internal fun AnimationSheet(state: EditorState, ids: Set<Long>, onClose: () -> U
         val count = state.scene.layers.count { it.id in ids && it.canAnimate }
         state.edit(key) { it.animateLayers(ids, slot, motionId, ms) }
         if (ids.size > 1 && key == null) Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, count, count.toString()), Toast.LENGTH_SHORT).show()
+        if (motionId != null && key == null) onPick?.invoke()
     }
-    MotionSheet(stringResource(R.string.animation_title), onClose) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab) { tab = it }
-        }
-        val ids = if (loop) Animations.Loops else Animations.InOut.map { it.id to it.label }
-        TileGrid(listOf<Pair<String, Int>?>(null) + ids) { item, modifier ->
-            if (item == null) Tile(stringResource(R.string.none), record == null, modifier, { apply(null) }, null)
-            else Tile(stringResource(item.second), item.first == chosen, modifier, { apply(item.first) }) {
-                if (loop) drawLoop(item.first, clock.value, picture) else drawAnimation(Animations.find(item.first)!!, slot == MotionSlot.In, clock.value, picture)
-            }
-        }
-        DurationLine(ms, if (loop) LOOP_MIN_MS else MOTION_MIN_MS, if (loop) LOOP_MAX_MS else MOTION_MAX_MS,
-            { ms = it; if (chosen != null) apply(chosen, "animation-duration") }, state::endGesture)
-        val note = if (record?.transition == true) stringResource(R.string.animation_replaces_transition) else ""
-        Text(note, Modifier.fillMaxWidth().height(40.dp), color = Am.OnDarkDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
+    Row(Modifier.fillMaxWidth().height(40.dp).tutorialTarget("animation_tabs".takeIf { onPick != null }), verticalAlignment = Alignment.CenterVertically) {
+        Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab) { tab = it }
     }
+    val ids = if (loop) Animations.Loops else Animations.InOut.map { it.id to it.label }
+    TileGrid(listOf<Pair<String, Int>?>(null) + ids, Modifier.tutorialTarget("animation_choices".takeIf { onPick != null })) { item, modifier ->
+        if (item == null) Tile(stringResource(R.string.none), record == null, modifier, { apply(null) }, null)
+        else Tile(stringResource(item.second), item.first == chosen, modifier, { apply(item.first) }) {
+            if (loop) drawLoop(item.first, clock.value, picture) else drawAnimation(Animations.find(item.first)!!, slot == MotionSlot.In, clock.value, picture)
+        }
+    }
+    DurationLine(ms, if (loop) LOOP_MIN_MS else MOTION_MIN_MS, if (loop) LOOP_MAX_MS else MOTION_MAX_MS,
+        { ms = it; if (chosen != null) apply(chosen, "animation-duration") }, state::endGesture)
+    val note = if (record?.transition == true) stringResource(R.string.animation_replaces_transition) else ""
+    Text(note, Modifier.fillMaxWidth().height(40.dp), color = Am.OnDarkDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
 }
 
 @Composable
 internal fun MotionSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onClose, sheetDialogProperties()) {
         PhoneScreen(onDismiss = onClose, sheet = true) {
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onClose).systemBarsPadding(), if (app.absentmotion.platform.PlatformFeatures.desktop) Alignment.Center else Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onClose).systemBarsPadding(), if (deskLayout) Alignment.Center else Alignment.BottomCenter) {
                 Column(Modifier.fillMaxWidth().clip(SheetShape).background(Am.Panel).clickable(interactionSource = null, indication = null) {}.padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), color = Am.OnDark, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -257,8 +276,10 @@ internal fun MotionSheet(title: String, onClose: () -> Unit, content: @Composabl
 }
 
 @Composable
-internal fun <T> TileGrid(items: List<T>, tile: @Composable (T, Modifier) -> Unit) {
-    LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxWidth().height(292.dp),
+internal fun <T> TileGrid(items: List<T>, modifier: Modifier = Modifier, tile: @Composable (T, Modifier) -> Unit) {
+    val space = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current
+    val columns = if (space?.wide == true) ((space.width - 24.dp) / 108.dp).toInt().coerceIn(4, 8) else 4
+    LazyVerticalGrid(GridCells.Fixed(columns), modifier.fillMaxWidth().height(292.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(items.size) { tile(items[it], Modifier) }
     }
@@ -284,11 +305,17 @@ internal fun Tile(label: String, chosen: Boolean, modifier: Modifier, onClick: (
 
 @Composable
 internal fun DurationLine(ms: Int, min: Int, max: Int, onChange: (Int) -> Unit, onDone: () -> Unit) {
-    Line(stringResource(R.string.mediainfo_duration)) {
+    val label = stringResource(R.string.mediainfo_duration)
+    Line(label) {
         ThinSlider(ms.toFloat(), { v -> ((v / 100f).roundToInt() * 100).coerceIn(min, max).takeIf { it != ms }?.let(onChange) }, Modifier.width(180.dp),
             valueRange = min.toFloat()..max.toFloat(), onValueChangeFinished = onDone, inactive = Am.Field)
-        Text(String.format(Locale.US, "%.1f s", ms / 1000f), Modifier.width(48.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        TypedValue(KeypadField(label, ms / 1000f, "s", min / 1000f, max / 1000f), Modifier.width(48.dp), onDone = { v ->
+            ((v * 10).roundToInt() * 100).coerceIn(min, max).takeIf { it != ms }?.let(onChange)
+            onDone()
+        }) {
+            Text(String.format(Locale.US, "%.1f s", ms / 1000f), Modifier.fillMaxWidth(), color = Am.OnDark, fontSize = 14.sp, maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
     }
 }
 

@@ -1,5 +1,8 @@
 package app.absentmotion.ui.editor.panels
 
+import app.absentmotion.audio.keepPitch
+import app.absentmotion.audio.soundUri
+import app.absentmotion.platform.PlatformFeatures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +69,8 @@ import app.absentmotion.model.SLOWEST_SPEED
 import app.absentmotion.model.SpeedTicks
 import app.absentmotion.model.isKeyframed
 import app.absentmotion.model.normalSpeed
+import app.absentmotion.model.layerSpeed
+import app.absentmotion.model.mediaTimed
 import app.absentmotion.model.rulerTick
 import app.absentmotion.model.steppedSpeed
 import app.absentmotion.model.tickSpeed
@@ -79,6 +84,7 @@ import app.absentmotion.ui.theme.animatedColor
 import app.absentmotion.ui.theme.fadeBackground
 import kotlin.math.roundToInt
 import androidx.compose.runtime.SideEffect
+import app.absentmotion.ui.HoldName
 
 @Composable
 fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) {
@@ -88,6 +94,10 @@ fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) 
     val video = layer.mediaFill?.video == true
     var tab by remember(layer.id) { mutableIntStateOf(if (layer.remapped && video) 2 else if (layer.node.child("speedMap")?.isKeyframed == true) 1 else 0) }
     var editing by remember(layer.id) { mutableStateOf<List<CurvePoint>?>(null) }
+    if (!layer.mediaTimed) {
+        NormalSpeed(state, layer, ai, modifier)
+        return
+    }
     BackHandler(editing != null) { editing = null }
     Swap(editing != null, modifier, rise = 0.dp) {
         val base = editing
@@ -149,7 +159,7 @@ private fun RemapTime(state: EditorState, layer: Layer, modifier: Modifier) {
                 Modifier.weight(1f).fillMaxHeight(), null, state.settings.vibration)
             Box(
                 Modifier.padding(start = 8.dp).width(88.dp).height(40.dp).clip(PanelShape).background(Am.Field)
-                    .clickable(role = Role.Button) { state.askNumber(label, seconds, "s", 0f, longest) { state.setNumber(RemapRef, it); state.endGesture() } }
+                    .typeOnDoubleTap(role = Role.Button) { state.askNumber(label, seconds, "s", 0f, longest) { state.setNumber(RemapRef, it); state.endGesture() } }
                     .padding(horizontal = 8.dp),
                 Alignment.CenterEnd,
             ) { Text(formatFixed(seconds, 2) + "s", color = Am.OnDark, fontSize = 13.sp, maxLines = 1) }
@@ -163,7 +173,8 @@ private fun RemapTime(state: EditorState, layer: Layer, modifier: Modifier) {
 
 @Composable
 private fun NormalSpeed(state: EditorState, layer: Layer, ai: AiTools, modifier: Modifier) {
-    val speed = remember(layer.node) { layer.normalSpeed().coerceIn(SLOWEST_SPEED, FASTEST_SPEED) }
+    val timed = layer.mediaTimed
+    val speed = remember(layer.node) { (if (timed) layer.normalSpeed() else layer.layerSpeed()).coerceIn(SLOWEST_SPEED, FASTEST_SPEED) }
     val inside = state.sampleMs in (layer.startTime + 1) until layer.endTime
     val before = state.sampleMs < layer.startTime
     val past = state.sampleMs > layer.endTime
@@ -173,19 +184,22 @@ private fun NormalSpeed(state: EditorState, layer: Layer, ai: AiTools, modifier:
     val secondsLabel = stringResource(R.string.speed_seconds)
     val video = layer.mediaFill?.video == true && ai.running == null
     Column(modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-        RetimeButtons(state, usable, Modifier.padding(horizontal = 15.dp).fillMaxWidth().height(36.dp))
+        if (timed) RetimeButtons(state, usable, Modifier.padding(horizontal = 15.dp).fillMaxWidth().height(36.dp))
         Row(Modifier.padding(horizontal = 15.dp).fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             EffectRuler(rulerTick(speed).toFloat(), 1f, 1f, SpeedTicks.size.toFloat(), true,
                 { held[0] = state.selected }, { tick -> held[0]?.let { state.setVideoSpeed(tickSpeed(tick.roundToInt()), it) } }, state::endGesture,
                 Modifier.weight(1f).fillMaxHeight(), rulerTick(1f).toFloat(), state.settings.vibration)
             SpeedValue(speed, Modifier.padding(start = 8.dp).width(88.dp).height(40.dp)) {
-                state.askNumber(speedLabel, speed, "x", SLOWEST_SPEED, FASTEST_SPEED) { v -> state.selected?.let { state.setVideoSpeed(steppedSpeed(v), it); state.endGesture() } }
+                state.askNumber(speedLabel, speed, "x", SLOWEST_SPEED, FASTEST_SPEED) { v -> if (v != speed) state.selected?.let { state.setVideoSpeed(steppedSpeed(v), it); state.endGesture() } }
             }
         }
-        Row(Modifier.fillMaxWidth().height(34.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 15.dp), Arrangement.spacedBy(6.dp)) {
+        if (timed) Row(Modifier.fillMaxWidth().height(34.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 15.dp), Arrangement.spacedBy(6.dp)) {
             RampChip(stringResource(R.string.smooth_clip), video, layer.aiMarks.any { it.kind == AiKind.Smooth }) { state.playing = false; ai.apply(AiAction.Smooth) }
             RampChip(stringResource(R.string.speed_reverse), video, layer.reverseMark != null) { state.playing = false; ai.apply(AiAction.Reverse) }
-            RampChip(stringResource(R.string.speed_freeze_frame), inside) { state.askNumber(secondsLabel, 2f, "", 0.1f, 30f) { state.freezeFrame(it) } }
+            RampChip(stringResource(R.string.speed_freeze_frame), inside, typed = true) { state.askNumber(secondsLabel, 2f, if (PlatformFeatures.desktop) "s" else "", 0.1f, 30f, confirm = true) { state.freezeFrame(it) } }
+            RampChip(stringResource(R.string.speed_keep_pitch), layer.soundUri != null, layer.keepPitch) {
+                state.editSelected { it.copy(node = it.node.with("keepPitch", if (it.keepPitch) null else "true")) }
+            }
         }
     }
 }
@@ -193,7 +207,7 @@ private fun NormalSpeed(state: EditorState, layer: Layer, ai: AiTools, modifier:
 @Composable
 internal fun SpeedValue(speed: Float, modifier: Modifier, onClick: (() -> Unit)?) {
     Row(
-        modifier.clip(PanelShape).background(Am.Field).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        modifier.clip(PanelShape).background(Am.Field).then(if (onClick != null) Modifier.typeOnDoubleTap(role = Role.Button, onType = onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -203,9 +217,10 @@ internal fun SpeedValue(speed: Float, modifier: Modifier, onClick: (() -> Unit)?
 }
 
 @Composable
-internal fun RampChip(label: String, enabled: Boolean, active: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun RampChip(label: String, enabled: Boolean, active: Boolean = false, modifier: Modifier = Modifier, typed: Boolean = false, onClick: () -> Unit) {
     Box(modifier.fillMaxHeight().alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(4.dp)).background(if (active) Am.Accent else Am.Button)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp), Alignment.Center) {
+        .then(if (typed && PlatformFeatures.desktop) Modifier.typeOnDoubleTap(enabled, onSelect = onClick, onType = onClick) else Modifier.clickable(enabled = enabled, onClick = onClick))
+        .padding(horizontal = 10.dp), Alignment.Center) {
         Text(label, color = if (active) Am.OnAccent else Am.OnDark, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, 12.sp, 0.5.sp))
     }
 }
@@ -222,6 +237,7 @@ private fun RetimeButtons(state: EditorState, usable: List<Boolean>, modifier: M
             Box(Modifier.weight(1f).fillMaxHeight().alpha(if (usable[i]) 1f else 0.35f)
                 .clip(shape).background(Am.Button).clickable(enabled = usable[i], role = Role.Button) { state.retimeVideo(i < 2) }.semantics { contentDescription = name }, Alignment.Center) {
                 RetimeGlyph(i, Modifier.size(23.dp))
+                HoldName(name)
             }
         }
     }

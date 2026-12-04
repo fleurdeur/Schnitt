@@ -18,7 +18,8 @@ import app.absentmotion.model.layerTracks
 
 val GainRef = PropRef(PropRef.Kind.Child, "gain")
 
-const val MAX_GAIN = 10f
+const val MAX_GAIN = 1.5f
+
 const val STEREO_LEVEL_MAX = 10f
 
 val StereoLeftLevelRef = PropRef(PropRef.Kind.Property, "stereoLeftLevel")
@@ -26,8 +27,6 @@ val StereoRightLevelRef = PropRef(PropRef.Kind.Property, "stereoRightLevel")
 val StereoLeftPanRef = PropRef(PropRef.Kind.Property, "stereoLeftPan")
 val StereoRightPanRef = PropRef(PropRef.Kind.Property, "stereoRightPan")
 val StereoInvertRef = PropRef(PropRef.Kind.Property, "stereoInvertPhase")
-
-val Layer.gain: Float get() = element(GainRef)?.valueAt(t)?.finiteFloat() ?: 1f
 
 /** One stereo-mixer pose. Levels are linear gain (100% = 1), pans are -1..1. */
 data class StereoMix(
@@ -60,12 +59,15 @@ val Layer.stereoMix: StereoMix get() = StereoMix(
     invert = element(StereoInvertRef)?.valueAt(t)?.trim()?.let { it == "true" || it == "1" } ?: false,
 )
 
+val Layer.gain: Float get() = element(GainRef)?.valueAt(t)?.finiteFloat() ?: 1f
+
 val XmlNode.mutes: Boolean get() = !isKeyframed && (this["value"]?.finiteFloat() ?: 1f) <= 0f
+
+val Layer.keepPitch: Boolean get() = node["keepPitch"] == "true"
 
 val Layer.soundUri: String? get() = if (kind == "audio") node["src"] else mediaFill?.takeIf { it.video }?.uri
 
-internal class AudioClip(layer: Layer, val uri: String, private val track: LayerTrack? = null, durationMs: Double = Double.POSITIVE_INFINITY) {
-    val id = layer.id
+internal class AudioClip(layer: Layer, val uri: String, private val track: LayerTrack? = null, durationMs: Double = Double.POSITIVE_INFINITY, val id: Long = layer.id) {
     val startMs = track?.startMs ?: layer.startTime
     val endMs = track?.endMs ?: (layer.endTime + 1)
     val inMs = layer.loopStart?.toDouble() ?: layer.node["inTime"]?.finiteDouble() ?: 0.0
@@ -75,6 +77,7 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
 
     fun resolveDuration(durationUs: Long) { if (durationUs > 0) sourceEndMs = durationUs / 1000.0 }
     val loop = layer.node["loop"] == "true"
+    val keepPitch = layer.keepPitch
     val fx = layer.audioEffects.spec()
     private val timing = VideoTiming(layer)
     private val gainLayer = layer
@@ -82,9 +85,6 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
 
     fun gainAt(projectMs: Double): Float =
         gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).gain.coerceIn(0f, MAX_GAIN)
-
-    fun mixAt(projectMs: Double): FloatArray =
-        gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).stereoMix.gains()
 
     fun mediaAt(projectMs: Double): Double = timing.mediaMs((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime)
 
@@ -119,15 +119,16 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
         val samples = ceil((mark - pos) / step).coerceAtLeast(1.0)
         if (samples < to - from) to = from + samples.toInt()
         val b = t0 + to * dt
-        return Span(from, to, pos, step, gainAt(a), gainAt(b), mixAt(a), mixAt(b), a - startMs, (endMs - startMs).toDouble(),
+        return Span(from, to, pos, step, gainAt(a), gainAt(b), a - startMs, (endMs - startMs).toDouble(),
             inMedia = pos >= inMs && pos < outMs)
     }
 
     private fun nestedSpan(t0: Double, n: Int, dt: Double, after: Int): Span? {
         val source = track ?: return null
-        var from = after
-        while (from < n && source.timeAt(t0 + from * dt, true, false) == null) from++
-        if (from >= n) return null
+        var from = maxOf(after, (ceil((startMs - t0) / dt) - 1).toInt())
+        val until = minOf(n.toDouble(), ceil((endMs - t0) / dt) + 1).toInt()
+        while (from < until && source.timeAt(t0 + from * dt, true, false) == null) from++
+        if (from >= until) return null
         val at = t0 + from * dt
         val local = source.timeAt(at, true, false)!!
         val raw = timing.mediaMs(local.ms - gainLayer.startTime)
@@ -143,26 +144,32 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
             to++
         }
         return Span(from, to, pos, step, gainAt(at), gainAt(t0 + (to - 1) * dt),
-            mixAt(at), mixAt(t0 + (to - 1) * dt), local.ms - gainLayer.startTime, length.toDouble(), inMedia)
+            local.ms - gainLayer.startTime, length.toDouble(), inMedia)
     }
 
     class Span(
         val from: Int, val to: Int, val pos: Double, val step: Double, val g0: Float, val g1: Float,
-        val mix0: FloatArray, val mix1: FloatArray,
         val clipMs0: Double, val lengthMs: Double,
         val inMedia: Boolean,
     )
 
     companion object {
-        fun of(scene: Scene, wait: Boolean = true): List<AudioClip> = scene.layerTracks().flatMap { track ->
-            val layer = track.layer
-            val uri = layer.soundUri
-            val media = uri?.let { scene.media(it) ?: track.scene.media(it) }
-            listOfNotNull(
-                if (uri == null || layer.hidden || layer.remapped || layer.element(GainRef)?.mutes == true || media?.node?.get("audio") == "none") null
-                else AudioClip(layer, uri, track.takeIf { it.parents.isNotEmpty() }, media?.duration?.takeIf { it > 0 }?.div(1000.0) ?: Double.POSITIVE_INFINITY),
-                TextBlips.clip(layer, track.takeIf { it.parents.isNotEmpty() }, wait),
-            )
+        fun of(scene: Scene, wait: Boolean = true): List<AudioClip> {
+            val used = HashSet<Long>()
+            fun unique(key: Long): Long = generateSequence(key) { it + 1 }.first(used::add)
+            return scene.layerTracks().flatMap { track ->
+                val layer = track.layer
+                val uri = layer.soundUri
+                val media = uri?.let { scene.media(it) ?: track.scene.media(it) }
+                val instance = track.parents.fold(layer.id) { key, (parent, _) -> key * 31 + parent.id }
+                val key = unique(instance)
+                val blipKey = unique(instance or (1L shl 62))
+                listOfNotNull(
+                    if (uri == null || layer.hidden || layer.remapped || layer.element(GainRef)?.mutes == true || media?.node?.get("audio") == "none") null
+                    else AudioClip(layer, uri, track.takeIf { it.parents.isNotEmpty() }, media?.duration?.takeIf { it > 0 }?.div(1000.0) ?: Double.POSITIVE_INFINITY, key),
+                    TextBlips.clip(layer, track.takeIf { it.parents.isNotEmpty() }, wait, blipKey),
+                )
+            }
         }
     }
 }

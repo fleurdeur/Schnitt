@@ -23,12 +23,9 @@ import app.absentmotion.Tier
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.Scene
-import app.absentmotion.model.XmlNode
-import app.absentmotion.model.effects
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,14 +42,14 @@ import kotlinx.coroutines.delay
 
 private const val MIB = 1L shl 20
 private const val MAX_BUDGET = 256 * MIB
-private const val MAX_DISK_BUDGET = 256 * MIB
+private const val MAX_DISK_BUDGET = 1024 * MIB
 private const val DISK_RESERVE = 1024 * MIB
 private const val CACHE_PREFIX = "preview-cache-"
 private const val MAX_SIDE = 1920
 private const val ESTIMATE_PER_MILLE = 150L
-private const val QUALITY = 82
-private const val AHEAD = 4
-private const val POOL = 5
+private const val QUALITY = 85
+private const val AHEAD = 2
+private const val POOL = AHEAD + 3
 private const val TAG = "AMCache"
 
 fun previewCacheBudget(memoryClassMb: Int, lowRam: Boolean, compatible: Boolean): Long {
@@ -60,87 +57,17 @@ fun previewCacheBudget(memoryClassMb: Int, lowRam: Boolean, compatible: Boolean)
     return minOf(MAX_BUDGET, memoryClassMb.coerceAtLeast(16) * MIB * percent / 100)
 }
 
-fun rawStoreBudget(heapMax: Long): Long = minOf(4096 * MIB, heapMax * 2 / 5)
+const val LOW_RAM_BYTES = 8704 * MIB
+
+fun rawStoreBudget(heapMax: Long, physical: Long): Long =
+    minOf(4096 * MIB, heapMax * 2 / 5, if (physical > 0) physical / (if (physical <= LOW_RAM_BYTES) 16 else 8) else Long.MAX_VALUE)
 
 fun storeBudget(budget: Long, width: Int, height: Int): Long = maxOf(budget / 4, budget - POOL * 4L * width * height)
-
-private val HeavyPreviewEffects = setOf(
-    "absent.blur", "absent.boxblur", "absent.lensblur", "absent.zoomblur", "absent.motionblur", "absent.motionblur1",
-    "absent.motionblur2", "absent.motionblur3", "absent.motionblur4", "absent.shutterblur", "absent.lightglow",
-    "absent.softglow", "absent.glow", "absent.glowscan", "absent.glass", "absent.displacementmap", "absent.fractalwarp",
-    "absent.wavewarp", "absent.shader", "absent.depth", "absent.bokeh", "absent.chromatic",
-)
-
-private fun previewEffectCost(id: String): Int {
-    val name = id.lowercase()
-    return when {
-        "particle" in name || "shatter" in name || "fracture" in name || "scatter" in name -> 18
-        id in HeavyPreviewEffects || "blur" in name || "glow" in name || "light" in name -> 8
-        "distort" in name || "warp" in name || "displace" in name || "mosaic" in name || "pixel" in name -> 6
-        else -> 4
-    }
-}
-
-/** Extra preview reduction for scenes that are expensive to draw. */
-fun previewComplexityDivisor(scene: Scene): Int {
-    // Groups can hide most of a project below the top level. Count the whole
-    // tree, not only scene.layers, or a busy composition looks cheap.
-    fun costOf(node: XmlNode): Int {
-        var cost = 0
-        for (child in node.children) {
-            if (child.name !in Scene.LAYER_TAGS && child.name != "scene") continue
-            if (child["hidden"] == "true") continue
-            if (child.name == "scene") { cost += costOf(child); continue }
-            cost += 1
-            if (child.name == "text" || child.name == "drawing") cost += 1
-            if (child["fillVideo"] != null || child["fillImage"] != null) cost += 2
-            for (effect in child.children) {
-                if (effect.name != "effect" || effect["hidden"] == "true") continue
-                cost += effect["id"]?.let(::previewEffectCost) ?: 4
-            }
-            cost += when (child.name) {
-                "model" -> 12
-                "camera" -> 4
-                "light" -> 2
-                else -> 0
-            }
-            if (child.name == "embedScene") cost += costOf(child)
-        }
-        return cost
-    }
-    val cost = costOf(scene.node)
-    return when {
-        cost > 700 -> 12
-        cost > 450 -> 8
-        cost > 260 -> 6
-        cost > 140 -> 4
-        cost > 60 -> 2
-        cost > 24 -> 1
-        else -> 0
-    }
-}
-
-/** Never ask the renderer for more frames than a struggling phone can show. */
-fun previewFpsStep(sourceFps: Int, renderMs: Double, complexity: Int): Int {
-    val fps = sourceFps.coerceAtLeast(1)
-    val target = if (renderMs >= 26.0 || complexity >= 3) 30 else 60
-    return ceil(fps / target.toDouble()).toInt().coerceAtLeast(1)
-}
-
-/** The quality menu controls resolution; complexity only affects frame rate. */
-fun sceneCacheDivisor(@Suppress("UNUSED_PARAMETER") scene: Scene, requested: Int): Int =
-    requested.coerceIn(1, 16)
-
-fun cacheFrameSize(scene: Scene, fit: Float, divisor: Int): Pair<Int, Int> =
-    cacheFrameSize(scene.width, scene.height, fit, sceneCacheDivisor(scene, divisor))
 
 fun cacheFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float, divisor: Int): Pair<Int, Int> {
     val longest = maxOf(sceneWidth, sceneHeight, 1)
     val cap = minOf(1f, MAX_SIDE.toFloat() / longest)
-    // A known display fit is already in device pixels. Capping it at 1920
-    // made Full preview soft on 1440p and 4K phones, so only fall back to the
-    // cap when the caller has no display size yet.
-    val scale = if (fit > 0f) minOf(fit, 1f) / divisor.coerceAtLeast(1) else cap / divisor.coerceAtLeast(1)
+    val scale = if (fit > 0f) minOf(fit / divisor.coerceAtLeast(1), cap) else cap / divisor.coerceAtLeast(1)
     return maxOf(1, (sceneWidth * scale).roundToInt()) to maxOf(1, (sceneHeight * scale).roundToInt())
 }
 
@@ -266,7 +193,7 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
 
 fun diskBudget(free: Long): Long = minOf(MAX_DISK_BUDGET, (free - DISK_RESERVE) / 4).coerceAtLeast(0L)
 
-data class CacheKey(val projectId: String, val scene: Scene, val divisor: Int, val androidEmoji: Boolean, val resources: Long = 0, val accurateBlur: Boolean = true, val group: List<Long> = emptyList())
+data class CacheKey(val projectId: String, val scene: Scene, val divisor: Int, val androidEmoji: Boolean, val resources: Long = 0, val accurateBlur: Boolean = true, val group: List<Long> = emptyList(), val proxies: Boolean = true)
 
 internal fun cacheBarShows(cached: CacheKey, now: CacheKey, catchingUp: Boolean): Boolean =
     cached.projectId == now.projectId && (cached.scene.node === now.scene.node || catchingUp && cached.copy(scene = now.scene) == now)
@@ -315,7 +242,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         val version = epoch.get()
         val target = wanted
         if (target < 0 || closed) return
-        decode(target, version)?.let { if (wanted == target) show(target, it.image, version) }
+        decode(target, version)?.let { if (wanted == target || ahead && target <= wanted && (shown?.frame ?: -1) !in target..wanted) show(target, it.image, version) }
         if (!ahead) return
         for (k in 1..AHEAD) {
             if (wanted != target || closed || epoch.get() != version) return
@@ -362,8 +289,9 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
 
     internal fun drop() {
         epoch.incrementAndGet()
-        synchronized(this) { decoded.clear(); recent.clear() }
+        val gone = synchronized(this) { decoded.values.toList().also { decoded.clear(); recent.clear() } }
         shown = null
+        if (store.raw) gone.forEach { releaseFrameImage(it.image) }
     }
 
     internal fun close() {
@@ -436,14 +364,14 @@ object PreviewCache {
         val next = keyOf(state)
         val at = state.frame
         val cell = checkerCell
-        val (width, height) = cacheFrameSize(next.scene, fit, next.divisor)
+        val (width, height) = cacheFrameSize(next.scene.width, next.scene.height, fit, next.divisor)
         val previous = key
         if (!automatic || previous == null || previous.copy(scene = next.scene) != next || player?.width != width || player?.height != height || preparedCell != cell) {
             if (!automatic && previous == next && phase == Phase.Ready) return
             clear()
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
             val raw = PlatformFeatures.desktop
-            val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory())
+            val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
                 else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
             store = FrameStore(0, budget, raw = raw)
             player = FramePlayer(store!!, width, height)
@@ -473,13 +401,8 @@ object PreviewCache {
                 val started = System.nanoTime()
                 val pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, next.accurateBlur, ::current)
                 if (pixels == null) {
-                    // The engine is often busy with the first media, font or shader
-                    // pass right after an import. Never spin through the whole
-                    // timeline on the UI thread while it waits; pause and retry the
-                    // same frame instead.
-                    delay(if (built.raw) 50 else 120)
-                    if (!current()) return
-                    if (++refused >= if (built.raw) 20 else 8) { refused = 0; index++ }
+                    if (!built.raw || ++refused >= 20) { refused = 0; index++; continue }
+                    delay(50)
                     continue
                 }
                 refused = 0
@@ -490,10 +413,14 @@ object PreviewCache {
                 if (!current()) return
                 while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { revise(force = true); return }
                 revise()
-                if (encoder == null) continue
                 val elapsed = System.nanoTime() - started
-                if (elapsed > 80_000_000L) { slowUntilNs = System.nanoTime() + 10_000_000_000L; return }
-                delay(maxOf(10L, elapsed / 1_000_000))
+                if (elapsed > 80_000_000L) {
+                    slowUntilNs = System.nanoTime() + 10_000_000_000L
+                    if (!built.raw) return
+                    delay(10_000L)
+                    continue
+                }
+                delay(maxOf(30L, elapsed / 1_000_000))
             }
             revise(force = true)
         } catch (e: CancellationException) {
@@ -520,14 +447,14 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.androidEmoji, resources, state.settings.fullMotionBlur, state.groupPath)
+        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.androidEmoji, resources, state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
 
     fun render(state: EditorState, context: Context, scope: CoroutineScope) {
         if (phase == Phase.Rendering) return
         val app = context.applicationContext
         val scene = state.scene
         val divisor = state.settings.previewQuality.divisor
-        val (width, height) = cacheFrameSize(scene, fit, divisor)
+        val (width, height) = cacheFrameSize(scene.width, scene.height, fit, divisor)
         val manager = app.getSystemService(ActivityManager::class.java)
         val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
         val folder = app.cacheDir
@@ -599,7 +526,7 @@ object PreviewCache {
             flattenOnChecker(pixels, width, height, cell)
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
             out.reset()
-            return if (bitmap.compress(if (lossless) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.JPEG, QUALITY, out)) out.toByteArray() else null
+            return if (bitmap.compress(if (lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, QUALITY, out)) out.toByteArray() else null
         }
     }
 

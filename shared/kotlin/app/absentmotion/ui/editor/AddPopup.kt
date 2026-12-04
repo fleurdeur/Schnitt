@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import app.absentmotion.platform.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,11 +57,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.EditorState
@@ -71,8 +74,8 @@ import app.absentmotion.editor.addText
 import app.absentmotion.editor.startFreehand
 import app.absentmotion.editor.startVectorDrawing
 import app.absentmotion.model.ShapeCatalog
-import app.absentmotion.plugins.PluginStore
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.Swap
 import app.absentmotion.ui.theme.TilePress
 import app.absentmotion.ui.theme.pressScale
@@ -82,10 +85,12 @@ import androidx.compose.foundation.LocalIndication
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
 
 internal val AddPopupHeight = 244.dp
 
 private val PopupBar get() = Am.Button
+private val TabShadow = Color.Black.copy(alpha = 0.3f)
 private val DotIdle get() = Am.Caption
 private val Disc get() = Am.Panel
 
@@ -99,6 +104,7 @@ fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
         ) {
             Icon(ChromeIcons.Plus, stringResource(R.string.add_layer), Modifier.size(24.dp), tint = Am.Accent)
         }
+        HoldName(stringResource(R.string.add_layer))
     }
 }
 
@@ -108,7 +114,6 @@ private val Tabs = listOf(
     Tab(R.string.add_tab_shape, ChromeIcons.ShapeTab), Tab(R.string.add_tab_media, ChromeIcons.MediaTab), Tab(R.string.add_tab_audio, ChromeIcons.AudioTab),
     Tab(R.string.add_tab_object_asset, ChromeIcons.ObjectTab), Tab(R.string.add_tab_template, ChromeIcons.TemplateTab),
     Tab(R.string.add_tab_tools, app.absentmotion.ui.home.HomeIcons.ToolsTab),
-    Tab(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins),
 )
 
 @Composable
@@ -120,6 +125,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(42.dp).background(PopupBar), Alignment.Center) {
                     Text(stringResource(Tabs[selectedTab].label), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
+                    if (selectedTab == 1) MediaPickBar(state, library)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideLibrary provides true) {
                     Swap(selectedTab, Modifier.weight(1f).fillMaxWidth(), rise = 0.dp) { TabPage(selectedTab, state, library) }
@@ -141,16 +147,31 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
-            Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
-                val tabWidth = minOf(60.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
-                Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp)) {
+                val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+                val scroll = androidx.compose.foundation.rememberScrollState()
+                val startFade by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.fast(), label = "tabStart")
+                val endFade by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.fast(), label = "tabEnd")
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                Row(Modifier.fillMaxHeight().horizontalScroll(scroll).padding(start = 6.dp)) {
                     Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
                 }
+                Box(
+                    Modifier.align(Alignment.CenterStart).width(24.dp).fillMaxHeight()
+                        .graphicsLayer { alpha = startFade }
+                        .background(Brush.horizontalGradient(if (rtl) listOf(Color.Transparent, TabShadow) else listOf(TabShadow, Color.Transparent))),
+                )
+                Box(
+                    Modifier.align(Alignment.CenterEnd).width(24.dp).fillMaxHeight()
+                        .graphicsLayer { alpha = endFade }
+                        .background(Brush.horizontalGradient(if (rtl) listOf(TabShadow, Color.Transparent) else listOf(Color.Transparent, TabShadow))),
+                )
+                if (selectedTab == 1) MediaPickBar(state, library)
             }
+            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
+            Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
         }
-        QuickBar(state, Modifier.width(60.dp).fillMaxHeight())
+        QuickBar(state, Modifier.width(64.dp).fillMaxHeight())
     }
 }
 
@@ -159,7 +180,7 @@ internal val LocalSideLibrary = androidx.compose.runtime.compositionLocalOf { fa
 
 @Composable
 private fun TabPage(tab: Int, state: EditorState, library: AddLibrary) {
-    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ToolsPage(state, Modifier.fillMaxSize()); 6 -> PluginsPage(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
+    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ToolsPage(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
 }
 
 @Composable
@@ -201,6 +222,7 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
                                 contentAlignment = Alignment.TopCenter,
                             ) {
                                 ShapeThumbnail(def, state.engine, Modifier.size(40.2.dp))
+                                HoldName(stringResource(def.title))
                             }
                         }
                     }
@@ -215,57 +237,28 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
 
 @Composable
 private fun ToolsPage(state: EditorState, modifier: Modifier) {
-    val tools = listOfNotNull(
-        Triple(0, app.absentmotion.ui.editor.PanelIcons.Bot, 0),
-        Triple(1, app.absentmotion.ui.home.HomeIcons.Compress, R.string.tools_compress),
-        Triple(3, app.absentmotion.ui.home.HomeIcons.Trim, R.string.tools_trim),
-        Triple(4, app.absentmotion.ui.home.HomeIcons.Audio, R.string.tools_extract),
-        Triple(5, app.absentmotion.ui.home.HomeIcons.Gif, R.string.tools_gif),
-        Triple(2, app.absentmotion.ui.home.HomeIcons.Download, R.string.tools_downloader).takeIf { app.absentmotion.platform.videoDownloader().available },
-    )
+    val importLink = app.absentmotion.ui.home.LocalImportLink.current
+    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null)
     LazyHorizontalGrid(AtLeastTwo(96.dp), modifier.clipToBounds()) {
-        items(tools, key = { it.first }) { (id, icon, label) ->
+        items(tools, key = { it }) { id ->
+            val tool = app.absentmotion.ui.home.toolInfo(id)
             val press = remember { MutableInteractionSource() }
             Column(
-                Modifier.size(80.dp, 96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) {
-                    if (id == 0) { state.addOpen = false; state.mcpOpen = true } else state.toolOpen = id
-                },
+                Modifier.size(80.dp, 96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, null, Modifier.size(28.dp), tint = if (id == 0 && state.settings.mcpEnabled) Am.Accent else Am.OnDark)
-                Text(if (label == 0) "AI agent" else stringResource(label), Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = if (id == 0) Am.Accent else Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 2)
+                Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
+                Text(stringResource(tool.title), Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
             }
         }
     }
 }
 
-@Composable
-private fun PluginsPage(state: EditorState, modifier: Modifier) {
-    val context = LocalContext.current
-    var plugins by remember { mutableStateOf(PluginStore(context).list()) }
-    LaunchedEffect(state.pluginOpen) { if (!state.pluginOpen) plugins = PluginStore(context).list() }
-    Column(modifier.padding(10.dp)) {
-        if (plugins.isEmpty()) {
-            Text(stringResource(R.string.plugins_empty), color = Am.OnDarkDim, fontSize = 12.sp, lineHeight = 16.sp)
-        } else LazyHorizontalGrid(AtLeastTwo(100.dp), Modifier.fillMaxWidth().height(96.dp)) {
-            items(plugins, key = { it.id }) { plugin ->
-                val press = remember { MutableInteractionSource() }
-                Column(
-                    Modifier.size(92.dp, 92.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) {
-                        state.pluginOpen = true
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(app.absentmotion.ui.home.HomeIcons.Plugins, null, Modifier.size(24.dp), tint = if (plugin.enabled) Am.Accent else Am.OnDarkDim)
-                    Text(plugin.name, Modifier.padding(top = 5.dp, start = 3.dp, end = 3.dp), color = Am.OnDark, fontSize = 10.sp, maxLines = 2,
-                        textAlign = TextAlign.Center)
-                }
-            }
-        }
-        Box(
-            Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent).clickable { state.pluginOpen = true },
-            Alignment.Center,
-        ) { Text(stringResource(R.string.plugins_open), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+internal fun EditorState.openTool(id: String, importLink: (() -> Unit)?) {
+    when (id) {
+        "importer" -> importLink?.invoke()
+        "send" -> { commitTyping(); endGesture(); toolOpen = 7 }
+        else -> toolOpen = app.absentmotion.ui.home.toolInfo(id).open
     }
 }
 
@@ -313,15 +306,13 @@ private fun TemplateCell(template: SavedTemplate, modifier: Modifier, onClick: (
 
 @Composable
 private fun QuickBar(state: EditorState, modifier: Modifier, close: Boolean = true) {
-    var captions by remember { mutableStateOf(false) }
-    Column(modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding()) {
-        if (close) BarButton(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.fillMaxWidth().height(40.dp)) { state.addOpen = false }
-        QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 56.dp, iconTop = 6.dp, labelTop = 32.dp, onClick = { state.startFreehand() })
-        QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 56.dp, iconTop = 5.5.dp, labelTop = 32.dp, onClick = { state.startVectorDrawing() })
-        QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 44.dp, iconTop = 3.dp, labelTop = 29.dp, target = "add_text", onClick = { state.addText() })
-        QuickItem(R.string.add_quick_captions, ChromeIcons.Captions, height = 44.dp, iconTop = 3.dp, labelTop = 29.dp, onClick = { captions = true })
+    Column(modifier) {
+        QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 61.dp, iconTop = 7.dp, labelTop = 35.dp, onClick = { state.startFreehand() })
+        QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 61.dp, iconTop = 6.5.dp, labelTop = 35.dp, onClick = { state.startVectorDrawing() })
+        QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, target = "add_text", onClick = { state.addText() })
+        QuickItem(R.string.add_quick_captions, ChromeIcons.Captions, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, onClick = { state.addOpen = false; state.captionsOpen = true })
+        if (close) BarButton(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.fillMaxWidth().weight(1f)) { state.addOpen = false }
     }
-    if (captions) CaptionsSheet(state) { captions = false }
 }
 
 @Composable

@@ -5,6 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.media.FaceDetector
+import android.net.Uri
+import app.absentmotion.media.decodePicture
+import app.absentmotion.library.openableUri
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.annotation.StringRes
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
@@ -22,61 +27,47 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
     Upscale2("upscale2", R.string.ai_enhance_upscale2, R.string.ai_enhance_upscale2_hint, R.string.ai_enhance_upscale2_help, 2, 720),
     Upscale4("upscale4", R.string.ai_enhance_upscale4, R.string.ai_enhance_upscale4_hint, R.string.ai_enhance_upscale4_help, 4, 360),
     Sharpen("sharpen", R.string.ai_enhance_sharpen, R.string.ai_enhance_sharpen_hint, R.string.ai_enhance_sharpen_help, 1, 1080),
-    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160),
-    GmAnime("gm-anime", R.string.ai_enhance_gm_anime, R.string.ai_enhance_gm_anime_hint, R.string.ai_enhance_gm_anime_help, 4, 8192),
-    GmSoul("gm-soul", R.string.ai_enhance_gm_soul, R.string.ai_enhance_gm_soul_hint, R.string.ai_enhance_gm_soul_help, 4, 8192);
+    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160);
+
+    val imageHint: Int get() = when (this) {
+        Upscale2 -> R.string.ai_enhance_image_upscale2_hint
+        Upscale4 -> R.string.ai_enhance_image_upscale4_hint
+        else -> hint
+    }
+
+    val imageHelp: Int get() = when (this) {
+        Upscale2 -> R.string.ai_enhance_image_upscale2_help
+        Upscale4 -> R.string.ai_enhance_image_upscale4_help
+        Sharpen -> R.string.ai_enhance_image_sharpen_help
+        Faces -> R.string.ai_enhance_image_faces_help
+    }
 
     fun fits(width: Int, height: Int): Boolean = width > 0 && height > 0 && min(width, height) <= maxShortSide
 }
 
-data class EnhanceOptions(val mode: EnhanceMode = EnhanceMode.Upscale2, val cartoon: Boolean = false, val grain: Boolean = false, val quick: Boolean = false) {
-    internal val model: AiModel get() = when (mode) {
-        EnhanceMode.GmAnime -> AiModel.Cartoon
-        EnhanceMode.GmSoul -> AiModel.Detail
-        else -> if (cartoon) AiModel.Cartoon else AiModel.Detail
+data class EnhanceOptions(val mode: EnhanceMode = EnhanceMode.Upscale2, val cartoon: Boolean = false, val grain: Boolean = false, val quick: Boolean = false, val max: Boolean = false) {
+    internal val model: AiModel get() = when {
+        max && cartoon -> AiModel.CartoonMax
+        max -> AiModel.DetailMax
+        cartoon -> AiModel.Cartoon
+        else -> AiModel.Detail
     }
-    internal val blend: AiModel? get() = if (!cartoon && grain) AiModel.Grain else null
-    internal val models: List<AiModel> get() = if (lockedModel) emptyList() else listOfNotNull(model, blend)
+    internal val blend: AiModel? get() = if (!cartoon && !max && grain) AiModel.Grain else null
+    internal val models: List<AiModel> get() = listOfNotNull(model, blend)
+    internal fun forPlatform(image: Boolean, desktop: Boolean): EnhanceOptions = copy(max = max && image && desktop)
     val usesAi: Boolean get() = !(mode == EnhanceMode.Sharpen && quick)
-    val lockedModel: Boolean get() = mode == EnhanceMode.GmAnime || mode == EnhanceMode.GmSoul
-    val xml: String get() = mode.xml + (if (cartoon) "+cartoon" else "") + (if (blend != null) "+grain" else "")
+    val xml: String get() = mode.xml + (if (cartoon) "+cartoon" else "") + (if (!cartoon && grain) "+grain" else "") + (if (max) "+max" else "")
 
     internal fun gmacPerFrame(width: Int, height: Int): Double = model.gmacPerMegapixel *
-        when (mode) {
-            EnhanceMode.Faces -> FACE_MEGAPIXELS
-            EnhanceMode.GmAnime, EnhanceMode.GmSoul -> {
-                val (w, h) = gmWorkingSize(width, height)
-                w.toDouble() * h / 1e6 * TILE_OVERHEAD
-            }
-            else -> width.toDouble() * height / 1e6 * TILE_OVERHEAD
-        }
+        if (mode == EnhanceMode.Faces) FACE_MEGAPIXELS else width.toDouble() * height / 1e6 * TILE_OVERHEAD
 
     companion object {
         fun parse(xml: String?): EnhanceOptions? {
             val parts = xml?.split('+') ?: return null
             val mode = EnhanceMode.entries.firstOrNull { it.xml == parts.first() } ?: return null
-            return EnhanceOptions(mode, "cartoon" in parts, "grain" in parts)
+            return EnhanceOptions(mode, "cartoon" in parts, "grain" in parts, max = "max" in parts)
         }
     }
-}
-
-/**
- * The GM models are 128-tile generators.  A phone finishes a frame in a
- * predictable time only when the model sees about six tiles, so larger sources
- * are scaled to a working frame first and the finished 4x result is then
- * resized to the declared output.  The output long side never exceeds 4K so
- * the hardware encoder always accepts it.
- */
-internal fun gmWorkingSize(width: Int, height: Int): Pair<Int, Int> {
-    require(width > 0 && height > 0) { "gm working size needs a real frame" }
-    val scale = min(540.0 / max(width, height), 360.0 / min(width, height))
-    fun even(v: Double) = maxOf(2, (v / 2).roundToInt() * 2)
-    return even(width * scale) to even(height * scale)
-}
-
-internal fun gmOutputSize(width: Int, height: Int): Pair<Int, Int> {
-    val (w, h) = gmWorkingSize(width, height)
-    return (w * 4) to (h * 4)
 }
 
 internal const val GRAIN_WEIGHT = 0.5f
@@ -119,6 +110,55 @@ internal fun mixArgb(base: Int, top: Int, weight: Float): Int {
         out = out or ((a + (b - a) * weight).roundToInt().coerceIn(0, 255) shl shift)
     }
     return out
+}
+
+internal fun bleedUnderClear(pixels: IntArray, width: Int, height: Int, passes: Int = 4) {
+    val known = BooleanArray(pixels.size) { pixels[it] ushr 24 != 0 }
+    if (known.all { it } || known.none { it }) return
+    repeat(passes) {
+        val filled = ArrayList<Int>()
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (known[i]) continue
+            var r = 0
+            var g = 0
+            var b = 0
+            var n = 0
+            for (ny in maxOf(0, y - 1)..minOf(height - 1, y + 1)) for (nx in maxOf(0, x - 1)..minOf(width - 1, x + 1)) {
+                val c = pixels[ny * width + nx]
+                if (!known[ny * width + nx]) continue
+                r += (c shr 16) and 0xFF
+                g += (c shr 8) and 0xFF
+                b += c and 0xFF
+                n++
+            }
+            if (n == 0) continue
+            pixels[i] = (pixels[i] and 0xFF000000.toInt()) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            filled += i
+        }
+        if (filled.isEmpty()) return
+        for (i in filled) known[i] = true
+    }
+}
+
+internal fun scaledAlpha(input: IntArray, width: Int, height: Int, scale: Int, output: IntArray) {
+    fun a(px: Int, py: Int) = (input[py * width + px] ushr 24).toFloat()
+    for (y in 0 until height * scale) {
+        val sy = ((y + 0.5f) / scale - 0.5f).coerceIn(0f, height - 1f)
+        val y0 = sy.toInt()
+        val y1 = minOf(y0 + 1, height - 1)
+        val fy = sy - y0
+        for (x in 0 until width * scale) {
+            val sx = ((x + 0.5f) / scale - 0.5f).coerceIn(0f, width - 1f)
+            val x0 = sx.toInt()
+            val x1 = minOf(x0 + 1, width - 1)
+            val fx = sx - x0
+            val top = a(x0, y0) + (a(x1, y0) - a(x0, y0)) * fx
+            val bottom = a(x0, y1) + (a(x1, y1) - a(x0, y1)) * fx
+            val i = y * width * scale + x
+            output[i] = (output[i] and 0x00FFFFFF) or ((top + (bottom - top) * fy).roundToInt().coerceIn(0, 255) shl 24)
+        }
+    }
 }
 
 internal fun uprightToFrame(x: Float, y: Float, width: Float, height: Float, turn: Int): Pair<Float, Float> = when (turn) {
@@ -187,22 +227,94 @@ private class FaceWork(private val net: AiNet, orientation: Int) : FrameWork {
     }
 }
 
+internal fun imageEstimateText(estimate: AiEstimate): String = when (estimate.verdict) {
+    AiVerdict.Cannot -> AppText.get(R.string.ai_image_cannot)
+    AiVerdict.Struggle -> AppText.get(R.string.ai_image_struggle, aiDuration(estimate.seconds))
+    AiVerdict.Fine -> if (estimate.seconds < 60) AppText.get(R.string.ai_image_under_minute) else AppText.get(R.string.ai_image_about_time, aiDuration(estimate.seconds))
+}
+
+internal fun imagePixelCap(mode: EnhanceMode, max: Boolean): Long = when (mode) {
+    EnhanceMode.Upscale2 -> if (max) 4_000_000 else 2_000_000
+    EnhanceMode.Upscale4 -> if (max) 1_000_000 else 750_000
+    EnhanceMode.Sharpen -> if (max) 8_000_000 else 6_000_000
+    EnhanceMode.Faces -> 8_000_000
+}
+
+internal fun imageFits(width: Int, height: Int, options: EnhanceOptions): Boolean =
+    width > 0 && height > 0 && max(width, height) <= 8192 && width.toLong() * height <= imagePixelCap(options.mode, options.max)
+
+internal suspend fun upscaleInStrips(net: AiNet, input: IntArray, width: Int, height: Int, scale: Int, rows: Int = AiNet.TILE, done: suspend (Float) -> Unit): IntArray {
+    if (height <= rows) return net.upscale(input, width, height, scale).also { done(1f) }
+    val output = IntArray(width * scale * height * scale)
+    val line = width * scale
+    var top = 0
+    while (top < height) {
+        coroutineContext.ensureActive()
+        val bottom = min(height, top + rows)
+        val from = max(0, top - AiNet.OVERLAP)
+        val to = min(height, bottom + AiNet.OVERLAP)
+        val strip = net.upscale(input.copyOfRange(from * width, to * width), width, to - from, scale)
+        System.arraycopy(strip, (top - from) * scale * line, output, top * scale * line, (bottom - top) * scale * line)
+        top = bottom
+        done(top.toFloat() / height)
+    }
+    return output
+}
+
 internal object AiEnhance {
+    suspend fun image(context: Context, uri: String, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress, upright: Boolean = false): AiMedia {
+        check(imageFits(media.width, media.height, options)) { imageCapText(options) }
+        var file: java.io.File? = null
+        var picture: Bitmap? = null
+        var result: Bitmap? = null
+        var success = false
+        try {
+            progress(0f, AppText.get(R.string.ai_loading_ai_model))
+            AiDevice.probeGpu(context, options.model)
+            picture = checkNotNull(decodePicture(context.contentResolver, Uri.parse(openableUri(uri)), max(media.width, media.height), keepOutOfMemory = true)) { AppText.get(R.string.ai_cannot_decode_image) }
+            val width = picture.width
+            val height = picture.height
+            check(imageFits(width, height, options)) { imageCapText(options) }
+            val input = IntArray(width * height)
+            picture.getPixels(input, 0, width, 0, 0, width, height)
+            if (picture.hasAlpha()) bleedUnderClear(input, width, height)
+            progress(0.1f, AppText.get(R.string.ai_preparing))
+            val output = AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT).use { net ->
+                if (options.mode == EnhanceMode.Faces) {
+                    val work = FaceWork(net, media.orientation)
+                    var pixels: IntArray? = null
+                    work.frame(0, input, width, height) { _, frame -> pixels = frame }
+                    check(work.found) { AppText.get(R.string.ai_enhance_no_faces) }
+                    checkNotNull(pixels)
+                } else upscaleInStrips(net, input, width, height, options.mode.scale, (height / 10).coerceIn(64, AiNet.TILE)) { done ->
+                    progress(0.1f + 0.85f * done, AppText.get(R.string.tools_enhance_running, (done * 100).toInt()))
+                }
+            }
+            coroutineContext.ensureActive()
+            val scale = options.mode.scale
+            if (picture.hasAlpha() && scale > 1) {
+                scaledAlpha(input, width, height, scale, output)
+            } else if (picture.hasAlpha() && options.mode != EnhanceMode.Faces) {
+                for (i in output.indices) output[i] = (output[i] and 0x00ffffff) or (input[i] and 0xff000000.toInt())
+            }
+            result = Bitmap.createBitmap(output, width * scale, height * scale, Bitmap.Config.ARGB_8888)
+            if (upright && media.orientation != 0) result = result.turned(media.orientation).also { if (it !== result) result.recycle() }
+            file = aiFile(context, "png")
+            file.outputStream().use { check(result.compress(Bitmap.CompressFormat.PNG, 100, it)) { AppText.get(R.string.ai_cannot_save_image) } }
+            coroutineContext.ensureActive()
+            return aiMedia(context, file, "image/png", mapOf("width" to "${result.width}", "height" to "${result.height}", "orientation" to "${if (upright) 0 else media.orientation}")).also { success = true }
+        } finally {
+            picture?.recycle()
+            result?.recycle()
+            if (!success) file?.delete()
+        }
+    }
+
+    fun imageCapText(options: EnhanceOptions): String = AppText.get(R.string.ai_enhance_image_cap, (imagePixelCap(options.mode, options.max) / 1_000_000.0).toString())
+
     suspend fun run(context: Context, layer: Layer, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress): AiMedia {
         check(options.mode.fits(media.width, media.height)) { capText(options.mode) }
         progress(0f, AppText.get(R.string.ai_loading_ai_model))
-        if (options.mode == EnhanceMode.GmAnime || options.mode == EnhanceMode.GmSoul) {
-            val gm = GmUpscale.open(context, options.mode)
-                ?: error(AppText.get(R.string.ai_enhance_gm_missing))
-            val working = gmWorkingSize(media.width, media.height)
-            val out = gmOutputSize(media.width, media.height)
-            return gm.use {
-                val work = FrameWork { pts, argb, width, height, emit ->
-                    emit(pts, gm.frame(argb, width, height, working, out))
-                }
-                rewriteVideo(context, VideoJob(layer, media, options.mode.scale, output = out), progress, work)
-            }
-        }
         AiDevice.probeGpu(context, options.model)
         val net = AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT)
         return net.use {

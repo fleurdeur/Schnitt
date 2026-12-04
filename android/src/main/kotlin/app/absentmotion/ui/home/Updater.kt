@@ -136,8 +136,7 @@ internal fun reduce(step: UpdateStep, event: UpdateEvent): UpdateStep {
         is UpdateEvent.Stopped -> if (step == UpdateStep.Idle && event.release.apk != null) UpdateStep.Failed(event.release, event.failure) else step
         UpdateEvent.Downloaded -> if (step is UpdateStep.Downloading) UpdateStep.Checking(step.release) else step
         UpdateEvent.NeedsPermission -> when (step) {
-            is UpdateStep.Checking -> UpdateStep.Permission(step.release, denied = false, downloaded = true)
-            is UpdateStep.NotInstalled -> UpdateStep.Permission(step.release, denied = false, downloaded = step.ready)
+            is UpdateStep.Checking, is UpdateStep.NotInstalled -> UpdateStep.Permission(step.release!!, denied = false)
             else -> step
         }
         is UpdateEvent.SettingsClosed -> when {
@@ -157,7 +156,7 @@ internal fun reduce(step: UpdateStep, event: UpdateEvent): UpdateStep {
             event.status == PackageInstaller.STATUS_PENDING_USER_ACTION -> step
             event.status == PackageInstaller.STATUS_SUCCESS -> UpdateStep.Idle
             event.blocked -> UpdateStep.Failed(step.release, UpdateFailure.AutoBlocker)
-            event.status == PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateStep.NotInstalled(step.release, ready = true)
+            event.status == PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateStep.NotInstalled(step.release)
             else -> UpdateStep.Failed(step.release, installerFailure(event.status, step.release.apk?.size?.let(::installSpace) ?: 0) ?: UpdateFailure.InstallFailed)
         }
         is UpdateEvent.Fail -> if (release == null) step else UpdateStep.Failed(release, event.failure)
@@ -340,7 +339,7 @@ internal object Updater {
         return job
     }
 
-    private suspend fun verifyAndInstall(app: Context, release: Release, file: File) {
+    private suspend fun verifyAndInstall(app: Context, release: Release, file: File, hold: Boolean = false) {
         val problem = withContext(Dispatchers.IO) {
             val installed = installedApp(app, Updates.installed(app)) ?: return@withContext UpdateFailure.Signature
             judgeApk(apkFacts(app, file), installed, release.version)
@@ -350,7 +349,11 @@ internal object Updater {
             on(UpdateEvent.Fail(problem))
             return
         }
-        on(UpdateEvent.Hold)
+        if (hold || !calm() || hidden) {
+            on(UpdateEvent.Hold)
+            return
+        }
+        install(app)
     }
 
     fun install(context: Context) {
@@ -462,7 +465,7 @@ internal object Updater {
             cachedApkReady(files, UpdateResume(cached, stamp))
         }
         if (step !== checking) return
-        if (ready) verifyAndInstall(app, release, files.apk) else on(UpdateEvent.Fail(UpdateFailure.Removed))
+        if (ready) verifyAndInstall(app, release, files.apk, hold = true) else on(UpdateEvent.Fail(UpdateFailure.Removed))
     }
 
     private fun notice(app: Context) = File(app.noBackupFilesDir, "update-notice.txt")
@@ -602,10 +605,6 @@ internal object Updater {
         val file = tries(context)
         val ended = readTries(file)?.let { tryEnded(it, status, message) }
         writeTries(file, ended)
-        if (status == PackageInstaller.STATUS_SUCCESS) {
-            val app = context.applicationContext
-            scope.launch(Dispatchers.IO) { runCatching { files(app).clear() } }
-        }
         on(UpdateEvent.Answer(status, autoBlocker(Build.MANUFACTURER, ended, status, message)))
     }
 
@@ -642,7 +641,7 @@ internal object Updater {
         context.applicationContext.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
     }.getOrNull()
 
-    private fun online(app: Context): Boolean? = runCatching {
+    fun online(app: Context): Boolean? = runCatching {
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }.getOrNull()

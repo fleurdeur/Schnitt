@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,8 +102,9 @@ private fun glRenderer(): String? = runCatching {
 }.getOrNull()
 
 @Composable
-fun UnsupportedPhone(problem: String, onClose: () -> Unit, onRetry: () -> Unit = {}) {
+fun UnsupportedPhone(problem: String, onClose: () -> Unit) {
     val context = LocalContext.current
+    val links = LocalUriHandler.current
     val version = appVersion()
     val facts by produceState<PhoneFacts?>(null) { value = withContext(Dispatchers.IO) { phoneFacts(context) } }
     var reporting by remember { mutableStateOf(false) }
@@ -129,14 +131,14 @@ fun UnsupportedPhone(problem: String, onClose: () -> Unit, onRetry: () -> Unit =
             Fact(stringResource(R.string.unsupported_fact_vulkan), facts?.let { it.vulkan ?: stringResource(R.string.unsupported_fact_none) })
             Spacer(Modifier.height(26.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Action(stringResource(R.string.engine_retry), filled = true, onClick = onRetry)
+                Action(stringResource(R.string.unsupported_requirements), filled = false) { runCatching { links.openUri(HOME_PAGE) } }
                 Action(stringResource(R.string.unsupported_copy), filled = false) {
                     val shown = facts ?: return@Action
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Schnitt", engineProblemDetails(version, shown, problem)))
                     Toast.makeText(context, context.getString(R.string.unsupported_copied), Toast.LENGTH_SHORT).show()
                 }
                 Action(stringResource(R.string.report_button), filled = false) { if (facts != null) reporting = true }
-                Action(stringResource(R.string.action_close), filled = false, onClick = onClose)
+                Action(stringResource(R.string.action_close), filled = true, onClick = onClose)
             }
         }
     }

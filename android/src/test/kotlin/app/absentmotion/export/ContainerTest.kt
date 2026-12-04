@@ -83,17 +83,17 @@ class ContainerTest {
             assertEquals(3, seekTargets.size)
             val clusters = top.filter { it.id == 0x1F43B675L }
             assertEquals(3, clusters.size)
-            assertEquals(listOf(0L, 10_000L, 20_000L), clusters.map { c -> r.uint(r.children(c).first { it.id == 0xE7L }) })
+            assertEquals(listOf(0L, 1000L, 2000L), clusters.map { c -> r.uint(r.children(c).first { it.id == 0xE7L }) })
             val cues = r.children(top.first { it.id == 0x1C53BB6BL })
             assertEquals(clusters.map { (it.start - segment.dataStart).toLong() }, cues.map { cue -> r.uint(r.children(r.children(cue)[1])[1]) })
             val info = r.children(top[2])
             val duration = info.first { it.id == 0x4489L }
-            assertEquals(30_000.0, ByteBuffer.wrap(r.data, duration.dataStart, 8).double, 10.0)
+            assertEquals(3000.0, ByteBuffer.wrap(r.data, duration.dataStart, 8).double, 1.0)
             val blocks = r.children(clusters[1]).filter { it.id == 0xA3L }
             assertEquals(60, blocks.size)
             val second = blocks[1]
             assertEquals(0x82, r.data[second.dataStart].toInt() and 0xFF)
-            assertEquals(50, ByteBuffer.wrap(r.data, second.dataStart + 1, 2).short.toInt())
+            assertEquals(5, ByteBuffer.wrap(r.data, second.dataStart + 1, 2).short.toInt())
             val tracks = r.children(top[3])
             val audio = r.children(tracks[1])
             assertEquals(46_439_909L, r.uint(audio.first { it.id == 0x56AAL }))
@@ -102,30 +102,43 @@ class ContainerTest {
         }
     }
 
-    @Test fun highFrameRateMatroskaUsesFineTicks() {
-        val file = File.createTempFile("writer-fast", ".mkv")
+    private fun cuesOf(seconds: Int, audioFirstUs: Long): List<Pair<Long, Long>> {
+        val file = File.createTempFile("cues", ".mkv")
         try {
             RandomAccessFile(file, "rw").use { raf ->
                 val writer = MatroskaWriter(raf.channel)
-                writer.start(listOf(MatroskaWriter.Track(true, "V_MPEG4/ISO/AVC", byteArrayOf(1), 320, 240, frameDurationNs(120))))
-                for (k in 0 until 120) writer.write(0, ByteArray(4) { k.toByte() }, k * 1_000_000L / 120, k == 0)
+                writer.start(listOf(
+                    MatroskaWriter.Track(true, "V_MPEG4/ISO/AVC", byteArrayOf(1, 2, 3), 320, 240, frameDurationNs(30)),
+                    MatroskaWriter.Track(false, "A_AAC", byteArrayOf(0x12, 0x10), sampleRate = 44100.0, channels = 2),
+                ))
+                for (k in 0 until seconds * 30) {
+                    writer.write(1, ByteArray(20), audioFirstUs + k * 1_000_000L / 30, true)
+                    writer.write(0, ByteArray(100) { k.toByte() }, k * 1_000_000L / 30, k % 30 == 0)
+                }
                 writer.finish()
             }
             val r = Reader(file.readBytes())
             val header = r.element(0)
             val segment = r.element((header.dataStart + header.size).toInt())
             val top = r.children(segment)
-            val info = r.children(top.first { it.id == 0x1549A966L })
-            assertEquals(10_000L, r.uint(info.first { it.id == 0x2AD7B1L }))
-            val cluster = top.first { it.id == 0x1F43B675L }
-            val blocks = r.children(cluster).filter { it.id == 0xA3L }
-            // 1/120 s is 833.33 ticks at 10 us; it must not snap to 830/840.
-            assertEquals(0, ByteBuffer.wrap(r.data, blocks[0].dataStart + 1, 2).short.toInt())
-            assertEquals(833, ByteBuffer.wrap(r.data, blocks[1].dataStart + 1, 2).short.toInt())
-            assertEquals(1667, ByteBuffer.wrap(r.data, blocks[2].dataStart + 1, 2).short.toInt())
+            val clusters = top.filter { it.id == 0x1F43B675L }.map { (it.start - segment.dataStart).toLong() }
+            val cues = top.firstOrNull { it.id == 0x1C53BB6BL } ?: return emptyList()
+            return r.children(cues).map { cue ->
+                val (time, position) = r.children(cue)
+                val (track, cluster) = r.children(position)
+                assertTrue(r.uint(cluster) in clusters)
+                assertEquals(1L, r.uint(track))
+                r.uint(time) to r.uint(cluster)
+            }
         } finally {
             file.delete()
         }
+    }
+
+    @Test fun matroskaCuesTheFirstVideoKeyframeWhenSoundComesFirst() {
+        assertEquals(listOf(0L), cuesOf(1, 0).map { it.first })
+        assertEquals(listOf(0L), cuesOf(1, -46_000).map { it.first })
+        assertEquals(listOf(0L, 1000L, 2000L), cuesOf(3, 0).map { it.first })
     }
 
     @Test fun annexBBecomesLengthPrefixed() {
@@ -211,6 +224,15 @@ class ContainerTest {
         assertEquals(80_000_000L, plain.preRollNs)
     }
 
+    @Test fun phonesWithFfampWriteEveryMovThroughIt() {
+        val mov = ExportSettings(1080, 30, container = Container.Mov)
+        assertTrue(ffampWritesMov(mov, hasAudio = true, ffamp = true))
+        assertTrue(ffampWritesMov(mov, hasAudio = false, ffamp = true))
+        assertTrue(ffampWritesMov(mov.copy(audio = AudioSettings(AudioCodec.Pcm)), hasAudio = true, ffamp = true))
+        assertFalse(ffampWritesMov(mov, hasAudio = true, ffamp = false))
+        assertFalse(ffampWritesMov(ExportSettings(1080, 30), hasAudio = true, ffamp = true))
+    }
+
     @Test fun quickTimeBrandReplacesEveryBrand() {
         val ftyp = hex("00000018" + "66747970" + "6d703432" + "00000000" + "69736f6d" + "6d703432") + hex("0000000866726565")
         val patched = quickTimeBrands(ftyp)!!
@@ -249,6 +271,18 @@ class ContainerTest {
         assertNull(audioFormatProblem(AudioFormat.Flac, 28))
     }
 
+    @Test fun av1InMp4IsMovedToAContainerThisAndroidCanWrite() {
+        val av1 = ExportSettings(1080, 30, Codec.Av1)
+        val fixed = av1.fixedFormat(30)
+        assertTrue(fixed.container == Container.WebM || fixed.container == Container.Mkv)
+        assertNull(formatProblem(fixed, hasAudio = true, sdk = 30))
+        assertEquals(txt(R.string.export_problem_android, "MP4", "APV", "16"), formatProblem(ExportSettings(1080, 30, Codec.Apv).fixedFormat(30), hasAudio = false, sdk = 30))
+        val sdk = app.absentmotion.platform.platformSdk
+        assertEquals(av1.fixedFormat(sdk).container.mime, ExportKind.Video.outputMime(av1))
+        assertEquals(sdk >= 34, ExportKind.Video.outputMime(av1) == Container.Mp4.mime)
+        assertEquals("video.sampled.Av1.${av1.fixedFormat(sdk).container.name}", ExportSizes.key(ExportKind.Video, av1, true))
+    }
+
     @Test fun losslessWebpIsOnlyOfferedWhereItIsReallyLossless() {
         assertEquals(txt(R.string.export_reason_webp_lossless), imageProblem(ImageKind.WebpLossless, 28))
         assertNull(imageProblem(ImageKind.WebpLossless, 29))
@@ -275,7 +309,7 @@ class ContainerTest {
         assertEquals(128, restored.audio.bitrateKbps)
         assertEquals(30, restored.fps)
         assertEquals(Container.Mov, restored.container)
-        assertEquals(AudioCodec.Aac, restored.audio.codec)
+        assertEquals(AudioCodec.Pcm, restored.audio.codec)
     }
 
     @Test fun aVideoExportUsesTheProjectsFrameRateAndAtMostItsResolution() {
@@ -297,7 +331,7 @@ class ContainerTest {
     @Test fun aacTimestampsFollowTheSampleRate() {
         val times = AacTimestamps(2048, 48000)
         assertEquals(0L, times.map(42_666))
-        assertEquals(21_334L, times.map(64_000))
+        assertEquals(21_333L, times.map(64_000))
         assertEquals(48000L * 2 + 2048, aacInputFrames(2_000_000, 2048, 48000))
     }
 }

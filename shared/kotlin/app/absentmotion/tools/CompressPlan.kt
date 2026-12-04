@@ -19,7 +19,7 @@ data class CustomChoice(
     val fps: Int = 0, val sound: Boolean = true, val soundKbps: Int = 128, val webp: Boolean = false,
 )
 
-data class VideoJob(val width: Int, val height: Int, val fps: Int, val bitrate: Int, val audioKbps: Int, val copyAudio: Boolean, val limitBytes: Long) {
+data class VideoJob(val width: Int, val height: Int, val fps: Int, val bitrate: Int, val audioKbps: Int, val copyAudio: Boolean, val limitBytes: Long, val proxy: Boolean = false) {
     val fits: Boolean get() = bitrate >= MIN_VIDEO_BITRATE
 }
 
@@ -30,7 +30,7 @@ const val MEDIUM_TARGET_BYTES = 20_000_000L
 val CustomVideoSides = listOf(0, 1080, 720, 480)
 val CustomPictureSides = listOf(0, 2048, 1280, 800)
 val CustomFrameRates = listOf(0, 60, 30, 24)
-val SoundKbps = listOf(128, 256, 320)
+val SoundKbps = listOf(64, 128, 192)
 private val VideoQuality = listOf(0.12, 0.08, 0.05, 0.03)
 private val PictureQuality = listOf(92, 82, 70, 55)
 private const val FIT_SHARE = 0.92

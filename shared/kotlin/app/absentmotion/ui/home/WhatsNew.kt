@@ -1,6 +1,13 @@
 package app.absentmotion.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +24,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,7 +78,11 @@ import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.versionName
 import app.absentmotion.ui.onboarding.ONBOARDING_DONE
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.adaptive.AdaptiveWindow
+import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
+import app.absentmotion.ui.adaptive.adaptiveWindowIsWide
 import kotlinx.coroutines.launch
+import app.absentmotion.ui.HoldName
 
 data class WhatsNewGroup(val title: String, val items: List<String>)
 
@@ -160,14 +173,12 @@ private class Line(val section: Int, val group: Int, val text: String?, val row:
     val header get() = group < 0 && text == null
 }
 
-private fun lines(notes: WhatsNew, open: Set<Int>): List<Line> = buildList {
+private fun lines(notes: WhatsNew): List<Line> = buildList {
     add(Line(-1, -1, null, -1, false))
     notes.sections.forEachIndexed { s, section ->
-        add(Line(s, -1, null, -1, s !in open))
-        if (s in open) {
-            val rows = section.items.map { -1 to it } + section.groups.flatMapIndexed { g, group -> listOf(g to null) + group.items.map { g to it } }
-            rows.forEachIndexed { n, (g, text) -> add(Line(s, g, text, n, n == rows.lastIndex)) }
-        }
+        add(Line(s, -1, null, -1, false))
+        val rows = section.items.map { -1 to it } + section.groups.flatMapIndexed { g, group -> listOf(g to null) + group.items.map { g to it } }
+        rows.forEachIndexed { n, (g, text) -> add(Line(s, g, text, n, n == rows.lastIndex)) }
     }
 }
 
@@ -193,37 +204,44 @@ fun WhatsNewCard(notes: WhatsNew, button: String, links: (String) -> String?, on
     val shape = RoundedCornerShape(18.dp)
     val style = Rich(SpanStyle(color = Am.HomeInk, fontWeight = FontWeight.Bold), TextLinkStyles(SpanStyle(color = Am.Navy, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)), links)
     var open by remember(notes) { mutableStateOf(setOf(0)) }
-    val lines = remember(notes, open) { lines(notes, open) }
+    val wide = LocalAdaptiveSpace.current?.wide == true
+    val lines = remember(notes, wide) { lines(notes).let { if (wide) it.drop(1) else it } }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var labelHeight by remember { mutableIntStateOf(0) }
     val pinned = remember(lines) { derivedStateOf { pin(list, lines, labelHeight) } }
-    Column(modifier.widthIn(max = 560.dp).fillMaxWidth().clip(shape).background(Am.Card)) {
-        Box(Modifier.weight(1f, fill = false)) {
-            LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)) {
-                lines.forEachIndexed { index, line ->
-                    val section = notes.sections.getOrNull(line.section)
-                    when {
-                        section == null -> item("intro") {
-                            Column {
-                                Text(notes.title, Modifier.semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-                                notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 8.dp), color = Am.HomeMid, fontSize = 15.sp, lineHeight = 21.sp) }
-                                Spacer(Modifier.height(16.dp))
+    Column((if (wide) modifier.fillMaxSize() else modifier.widthIn(max = 560.dp).fillMaxWidth()).clip(shape).background(Am.Card)) {
+        Row(Modifier.weight(1f, fill = wide)) {
+            if (wide) Column(Modifier.weight(0.38f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 12.dp, top = 22.dp)) {
+                Text(notes.title, Modifier.semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+                notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 8.dp), color = Am.HomeMid, fontSize = 15.sp, lineHeight = 21.sp) }
+            }
+            Box(Modifier.weight(if (wide) 0.62f else 1f)) {
+                LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)) {
+                    lines.forEachIndexed { index, line ->
+                        val section = notes.sections.getOrNull(line.section)
+                        when {
+                            section == null -> item("intro") {
+                                Column {
+                                    Text(notes.title, Modifier.semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+                                    notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 8.dp), color = Am.HomeMid, fontSize = 15.sp, lineHeight = 21.sp) }
+                                    Spacer(Modifier.height(16.dp))
+                                }
                             }
-                        }
-                        line.header -> stickyHeader("s${line.section}") { _ ->
-                            WhatsNewHeader(section, line.section in open) {
-                                val stuck = list.firstVisibleItemIndex > index || list.firstVisibleItemIndex == index && list.firstVisibleItemScrollOffset > 0
-                                open = if (line.section in open) open - line.section else open + line.section
-                                if (stuck) scope.launch { list.scrollToItem(index) }
+                            line.header -> stickyHeader("s${line.section}") { _ ->
+                                WhatsNewHeader(section, line.section in open) {
+                                    val stuck = list.firstVisibleItemIndex > index || list.firstVisibleItemIndex == index && list.firstVisibleItemScrollOffset > 0
+                                    open = if (line.section in open) open - line.section else open + line.section
+                                    if (stuck) scope.launch { list.scrollToItem(index) }
+                                }
                             }
+                            line.text == null -> item("r${line.section}.${line.row}") { Unfold(line.section in open) { WhatsNewLabel(section.groups[line.group], Modifier.part(line)) } }
+                            else -> item("r${line.section}.${line.row}") { Unfold(line.section in open) { WhatsNewItem(line.text, style, Modifier.part(line)) } }
                         }
-                        line.text == null -> item("r${line.section}.${line.row}") { WhatsNewLabel(section.groups[line.group], Modifier.animateItem().part(line)) }
-                        else -> item("r${line.section}.${line.row}") { WhatsNewItem(line.text, style, Modifier.animateItem().part(line)) }
                     }
                 }
+                WhatsNewPinned(notes, pinned) { labelHeight = it }
             }
-            WhatsNewPinned(notes, pinned) { labelHeight = it }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Am.HomeLine))
         Box(Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(Am.Navy).clickable(role = Role.Button, onClick = onClose).padding(10.dp), Alignment.Center) {
@@ -246,10 +264,19 @@ private fun Modifier.part(line: Line) = padding(bottom = if (line.last) 10.dp el
     .padding(start = 14.dp, end = 14.dp, top = if (line.row == 0) 0.dp else 10.dp, bottom = if (line.last) 14.dp else 0.dp)
 
 @Composable
+private fun Unfold(open: Boolean, content: @Composable () -> Unit) =
+    AnimatedVisibility(open, enter = expandVertically(tween(UnfoldMs), Alignment.Top) + fadeIn(tween(UnfoldMs)),
+        exit = shrinkVertically(tween(UnfoldMs), Alignment.Top) + fadeOut(tween(UnfoldMs / 2))) { content() }
+
+private const val UnfoldMs = 260
+
+@Composable
 private fun WhatsNewHeader(section: WhatsNewSection, open: Boolean, onClick: () -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f)
-    val shape = if (open) RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp) else RoundedCornerShape(14.dp)
-    Row(Modifier.padding(bottom = if (open) 0.dp else 10.dp).fillMaxWidth().clip(shape).background(Am.HomeBg).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val corner by animateDpAsState(if (open) 0.dp else 14.dp, tween(UnfoldMs))
+    val gap by animateDpAsState(if (open) 0.dp else 10.dp, tween(UnfoldMs))
+    val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = corner, bottomEnd = corner)
+    Row(Modifier.padding(bottom = gap).fillMaxWidth().clip(shape).background(Am.HomeBg).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(section.title, Modifier.weight(1f).semantics { heading() }, color = Am.Navy, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.padding(horizontal = 8.dp).clip(CircleShape).background(Am.Card).padding(horizontal = 9.dp, vertical = 2.dp)) {
             Text(section.count.toString(), color = Am.HomeMid, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -306,7 +333,12 @@ object WhatsNewNotes {
             settings.whatsNewSeen = key
             return null
         }
-        return read(context, notesFor(key, settings.whatsNewSeen) { exists(context, it) } ?: return null)
+        val name = notesFor(key, settings.whatsNewSeen) { exists(context, it) }
+        if (name == null) {
+            settings.whatsNewSeen = key
+            return null
+        }
+        return read(context, name)
     }
 
     fun currentName(context: Context): String? = key(versionName(context))?.let { key -> notesFor(key, null) { exists(context, it) } }
@@ -348,6 +380,7 @@ internal fun ChangelogButton(settings: AppSettings, modifier: Modifier = Modifie
     var open by remember { mutableStateOf(false) }
     Box(modifier.size(50.dp).clickable(role = Role.Button) { open = true }, Alignment.Center) {
         ChangelogIcon(WhatsNewNotes.unseen(context, settings))
+        HoldName(stringResource(R.string.update_changelog))
     }
     if (open) CurrentWhatsNew(settings) { open = false }
 }
@@ -363,9 +396,28 @@ internal fun ChangelogIcon(dot: Boolean) {
 @Composable
 fun WhatsNewDialog(notes: WhatsNew, onClose: () -> Unit) {
     val links = rememberReportLinks()
+    val wide = adaptiveWindowIsWide()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
+        if (wide) AdaptiveWindow(1000.dp, 720.dp) {
+            WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+        } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
             WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
         }
     }
+}
+
+@Composable
+internal fun MarkdownBody(notes: WhatsNew) {
+    val style = Rich(SpanStyle(color = Am.HomeInk, fontWeight = FontWeight.Bold), TextLinkStyles(SpanStyle(color = Am.HomeAccent, textDecoration = TextDecoration.Underline))) { null }
+    Text(notes.title, Modifier.padding(top = 16.dp).semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+    notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 12.dp), color = Am.HomeInk, fontSize = 15.sp, lineHeight = 22.sp) }
+    notes.sections.forEach { section ->
+        Text(section.title, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Am.Navy, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+        section.items.forEach { WhatsNewItem(it, style, Modifier.padding(bottom = 8.dp)) }
+        section.groups.forEach { group ->
+            WhatsNewLabel(group, Modifier.padding(top = 12.dp, bottom = 8.dp))
+            group.items.forEach { WhatsNewItem(it, style, Modifier.padding(bottom = 8.dp)) }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
 }

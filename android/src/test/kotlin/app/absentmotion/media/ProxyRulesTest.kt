@@ -8,7 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProxyRulesTest {
-    @Test fun highDynamicRangeOrLargeVideosGetACopy() {
+    @Test fun proxySizeFollowsTheChosenShortSideAndCreateProxyAlwaysShrinks() {
+        assertEquals(640 to 360, ProxyRules.size(3840, 2160, 360))
+        assertEquals(1280 to 720, ProxyRules.size(3840, 2160, 720))
+        assertEquals(ProxyRules.size(3840, 2160), ProxyRules.size(3840, 2160, ProxyRules.SHORT_SIDE))
+        assertEquals(1920 to 1080, ProxyRules.size(1920, 1080, 360))
+        assertEquals(640 to 360, ProxyRules.size(1920, 1080, 360, always = true))
+        assertEquals(720 to 1280, ProxyRules.size(1080, 1920, 720, always = true))
+        assertEquals(640 to 360, ProxyRules.size(640, 360, 720, always = true))
+        assertTrue(ProxyRules.bytes(1920, 1080, 30, 60_000_000, 360, always = true) < ProxyRules.bytes(1920, 1080, 30, 60_000_000))
+        assertEquals(listOf(360, 540, 720), ProxyRules.SHORT_SIDES)
+    }
+
+    @Test fun onlyVideosAbove1080pOrWithLongGopsGetACopy() {
         assertFalse(ProxyRules.needed(1920, 1080, 1_000_000, hdr = false))
         assertFalse(ProxyRules.needed(1080, 1920, 1_000_000, hdr = false))
         assertTrue(ProxyRules.needed(3840, 2160, 1_000_000, hdr = false))
@@ -18,8 +30,10 @@ class ProxyRulesTest {
         assertFalse(ProxyRules.needed(1280, 720, 2_000_000, hdr = false))
         assertTrue(ProxyRules.needed(1280, 720, 2_000_001, hdr = false))
         assertTrue(ProxyRules.needed(640, 360, Long.MAX_VALUE, hdr = false))
-        assertTrue(ProxyRules.needed(1920, 1080, 1_000_000, hdr = true))
-        assertTrue(ProxyRules.needed(3840, 2160, 10_000_000, hdr = true))
+        assertEquals(1280 to 720, ProxyRules.size(1280, 720))
+        assertEquals(1920 to 1080, ProxyRules.size(1920, 1080))
+        assertEquals(1080 to 1920, ProxyRules.size(1080, 1920))
+        assertFalse(ProxyRules.needed(3840, 2160, 10_000_000, hdr = true))
         assertFalse(ProxyRules.needed(0, 0, 10_000_000, hdr = false))
     }
 
@@ -42,6 +56,19 @@ class ProxyRulesTest {
         assertNotEquals(first, ProxyRules.key(uri, "1:2:3001:18.0"))
         assertNotEquals(first, ProxyRules.key("content://media/external/video/media/43", "1:2:3000:17.5"))
         assertNull(ProxyRules.key(uri, null))
+    }
+
+    @Test fun eachProxySizeHasItsOwnCopyAndTheDefaultKeepsTheOldName() {
+        val uri = "content://media/external/video/media/42"
+        val keys = ProxyRules.SHORT_SIDES.map { ProxyRules.key(uri, "1:2:3000:17.5", it) }
+        assertEquals(3, keys.toSet().size)
+        assertEquals(ProxyRules.key(uri, "1:2:3000:17.5"), ProxyRules.key(uri, "1:2:3000:17.5", ProxyRules.SHORT_SIDE))
+    }
+
+    @Test fun anHdrClipGetsAnAutomaticCopyOnlyWhenTheDecoderGivesSdr() {
+        assertFalse(ProxyRules.needed(3840, 2160, 1_000_000, hdr = true))
+        assertTrue(ProxyRules.needed(3840, 2160, 1_000_000, hdr = true, sdr = true))
+        assertFalse(ProxyRules.needed(1920, 1080, 1_000_000, hdr = true, sdr = true))
     }
 
     @Test fun aCopyIsUsedOnlyWhenEveryFrameKeepsItsTime() {

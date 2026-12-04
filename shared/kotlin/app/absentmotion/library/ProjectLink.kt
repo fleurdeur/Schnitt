@@ -11,6 +11,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
+internal class ProjectLinkImportFailure(val detail: String) : IOException(detail)
+
 private const val MaxProjectDownload = 256L shl 20
 internal const val AlightStorageHost = "firebasestorage.googleapis.com"
 private const val AlightStorageRoot = "/v0/b/alight-creative.appspot.com/o/"
@@ -36,27 +38,18 @@ internal fun projectFileLink(text: String): URI? {
     return uri.takeIf { it.scheme.equals("https", true) || it.scheme.equals("http", true) && isAlightShare(it) }
 }
 
-internal fun projectFileHttp(link: URI) = linkHttp { url ->
-    if (isAlightShare(link)) return@linkHttp alightPage(url) || alightArchive(url)
-    if (!standardHttps(url) || projectFileLink(url.toString()) == null) return@linkHttp false
-    val host = link.host?.lowercase().orEmpty()
-    val next = url.host?.lowercase().orEmpty()
-    val same = host == next && (url.port.takeUnless { it == -1 } ?: 443) == (link.port.takeUnless { it == -1 } ?: 443)
-    // Drive and Dropbox hand files over through a different download host.
-    same || when (host) {
-        "drive.google.com", "docs.google.com" ->
-            next == "drive.usercontent.google.com" || next.endsWith(".googleusercontent.com")
-        "www.dropbox.com", "dropbox.com" ->
-            next == "dl.dropboxusercontent.com" || next == "dropbox.com" || next == "www.dropbox.com"
-        else -> false
-    }
-}
+internal fun projectFileHttp(link: URI) = linkHttp { url -> projectFileHop(link, url) }
 
-internal fun linkHttp(timeout: Int = 10_000, allows: (URI) -> Boolean) = TrustedHttp(object : UpdateSource {
+internal fun projectFileHop(link: URI, url: URI): Boolean =
+    if (isAlightShare(link)) alightPage(url) || alightArchive(url)
+    else projectFileLink(url.toString()) != null && url.scheme.equals("https", true) && (standardHttps(url) ||
+        link.host.equals(url.host, true) && (url.port.takeUnless { it == -1 } ?: 443) == (link.port.takeUnless { it == -1 } ?: 443))
+
+internal fun linkHttp(quiet: Boolean = false, timeout: Int = 10_000, allows: (URI) -> Boolean) = TrustedHttp(object : UpdateSource {
     override val releases = ""
     override fun asset(tag: String, name: String) = ""
     override fun allows(url: URI, first: Boolean) = allows(url)
-}, connectMs = timeout, readMs = timeout)
+}, connectMs = timeout, readMs = timeout, quiet = quiet)
 
 internal fun standardHttps(url: URI) = url.scheme.equals("https", true) &&
     (url.port == -1 || url.port == 443) && url.rawUserInfo == null && url.rawFragment == null
@@ -88,37 +81,6 @@ internal fun externalAlightLink(text: String): URI? {
     return share(text) ?: text.split(Regex("\\s+")).mapNotNull(::share).distinct().singleOrNull()
 }
 
-private val WebUrl = Regex("""https?://[^\s<>"\']+""")
-private val SocialHost = Regex("""(^|\.)(tiktok|instagram|youtube|youtu|facebook|twitter|x|threads|snapchat|pinterest)\.com$""", RegexOption.IGNORE_CASE)
-private val DrivePath = Regex("""/file/d/([A-Za-z0-9_-]{10,})""")
-private val DriveQuery = Regex("""(?:^|[?&])id=([A-Za-z0-9_-]{10,})""")
-
-/** The first downloadable project in shared text, skipping social pages. */
-internal fun sharedProjectLink(text: String): URI? {
-    externalAlightLink(text)?.let { return it }
-    for (match in WebUrl.findAll(text)) {
-        val uri = projectFileLink(match.value) ?: continue
-        if (SocialHost.containsMatchIn(uri.host.orEmpty())) continue
-        return directDownloadLink(uri)
-    }
-    return null
-}
-
-/** Turns a Drive or Dropbox share page into a direct file download. */
-internal fun directDownloadLink(link: URI): URI {
-    val host = link.host?.lowercase().orEmpty()
-    if (host == "drive.google.com" || host == "docs.google.com") {
-        val id = DrivePath.find(link.path.orEmpty())?.groupValues?.get(1)
-            ?: link.rawQuery?.let { DriveQuery.find(it)?.groupValues?.get(1) }
-        if (id != null) return URI("https://drive.google.com/uc?export=download&id=$id")
-    }
-    if (host == "www.dropbox.com" || host == "dropbox.com") {
-        val query = link.rawQuery.orEmpty().replace("dl=0", "dl=1")
-        return runCatching { URI("https", link.rawAuthority, link.rawPath, query.ifBlank { "dl=1" }, null) }.getOrDefault(link)
-    }
-    return link
-}
-
 internal fun resolveAlightPage(link: URI, http: TrustedHttp): URI {
     val page = alightHttps(link)
     if (!alightPage(page)) alightUnavailable()
@@ -133,7 +95,7 @@ private fun alightDownload(link: URI, http: TrustedHttp): URI = alightPackageUrl
 
 private fun alightUnavailable(): Nothing = throw ImportFailed(txt(R.string.project_link_alight))
 
-internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: TrustedHttp, progress: (Long, Long) -> Unit = { _, _ -> }, use: suspend (File) -> T): T {
+internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: TrustedHttp, use: suspend (File) -> T): T {
     val alight = isAlightShare(link)
     var temporary: File? = null
     try {
@@ -149,7 +111,6 @@ internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: Trust
                 }
                 val expected = response.contentLengthLong
                 if (expected > MaxProjectDownload) throw ImportFailed(txt(R.string.project_link_too_large))
-                progress(0L, expected)
                 val target = File.createTempFile("project-link-", ".tmp", cache).also { temporary = it }
                 response.inputStream.use { input ->
                     target.outputStream().use { output ->
@@ -162,7 +123,6 @@ internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: Trust
                             bytes += count
                             if (bytes > MaxProjectDownload) throw ImportFailed(txt(R.string.project_link_too_large))
                             output.write(buffer, 0, count)
-                            progress(bytes, expected)
                         }
                         if (bytes == 0L || expected >= 0 && bytes != expected) throw IOException()
                     }

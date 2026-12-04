@@ -3,19 +3,19 @@
  "name": "Circular Ripple",
  "category": "distort",
  "since": "3.0.0",
- "description": "Sends circular ripples outward from a point in the layer, with a controllable radius and feathered edge.",
+ "description": "Makes circular ripples spread out from a point, like a drop falling into water. Measure On Screen measures Frequency, Strength and Radius on the screen instead of the layer.",
  "params": [
   {
    "id": "center",
    "label": "Center",
    "type": "point",
    "default": [
-    0,
-    0
+    0.5,
+    0.5
    ],
-   "min": -1000,
-   "max": 1000,
-   "step": 1
+   "min": -1,
+   "max": 2,
+   "step": 0.01
   },
   {
    "id": "frequency",
@@ -61,7 +61,33 @@
    "min": 0,
    "max": 1,
    "step": 0.001
+  },
+  {
+   "id": "reach",
+   "label": "Measure On",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Layer",
+    "Screen"
+   ]
+  },
+  {
+   "id": "style",
+   "label": "Style",
+   "type": "choice",
+   "default": 1,
+   "options": [
+    "Classic",
+    "Standard"
+   ],
+   "legacyDefault": 0,
+   "when": {
+    "style": [
+     0
+    ]
+   }
   }
  ],
- "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float4 screen;\nuniform float frequency;\nuniform float strength;\nuniform float phase;\nuniform float radius;\nuniform float feather;\nuniform float2 center;\nhalf4 main(float2 coord) {\n    float2 screenSize = max(screen.zw, float2(1.0));\n    float2 st = (coord - screen.xy) / screenSize;\n    float2 c = center / 1000.0 * float2(-1.0, 1.0);\n    float featherSize = radius * 0.5 * feather;\n    float innerRadius = max(0.0, radius - featherSize);\n    float outerRadius = max(innerRadius + 0.00001, radius + featherSize);\n    float2 layerCenter = (size * 0.5 - screen.xy) / screenSize;\n    st -= layerCenter - c;\n    float ratio = screenSize.y / screenSize.x;\n    st.y *= ratio;\n    float dist = length(st);\n    float damping = 1.0 - smoothstep(innerRadius, outerRadius, dist);\n    float2 dir = dist > 0.000001 ? st / dist : float2(0.0);\n    float2 shift = sin(dist * frequency * 6.2831853 + phase * 6.2831853) * strength * 0.5 * dir * damping;\n    st += shift;\n    st.y /= ratio;\n    st += layerCenter - c;\n    return image.eval(st * screenSize + screen.xy);\n}\n"
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float4 screen;\nuniform float time;\nuniform float2 center;\nuniform float frequency;\nuniform float strength;\nuniform float phase;\nuniform float radius;\nuniform float feather;\nuniform float reach;\nuniform float style;\nhalf4 main(float2 coord) {\n    float m = reach > 0.5 ? min(screen.z, screen.w) : min(size.x, size.y);\n    float2 d = coord - center * size;\n    float r = length(d) / m;\n    if (r <= 0.0) return image.eval(coord);\n    float edge = max(feather * radius, 0.0005);\n    float fade = style > 0.5 ? 1.0 - smoothstep(radius * (1.0 - 0.5 * feather), radius * (1.0 + 0.5 * feather) + 0.0005, r) : 1.0 - smoothstep(radius - edge, radius, r);\n    float wave = sin(6.2831853 * (frequency * r + (style > 0.5 ? phase : -phase)));\n    float2 q = coord + d / (r * m) * wave * strength * m * 0.5 * fade;\n    return image.eval(style > 0.5 ? clamp(q, screen.xy + 0.5, screen.xy + screen.zw - 0.5) : q);\n}\n"
 }

@@ -8,9 +8,12 @@ import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.blend
+import app.absentmotion.ui.editor.isFlat
 import app.absentmotion.ui.editor.panels.Snap
 import app.absentmotion.ui.editor.panels.SnapAxis
+import app.absentmotion.ui.editor.panels.snapAxes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,10 +69,22 @@ class GroupAndSnapTest {
         assertEquals(listOf(1L to false, 9L to true, 4L to false), both.flags())
         assertEquals(listOf(2L to false, 3L to false), both.group().nested!!.flags())
         val withBase = s.grouped(setOf(1, 2), null, 9, "G")
-        assertEquals(listOf(9L to false, 3L to true, 4L to false), withBase.flags())
-        assertEquals(listOf(1L to false, 2L to true), withBase.group().nested!!.flags())
-        assertEquals(listOf(9L, 2L, 3L, 4L), s.grouped(setOf(1, 4), null, 9, "G").layers.map { it.id })
+        assertEquals(listOf(9L to false, 4L to false), withBase.flags())
+        assertEquals(listOf(1L to false, 2L to true, 3L to true), withBase.group().nested!!.flags())
+        assertEquals(listOf(9L, 4L), s.grouped(setOf(1, 4), null, 9, "G").layers.map { it.id })
         assertEquals(s, s.grouped(setOf(4), null, 9, "G"))
+    }
+
+    @Test fun aMaskBetweenItsChosenLayerAndAHigherChosenLayerGoesIntoTheGroupWithIt() {
+        val s = scene(layer(1, 0, 999), layer(2, 0, 999), layer(3, 0, 999, extra = mapOf("clippingMask" to "true")), layer(4, 0, 999))
+        fun Scene.flags() = layers.map { it.id to (it.node["clippingMask"] == "true") }
+        val out = s.grouped(setOf(2, 4), null, 9, "G")
+        assertEquals(listOf(1L to false, 9L to false), out.flags())
+        assertEquals(listOf(2L to false, 3L to true, 4L to false), out.group().nested!!.flags())
+        assertEquals(listOf("normal", "normal", "mask"), s.grouped(setOf(2, 4), "mask", 9, "G").group().nested!!.layers.map { it.blend })
+        val masked = s.grouped(setOf(1, 2), "mask", 9, "G")
+        assertEquals(listOf("normal", "mask"), masked.group().nested!!.layers.map { it.blend })
+        assertEquals(listOf(9L to false, 3L to true, 4L to false), masked.flags())
     }
 
     @Test fun maskAndExcludeGoOnTheTopLayerInsideTheGroup() {
@@ -105,6 +120,22 @@ class GroupAndSnapTest {
 
     private val line = SnapGuide(true, 0f, false)
     private val other = SnapGuide(false, 0f, true)
+
+    @Test fun thePreviewDragSnapsWithItsOwnReach() {
+        val (x, y) = snapAxes(1000f, 1000f, floatArrayOf(400f, 500f), null, emptyList(), 1f, 1f, threshold = 4f)
+        assertEquals(100f, x.map(100f), 1e-4f)
+        assertEquals(100f, x.map(103f), 1e-4f)
+        assertEquals(101f, x.map(105f), 1e-4f)
+        assertEquals(0f, y.map(1.5f), 1e-4f)
+        assertEquals(1f, y.map(3f), 1e-4f)
+    }
+
+    @Test fun onlyAFlatLayerPlaneSnapsOnThePreview() {
+        assertTrue(null.isFlat())
+        assertTrue(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f).isFlat())
+        assertFalse(floatArrayOf(2f, 0f, 0f, 0f, 2f, 0f, 0f, 0f, 1f).isFlat())
+        assertFalse(floatArrayOf(1f, 0.2f, 0f, 0f, 1f, 0f, 0f, 0.001f, 1f).isFlat())
+    }
 
     @Test fun withoutSnapsTheLayerFollowsTheFinger() {
         val axis = SnapAxis(emptyList())
@@ -151,10 +182,10 @@ class GroupAndSnapTest {
         val media = listOf(MediaDeclaration(XmlNode("media", mapOf("uri" to "u1", "filename" to "pic.png", "width" to "40", "height" to "30"))),
             MediaDeclaration(XmlNode("media", mapOf("uri" to "u2", "filename" to "other.png"))))
         val other = scene(layer(5, 0, 999))
-        val pasted = other.withPastedStyle(5, 0, Layer(source), media, setOf(StylePart.ColorFill))
+        val pasted = other.withPastedStyle(listOf(5L), 0, Layer(source), media, setOf(StylePart.ColorFill)).scene
         assertEquals("u1", pasted.layer(5)!!.node["fillImage"])
         assertEquals(40, pasted.media("u1")?.width)
         assertNull(pasted.media("u2"))
-        assertNull(other.withPastedStyle(5, 0, Layer(source), media, setOf(StylePart.Blending)).media("u1"))
+        assertNull(other.withPastedStyle(listOf(5L), 0, Layer(source), media, setOf(StylePart.Blending)).scene.media("u1"))
     }
 }

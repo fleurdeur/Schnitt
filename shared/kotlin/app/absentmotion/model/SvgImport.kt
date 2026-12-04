@@ -35,16 +35,36 @@ fun importSvg(text: String, title: String, host: Scene, startTime: Int, endTime:
 }
 
 private val EntityDecl = Regex("<!ENTITY\\s+([^\\s%]+)\\s+(?:\"([^\"]*)\"|'([^']*)')\\s*>")
-private val DoctypeDecl = Regex("<!DOCTYPE[^\\[>]*(?:\\[(.*?)]\\s*)?>", RegexOption.DOT_MATCHES_ALL)
 private val EntityRef = Regex("&([A-Za-z_][\\w.-]*);")
 private val PredefinedEntities = setOf("amp", "lt", "gt", "quot", "apos")
 
 internal fun plainSvgText(text: String): String {
     val clean = text.removePrefix("\uFEFF").trimStart()
-    val doctype = DoctypeDecl.find(clean) ?: return clean
-    val values = EntityDecl.findAll(doctype.groupValues[1]).associate { it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] }.take(1000) }
-    return EntityRef.replace(clean.removeRange(doctype.range)) { ref ->
-        if (ref.groupValues[1] in PredefinedEntities) ref.value else (values[ref.groupValues[1]] ?: "").replace(EntityRef, "")
+    val start = clean.indexOf("<!DOCTYPE")
+    if (start < 0) return clean
+    val head = clean.indexOfAny(charArrayOf('[', '>'), start)
+    if (head < 0) return clean
+    var end = head
+    var subset = ""
+    if (clean[head] == '[') {
+        var close = clean.indexOf(']', head)
+        while (close >= 0) {
+            var i = close + 1
+            while (i < clean.length && clean[i].isWhitespace()) i++
+            if (i < clean.length && clean[i] == '>') break
+            close = clean.indexOf(']', close + 1)
+        }
+        if (close < 0) return clean
+        subset = clean.substring(head + 1, close)
+        end = clean.indexOf('>', close)
+    }
+    val values = EntityDecl.findAll(subset).associate { it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] }.take(1000).replace(EntityRef, "") }
+    var room = max(clean.length, 1 shl 20)
+    return EntityRef.replace(clean.removeRange(start, end + 1)) { ref ->
+        if (ref.groupValues[1] in PredefinedEntities) ref.value else (values[ref.groupValues[1]] ?: "").also {
+            room -= it.length
+            require(room >= 0) { AppText.get(R.string.svg_err_invalid) }
+        }
     }
 }
 
@@ -623,7 +643,7 @@ private class LayerWriter(private val host: Scene, private val duration: Int) {
                     transformNode(host.width / 2f, host.height / 2f, item.opacity),
                     XmlNode("scene", linkedMapOf(
                         "title" to "", "width" to "${host.width}", "height" to "${host.height}", "exportWidth" to "${host.width}",
-                        "exportHeight" to "${host.height}", "bgcolor" to "#00000000", "totalTime" to "$duration", "fps" to "${host.fps}", "retime" to "off",
+                        "exportHeight" to "${host.height}", "bgcolor" to "#00000000", "totalTime" to "${(duration - 1).coerceAtLeast(0)}", "fps" to "${host.fps}", "retime" to "freeze",
                     ), item.children.map { node(it, 0, duration) }),
                 ))
             }
@@ -661,96 +681,14 @@ private class LayerWriter(private val host: Scene, private val duration: Int) {
             }
             null -> Unit
         }
-        val primitive = primitive(s, local, box)
-        if (primitive != null) {
-            attrs["s"] = primitive.kind
-            children += XmlNode("property", linkedMapOf(
-                "name" to "size", "type" to "vec2",
-                "value" to formatFloats(floatArrayOf(primitive.halfWidth, primitive.halfHeight)),
-            ))
-            if (primitive.corner > 0f) children += XmlNode("property", linkedMapOf(
-                "name" to "cornerRadius", "type" to "float", "value" to formatNumber(primitive.corner),
-            ))
-        } else {
-            val path = XmlNode("path", linkedMapOf("d" to local.joinToString(" ") { it.toSvg() }).also { if (s.fill != null && s.evenOdd) it["fillRule"] = "evenodd" })
-            children += path
-        }
+        val path = XmlNode("path", linkedMapOf("d" to local.joinToString(" ") { it.toSvg() }).also { if (s.fill != null && s.evenOdd) it["fillRule"] = "evenodd" })
+        children += path
         s.stroke?.let { st ->
             children += XmlNode("path-stroke", linkedMapOf("cap" to st.cap, "join" to st.join), listOf(
                 XmlNode("color", mapOf("value" to formatColor(st.argb))), XmlNode("size", mapOf("value" to formatNumber(st.width))),
             ))
         }
         return XmlNode("shape", attrs, children)
-    }
-
-    private data class Primitive(val kind: String, val halfWidth: Float, val halfHeight: Float, val corner: Float = 0f)
-
-    /**
-     * Simple SVG geometry is written as a real parametric layer instead of a
-     * path. Image tracing produces thousands of rectangles and ellipses; keeping
-     * them parametric makes each icon editable as a shape (size, radius, fill)
-     * and avoids the vector-looking pile of path layers.
-     */
-    private fun primitive(s: SvgShape, local: List<Contour>, box: FloatArray): Primitive? {
-        // Even-odd and nonzero fill are identical for a single closed contour;
-        // the tracer marks every single-colour island that way, so rejecting
-        // it here would turn every traced icon back into a vector path.
-        if (s.fill is GradientFill || s.stroke != null) return null
-        if (local.size != 1 || local[0].exclude || !local[0].closed) return null
-        val contour = local[0]
-        val knots = contour.knots
-        if (knots.size < 4) return null
-        val minX = box[0]; val minY = box[1]; val maxX = box[2]; val maxY = box[3]
-        val w = maxX - minX; val h = maxY - minY
-        if (w < 1.5f || h < 1.5f) return null
-        val eps = max(0.35f, max(w, h) * 0.008f)
-        val halfWidth = w / 2f
-        val halfHeight = h / 2f
-
-        if (knots.size == 4 && knots.all { it.inHandle == null && it.outHandle == null }) {
-            val corners = knots.all { k ->
-                (abs(k.p.x - minX) <= eps || abs(k.p.x - maxX) <= eps) &&
-                    (abs(k.p.y - minY) <= eps || abs(k.p.y - maxY) <= eps)
-            }
-            if (corners) return Primitive(".rect", halfWidth, halfHeight)
-        }
-
-        if (knots.size == 4 && knots.all { it.inHandle != null || it.outHandle != null }) {
-            val cx = (minX + maxX) / 2f
-            val cy = (minY + maxY) / 2f
-            val rx = halfWidth
-            val ry = halfHeight
-            val onEllipse = knots.all { k ->
-                val nx = (k.p.x - cx) / rx
-                val ny = (k.p.y - cy) / ry
-                abs(sqrt(nx * nx + ny * ny) - 1f) <= 0.035f
-            }
-            val cardinal = knots.count { abs(it.p.x - cx) <= eps && abs(abs(it.p.y - cy) - ry) <= eps } == 2 &&
-                knots.count { abs(it.p.y - cy) <= eps && abs(abs(it.p.x - cx) - rx) <= eps } == 2
-            if (onEllipse && cardinal) return Primitive(".circle", halfWidth, halfHeight)
-        }
-
-        if (knots.size == 8) {
-            fun onEdge(k: Knot): Boolean {
-                val onY = (abs(k.p.y - minY) <= eps || abs(k.p.y - maxY) <= eps) && k.p.x > minX + eps && k.p.x < maxX - eps
-                val onX = (abs(k.p.x - minX) <= eps || abs(k.p.x - maxX) <= eps) && k.p.y > minY + eps && k.p.y < maxY - eps
-                return onY || onX
-            }
-            if (knots.all(::onEdge)) {
-                val top = knots.filter { abs(it.p.y - minY) <= eps }
-                val bottom = knots.filter { abs(it.p.y - maxY) <= eps }
-                val left = knots.filter { abs(it.p.x - minX) <= eps }
-                val right = knots.filter { abs(it.p.x - maxX) <= eps }
-                if (top.size == 2 && bottom.size == 2 && left.size == 2 && right.size == 2) {
-                    val rx = ((top.minOf { it.p.x } - minX) + (maxX - top.maxOf { it.p.x })) / 2f
-                    val ry = ((left.minOf { it.p.y } - minY) + (maxY - left.maxOf { it.p.y })) / 2f
-                    if (rx > 0.5f && ry > 0.5f && abs(rx - ry) <= max(rx, ry) * 0.2f) {
-                        return Primitive(".roundrect", halfWidth, halfHeight, (rx + ry) / 2f)
-                    }
-                }
-            }
-        }
-        return null
     }
 
     private fun fmt(v: Float) = String.format(Locale.US, "%.5f", v)

@@ -1,9 +1,10 @@
 package app.absentmotion.ui.editor.panels
 
 import androidx.compose.ui.res.stringResource
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.R
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.platform.readPreviewPatch
+import app.absentmotion.platform.readPreviewPixel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,12 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,9 +51,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -80,6 +77,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.absentmotion.ui.HoldName
 
 private val ScreenBg get() = Am.PreviewBg
 private val GridBg get() = Am.Deepest
@@ -96,18 +94,21 @@ private const val SLIDER_PAD = 37f
 private const val SLIDER_SPAN = 680f
 
 @Composable
-internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: Modifier = Modifier) {
+internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: Modifier = Modifier) =
+    FullColorPicker(state.settings, request, { state.endGesture(); state.fullColor = null }, { state.endGesture() }, modifier)
+
+@Composable
+internal fun FullColorPicker(settings: app.absentmotion.library.AppSettings, request: FullColor, close: () -> Unit, end: () -> Unit, modifier: Modifier = Modifier) {
     var tab by remember { mutableIntStateOf(0) }
     var argb by remember { mutableIntStateOf(request.start) }
     var held by remember { mutableStateOf<Hsva?>(null) }
     var keypad by remember { mutableStateOf<KeypadRequest?>(null) }
     val hsva = held?.takeIf { it.toArgb() == argb } ?: Hsva.from(argb)
-    val saved = state.settings.savedColours
+    val saved = settings.savedColours
     val palettes = rememberPaletteLibrary()
     var library by remember { mutableStateOf(false) }
     if (library) PaletteSheet(argb) { library = false }
-    fun keepColour() = palettes.keep(argb and 0xFFFFFF, state.settings)
-    val close = { state.endGesture(); state.fullColor = null }
+    fun keepColour() = palettes.keep(argb and 0xFFFFFF, settings)
     BackHandler(onBack = close)
 
     fun setArgb(c: Int, drag: Boolean) { argb = c; request.apply(c, drag) }
@@ -118,7 +119,6 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
             setArgb(v.indices.fold(0) { out, i -> out or (v[i].roundToInt().coerceIn(0, 255) shl shifts[i]) }, false)
         }
     }
-    val end = { state.endGesture() }
 
     Box(modifier.fillMaxSize().background(ScreenBg).pointerInput(Unit) {}) {
         PhoneFit(Modifier.fillMaxSize().systemBarsPadding()) { Column(Modifier.fillMaxSize()) {
@@ -127,9 +127,12 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
                 TopTab(PanelIcons.RgbSliders, stringResource(R.string.a11y_color_sliders), tab == 1, Modifier.weight(470f)) { tab = 1 }
                 Box(Modifier.weight(141f).fillMaxHeight().background(CloseBg).clickable(onClick = close), Alignment.Center) {
                     PanelIcon(PanelIcons.Check, Am.OnDark, size = 27.dp, description = stringResource(R.string.done))
+                    HoldName(stringResource(R.string.done))
                 }
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (PlatformFeatures.desktop) 12.dp else 0.dp), Alignment.Center) {
+            val wide = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
+            val wheel: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (deskLayout) 12.dp else 0.dp), Alignment.Center) {
                 val base = LocalDensity.current
                 val fit = minOf(1f, maxHeight / WHEEL.px, maxWidth / WHEEL.px).coerceAtLeast(.4f)
                 if (tab == 0) CompositionLocalProvider(LocalDensity provides Density(base.density * fit, base.fontScale)) { Wheel(hsva, request.start, argb, ::setHsva, end, ::enterHex, ::keepColour) }
@@ -139,14 +142,16 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
                     HexText(argb, ::enterHex)
                 }
             }
+            }
+            val sliders: @Composable () -> Unit = {
             if (tab == 0) {
-                SliderRow(hsva.s, listOf(Hsva(hsva.h, 0f, hsva.v, 1f).opaque(), Hsva(hsva.h, 1f, hsva.v, 1f).opaque()), false, "${(hsva.s * 100).roundToInt()}%", { setHsva(hsva.copy(s = it)) }, end) {
+                SliderRow(hsva.s, listOf(Hsva(hsva.h, 0f, hsva.v, 1f).opaque(), Hsva(hsva.h, 1f, hsva.v, 1f).opaque()), false, "${(hsva.s * 100).roundToInt()}%", { setHsva(hsva.copy(s = it)) }, end, 100f, "%") {
                     PanelIcon(PanelIcons.Saturation, Idle, size = 19.dp)
                 }
-                SliderRow(hsva.v, listOf(Color.Black, Hsva(hsva.h, hsva.s, 1f, 1f).opaque()), false, "${(hsva.v * 100).roundToInt()}%", { setHsva(hsva.copy(v = it)) }, end) {
+                SliderRow(hsva.v, listOf(Color.Black, Hsva(hsva.h, hsva.s, 1f, 1f).opaque()), false, "${(hsva.v * 100).roundToInt()}%", { setHsva(hsva.copy(v = it)) }, end, 100f, "%") {
                     PanelIcon(PanelIcons.Brightness, Idle, size = 19.dp)
                 }
-                SliderRow(hsva.a, alphaTrack(hsva.opaque()), true, "${(hsva.a * 100).roundToInt()}%", { setHsva(hsva.copy(a = it)) }, end) {
+                SliderRow(hsva.a, alphaTrack(hsva.opaque()), true, "${(hsva.a * 100).roundToInt()}%", { setHsva(hsva.copy(a = it)) }, end, 100f, "%") {
                     PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
                 }
             } else {
@@ -156,14 +161,16 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
                     val low = (argb or (255 shl 24)) and (255 shl shift).inv()
                     SliderRow(
                         value / 255f, listOf(Color(low), Color(low or (255 shl shift))), false, "$value",
-                        { setArgb((argb and (255 shl shift).inv()) or ((it * 255f).roundToInt() shl shift), true) }, end,
+                        { setArgb((argb and (255 shl shift).inv()) or ((it * 255f).roundToInt() shl shift), true) }, end, 255f,
                     ) { Text(name, color = Idle, fontSize = 20.sp) }
                 }
-                SliderRow((argb ushr 24) / 255f, alphaTrack(Color(argb or (255 shl 24))), true, "${argb ushr 24}", { setArgb((argb and 0xFFFFFF) or ((it * 255f).roundToInt() shl 24), true) }, end) {
+                SliderRow((argb ushr 24) / 255f, alphaTrack(Color(argb or (255 shl 24))), true, "${argb ushr 24}", { setArgb((argb and 0xFFFFFF) or ((it * 255f).roundToInt() shl 24), true) }, end, 255f) {
                     PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
                 }
             }
-            val gridGap = if (PlatformFeatures.desktop) 16.dp else 0.dp
+            }
+            val palette: @Composable () -> Unit = {
+            val gridGap = if (deskLayout) 16.dp else 0.dp
             Box(Modifier.fillMaxWidth().height(315.px + gridGap).background(GridBg)) {
                 PaletteChip(palettes.chosen, Am.OnDark, Modifier.offset(12.px, 16.px + gridGap / 2).size(190.px, 150.px), stacked = true) { library = true }
                 Column(Modifier.offset(211.px, 5.px + gridGap / 2).size(658.px, 304.px).deskVerticalScroll().padding(5.px, 11.px), Arrangement.spacedBy(11.px)) {
@@ -178,7 +185,19 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
                         }
                     }
                 }
+            }            }
+            if (wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), content = wheel)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    sliders()
+                    palette()
+                }
+            } else {
+                wheel()
+                sliders()
+                palette()
             }
+
         } }
         Swap(keypad, Modifier.fillMaxSize(), rise = 0.dp) { keypad?.let { ValueKeypad(it, { keypad = null }, Modifier.fillMaxSize()) } }
     }
@@ -188,7 +207,7 @@ private fun alphaTrack(colour: Color) = listOf(colour.copy(alpha = 0f), colour)
 
 @Composable
 private fun TopTab(icon: ImageVector, description: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.fillMaxHeight().clickable(onClick = onClick), Alignment.Center) { PanelIcon(icon, if (active) Am.Accent else Idle, size = 27.dp, description = description) }
+    Box(modifier.fillMaxHeight().clickable(onClick = onClick), Alignment.Center) { PanelIcon(icon, if (active) Am.Accent else Idle, size = 27.dp, description = description); HoldName(description) }
 }
 
 @Composable
@@ -216,7 +235,10 @@ private fun Wheel(hsva: Hsva, start: Int, argb: Int, onChange: (Hsva) -> Unit, o
             val degrees = Math.toDegrees(atan2(p.y - WHEEL / 2 * u, p.x - WHEEL / 2 * u).toDouble()).toFloat()
             onChange(hsva.copy(h = (degrees + 360f) % 360f))
         }
-        Text("${hsva.h.roundToInt() % 360}°", Modifier.offset(0.dp, 189.px).fillMaxWidth().height(80.px), color = Am.OnDark, fontSize = 30.sp, textAlign = TextAlign.Center)
+        val hue = (hsva.h.roundToInt() % 360).toFloat()
+        TypedValue(KeypadField("", hue, "°", 0f, 360f), Modifier.offset(0.dp, 189.px).fillMaxWidth().wrapContentWidth(), onDone = { if (it != hue) { onChange(hsva.copy(h = it % 360f)); onEnd() } }) {
+            Text("${hsva.h.roundToInt() % 360}°", color = Am.OnDark, fontSize = 30.sp, textAlign = TextAlign.Center)
+        }
         Box(Modifier.offset(((WHEEL - 197) / 2).px, 405.px)) { ColourCard(start, argb, 197.px, 141.px, onSave) }
         Box(Modifier.offset(0.dp, 560.px)) { HexText(argb, onHex) }
     }
@@ -224,26 +246,29 @@ private fun Wheel(hsva: Hsva, start: Int, argb: Int, onChange: (Hsva) -> Unit, o
 
 @Composable
 private fun ColourCard(start: Int, now: Int, width: Dp, height: Dp, onSave: () -> Unit) {
-    Canvas(Modifier.size(width, height).clip(RoundedCornerShape(20.px)).buttonLabel(stringResource(R.string.palette_add)).clickable(onClick = onSave)) {
-        val half = size.width / 2f
-        clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(20 * 1.px.toPx()))) }) {
-            checker(Offset.Zero, size, 20 * 1.px.toPx())
-            drawRect(Color(start), Offset.Zero, Size(half, size.height))
-            drawRect(Color(now), Offset(half, 0f), Size(half, size.height))
+    Box(Modifier.size(width, height).clip(RoundedCornerShape(20.px)).buttonLabel(stringResource(R.string.palette_add)).clickable(onClick = onSave)) {
+        Canvas(Modifier.matchParentSize()) {
+            val half = size.width / 2f
+            clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(20 * 1.px.toPx()))) }) {
+                checker(Offset.Zero, size, 20 * 1.px.toPx())
+                drawRect(Color(start), Offset.Zero, Size(half, size.height))
+                drawRect(Color(now), Offset(half, 0f), Size(half, size.height))
+            }
         }
+        HoldName(stringResource(R.string.palette_add))
     }
 }
 
 @Composable
 private fun HexText(argb: Int, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(57.px).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(57.px).typeOnDoubleTap(onType = onClick), Alignment.Center) {
         Text(colourText(argb), color = Am.OnDark, fontSize = 15.sp, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun SliderRow(
-    value: Float, track: List<Color>, checkered: Boolean, text: String, onChange: (Float) -> Unit, onEnd: () -> Unit, label: @Composable () -> Unit,
+    value: Float, track: List<Color>, checkered: Boolean, text: String, onChange: (Float) -> Unit, onEnd: () -> Unit, scale: Float, unit: String = "", label: @Composable () -> Unit,
 ) {
     val u = with(LocalDensity.current) { 1.px.toPx() }
     Box(Modifier.fillMaxWidth().height(124.px)) {
@@ -261,7 +286,12 @@ private fun SliderRow(
             }
             DragArea(Modifier.fillMaxSize().sliderSemantics(value, 0f..1f) { onChange(it); onEnd() }, onEnd) { p -> onChange(((p.x - SLIDER_PAD * u) / (SLIDER_SPAN * u)).coerceIn(0f, 1f)) }
         }
-        Box(Modifier.offset(932.px, 0.dp).size(138.px, 124.px), Alignment.CenterEnd) { Text(text, Modifier.padding(end = 9.px), color = Am.OnDark, fontSize = 16.sp, maxLines = 1, softWrap = false) }
+        Box(Modifier.offset(932.px, 0.dp).size(138.px, 124.px), Alignment.CenterEnd) {
+            val shown = (value * scale).roundToInt().toFloat()
+            TypedValue(KeypadField("", shown, unit, 0f, scale), onDone = { if (it != shown) { onChange(it / scale); onEnd() } }) {
+                Text(text, Modifier.padding(end = 9.px), color = Am.OnDark, fontSize = 16.sp, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
@@ -277,27 +307,19 @@ internal fun EyedropperLoupe(state: EditorState, modifier: Modifier = Modifier) 
     if (state.eyedropper == null) return
     var box by remember { mutableStateOf(IntSize.Zero) }
     var moved by remember { mutableStateOf<Offset?>(null) }
-    var patch by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var queued by remember { mutableStateOf(false) }
-    val latestPick by rememberUpdatedState(state.eyedropper)
-    val latestPatch by rememberUpdatedState(patch)
-    DisposableEffect(Unit) { onDispose { latestPatch?.recycle() } }
     fun at() = moved ?: Offset(box.width / 2f, box.height / 2f)
 
     fun sample(last: Boolean) {
-        if (box.width == 0 || box.height == 0) { if (last) state.endGesture(); return }
-        if (busy) { if (last) queued = true; return }
+        if (box.width == 0 || box.height == 0 || (busy && !last)) {
+            if (last) state.endGesture()
+            return
+        }
         busy = true
-        val pick = latestPick
-        readPreviewPatch(state.previewSurface, at().x / box.width, at().y / box.height, 41) { bitmap ->
+        readPreviewPixel(state.previewSurface, at().x / box.width, at().y / box.height) { colour ->
             busy = false
-            if (bitmap != null) {
-                patch?.takeIf { it !== bitmap }?.recycle()
-                patch = bitmap
-                pick?.invoke(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
-            }
-            if (last || queued) { queued = false; sample(last) }
+            if (colour != null) state.eyedropper?.invoke(colour)
+            if (last) state.endGesture()
         }
     }
 
@@ -306,8 +328,6 @@ internal fun EyedropperLoupe(state: EditorState, modifier: Modifier = Modifier) 
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
-                moved = down.position
-                sample(false)
                 drag(down.id) { change ->
                     moved = (at() + change.positionChange()).let { Offset(it.x.coerceIn(0f, box.width.toFloat()), it.y.coerceIn(0f, box.height.toFloat())) }
                     change.consume()
@@ -316,47 +336,16 @@ internal fun EyedropperLoupe(state: EditorState, modifier: Modifier = Modifier) 
                 sample(true)
             }
         },
-    ) {
-        val u = 1.dp.toPx()
-        val c = at()
-        val centre = patch?.let { Color(it.getPixel(it.width / 2, it.height / 2)) } ?: Am.Accent
-        val radius = 35 * u
-        val lift = 82 * u
-        val lens = Offset(c.x, (c.y - lift).coerceAtLeast(radius + 6 * u))
-        // Put the magnifier above the finger so it never hides the pixel being picked.
-        drawCircle(Color.Black.copy(alpha = .28f), radius + 2 * u, lens + Offset(0f, 2 * u))
-        drawCircle(Am.Card, radius + 2 * u, lens)
-        patch?.let { bitmap ->
-            val image = bitmap.asImageBitmap()
-            val side = radius * 2
-            clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(lens - Offset(radius, radius), Size(side, side))) }) {
-                drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset((lens.x - radius).roundToInt(), (lens.y - radius).roundToInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize(side.roundToInt(), side.roundToInt()), filterQuality = FilterQuality.None)
-            }
-        }
-        drawCircle(Am.Accent, radius + 1.5f * u, lens, style = Stroke(2 * u))
-        drawCircle(Color.White, radius * .46f, lens, style = Stroke(1.5f * u))
-        drawCircle(centre, radius * .44f, lens)
-        drawCircle(Am.Accent, radius * .46f, lens, style = Stroke(1.5f * u))
-        // Crosshair on the live pixel.
-        val under = Color.Black.copy(alpha = 0.5f)
-        drawCircle(under, 16 * u, c, style = Stroke(3f * u))
-        drawLine(under, c - Offset(6 * u, 0f), c + Offset(6 * u, 0f), 2.5f * u)
-        drawLine(under, c - Offset(0f, 6 * u), c + Offset(0f, 6 * u), 2.5f * u)
-        drawCircle(Color.White.copy(alpha = 0.95f), 16 * u, c, style = Stroke(1.5f * u))
-        drawLine(Color.White, c - Offset(5 * u, 0f), c + Offset(5 * u, 0f), 1 * u)
-        drawLine(Color.White, c - Offset(0f, 5 * u), c + Offset(0f, 5 * u), 1 * u)
-        // The hex label is a themed Compose text overlay below the lens.
-    }
-    patch?.let { bitmap ->
-        val c = at()
-        val u = with(LocalDensity.current) { 1.dp.toPx() }
-        val radius = 35 * u
-        val lift = 82 * u
-        val lens = Offset(c.x, (c.y - lift).coerceAtLeast(radius + 6 * u))
-        Text("#%06X".format(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) and 0xFFFFFF),
-            Modifier.offset { androidx.compose.ui.unit.IntOffset((lens.x - 28 * u).roundToInt(), (lens.y + radius + 4 * u).roundToInt()) }
-                .background(Am.Card, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            color = Am.HomeInk, fontSize = 10.sp, maxLines = 1)
-    }
+    ) { drawLoupe(at()) }
+}
+
+internal fun DrawScope.drawLoupe(c: Offset) {
+    val u = 1.dp.toPx()
+    val under = Color.Black.copy(alpha = 0.5f)
+    drawCircle(under, 23 * u, c, style = Stroke(3f * u))
+    drawLine(under, c - Offset(6 * u, 0f), c + Offset(6 * u, 0f), 2.5f * u)
+    drawLine(under, c - Offset(0f, 6 * u), c + Offset(0f, 6 * u), 2.5f * u)
+    drawCircle(Color.White.copy(alpha = 0.9f), 23 * u, c, style = Stroke(1.5f * u))
+    drawLine(Color.White, c - Offset(5 * u, 0f), c + Offset(5 * u, 0f), 1 * u)
+    drawLine(Color.White, c - Offset(0f, 5 * u), c + Offset(0f, 5 * u), 1 * u)
 }

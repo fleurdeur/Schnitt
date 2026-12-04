@@ -207,7 +207,8 @@ internal fun downmixGains(channels: Int, mask: Int): FloatArray {
         4 -> AudioFormat.CHANNEL_OUT_QUAD
         5 -> AudioFormat.CHANNEL_OUT_QUAD or AudioFormat.CHANNEL_OUT_FRONT_CENTER
         6 -> AudioFormat.CHANNEL_OUT_5POINT1
-        7 -> AudioFormat.CHANNEL_OUT_5POINT1 or AudioFormat.CHANNEL_OUT_BACK_CENTER
+        7 -> AudioFormat.CHANNEL_OUT_STEREO or AudioFormat.CHANNEL_OUT_FRONT_CENTER or AudioFormat.CHANNEL_OUT_LOW_FREQUENCY or AudioFormat.CHANNEL_OUT_BACK_CENTER or
+            AudioFormat.CHANNEL_OUT_SIDE_LEFT or AudioFormat.CHANNEL_OUT_SIDE_RIGHT
         else -> AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
     }
     val bits = (0 until 32).map { 1 shl it }.filter { layout and it != 0 }
@@ -225,5 +226,7 @@ internal fun downmixGains(channels: Int, mask: Int): FloatArray {
         gains[2 * c] = l
         gains[2 * c + 1] = r
     }
+    val peak = maxOf((0 until channels).sumOf { gains[2 * it].toDouble() }, (0 until channels).sumOf { gains[2 * it + 1].toDouble() })
+    if (peak > 1) for (i in gains.indices) gains[i] = (gains[i] / peak).toFloat()
     return gains
 }

@@ -1,5 +1,6 @@
 package app.absentmotion.editor
 
+import app.absentmotion.platform.Context
 import app.absentmotion.audio.AUDIO_FX_TAG
 import app.absentmotion.audio.GainRef
 import app.absentmotion.audio.MAX_GAIN
@@ -8,6 +9,14 @@ import app.absentmotion.model.Layer
 import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.formatFloats
+import app.absentmotion.model.remapped
+
+internal suspend fun EditorState.addRecording(context: Context, media: MediaDeclaration): Boolean {
+    val kept = keepCopy(context, media, always = true)
+    if (!store.inMediaFolder(kept.uri)) return false
+    addAudio(kept)
+    return true
+}
 
 fun EditorState.addAudio(media: MediaDeclaration) {
     if (media.duration <= 0) return
@@ -22,7 +31,7 @@ fun EditorState.addAudio(media: MediaDeclaration) {
 }
 
 fun Layer.extractedAudio(id: Long): Layer? {
-    val fill = mediaFill?.takeIf { it.video } ?: return null
+    val fill = mediaFill?.takeIf { it.video && !remapped } ?: return null
     val attrs = linkedMapOf("id" to "$id")
     for (key in listOf("label", "startTime", "endTime")) node[key]?.let { attrs[key] = it }
     attrs["src"] = fill.uri

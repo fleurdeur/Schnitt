@@ -15,7 +15,7 @@ private val ThumbnailToken = Regex("""token=[a-fA-F0-9-]{36}""")
 
 internal data class AlightLinkPreview(val title: String, val description: String?, val thumbnail: ByteArray?)
 
-internal fun alightPreviewHttp() = linkHttp(timeout = 5_000, allows = ::alightPage)
+internal fun alightPreviewHttp() = linkHttp(quiet = true, timeout = 5_000, allows = ::alightPage)
 
 internal fun alightLinkPreview(link: URI, http: TrustedHttp): AlightLinkPreview? {
     val page = alightHttps(link)
@@ -64,7 +64,7 @@ internal fun alightThumbnail(page: URI, image: URI): Boolean {
 }
 
 private fun loadThumbnail(uri: URI): ByteArray? = try {
-    linkHttp(timeout = 4_000) { it == uri }.get(uri.toString()) { response ->
+    linkHttp(quiet = true, timeout = 4_000) { it == uri }.get(uri.toString()) { response ->
         val type = response.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
         if (response.responseCode != HttpURLConnection.HTTP_OK || response.contentLengthLong > MaxThumbnail ||
             !type.startsWith("image/") && type != "application/octet-stream"

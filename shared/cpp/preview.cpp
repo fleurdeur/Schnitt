@@ -7,12 +7,12 @@
 #include <algorithm>
 #include <cmath>
 namespace am {
-static bool PreviewQuad(const Scene& scene, int64_t id, double time, float xy[8]) {
+static bool PreviewQuad(const Scene& scene, int64_t id, double time, float xy[8], const LayerEffects* effects) {
     const SceneScope scope(scene);
     const Layer* layer=scene.layer(id);
     if(!layer || !layer->activeAt(time))return false;
     SkPoint q[4];
-    if(!SelectionQuad(scene,*layer,time,q))return false;
+    if(!SelectionQuad(scene,*layer,time,q,effects))return false;
     for(int i=0;i<4;i++){xy[2*i]=q[i].fX;xy[2*i+1]=q[i].fY;}
     return true;
 }
@@ -125,7 +125,7 @@ static void DrawCameraFrames(SkCanvas* canvas, const Scene& scene, double timeMs
         if (l.kind != "camera" || !l.activeAt(timeMs)) continue;
         const bool selected = l.id == selectedId;
         SkPoint q[4];
-        if (!(seenThrough && &l == active) && CameraFrame(scene.layers, l, scene.width, scene.height, timeMs, q)) {
+        if (!(seenThrough && &l == active) && CameraFrame(scene.layers, l, scene.width, scene.height, timeMs, q, scene.depthOrder)) {
             toTarget.mapPoints(q);
             const SkPath box = SkPath::Polygon({q, 4}, true);
             if (selected) {
@@ -193,14 +193,13 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
 
         canvas->clear(background);
         const float px = view.refPx > 0 ? view.refPx : width / 1080.0f;
-        const bool world = ActiveCamera(scene.layers, timeMs) != nullptr;
+        const bool world = !camera && ActiveCamera(scene.layers, timeMs) != nullptr;
         auto drawScene = [&](SkCanvas* target, const LayerEffects* fx) {
             if (world) DrawWorld(target, *shown, timeMs, pictures, fx);
             else DrawScene(target, *shown, timeMs, pictures, fx);
         };
         const int divisor = std::max(view.pixelDivisor, 1);
         const int bufferW = (int)lroundf(width / scale / divisor), bufferH = (int)lroundf(height / scale / divisor);
-        const bool lowRes = divisor > 1 && bufferW > 0 && bufferH > 0 && (bufferW < width || bufferH < height);
         const bool pixelArt = view.pixels && bufferW > 0 && bufferH > 0 && (bufferW < width || bufferH < height);
         if ((scene.bgColor >> 24) != 0xff) {
             const SkRect area = world ? SkRect::MakeIWH(width, height) : SkRect::MakeXYWH(dx, dy, scene.width * scale, scene.height * scale);
@@ -228,7 +227,7 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
         }
         const LayerEffects& fx = effects;
         sk_sp<SkSurface> buffer;
-        if (pixelArt || lowRes) {
+        if (pixelArt) {
             buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
         }
         if (buffer) {
@@ -239,7 +238,7 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
             small->scale(scale * kx, scale * ky);
             drawScene(small, &fx);
             canvas->drawImageRect(buffer->makeImageSnapshot(), SkRect::MakeWH((float)width, (float)height),
-                                  SkSamplingOptions(pixelArt ? SkFilterMode::kNearest : SkFilterMode::kLinear));
+                                  SkSamplingOptions(SkFilterMode::kNearest));
         } else {
             canvas->save();
             canvas->translate(dx, dy);
@@ -261,7 +260,7 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
                 const SkMatrix toTarget = SkMatrix::Translate(dx, dy).preScale(scale, scale).preConcat(WorldMatrix(scene, *selected, timeMs));
                 DrawPointEdit(canvas, *selected, toTarget, px, handles, selected->localTime(timeMs));
             }
-        } else if (selected && PreviewQuad(scene, selectedId, timeMs, xy)) {
+        } else if (selected && PreviewQuad(scene, selectedId, timeMs, xy, &effects)) {
             SkPoint q[4];
             for (int i = 0; i < 4; i++) q[i] = {xy[2 * i] * scale + dx, xy[2 * i + 1] * scale + dy};
             DrawSelection(canvas, q, handles, px);

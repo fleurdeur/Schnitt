@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor.panels
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.theme.pressShape
 import app.absentmotion.ui.editor.deskSp
 import androidx.compose.foundation.Canvas
@@ -25,11 +26,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -60,7 +63,6 @@ import app.absentmotion.editor.KeypadRequest
 import app.absentmotion.engine.SnapGuide
 import app.absentmotion.editor.chain
 import app.absentmotion.editor.place
-import app.absentmotion.editor.toggleTransformRecord
 import app.absentmotion.editor.LayerPoints
 import app.absentmotion.editor.setPivot
 import app.absentmotion.editor.PIVOT_LIMIT
@@ -78,22 +80,16 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
 
 @Composable
 internal fun MoveTransformPanel(state: EditorState, layer: Layer, tab: Int, turn: Turn?, modifier: Modifier = Modifier, onFlip: (() -> Unit)? = null) {
     Box(modifier) {
-        if (state.selectedId == layer.id) Box(
-            Modifier.align(Alignment.TopEnd).padding(5.dp).size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (state.recordingTransform) Color(0xFF8B2E2E) else Am.Button)
-                .clickable { state.toggleTransformRecord() }, Alignment.Center,
-        ) {
-            Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (state.recordingTransform) Color(0xFFFF5A5A) else Am.OnDarkDim))
-        }
         when (tab) {
             0 -> PositionTab(state, layer, onFlip)
             1 -> when {
                 turn == null -> RotationTab(state, layer)
-                app.absentmotion.platform.PlatformFeatures.desktop || state.settings.rotateFree -> TurnTab(state, layer, turn)
+                deskLayout || state.settings.rotateFree -> TurnTab(state, layer, turn)
                 else -> AxesTab(state, layer, turn)
             }
             2 -> if (layer.kind == "camera") CameraSizeTab(state, layer) else SizeTab(state, layer)
@@ -113,15 +109,19 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
         val fields = listOf(KeypadField("X", at[0]), KeypadField("Y", at[1]), KeypadField("Z", at[2]))
         state.keypad = KeypadRequest(fields, active) { v -> state.editSelected { it.withTransform("location", v[0], v[1], v[2]) } }
     }
-    val others by produceState(emptyList<SnapOther>(), layer.id, state.scene.layers, state.timeMs, state.playing) {
-        if (state.playing) return@produceState
-        kotlinx.coroutines.delay(120)
-        value = state.scene.layers.filter { it.id != layer.id && it.kind != "audio" && it.activeAt(state.sampleMs) }.map { o ->
-            val at = state.scene.place(o, state.sampleMs)
-            SnapOther(at.x, at.y, state.engine.layerBounds(o.id, state.timeMs))
+    var others by remember { mutableStateOf(emptyList<SnapOther>()) }
+    LaunchedEffect(layer.id, state.scene.layers) {
+        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+            if (timeMs == null) return@collectLatest
+            kotlinx.coroutines.delay(120)
+            others = state.scene.layers.filter { it.id != layer.id && it.kind != "audio" && it.activeAt(state.sampleMs) }.map { o ->
+                val at = state.scene.place(o, state.sampleMs)
+                SnapOther(at.x, at.y, state.engine.layerBounds(o.id, timeMs))
+            }
         }
     }
-    val box by produceState<FloatArray?>(null, layer.node, state.timeMs, state.playing) { if (!state.playing) value = state.engine.layerBounds(layer.id, state.timeMs) }
+    var box by remember { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(layer.node) { snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs -> if (timeMs != null) box = state.engine.layerBounds(layer.id, timeMs) } }
     val start by rememberUpdatedState { state.scene.snapAxesFor(layer, state.sampleMs, box, others) }
     val now by rememberUpdatedState(layer)
     val tick = rememberHaptic(state)
@@ -129,7 +129,7 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
     val timing = remember { LongArray(2) }
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
-        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip).pointerInput(state) {
+        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip).then(app.absentmotion.platform.dragPastEdge()).pointerInput(state) {
             var axes = SnapAxis(emptyList()) to SnapAxis(emptyList())
             var origin = now.location
             var travel = Offset.Zero
@@ -139,8 +139,8 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
             detectDragGestures(
                 onDragStart = {
                     scale = if (timing.heldBeforeMoving(android.os.SystemClock.uptimeMillis(), viewConfiguration.longPressTimeoutMillis)) FINE_FACTOR else 1f
-                    axes = start(); origin = now.location; travel = Offset.Zero; shown = Offset.Zero
-                    state.snapGuides = if (deep) emptyList() else axes.first.guidesAt(0f) + axes.second.guidesAt(0f)
+                    axes = if (state.playing) SnapAxis(emptyList()) to SnapAxis(emptyList()) else start(); origin = now.location; travel = Offset.Zero; shown = Offset.Zero
+                    state.snapGuides = if (deep || state.playing) emptyList() else axes.first.guidesAt(0f) + axes.second.guidesAt(0f)
                 },
                 onDragEnd = ::done, onDragCancel = ::done,
             ) { change, drag ->
@@ -151,32 +151,32 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
                     return@detectDragGestures
                 }
                 travel += drag / density * scale
-                val snapped = Offset(axes.first.map(travel.x), axes.second.map(travel.y))
+                val snapped = if (state.playing) travel else Offset(axes.first.map(travel.x), axes.second.map(travel.y))
                 val step = snapped - shown
                 shown = snapped
-                val guides = (if (step.x == 0f) axes.first.guidesAt(snapped.x) else emptyList()) +
+                val guides = if (state.playing) emptyList() else (if (step.x == 0f) axes.first.guidesAt(snapped.x) else emptyList()) +
                     (if (step.y == 0f) axes.second.guidesAt(snapped.y) else emptyList())
                 if (guides.any { it !in state.snapGuides }) tick(HapticFeedbackType.SegmentTick)
-                state.snapGuides = guides
+                state.snapGuides = if (state.playing) emptyList() else guides
                 if (step != Offset.Zero) state.editSelected(key = "move") { l -> l.withTransform("location", origin[0] + snapped.x, origin[1] + snapped.y, l.location[2]) }
             }
         },
     ) {
         TrackpadCorners()
-        Box(if (app.absentmotion.platform.PlatformFeatures.desktop) Modifier.fillMaxWidth().height(app.absentmotion.ui.editor.PanelHeight) else Modifier.matchParentSize(), Alignment.Center) {
+        Box(if (deskLayout) Modifier.fillMaxWidth().height(app.absentmotion.ui.editor.PanelHeight) else Modifier.matchParentSize(), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TrackpadHint(stringResource(if (depth) R.string.drag_to_move_along_z else R.string.drag_here_to_move_the_layer), Modifier)
-                if (onFlip != null && !depth) FlipHint(stringResource(R.string.transform_double_tap_pivot))
+                if (onFlip != null && !depth) FlipHint(stringResource(if (deskLayout) R.string.transform_double_click_pivot else R.string.transform_double_tap_pivot))
             }
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
             Row {
                 Row(Modifier.width(354.px).height(70.px).clip(PanelShape).background(Am.Field)) {
-                    ValueCell(formatFixed(at[0], 2), if (depth) Am.OnDark else Am.Accent, Modifier.weight(1f), "X") { if (depth) depth = false else openKeypad(0) }
-                    ValueCell(formatFixed(at[1], 2), if (depth) Am.OnDark else Am.Accent, Modifier.weight(1f), "Y") { if (depth) depth = false else openKeypad(1) }
+                    ValueCell(formatFixed(at[0], 2), if (depth) Am.OnDark else Am.Accent, Modifier.weight(1f), "X", { depth = false }) { depth = false; openKeypad(0) }
+                    ValueCell(formatFixed(at[1], 2), if (depth) Am.OnDark else Am.Accent, Modifier.weight(1f), "Y", { depth = false }) { depth = false; openKeypad(1) }
                 }
                 Spacer(Modifier.width(20.px))
-                NumberBox(formatFixed(at[2], 2), if (depth) Am.Accent else Am.OnDark, Modifier.width(177.px).height(70.px), fontSize = 10.5f) { if (depth) openKeypad(2) else depth = true }
+                NumberBox(formatFixed(at[2], 2), if (depth) Am.Accent else Am.OnDark, Modifier.width(177.px).height(70.px), fontSize = 10.5f, onSelect = { depth = true }) { depth = true; openKeypad(2) }
             }
             Row(Modifier.height(23.px)) {
                 Caption("X", Modifier.width(177.px).fillMaxHeight())
@@ -189,8 +189,8 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
 }
 
 @Composable
-private fun ValueCell(text: String, color: Color, modifier: Modifier, label: String? = null, onClick: () -> Unit) {
-    Box(modifier.fillMaxHeight().clickable(onClick = onClick).semantics(mergeDescendants = true) { if (label != null) contentDescription = "$label, $text" }, contentAlignment = Alignment.Center) {
+private fun ValueCell(text: String, color: Color, modifier: Modifier, label: String? = null, onSelect: (() -> Unit)? = null, onType: () -> Unit) {
+    Box(modifier.fillMaxHeight().typeOnDoubleTap(onSelect = onSelect, onType = onType).semantics(mergeDescendants = true) { if (label != null) contentDescription = "$label, $text" }, contentAlignment = Alignment.Center) {
         Text(text, color = color, fontSize = deskSp(10.5f), maxLines = 1, softWrap = false)
     }
 }
@@ -207,7 +207,23 @@ internal fun Scene.snapAxesFor(layer: Layer, timeMs: Int, mine: FloatArray?, oth
     return snapAxes(width.toFloat(), height.toFloat(), floatArrayOf(world.x, world.y), mine, others, parent?.sx ?: 1f, parent?.sy ?: 1f)
 }
 
-internal fun snapAxes(width: Float, height: Float, at: FloatArray, mine: FloatArray?, others: List<SnapOther>, sx: Float, sy: Float): Pair<SnapAxis, SnapAxis> {
+internal class SnapScene(val id: Long, val mine: FloatArray?, val others: List<SnapOther>)
+
+internal suspend fun EditorState.snapScene(id: Long): SnapScene {
+    val ms = sampleMs
+    val others = scene.layers.filter { it.id != id && it.kind != "audio" && it.activeAt(ms) }.map { o ->
+        val at = scene.place(o, ms)
+        SnapOther(at.x, at.y, engine.layerBounds(o.id, timeMs))
+    }
+    return SnapScene(id, engine.layerBounds(id, timeMs), others)
+}
+
+internal fun Scene.previewSnapAxes(layer: Layer, timeMs: Int, from: SnapScene, threshold: Float): Pair<SnapAxis, SnapAxis> {
+    val world = place(layer, timeMs)
+    return snapAxes(width.toFloat(), height.toFloat(), floatArrayOf(world.x, world.y), from.mine, from.others, 1f, 1f, threshold)
+}
+
+internal fun snapAxes(width: Float, height: Float, at: FloatArray, mine: FloatArray?, others: List<SnapOther>, sx: Float, sy: Float, threshold: Float = 25f): Pair<SnapAxis, SnapAxis> {
     val xs = arrayListOf(Snap((width / 2 - at[0]) / sx, SnapGuide(true, width / 2, true)))
     val ys = arrayListOf(Snap((height / 2 - at[1]) / sy, SnapGuide(false, height / 2, true)))
     for (o in others) {
@@ -219,7 +235,7 @@ internal fun snapAxes(width: Float, height: Float, at: FloatArray, mine: FloatAr
             (if (axis == 0) xs else ys) += Snap((b[theirs] - mine[own]) / (if (axis == 0) sx else sy), SnapGuide(axis == 0, b[theirs], false))
         }
     }
-    return SnapAxis(xs) to SnapAxis(ys)
+    return SnapAxis(xs, threshold) to SnapAxis(ys, threshold)
 }
 
 internal class SnapAxis(snaps: List<Snap>, private val threshold: Float = 25f) {
@@ -324,7 +340,7 @@ private fun RotationTab(state: EditorState, layer: Layer) {
             drawCircle(Am.OnDark, 49.px.toPx(), knob)
         }
         Box(
-            Modifier.align(Alignment.Center).height(140.px).widthIn(min = 267.px).clip(PanelShape).background(Am.Field).clickable {
+            Modifier.align(Alignment.Center).height(140.px).widthIn(min = 267.px).clip(PanelShape).background(Am.Field).typeOnDoubleTap {
                 state.keypad = KeypadRequest(listOf(KeypadField(ROTATION_LABEL, angle, "\u00B0")), 0) { v ->
                     state.editSelected { it.withRotation(v[0]) }
                 }
@@ -350,10 +366,29 @@ internal fun sidesOf(q: FloatArray): Sides {
 
 private class BoxAt(val sides: Sides, val sx: Float, val sy: Float)
 
+private const val NO_SIDE = 1e-3f
+
+internal fun boxless(kind: String, sides: Sides?) = kind == "nullobj" || sides != null && sides.x < NO_SIDE && sides.y < NO_SIDE
+
+internal fun percentText(scale: Float) = formatFixed(scale * 100f, 1) + "%"
+
+internal fun typedScale(scale: FloatArray, x: Boolean, value: Float, linked: Boolean): FloatArray {
+    val i = if (x) 0 else 1
+    val other = when {
+        !linked -> scale[1 - i]
+        scale[i] != 0f -> scale[1 - i] * value / scale[i]
+        else -> value
+    }
+    return if (x) floatArrayOf(value, other) else floatArrayOf(other, value)
+}
+
 @Composable
 private fun layerBox(state: EditorState, layer: Layer): Pair<BoxAt?, Pair<Float, Float>?> {
-    val measured by produceState<BoxAt?>(null, layer.node, state.sampleMs, state.playing) {
-        if (!state.playing) value = state.engine.layerQuad(layer.id, state.sampleMs)?.let { q -> BoxAt(sidesOf(q), layer.scale[0], layer.scale[1]) }
+    var measured by remember { mutableStateOf<BoxAt?>(null) }
+    LaunchedEffect(layer.node) {
+        snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { sampleMs ->
+            if (sampleMs != null) measured = state.engine.layerQuad(layer.id, sampleMs)?.let { q -> BoxAt(sidesOf(q), layer.scale[0], layer.scale[1]) }
+        }
     }
     return measured to measured?.let { m ->
         val x = m.sides.x * if (m.sx != 0f) abs(layer.scale[0] / m.sx) else 1f
@@ -365,11 +400,16 @@ private fun layerBox(state: EditorState, layer: Layer): Pair<BoxAt?, Pair<Float,
 @Composable
 internal fun TransformSummary(state: EditorState, layer: Layer, modifier: Modifier) {
     val at = layer.location
-    val box = if (layer.kind == "camera") null else layerBox(state, layer).second
+    val (measured, box) = if (layer.kind == "camera") null to null else layerBox(state, layer)
+    val size = when {
+        layer.kind == "camera" -> null
+        boxless(layer.kind, measured?.sides) -> "X ${percentText(layer.scale[0])}   Y ${percentText(layer.scale[1])}"
+        else -> box?.let { "W ${formatFixed(it.first, 1)}   H ${formatFixed(it.second, 1)}" }
+    }
     val rows = listOfNotNull(
         R.string.a11y_tab_move to "X ${formatFixed(at[0], 2)}   Y ${formatFixed(at[1], 2)}   Z ${formatFixed(at[2], 2)}",
         R.string.a11y_tab_rotate to formatFixed(layer.rotation, 1) + "º",
-        box?.let { R.string.panel_size to "W ${formatFixed(it.first, 1)}   H ${formatFixed(it.second, 1)}" },
+        size?.let { R.string.panel_size to it },
         R.string.a11y_tab_skew to "X ${formatFixed(layer.skew[0], 1)}º   Y ${formatFixed(layer.skew[1], 1)}º",
         if (layer.kind == "camera") null else R.string.a11y_tab_pivot to "X ${formatFixed(layer.pivot[0], 2)}   Y ${formatFixed(layer.pivot[1], 2)}",
     )
@@ -386,7 +426,8 @@ private fun SizeTab(state: EditorState, layer: Layer) {
     val linked = layer.scaleLinked
     var active by remember { mutableIntStateOf(0) }
     val (measured, box) = layerBox(state, layer)
-    val upright = measured?.sides?.upright == true
+    val percent = boxless(layer.kind, measured?.sides)
+    val upright = !percent && measured?.sides?.upright == true
     val (boxW, boxH) = box ?: (0f to 0f)
 
     fun stretch(factor: Float, isWidth: Boolean, key: Any? = null) = state.editSelected(key) { l ->
@@ -403,40 +444,36 @@ private fun SizeTab(state: EditorState, layer: Layer) {
         val s = l.scale
         l.withTransform("scale", if (first || linked) fromZero ?: (drag[0] * factor) else s[0], if (!first || linked) fromZero ?: (drag[1] * factor) else s[1])
     }
-    val widthLabel = stringResource(R.string.transform_width)
-    val heightLabel = stringResource(R.string.transform_height)
+    val widthLabel = stringResource(R.string.transform_width).takeUnless { percent } ?: "X"
+    val heightLabel = stringResource(R.string.transform_height).takeUnless { percent } ?: "Y"
     fun openKeypad(isWidth: Boolean) {
         active = if (isWidth) 0 else 1
-        if (box == null) return
-        val old = if (isWidth) boxW else boxH
-        val field = KeypadField(if (isWidth) widthLabel else heightLabel, old)
-        state.keypad = KeypadRequest(listOf(field), 0) { v ->
-            if (v[0] > 0f) {
-                if (old > 0f) stretch(v[0] / old, isWidth)
-                else state.editSelected { l ->
-                    val first = isWidth != upright
-                    val s = l.scale
-                    val set = v[0] / 100f
-                    l.withTransform("scale", if (first || linked) set else s[0], if (!first || linked) set else s[1])
-                }
-            }
+        if (percent) {
+            val field = KeypadField(if (isWidth) widthLabel else heightLabel, layer.scale[if (isWidth) 0 else 1] * 100f, "%")
+            state.keypad = KeypadRequest(listOf(field), 0) { v -> state.editSelected { l -> typedScale(l.scale, isWidth, v[0] / 100f, linked).let { l.withTransform("scale", it[0], it[1]) } } }
+            return
         }
+        val old = if (isWidth) boxW else boxH
+        if (box == null || !(old > 0f)) return
+        val field = KeypadField(if (isWidth) widthLabel else heightLabel, old)
+        state.keypad = KeypadRequest(listOf(field), 0) { v -> if (v[0] > 0f) stretch(v[0] / old, isWidth) }
     }
     fun colour(which: Int) = if (linked || active == which) Am.Accent else Am.OnDark
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 42.px)) {
             Row {
-                NumberBox(formatFixed(boxW, 1), colour(0), Modifier.width(177.px).height(70.px)) { openKeypad(true) }
+                NumberBox(if (percent) percentText(layer.scale[0]) else formatFixed(boxW, 1), colour(0), Modifier.width(177.px).height(70.px), onSelect = { active = 0 }, once = true) { openKeypad(true) }
                 Spacer(Modifier.width(14.px))
                 Box(
                     Modifier.size(70.px).clip(PanelShape).background(Am.Inactive).clickable { state.editSelected { it.withScaleLinked(!it.scaleLinked) } },
                     contentAlignment = Alignment.Center,
                 ) {
                     PanelIcon(if (linked) PanelIcons.Link else PanelIcons.Unlink, Am.OnDark, size = 58.px, description = stringResource(R.string.a11y_keep_proportions))
+                    HoldName(stringResource(R.string.a11y_keep_proportions))
                 }
                 Spacer(Modifier.width(14.px))
-                NumberBox(formatFixed(boxH, 1), colour(1), Modifier.width(177.px).height(70.px)) { openKeypad(false) }
+                NumberBox(if (percent) percentText(layer.scale[1]) else formatFixed(boxH, 1), colour(1), Modifier.width(177.px).height(70.px), onSelect = { active = 1 }, once = true) { openKeypad(false) }
             }
             Row(Modifier.height(23.px)) {
                 Caption(widthLabel, Modifier.width(177.px).fillMaxHeight())
@@ -488,9 +525,9 @@ private fun SkewTab(state: EditorState, layer: Layer) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 42.px)) {
             Row {
-                NumberBox(formatFixed(skew[0], 1) + "º", colour(0), Modifier.width(177.px).height(70.px)) { openKeypad(0) }
+                NumberBox(formatFixed(skew[0], 1) + "º", colour(0), Modifier.width(177.px).height(70.px), onSelect = { active = 0 }) { openKeypad(0) }
                 Spacer(Modifier.width(14.px))
-                NumberBox(formatFixed(skew[1], 1) + "º", colour(1), Modifier.width(177.px).height(70.px)) { openKeypad(1) }
+                NumberBox(formatFixed(skew[1], 1) + "º", colour(1), Modifier.width(177.px).height(70.px), onSelect = { active = 1 }) { openKeypad(1) }
             }
             Row(Modifier.height(23.px)) {
                 Caption(xSkew, Modifier.width(177.px).fillMaxHeight())
@@ -534,9 +571,9 @@ private fun TiltTab(state: EditorState, layer: Layer, turn: Turn?) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 42.px)) {
             Row {
-                NumberBox(formatFixed(tilt[0], 1) + "º", colour(0), Modifier.width(177.px).height(70.px)) { openKeypad(0) }
+                NumberBox(formatFixed(tilt[0], 1) + "º", colour(0), Modifier.width(177.px).height(70.px), onSelect = { active = 0 }) { openKeypad(0) }
                 Spacer(Modifier.width(14.px))
-                NumberBox(formatFixed(tilt[1], 1) + "º", colour(1), Modifier.width(177.px).height(70.px)) { openKeypad(1) }
+                NumberBox(formatFixed(tilt[1], 1) + "º", colour(1), Modifier.width(177.px).height(70.px), onSelect = { active = 1 }) { openKeypad(1) }
             }
             Row(Modifier.height(23.px)) {
                 Caption(labels[0], Modifier.width(177.px).fillMaxHeight())
@@ -589,10 +626,13 @@ internal fun pivotFrame(matrix: FloatArray, quad: FloatArray?): PivotFrame {
 @Composable
 private fun PivotTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?) {
     val at = layer.pivot
-    val frame by produceState<PivotFrame?>(null, layer.id, layer.node, state.timeMs, state.playing) {
-        if (state.playing) return@produceState
-        val m = state.engine.layerMatrix(layer.id, state.timeMs)
-        value = m?.let { pivotFrame(it, state.engine.layerQuad(layer.id, state.timeMs)) }
+    var frame by remember { mutableStateOf<PivotFrame?>(null) }
+    LaunchedEffect(layer.id, layer.node) {
+        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+            if (timeMs == null) return@collectLatest
+            val m = state.engine.layerMatrix(layer.id, timeMs)
+            frame = m?.let { pivotFrame(it, state.engine.layerQuad(layer.id, timeMs)) }
+        }
     }
     val now by rememberUpdatedState(layer)
     val seen by rememberUpdatedState(frame)
@@ -607,7 +647,7 @@ private fun PivotTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val timing = remember { LongArray(2) }
     Box(
-        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip).pointerInput(state) {
+        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip).then(app.absentmotion.platform.dragPastEdge()).pointerInput(state) {
             var origin = Pt(0f, 0f)
             var travel = Offset.Zero
             var scale = 1f
@@ -630,7 +670,7 @@ private fun PivotTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?) {
         TrackpadCorners()
         Column(Modifier.align(Alignment.Center).padding(bottom = 150.px), horizontalAlignment = Alignment.CenterHorizontally) {
             TrackpadHint(stringResource(R.string.drag_here_to_move_the_pivot), Modifier)
-            if (onFlip != null) FlipHint(stringResource(R.string.transform_double_tap_layer))
+            if (onFlip != null) FlipHint(stringResource(if (deskLayout) R.string.transform_double_click_layer else R.string.transform_double_tap_layer))
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
             Row(Modifier.width(354.px).height(70.px).clip(PanelShape).background(Am.Field)) {
@@ -658,6 +698,7 @@ private fun PivotTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(Modifier.size(14.px).clip(androidx.compose.foundation.shape.CircleShape).background(if (here) Am.Accent else Am.OnDark))
+                            if (x != null && y != null) HoldName(names[row * 3 + col])
                         }
                     }
                 }
@@ -696,7 +737,7 @@ private fun AxesTab(state: EditorState, layer: Layer, turn: Turn) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
-                for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", colour(i), Modifier.width(177.px).height(70.px), fontSize = 13.5f) { openKeypad(i) }
+                for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", colour(i), Modifier.width(177.px).height(70.px), fontSize = 13.5f, onSelect = { axis = i }) { openKeypad(i) }
             }
             Row(Modifier.height(23.px), androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
                 for (label in labels) Caption(label, Modifier.width(177.px).fillMaxHeight())

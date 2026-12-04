@@ -2,6 +2,7 @@ package app.absentmotion.ui.editor.panels
 
 import app.absentmotion.ui.editor.deskSp
 import app.absentmotion.ui.editor.deskVerticalScroll
+import app.absentmotion.ui.editor.unsupportedPick
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.rememberMediaPicker
 import androidx.compose.foundation.Canvas
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.absentmotion.model.MediaFillMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.absentmotion.R
@@ -58,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.absentmotion.ai.shiftedMedia
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.keepCopy
 import app.absentmotion.editor.FullColor
@@ -75,53 +79,104 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.absentmotion.ui.HoldName
 
 @Composable
-internal fun ColorFillPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) {
+internal fun ColorFillPanel(state: EditorState, layer: Layer, mediaTab: Boolean, onMediaTab: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val type = layer.fillType
+    val context = LocalContext.current
+    val scope = LocalEditorScope.current
+    val picker = rememberMediaPicker { uri ->
+        if (uri != null) {
+            if (!state.settings.keepMediaCopies) runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val id = layer.id
+            val group = state.groupPath
+            scope.launch {
+                val media = mediaDeclaration(context, uri)?.takeIf { !it.type.startsWith("video/") || it.duration > 0 }
+                if (media == null) unsupportedPick(context, uri) else {
+                    val kept = state.keepCopy(context, media)
+                    if (state.groupPath == group) state.fillWithMedia(id, kept)
+                }
+            }
+        }
+    }
+    val media = type == "media" || mediaTab
     Box(modifier) {
-        FillTabs(state, layer, Modifier.offset(28.px, 37.px).size(856.px, 83.px))
-        if (type == "color") ColorPicker(state, layer, Modifier.offset(28.px, 162.px).size(856.px, 359.px))
-        if (type == "gradient") GradientPanel(state, layer, Modifier.fillMaxSize())
+        FillTabs(state, layer, media, Modifier.offset(28.px, 37.px).size(856.px, 83.px), onMediaTab)
+        if (!media && type == "color") ColorPicker(state, layer, Modifier.offset(28.px, 162.px).size(856.px, 359.px))
+        if (!media && type == "gradient") GradientPanel(state, layer, Modifier.fillMaxSize())
+        if (media) {
+            val uri = if (type == "media") layer.node["fillImage"] ?: layer.node["fillVideo"] else null
+            val name = uri?.let { state.scene.media(it)?.filename?.ifEmpty { null } ?: it.substringAfterLast('/') }
+            Row(
+                Modifier.offset(28.px, 162.px).size(856.px, 104.px).clip(PanelShape).background(Am.Field)
+                    .clickable(role = Role.Button, onClick = picker::launch).padding(horizontal = 24.px),
+                horizontalArrangement = Arrangement.spacedBy(16.px),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    name ?: stringResource(R.string.media_fill_select), Modifier.weight(1f), color = if (name != null) Am.OnDark else Am.Caption, fontSize = 15.sp,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                PanelIcon(PanelIcons.FillMedia, Am.OnDark)
+            }
+            if (uri != null) MediaFitRow(state, layer, Modifier.offset(28.px, 286.px).size(856.px, 83.px))
+        }
+    }
+}
+
+@Composable
+private fun MediaFitRow(state: EditorState, layer: Layer, modifier: Modifier) {
+    val current = MediaFillMode.entries.firstOrNull { it.xml == layer.node["mediaFillMode"] } ?: MediaFillMode.Fill
+    Row(modifier.clip(PanelShape), Arrangement.spacedBy(3.px)) {
+        for (mode in MediaFillMode.entries) {
+            val active = mode == current
+            val label = stringResource(when (mode) { MediaFillMode.Fill -> R.string.media_fill_fill; MediaFillMode.Fit -> R.string.media_fill_fit; MediaFillMode.Stretch -> R.string.media_fill_stretch })
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(if (active) TabActive else Am.Field)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) { if (!active) state.editSelected { it.copy(node = it.node.with("mediaFillMode", mode.xml)) } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (active) Am.Accent else Am.OnDark, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
+            }
+        }
     }
 }
 
 private val TabActive get() = Am.PanelInset
 
 @Composable
-private fun FillTabs(state: EditorState, layer: Layer, modifier: Modifier) {
+private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier: Modifier, onMediaTab: (Boolean) -> Unit) {
     val type = layer.fillType
-    val context = LocalContext.current
-    val scope = LocalEditorScope.current
-    val id = layer.id
-    val picker = rememberMediaPicker { uri ->
-        if (uri != null) scope.launch { mediaDeclaration(context, uri)?.let { state.keepCopy(context, it) }?.let { state.fillWithMedia(id, it) } }
-    }
     Row(modifier.clip(PanelShape), Arrangement.spacedBy(3.px)) {
-        FillTab(PanelIcons.FillNone, stringResource(R.string.none), active = type == "none", enabled = true) { state.editSelected { it.withFill("none") } }
-        FillTab(PanelIcons.PaintBucket, stringResource(R.string.color), active = type == "color", enabled = true) { state.editSelected { it.withFill("color") } }
-        FillTab(PanelIcons.FillGradient, stringResource(R.string.a11y_gradient), active = type == "gradient", enabled = true) {
+        FillTab(PanelIcons.FillNone, stringResource(R.string.none), active = !media && type == "none", enabled = true) { onMediaTab(false); state.editSelected { it.withFill("none") } }
+        FillTab(PanelIcons.PaintBucket, stringResource(R.string.color), active = !media && type == "color", enabled = true) { onMediaTab(false); state.editSelected { it.withFill("color") } }
+        FillTab(PanelIcons.FillGradient, stringResource(R.string.a11y_gradient), active = !media && type == "gradient", enabled = true) {
+            onMediaTab(false)
             state.editSelected { l -> l.withFill("gradient").let { if (it.node.child("gradient") == null) it.withGradient(it.gradient) else it } }
         }
         val stored = layer.node["fillImage"] != null || layer.node["fillVideo"] != null
         val pickable = layer.kind == "text" || layer.kind == "shape"
-        FillTab(PanelIcons.FillMedia, stringResource(R.string.add_tab_media), active = type == "media", enabled = pickable || stored) {
-            if (type != "media" && stored) state.editSelected { it.copy(node = it.node.with("fillType", "media")) } else if (pickable) picker.launch()
+        FillTab(PanelIcons.FillMedia, stringResource(R.string.add_tab_media), active = media, enabled = pickable || stored) {
+            if (type != "media" && stored) state.editSelected { it.withFill("media") } else if (type != "media") onMediaTab(true)
         }
     }
 }
 
 private fun EditorState.fillWithMedia(id: Long, media: MediaDeclaration) {
-    edit { scene -> scene.withMedia(media).update(id) { it.withMediaFill(media) } }
+    edit { scene ->
+        if (scene.layer(id) == null) scene else scene.withMedia(media).update(id) { it.withMediaFill(media) }
+    }
 }
 
 internal fun Layer.withMediaFill(media: MediaDeclaration): Layer {
     val video = media.type.startsWith("video/")
-    val end = media.duration / 1000
-    val start = node["inTime"]?.toLongOrNull()?.takeIf { video && it in 1 until end }
+    val end = (media.duration / 1000).coerceIn(1, Int.MAX_VALUE.toLong())
+    val trimStart = mediaFill?.inTime?.coerceAtLeast(0) ?: 0
     return copy(
-        node = node.with("fillType", "media").with("fillImage", media.uri.takeUnless { video }).with("fillVideo", media.uri.takeIf { video })
-            .with("mediaFillMode", "fill").with("inTime", start?.toString()).with("outTime", if (video) "$end" else null),
+        node = shiftedMedia(-trimStart).node.with("fillType", "media")
+            .with("fillImage", media.uri.takeUnless { video }).with("fillVideo", media.uri.takeIf { video })
+            .with("inTime", null).with("outTime", if (video) "$end" else null),
     )
 }
 
@@ -138,6 +193,7 @@ private fun RowScope.FillTab(icon: ImageVector, description: String, active: Boo
             drawRoundRect(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0f))), cornerRadius = corner)
             drawRoundRect(tint, cornerRadius = corner, style = Stroke(1.5.dp.toPx()))
         } else PanelIcon(icon, tint)
+        HoldName(description)
     }
 }
 
@@ -174,20 +230,20 @@ internal fun ColorPicker(
     Box(modifier.clip(PanelShape).background(PanelDark)) {
         if (mini) MiniPicker(hsva, ::change) { state.endGesture() } else PaletteView(state, argb, onColor)
         Column(Modifier.offset(676.px, 0.dp).size(180.px, 359.px).background(PanelDark), Arrangement.spacedBy(3.px)) {
-            PickerButton(Modifier.semantics { contentDescription = eyedropper }.clickable { picking = !picking }, if (picking) Am.Accent else Am.PanelInset) {
+            PickerButton(Modifier.semantics { contentDescription = eyedropper }.clickable { picking = !picking }, if (picking) Am.Accent else Am.PanelInset, eyedropper) {
                 if (picking) PanelIcon(PanelIcons.CheckCircle, PanelDark, size = 30.dp) else PanelIcon(PanelIcons.Eyedropper, IconGrey)
             }
-            PickerButton(Modifier.semantics { contentDescription = sliders }.clickable { mini = !mini }, if (mini) PanelDark else Am.PanelInset) { MiniPickerIcon(mini) }
+            PickerButton(Modifier.semantics { contentDescription = sliders }.clickable { mini = !mini }, if (mini) PanelDark else Am.PanelInset, sliders) { MiniPickerIcon(mini) }
             PickerButton(
-                Modifier.semantics { contentDescription = full }.clickable { picking = false; state.fullColor = FullColor(argb) { c, drag -> latestApply(c, drag) } }, Am.PanelInset,
+                Modifier.semantics { contentDescription = full }.clickable { picking = false; state.fullColor = FullColor(argb) { c, drag -> latestApply(c, drag) } }, Am.PanelInset, full,
             ) { PanelIcon(PanelIcons.Palette, IconGrey) }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.PickerButton(modifier: Modifier, background: Color, icon: @Composable () -> Unit) {
-    Box(modifier.weight(1f).fillMaxWidth().background(background), contentAlignment = Alignment.Center) { icon() }
+private fun ColumnScope.PickerButton(modifier: Modifier, background: Color, name: String, icon: @Composable () -> Unit) {
+    Box(modifier.weight(1f).fillMaxWidth().background(background), contentAlignment = Alignment.Center) { icon(); HoldName(name) }
 }
 
 @Composable
@@ -222,6 +278,7 @@ private fun PaletteView(state: EditorState, argb: Int, onColor: ((Int, key: Stri
         if (palettes.canKeep(rgb, saved)) {
             Box(Modifier.offset(603.px, 0.dp).size(73.px).clickable { palettes.keep(rgb, state.settings) }, contentAlignment = Alignment.Center) {
                 PanelIcon(PanelIcons.AddColor, textOn(argb).copy(alpha = 0.6f), size = 26.dp, description = stringResource(R.string.palette_add))
+                HoldName(stringResource(R.string.palette_add))
             }
         }
         Box(Modifier.offset(47.px, 81.px).size(591.px, 270.px).deskVerticalScroll()) {

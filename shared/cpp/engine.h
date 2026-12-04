@@ -75,9 +75,11 @@ public:
 
     virtual std::string timing(Target* target) = 0;
 
-    virtual bool setScene(const std::string& xml, std::string* error) = 0;
+    virtual bool setScene(const std::string& xml, std::string* error, bool keepHeld = false) = 0;
 
     virtual std::string loadEffect(const std::string& xml) = 0;
+
+    virtual void forgetHeld() = 0;
 
     virtual int maxPictureSize() const = 0;
     virtual bool setPicture(const std::string& uri, int64_t layerId, AHardwareBuffer* buffer,
@@ -113,6 +115,8 @@ public:
     virtual bool layerMatrix(int64_t layerId, double timeMs, float m[18]) = 0;
 
     virtual bool layerBounds(int64_t layerId, double timeMs, float ltrb[4]) = 0;
+
+    virtual std::vector<float> modelJoints(int64_t layerId, double timeMs) = 0;
 
     virtual int64_t hitTest(float x, float y, double timeMs) = 0;
 

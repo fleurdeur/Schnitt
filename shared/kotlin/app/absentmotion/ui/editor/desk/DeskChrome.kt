@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import androidx.compose.animation.core.animateFloatAsState
+import app.absentmotion.ui.adaptive.deskLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -53,14 +54,18 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.platform.BackHandler
 import app.absentmotion.platform.PlatformFeatures
+import app.absentmotion.ui.adaptive.AdaptiveSpace
+import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
+import app.absentmotion.ui.adaptive.adaptiveWindowSize
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.home.DeskModals
 import app.absentmotion.ui.theme.HoverTargets
 import app.absentmotion.ui.theme.Motion
+import app.absentmotion.ui.theme.withUiFont
 
 @Composable
 internal fun Modifier.deskCursor(): Modifier =
-    if (PlatformFeatures.desktop) pointerHoverIcon(if (HoverTargets.count > 0) PointerIcon.Hand else PointerIcon.Default) else this
+    if (deskLayout) pointerHoverIcon(if (HoverTargets.count > 0) PointerIcon.Hand else PointerIcon.Default) else this
 
 @Composable
 internal fun DeskCursorHost(modifier: Modifier, alignment: Alignment = Alignment.TopStart, content: @Composable BoxScope.() -> Unit) {
@@ -90,7 +95,7 @@ private fun modalFade(): Float {
 }
 
 @Composable
-internal fun DeskDialog(title: String?, width: Dp, onDismiss: () -> Unit, height: Dp? = null, onConfirm: (() -> Unit)? = null, outside: Boolean = true, content: @Composable () -> Unit) {
+internal fun DeskDialog(title: String?, width: Dp? = null, onDismiss: () -> Unit, height: Dp? = null, onConfirm: (() -> Unit)? = null, outside: Boolean = true, content: @Composable () -> Unit) {
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     fun close() { focus.clearFocus(); onDismiss() }
@@ -99,16 +104,21 @@ internal fun DeskDialog(title: String?, width: Dp, onDismiss: () -> Unit, height
     LaunchedEffect(Unit) { requester.requestFocus() }
     val fade = modalFade()
     DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade)).pointerInput(outside) { detectTapGestures { if (outside) close() } }.padding(24.dp), Alignment.Center) {
-        val card = Modifier.widthIn(max = width).fillMaxWidth().let { if (height == Dp.Infinity) it.fillMaxHeight() else if (height != null) it.height(height) else it.heightIn(max = 720.dp) }
-        Column(card.shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Am.Panel).pointerInput(Unit) { detectTapGestures { } }
-            .onKeyEvent {
-                if (onConfirm != null && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) { focus.clearFocus(); onConfirm(); true } else false
-            }.focusRequester(requester).focusTarget()) {
-            if (title != null) Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), color = Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                DeskIcon(ChromeIcons.Close, deskShortcut(R.string.action_close, "Esc")) { close() }
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val card = if (width == null) Modifier.size(adaptiveWindowSize(maxWidth, maxHeight))
+                else Modifier.widthIn(max = width).fillMaxWidth().let { if (height == Dp.Infinity) it.fillMaxHeight() else if (height != null) it.height(height) else it.heightIn(max = 720.dp) }
+            Column(card.shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Am.Panel).pointerInput(Unit) { detectTapGestures { } }
+                .onKeyEvent {
+                    if (onConfirm != null && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) { focus.clearFocus(); onConfirm(); true } else false
+                }.focusRequester(requester).focusTarget()) {
+                if (title != null) Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), color = Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    DeskIcon(ChromeIcons.Close, deskShortcut(R.string.action_close, "Esc")) { close() }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = width == null || height != null || title == null)) {
+                    CompositionLocalProvider(LocalWide provides false, LocalAdaptiveSpace provides if (width == null || width == Dp.Infinity) AdaptiveSpace(maxWidth, maxHeight) else null) { content() }
+                }
             }
-            Box(Modifier.fillMaxWidth().weight(1f, fill = height != null || title == null)) { CompositionLocalProvider(LocalWide provides false) { content() } }
         }
     }
 }
@@ -120,14 +130,17 @@ internal val DeskAlt = if (mac) "⌥" else "Alt+"
 internal val DeskShift = if (mac) "⇧" else "Shift+"
 internal val DeskRedoKeys = if (mac) "⇧⌘Z" else "Ctrl+Shift+Z"
 
-internal fun deskSp(phone: Float): TextUnit = if (PlatformFeatures.desktop && phone < 12f) 12.sp else phone.sp
+internal fun deskSp(phone: Float): TextUnit = if (deskLayout && phone < 12f) 12.sp else phone.sp
 
 @Composable
-internal fun deskShortcut(label: Int, keys: String): String = stringResource(R.string.desk_shortcut_hint, stringResource(label), keys)
+internal fun deskShortcut(label: Int, keys: String): String = if (keys.isEmpty()) stringResource(label) else stringResource(R.string.desk_shortcut_hint, stringResource(label), keys)
+
+internal fun deskKeys(action: String, fallback: String): String = DeskDrop.keyNames[action] ?: fallback
 
 @Composable
-internal fun DeskIcon(icon: ImageVector, hint: String, enabled: Boolean = true, active: Boolean = false, size: Dp = 36.dp, iconSize: DpSize = DpSize(size - 14.dp, size - 14.dp), action: () -> Unit) {
-    BarButton(icon, hint, Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (active) Am.Field else Color.Transparent), enabled = enabled, iconSize = iconSize, hint = hint, onClick = action)
+internal fun DeskIcon(icon: ImageVector, hint: String, enabled: Boolean = true, active: Boolean = false, size: Dp = 36.dp, iconSize: DpSize = DpSize(size - 14.dp, size - 14.dp), shortcut: app.absentmotion.desk.Shortcut? = null, action: () -> Unit) {
+    val button = @Composable { BarButton(icon, hint, Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (active) Am.Field else Color.Transparent), enabled = enabled, iconSize = iconSize, hint = hint, onClick = action) }
+    if (shortcut == null) button() else ShortcutMenuBox(shortcut) { button() }
 }
 
 @Composable
@@ -138,35 +151,42 @@ internal fun DeskSheetHost(onDismiss: () -> Unit, content: @Composable () -> Uni
     DisposableEffect(Unit) { onDispose { focus.clearFocus() } }
     val fade = modalFade()
     DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade)).pointerInput(Unit) { detectTapGestures { close() } }.padding(24.dp), Alignment.Center) {
-        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(12.dp))) { CompositionLocalProvider(LocalWide provides false) { content() } }
+        BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+            val size = adaptiveWindowSize(minOf(maxWidth, 720.dp), maxHeight)
+            Box(Modifier.size(size).clip(RoundedCornerShape(12.dp))) {
+                CompositionLocalProvider(LocalWide provides false, LocalAdaptiveSpace provides AdaptiveSpace(size.width, size.height)) { content() }
+            }
+        }
     }
 }
 
 @Composable
 internal fun DeskTip(text: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (PlatformFeatures.desktop && text.isNotEmpty()) app.absentmotion.platform.Hint(text, modifier, content) else content()
+    if (deskLayout && text.isNotEmpty()) app.absentmotion.platform.Hint(text, modifier, content) else content()
 }
 
 @Composable
-internal fun DeskNameField(value: String, modifier: Modifier = Modifier, onCommit: (String) -> Unit) {
-    var text by remember(value) { mutableStateOf(value) }
+internal fun DeskNameField(value: String, modifier: Modifier = Modifier, state: app.absentmotion.editor.EditorState? = null, clearable: Boolean = false, onCommit: (String) -> Unit) {
+    var text by remember(value, clearable) { mutableStateOf(value) }
+    var shown by remember(value, clearable) { mutableStateOf(value) }
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun commit() {
-        val name = typedName(text, value)
-        text = name ?: value
-        if (name != null) onCommit(name)
+        val name = typedName(text, shown, clearable)
+        text = name ?: shown
+        if (name != null) { shown = name; onCommit(name) }
     }
     val commitNow by rememberUpdatedState(::commit)
     DisposableEffect(Unit) { onDispose { commitNow() } }
     BasicTextField(
-        text, { text = it },
+        text, { text = it; state?.typing = commitNow },
         modifier.height(32.dp).clip(RoundedCornerShape(6.dp)).background(if (focused) Am.Field else Color.Transparent).hoverFill(6.dp, Am.Field).pointerHoverIcon(PointerIcon.Text)
             .onFocusChanged { if (focused && !it.isFocused) commit(); focused = it.isFocused }
             .onKeyEvent {
-                if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) { focus.clearFocus(); true } else false
+                if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { text = value; focus.clearFocus(); true }
+                else if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) { focus.clearFocus(); true } else false
             },
-        textStyle = TextStyle(color = Am.OnDark, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+        textStyle = TextStyle(color = Am.OnDark, fontSize = 14.sp, fontWeight = FontWeight.Medium).withUiFont(),
         singleLine = true, cursorBrush = SolidColor(Am.Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         decorationBox = { inner -> Box(Modifier.fillMaxSize().padding(horizontal = 6.dp), Alignment.CenterStart) { inner() } },
@@ -183,7 +203,7 @@ internal fun DeskParentButton(onClick: () -> Unit) {
     }
 }
 
-internal fun Modifier.rightClick(action: () -> Unit): Modifier = if (!PlatformFeatures.desktop) this else pointerInput(action) {
+internal fun Modifier.rightClick(action: () -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)

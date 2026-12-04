@@ -2,7 +2,7 @@
  "id": "radialblur",
  "name": "Zoom Blur",
  "category": "blur",
- "description": "Applies a radial zoom blur by averaging samples along rays from a center point. Length Even uses a fixed streak length; Inner Radius keeps the middle sharp.",
+ "description": "Applies a radial zoom blur by averaging samples along rays from a center point with adjustable strength. Adaptive makes the streaks grow with the distance from the center; turned off, every streak has the same length.",
  "params": [
   {
    "id": "center",
@@ -14,39 +14,36 @@
    ]
   },
   {
-   "id": "amount",
+   "id": "zoom",
    "label": "Strength",
    "type": "float",
    "default": 0.15,
-   "min": 0,
-   "max": 1.9,
+   "min": 0.0,
+   "max": 1.0,
    "step": 0.01
-  },
-  {
-   "id": "streak",
-   "label": "Length",
-   "type": "choice",
-   "default": 0,
-   "options": [
-    "By Distance",
-    "Even"
-   ]
-  },
-  {
-   "id": "inner",
-   "label": "Inner Radius",
-   "type": "float",
-   "default": 0,
-   "min": 0,
-   "max": 1,
-   "step": 0.005
   },
   {
    "id": "adaptive",
    "label": "Adaptive",
    "type": "switch",
    "default": true
+  },
+  {
+   "id": "style",
+   "label": "Style",
+   "type": "choice",
+   "default": 1,
+   "options": [
+    "Classic",
+    "Standard"
+   ],
+   "legacyDefault": 0,
+   "when": {
+    "style": [
+     0
+    ]
+   }
   }
  ],
- "sksl": "uniform shader image;\nuniform float2 size;\nuniform float4 screen;\nuniform float time;\nuniform float amount;\nuniform float2 center;\nuniform float streak;\nuniform float inner;\nuniform float adaptive;\nuniform float2 layer;\n\nhalf4 main(float2 coord) {\n    float2 texel = 1.0 / max(size, float2(1.0));\n    float2 n = coord * texel;\n    float2 v = n - center;\n    float dist = length(v);\n    float s = clamp(amount, 0.0, 1.9);\n    float edge;\n    if (streak > 0.5) edge = smoothstep(inner, 1.0, dist);\n    else if (adaptive > 0.5) edge = dist;\n    else edge = smoothstep(0.0, length(texel) * 5.0, dist);\n    // Alight builds the sample step as length(strength / 2 / texel),\n    // which is a pixel-space radius, then multiplies it by the texel.\n    float speed = length(float2(s) / texel) * edge;\n    int taps = int(clamp(speed * 0.05, 1.0, 100.0));\n    half4 sum = image.eval(coord);\n    if (taps > 1) {\n        float2 aspect = float2(1.0);\n        if (screen.y > screen.x) aspect.x = screen.x / screen.y;\n        else aspect.y = screen.y / screen.x;\n        float2 off = (v / max(dist, 1e-6)) * texel * speed;\n        if (streak < 0.5) off *= aspect;\n        for (int i = 1; i < 100; ++i) {\n            if (i >= taps) break;\n            float t = float(i) / float(taps - 1) - 0.5;\n            sum += image.eval((n - off * t) * size);\n        }\n    }\n    return sum / half(taps);\n}\n"
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float4 screen;\nuniform float time;\nuniform float zoom;\nuniform float2 center;\nuniform float adaptive;\nuniform float style;\n\nhalf4 main(float2 coord) {\n    float2 c = center * size;\n    float2 d = coord - c;\n    float s = clamp(zoom, 0.0, 2.5);\n    float2 lo = screen.xy + 0.5;\n    float2 hi = screen.xy + screen.zw - 0.5;\n    float4 sum = float4(0.0);\n    if (style > 0.5) {\n        float r = length(d);\n        float2 u = r > 0.001 ? d / r : float2(0.0);\n        float span = 0.68 * s * max(screen.z, screen.w);\n        if (adaptive > 0.5) {\n            float2 e = u * span * length(d / size);\n            for (int i = 0; i < 64; ++i) {\n                sum += float4(image.eval(clamp(coord + e * (float(i) / 63.0 - 0.5), lo, hi)));\n            }\n            return half4(sum / 64.0);\n        }\n        for (int i = 0; i < 128; ++i) {\n            sum += float4(image.eval(clamp(coord + u * span * (float(i) / 127.0 - 0.5), lo, hi)));\n        }\n        return half4(sum / 128.0);\n    }\n    if (adaptive > 0.5) {\n        for (int i = 0; i < 64; ++i) {\n            float t = 0.8 * s * (float(i) / 63.0 - 0.5);\n            sum += float4(image.eval(clamp(c + d * (1.0 + t), lo, hi)));\n        }\n        return half4(sum / 64.0);\n    }\n    float2 e = d * (4.0 * sqrt(size.x * size.y) / max(length(d), 0.001));\n    for (int i = 0; i < 128; ++i) {\n        float t = s * (float(i) / 127.0 - 0.5);\n        sum += float4(image.eval(clamp(coord + e * t, lo, hi)));\n    }\n    return half4(sum / 128.0);\n}"
 }

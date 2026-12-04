@@ -159,6 +159,7 @@ internal object TestHooks {
         DebugFrameInterpolation.fuse = intent.getIntExtra("interpFuse", 4)
         intent.getStringExtra("fakeversion")?.let { Updates.installedOverride = it }
         intent.getStringExtra("updatefixture")?.let { Updates.source = UpdateFixture(it) }
+        intent.getStringExtra("communityfixture")?.let { app.absentmotion.library.CommunityFeed.source = CommunityFixture(it) }
         intent.getStringExtra("addons")?.let { app.absentmotion.ai.AddonRelease.base = it }
         if (intent.getBooleanExtra("updatecheck", false)) Updates.check(activity, activity.settings, manual = true)
         intent.getFloatExtra("tutorialfont", 0f).takeIf { it > 0f }?.let { app.absentmotion.ui.tutorial.Tutorial.fontScale = it }
@@ -179,6 +180,7 @@ internal object TestHooks {
         intent.getStringExtra("crash")?.let { kind -> activity.window.decorView.postDelayed({ crash(activity, kind) }, 2000) }
         if (intent.getBooleanExtra("audiolog", false)) engine.audio?.log = true
         if (intent.hasExtra("previewCopies")) activity.settings.previewCopies = intent.getBooleanExtra("previewCopies", true)
+        if (intent.hasExtra("mediaFfamp")) activity.settings.ffamp = intent.getBooleanExtra("mediaFfamp", false)
         if (intent.getBooleanExtra("effectcheck", false)) scope.launch {
             engine.effectCheck(activity.getExternalFilesDir(null)!!)
             Log.i("AMEffects", "effectcheck.json written")
@@ -205,6 +207,9 @@ internal object TestHooks {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Log.e("AMCaps", "failed", e) }
         }
+        intent.getStringExtra("mediabench")?.let { folder -> scope.launch(Dispatchers.IO) { runMediaBench(activity, folder) } }
+        if (intent.hasExtra("yuvpoison")) app.absentmotion.engine.NativeEngine.frameDebug(intent.getIntExtra("yuvpoison", 0))
+        if (intent.getBooleanExtra("framecheck", false)) Thread(FrameChecks::run, "am-frame-check").start()
         if (intent.getBooleanExtra("devicecheck", false)) scope.launch {
             try { checkDevice(activity) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -499,13 +504,13 @@ internal object TestHooks {
         intent.takeIf { it.hasExtra("channels") }?.let { a = a.copy(channels = it.getIntExtra("channels", a.channels)) }
         s = s.copy(audio = a)
         val dir = activity.getExternalFilesDir(null)!!
-        val ext = mapOf(ExportKind.Video to s.fixedFormat().container.ext, ExportKind.Audio to s.audioFormat.ext, ExportKind.Gif to "gif", ExportKind.Frame to "png", ExportKind.FrameAs to s.image.ext, ExportKind.Xml to "xml", ExportKind.Package to "absproj")
+        val ext = mapOf(ExportKind.Video to s.fixedFormat(app.absentmotion.platform.platformSdk).container.ext, ExportKind.Audio to s.audioFormat.ext, ExportKind.Gif to "gif", ExportKind.Frame to "png", ExportKind.FrameAs to s.image.ext, ExportKind.Xml to "xml", ExportKind.Package to "absproj")
         val name = if (kind == ExportKind.Sequence) "export.seq" else "export"
         val job = activity.lifecycleScope.launch {
             try {
                 if (kind == ExportKind.Video) {
                     val probe = app.absentmotion.export.DeviceCapabilities.of(activity.applicationContext).load()?.probe
-                    Log.i("AMExport", "estimate ms=${app.absentmotion.export.ExportTimes(activity.applicationContext).estimateMs(s.fixedFormat(), scene, probe)}")
+                    Log.i("AMExport", "estimate ms=${app.absentmotion.export.ExportTimes(activity.applicationContext).estimateMs(s.fixedFormat(app.absentmotion.platform.platformSdk), scene, probe)}")
                 }
                 if (kind == ExportKind.Gif) Log.i("AMExport", "estimate ms=" + app.absentmotion.export.gifTimeMs(
                     app.absentmotion.export.frameCount(scene, s.fps), app.absentmotion.export.measureGif(engine, scene, s),

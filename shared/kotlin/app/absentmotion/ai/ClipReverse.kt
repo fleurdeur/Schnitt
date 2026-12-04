@@ -14,6 +14,7 @@ import app.absentmotion.export.AudioMix
 import app.absentmotion.export.AudioSettings
 import app.absentmotion.export.Mux
 import app.absentmotion.export.MuxerSink
+import app.absentmotion.export.EncoderDelay
 import app.absentmotion.export.aacDelayFrames
 import app.absentmotion.export.createAudioEncoder
 import app.absentmotion.export.drain
@@ -27,7 +28,6 @@ import app.absentmotion.media.openDemuxer
 import app.absentmotion.media.Yuv
 import app.absentmotion.media.YuvEncoder
 import app.absentmotion.media.estimatedFps
-import app.absentmotion.media.h264Size
 import app.absentmotion.media.visibleSize
 import app.absentmotion.model.Easing
 import app.absentmotion.model.Layer
@@ -52,7 +52,6 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.ceil
@@ -159,12 +158,10 @@ internal object ClipReverse {
         val stamps = VideoSources.timestamps(context, uri)
         val (syncs, format) = syncTimes(context, uri)
         val (visibleWidth, visibleHeight) = visibleSize(format)
-        val fps = format.numberOf(MediaFormat.KEY_FRAME_RATE)?.toFloat()?.takeIf { it > 0 } ?: estimatedFps(stamps) ?: 30f
-        val target = h264Size(visibleWidth, visibleHeight, fps.roundToInt().coerceIn(1, 240))
-            ?: throw IllegalStateException(AppText.get(R.string.ai_unable_to_process))
-        val width = target.first
-        val height = target.second
+        val width = visibleWidth and 1.inv()
+        val height = visibleHeight and 1.inv()
         check(width >= 2 && height >= 2) { AppText.get(R.string.ai_unable_to_process) }
+        val fps = format.numberOf(MediaFormat.KEY_FRAME_RATE)?.toFloat()?.takeIf { it > 0 } ?: estimatedFps(stamps) ?: 30f
         val end = stamps.last() + if (stamps.size > 1) stamps.last() - stamps[stamps.size - 2] else (1_000_000 / fps).toLong()
         val used = layer.usedMediaMs()
         val whole = end <= WHOLE_SOURCE_US
@@ -178,8 +175,6 @@ internal object ClipReverse {
             ?: (width.toLong() * height * fps / 5).toInt()).coerceIn(1_000_000, 100_000_000)
         val frameBytes = width * height * 3 / 2
         val held = (HELD_BYTES / frameBytes).toInt().coerceIn(1, MAX_HELD_FRAMES).coerceAtMost(last - first)
-        val memoryBytes = 64L shl 20
-        val inMemory = (last - first).toLong() * frameBytes <= memoryBytes
         val file = aiFile(context, "mp4")
         val decoder = runCatching { PcmDecoder(context, uri) }.getOrNull()
         val yuvFile = File(context.cacheDir, "reverse-${UUID.randomUUID()}.yuv")
@@ -202,7 +197,6 @@ internal object ClipReverse {
             RandomAccessFile(yuvFile, "rw").use { store ->
                 val channel = store.channel
                 val frame = ByteBuffer.allocateDirect(frameBytes)
-                val memoryFrames = if (inMemory) arrayOfNulls<ByteArray>(last - first) else null
                 FrameReader(context, uri).use { reader ->
                     for (piece in reversePieces(stamps, syncs, first, last, held)) {
                         job.ensureActive()
@@ -210,30 +204,14 @@ internal object ClipReverse {
                         reader.read(piece.map { stamps[it] }) { _, yuv ->
                             check(yuv.width >= width && yuv.height >= height) { AppText.get(R.string.ai_unable_to_process) }
                             yuv.packInto(frame, width, height)
-                            if (memoryFrames != null) {
-                                val bytes = ByteArray(frameBytes)
-                                frame.clear()
-                                frame.get(bytes)
-                                memoryFrames[got] = bytes
-                            } else {
-                                channel.writeAll(frame, got.toLong() * frameBytes)
-                            }
+                            channel.writeAll(frame, got.toLong() * frameBytes)
                             got++
                         }
-                        check(got == piece.count()) { AppText.get(R.string.ai_unable_to_process) }
+                        check(got > 0 || done > 0) { AppText.get(R.string.ai_unable_to_process) }
                         for (k in piece.last downTo piece.first) {
                             job.ensureActive()
                             val slot = k - piece.first
-                            if (slot < got) {
-                                val bytes = memoryFrames?.get(slot)
-                                if (bytes != null) {
-                                    frame.clear()
-                                    frame.put(bytes)
-                                    frame.flip()
-                                } else {
-                                    channel.readAll(frame, slot.toLong() * frameBytes)
-                                }
-                            }
+                            if (slot < got) channel.readAll(frame, slot.toLong() * frameBytes)
                             val video = encoder ?: YuvEncoder.open(output, width, height, fps.roundToInt().coerceIn(1, 240), bitrate,
                                 if (reader.fullRange) MediaFormat.COLOR_RANGE_FULL else MediaFormat.COLOR_RANGE_LIMITED,
                                 reader.colorStandard.takeIf { it == MediaFormat.COLOR_STANDARD_BT601_PAL || it == MediaFormat.COLOR_STANDARD_BT601_NTSC }
@@ -289,7 +267,7 @@ internal object ClipReverse {
                 else Downsampled({ count -> alive(); back.read(count) }, rate, outRate).mix
             val stop = AtomicBoolean()
             val failure = AtomicReference<Throwable>()
-            val delay = AtomicInteger(aacDelayFrames(null))
+            val delay = EncoderDelay(aacDelayFrames(null))
             val codec = createAudioEncoder(AudioSettings(AudioCodec.Aac, if (outRate >= 32_000) 160 else 64, outRate, 2))
             val output = thread(name = "am-reverse-sound") {
                 try { drain(codec, mux, stop, 0, delay, spanUs, rate = outRate) } catch (t: Throwable) { failure.compareAndSet(null, t); stop.set(true) }
@@ -379,34 +357,11 @@ private fun copyRows(src: ByteBuffer, from: Int, srcRow: Int, srcPixel: Int, dst
 }
 
 private fun Yuv.packInto(frame: ByteBuffer, w: Int, h: Int) {
-    if (width == w && height == h) {
-        val cw = w / 2
-        val ch = h / 2
-        copyRows(y, top * yRow + left * yPixel, yRow, yPixel, frame, 0, w, 1, w, h)
-        copyRows(u, top / 2 * uvRow + left / 2 * uvPixel, uvRow, uvPixel, frame, w * h, cw, 1, cw, ch)
-        copyRows(v, top / 2 * uvRow + left / 2 * uvPixel, uvRow, uvPixel, frame, w * h + cw * ch, cw, 1, cw, ch)
-    } else {
-        // A device that cannot encode the exact source size must still get the
-        // whole picture, scaled uniformly. Cropping the top-left was the cause of
-        // reversed clips looking cut or split.
-        scalePlane(y, top, left, yRow, yPixel, width, height, frame, 0, w, h)
-        scalePlane(u, top / 2, left / 2, uvRow, uvPixel, width / 2, height / 2, frame, w * h, w / 2, h / 2)
-        scalePlane(v, top / 2, left / 2, uvRow, uvPixel, width / 2, height / 2, frame, w * h + (w / 2) * (h / 2), w / 2, h / 2)
-    }
-}
-
-private fun scalePlane(src: ByteBuffer, top: Int, left: Int, row: Int, pixel: Int, sw: Int, sh: Int,
-                      dst: ByteBuffer, offset: Int, dw: Int, dh: Int) {
-    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return
-    for (y in 0 until dh) {
-        val sy = top + ((y.toLong() * sh) / dh).toInt().coerceIn(0, sh - 1)
-        val at = sy * row + left * pixel
-        val out = offset + y * dw
-        for (x in 0 until dw) {
-            val sx = ((x.toLong() * sw) / dw).toInt().coerceIn(0, sw - 1)
-            dst.put(out + x, src.get(at + sx * pixel))
-        }
-    }
+    val cw = w / 2
+    val ch = h / 2
+    copyRows(y, top * yRow + left * yPixel, yRow, yPixel, frame, 0, w, 1, w, h)
+    copyRows(u, top / 2 * uvRow + left / 2 * uvPixel, uvRow, uvPixel, frame, w * h, cw, 1, cw, ch)
+    copyRows(v, top / 2 * uvRow + left / 2 * uvPixel, uvRow, uvPixel, frame, w * h + cw * ch, cw, 1, cw, ch)
 }
 
 private fun ByteBuffer.unpackInto(image: Image, w: Int, h: Int) {

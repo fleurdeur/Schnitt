@@ -60,7 +60,7 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
         val bt601: Boolean = false,
     )
 
-    private class Cue(val time: Long, val track: Int, val clusterPosition: Long)
+    private class Cue(val timeMs: Long, val track: Int, val clusterPosition: Long)
 
     private var tracks: List<Track> = emptyList()
     private var segmentStart = 0L
@@ -70,8 +70,9 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
     private var tracksPosition = 0L
     private val cues = ArrayList<Cue>()
     private var cluster: ByteArrayOutputStream? = null
-    private var clusterTicks = 0L
-    private var scaleNs = 100_000L
+    private var clusterMs = 0L
+    private var clusterAt = 0L
+    private var clusterCued = false
     private val lastUs = LongArray(16) { Long.MIN_VALUE }
     private val stepUs = LongArray(16)
     private var endUs = 0L
@@ -91,10 +92,6 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
 
     fun start(tracks: List<Track>) {
         this.tracks = tracks
-        // 100 us keeps low frame rates compact, but it cannot represent
-        // 1/120 s or 1/240 s without alternating long and short frames.
-        // High-rate video uses 10 us ticks so every frame lands within 10 us.
-        scaleNs = if (tracks.any { it.video && it.frameDurationNs in 1 until 16_666_667 }) 10_000L else 100_000L
         put(Ebml.bytes {
             Ebml.master(this, 0x1A45DFA3) {
                 Ebml.uint(this, 0x4286, 1); Ebml.uint(this, 0x42F7, 1); Ebml.uint(this, 0x42F2, 4); Ebml.uint(this, 0x42F3, 8)
@@ -108,7 +105,7 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
         put(void(SEEK_SPACE))
         infoPosition = position() - segmentStart
         val info = Ebml.bytes {
-            Ebml.uint(this, 0x2AD7B1, scaleNs)
+            Ebml.uint(this, 0x2AD7B1, 1_000_000)
             Ebml.string(this, 0x4D80, "Schnitt")
             Ebml.string(this, 0x5741, "Schnitt")
         }
@@ -150,18 +147,24 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
 
     fun write(track: Int, data: ByteArray, timeUs: Long, key: Boolean) {
         val t = tracks[track]
-        val ticks = Math.floorDiv(timeUs * 1_000L + scaleNs / 2, scaleNs)
+        val ms = Math.floorDiv(timeUs + 500, 1000)
         val video = tracks.any { it.video }
         val open = cluster
-        val split = open == null || ticks - clusterTicks !in -32000..32000 || open.size() > CLUSTER_BYTES ||
-            (key && t.video && ticks != clusterTicks) || (!video && ticks - clusterTicks >= 2_000_000_000L / scaleNs)
+        val split = open == null || ms - clusterMs !in -32000..32000 || open.size() > CLUSTER_BYTES ||
+            (key && t.video && ms != clusterMs) || (!video && ms - clusterMs >= 2000)
         if (split) {
             flushCluster()
-            clusterTicks = maxOf(ticks, 0)
-            cluster = ByteArrayOutputStream().also { Ebml.uint(it, 0xE7, clusterTicks) }
-            if (t.video && key || !video) cues += Cue(clusterTicks, track + 1, position() - segmentStart)
+            clusterMs = ms
+            clusterAt = position() - segmentStart
+            clusterCued = false
+            cluster = ByteArrayOutputStream().also { Ebml.uint(it, 0xE7, maxOf(ms, 0)) }
+            if (ms < 0) clusterMs = 0
         }
-        val relative = (ticks - clusterTicks).toInt()
+        if (!clusterCued && (t.video && key || !video)) {
+            cues += Cue(maxOf(ms, 0), track + 1, clusterAt)
+            clusterCued = true
+        }
+        val relative = (ms - clusterMs).toInt()
         val block = cluster!!
         Ebml.id(block, 0xA3)
         Ebml.size(block, data.size + 4L)
@@ -189,7 +192,7 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
             Ebml.master(this, 0x1C53BB6B) {
                 cues.forEach { cue ->
                     Ebml.master(this, 0xBB) {
-                        Ebml.uint(this, 0xB3, cue.time)
+                        Ebml.uint(this, 0xB3, cue.timeMs)
                         Ebml.master(this, 0xB7) {
                             Ebml.uint(this, 0xF7, cue.track.toLong())
                             Ebml.uint(this, 0xF1, cue.clusterPosition)
@@ -199,7 +202,7 @@ internal class MatroskaWriter(private val out: FileChannel, private val docType:
             }
         })
         val end = position()
-        putAt(durationAt, ByteBuffer.allocate(8).putDouble(endUs * 1_000.0 / scaleNs).array())
+        putAt(durationAt, ByteBuffer.allocate(8).putDouble(endUs / 1000.0).array())
         val seek = Ebml.bytes {
             Ebml.master(this, 0x114D9B74) {
                 listOf(0x1549A966 to infoPosition, 0x1654AE6B to tracksPosition, 0x1C53BB6B to cuesPosition)

@@ -1,6 +1,7 @@
 package app.absentmotion
 
 import app.absentmotion.model.MediaDeclaration
+import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.exifOrientation
 import app.absentmotion.model.fpsText
@@ -17,22 +18,30 @@ class MediaDeclarationTest {
         assertEquals(null, MediaDeclaration(XmlNode("media", mapOf("fps" to "0.00"))).fps)
     }
 
-    @Test fun mediaUrisIgnoreImageFillsAndFacePathsThatAreNotMedia() {
-        val scene = XmlNode("scene", children = listOf(
-            XmlNode("shape", linkedMapOf("fillType" to "media", "fillImage" to "used", "fillVideo" to "video")).copy(
-                children = listOf(XmlNode("media", linkedMapOf("src" to "nested-media"))),
-            ),
-            XmlNode("shape", linkedMapOf("fillType" to "color", "fillImage" to "unused-image", "fillVideo" to "unused-video")),
-            XmlNode("facepath", linkedMapOf("fillImage" to "face-image")),
-            XmlNode("group", children = listOf(XmlNode("image", linkedMapOf("src" to "direct-src")))),
-        ))
-        assertEquals(setOf("used", "video", "face-image", "direct-src"), scene.mediaUris())
-        assertEquals(setOf("used"), scene.imageUris())
-    }
-
     @Test fun everyExifOrientationGivesItsTurnAndMirror() {
         val expected = mapOf(0 to (0 to false), 1 to (0 to false), 2 to (0 to true), 3 to (180 to false), 4 to (180 to true),
             5 to (270 to true), 6 to (90 to false), 7 to (90 to true), 8 to (270 to false), 9 to (0 to false))
         for ((tag, turn) in expected) assertEquals("tag $tag", turn, exifOrientation(tag))
+    }
+
+    @Test fun unusedFillMediaIsIgnoredWhenFillTypeIsNotMedia() {
+        val scene = Scene.parse(
+            """<scene width="100" height="100">
+                <shape id="1" fillType="color" fillImage="amproj:leftover.png" fillVideo="amproj:leftover.mp4"/>
+                <shape id="2" fillType="none" fillImage="amproj:none.png"/>
+                <shape id="3" fillType="gradient" fillVideo="amproj:grad.mp4"/>
+                <shape id="4" fillType="media" fillImage="amproj:used.png"/>
+                <shape id="5" fillType="media" fillVideo="amproj:used.mp4"/>
+                <image id="6" fillImage="amproj:img.png"/>
+                <video id="7" fillVideo="amproj:vid.mp4"/>
+                <audio id="8" src="amproj:song.mp3"/>
+                <model id="9" src="amproj:mesh.glb"/>
+            </scene>""",
+        )
+        assertEquals(
+            setOf("amproj:used.png", "amproj:used.mp4", "amproj:img.png", "amproj:vid.mp4", "amproj:song.mp3", "amproj:mesh.glb"),
+            scene.node.mediaUris(),
+        )
+        assertEquals(setOf("amproj:used.png", "amproj:img.png"), scene.node.imageUris())
     }
 }

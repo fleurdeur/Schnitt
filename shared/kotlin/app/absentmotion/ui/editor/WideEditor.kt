@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import app.absentmotion.ui.adaptive.deskLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import app.absentmotion.editor.EditorPanel
@@ -81,7 +83,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
         val textUi = remember { TextEditUi() }
         val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
         val reserve = if (side) SideWidth else 0.dp
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().then(if (side) Modifier else Modifier.imePadding())) {
             EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"), reserveEnd = reserve)
@@ -119,6 +121,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
     val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
     val textUi = remember { TextEditUi() }
     val layerSide = textEdit || state.drawing is app.absentmotion.editor.PointMode || MultiSelect.active || (state.selectedId != null && !state.addOpen)
+    SideEffect { if (state.previewPanelOpen) state.previewPanelOpen = false }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(end = if (dock == null) SideWidth + SideRailWidth else SideRailWidth)) {
             Column(Modifier.width(LeftRailWidth).fillMaxHeight().background(Am.Button).tutorialGuard(any = true)) {
@@ -184,9 +187,9 @@ private fun SidePanels(state: EditorState, addLibrary: AddLibrary, textEdit: Boo
 
 @Composable
 fun PhoneScreen(fillWidth: Dp = 0.dp, onDismiss: () -> Unit = {}, title: String? = null, sheet: Boolean = false, onConfirm: (() -> Unit)? = null, plain: Boolean = false, content: @Composable () -> Unit) {
-    if (app.absentmotion.platform.PlatformFeatures.desktop && LocalDeskEditor.current) {
+    if (deskLayout && LocalDeskEditor.current) {
         if (sheet) DeskSheetHost(onDismiss, content)
-        else DeskDialog(title, if (fillWidth == Dp.Infinity) Dp.Infinity else if (fillWidth > 0.dp) fillWidth else 480.dp, onDismiss, height = if (fillWidth == Dp.Infinity) Dp.Infinity else null, onConfirm = onConfirm, outside = fillWidth != Dp.Infinity, content = content)
+        else DeskDialog(title, if (fillWidth == Dp.Infinity) Dp.Infinity else null, onDismiss, height = if (fillWidth == Dp.Infinity) Dp.Infinity else null, onConfirm = onConfirm, outside = fillWidth != Dp.Infinity, content = content)
         return
     }
     if (!LocalWide.current && !(LocalTablet.current && !plain)) {
@@ -199,12 +202,15 @@ fun PhoneScreen(fillWidth: Dp = 0.dp, onDismiss: () -> Unit = {}, title: String?
         }
         return
     }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) {}.systemBarsPadding().padding(24.dp), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.sizeIn(maxWidth = PhoneWidth * 1.2f, maxHeight = PhoneHeight * 1.2f), contentAlignment = Alignment.Center) {
-            val fit = minOf(maxWidth / PhoneWidth, maxHeight / PhoneHeight)
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density * fit, density.fontScale), LocalWide provides false) {
-                Box(Modifier.requiredSize(PhoneWidth, PhoneHeight).clip(RoundedCornerShape(12.dp))) { content() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) app.absentmotion.ui.adaptive.AdaptiveWindow(content)
+        else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) {}.systemBarsPadding().padding(24.dp), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.sizeIn(maxWidth = PhoneWidth * 1.2f, maxHeight = PhoneHeight * 1.2f), contentAlignment = Alignment.Center) {
+                val fit = minOf(maxWidth / PhoneWidth, maxHeight / PhoneHeight)
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density * fit, density.fontScale), LocalWide provides false) {
+                    Box(Modifier.requiredSize(PhoneWidth, PhoneHeight).clip(RoundedCornerShape(12.dp))) { content() }
+                }
             }
         }
     }

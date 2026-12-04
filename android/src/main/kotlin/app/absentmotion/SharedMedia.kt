@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -26,25 +25,22 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.absentmotion.editor.keepCopy
-import app.absentmotion.editor.videoLayer
-import app.absentmotion.editor.imageLayer
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.ProjectInfo
 import app.absentmotion.library.ProjectStore
-import app.absentmotion.media.mediaDeclaration
-import app.absentmotion.model.Scene
+import app.absentmotion.media.imageDeclaration
+import app.absentmotion.media.videoDeclaration
 import app.absentmotion.ui.editor.MediaPicks
 import app.absentmotion.ui.home.BigButton
 import app.absentmotion.ui.home.DefaultNames
 import app.absentmotion.ui.home.Form
 import app.absentmotion.ui.home.HomeIcons
+import app.absentmotion.ui.home.mediaProject
 import app.absentmotion.ui.home.rememberFileBitmap
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.min
-import kotlin.math.roundToInt
+import app.absentmotion.ui.home.DialogPill
 
 internal enum class SharedMediaKind { Video, Picture, Sound }
 
@@ -86,33 +82,20 @@ internal fun Context.readSharedMedia(uri: Uri): SharedMedia? {
 
 internal fun queueSharedMedia(project: String, media: List<SharedMedia>) {
     val (sounds, pictures) = media.partition { it.kind == SharedMediaKind.Sound }
-    MediaPicks.addShared(project, pictures.map { it.uri }, sounds.map { it.uri })
+    MediaPicks.addShared(project, (pictures + sounds).map { it.uri to it.mime })
 }
 
-/** Creates a project whose first layer is the first shared picture or video. */
 internal suspend fun createSharedProject(context: Context, store: ProjectStore, settings: AppSettings, media: List<SharedMedia>): String? {
     val first = media.firstOrNull { it.kind != SharedMediaKind.Sound } ?: media.first()
     val title = first.name.substringBeforeLast('.').take(60)
-    if (first.kind == SharedMediaKind.Sound || first.mime.equals("image/svg+xml", ignoreCase = true)) {
-        return withContext(Dispatchers.IO) {
-            store.create(Form(settings.newProject, emptyList(), DefaultNames(context), false).apply { name = title }.scene())
-        }
+    val scene = if (first.kind == SharedMediaKind.Sound || first.mime.equals("image/svg+xml", ignoreCase = true)) {
+        Form(settings.newProject, emptyList(), DefaultNames(context), false).apply { name = title }.scene()
+    } else {
+        val visual = if (first.kind == SharedMediaKind.Video) videoDeclaration(context, first.uri, first.mime) else imageDeclaration(context, first.uri)
+        if (visual == null || first.kind == SharedMediaKind.Video && visual.duration <= 0) return null
+        mediaProject(title, visual)
     }
-    val declaration = mediaDeclaration(context, first.uri) ?: return null
-    if (first.kind == SharedMediaKind.Video && declaration.duration <= 0) return null
-    val id = withContext(Dispatchers.IO) { store.newId() }
-    val kept = withContext(Dispatchers.IO) { keepCopy(context, settings, store, id, declaration, null) }
-    val turned = kept.orientation % 180 != 0
-    val width = if (turned) kept.height else kept.width
-    val height = if (turned) kept.width else kept.height
-    if (width <= 0 || height <= 0) return null
-    val scale = min(1.0, 3840.0 / maxOf(width, height))
-    val w = ((width * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
-    val h = ((height * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
-    val fps = (kept.fps ?: 30f).roundToInt().coerceIn(12, 60)
-    val scene = Scene.create(title, w, h, fps, 0xFF000000.toInt())
-    val layer = (if (first.kind == SharedMediaKind.Video) scene.videoLayer(kept, 0) else scene.imageLayer(kept, 0, settings.defaultLayerDuration)) ?: return null
-    return withContext(Dispatchers.IO) { store.save(id, scene.add(layer, listOf(kept))); id }
+    return withContext(Dispatchers.IO) { store.create(scene) }
 }
 
 @Composable
@@ -146,7 +129,7 @@ internal fun SharedMediaDialog(media: List<SharedMedia>, store: ProjectStore, ch
                 }
             }
         },
-        confirmButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel), color = Am.Navy) } },
+        confirmButton = { DialogPill(stringResource(R.string.cancel), primary = false, onClick = onCancel) },
         containerColor = Am.Card,
     )
 }

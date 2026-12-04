@@ -1,16 +1,22 @@
 package app.absentmotion.ui.editor
 
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
 import app.absentmotion.R
+import app.absentmotion.audio.TextBlips
 import app.absentmotion.audio.audioDeclaration
+import app.absentmotion.model.formatFloats
+import app.absentmotion.model.effects
+import app.absentmotion.model.withEffect
+import app.absentmotion.model.withEffectProperty
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.addAudio
 import app.absentmotion.editor.keepCopy
 import app.absentmotion.i18n.AppText
+import app.absentmotion.model.MediaDeclaration
+import app.absentmotion.platform.Context
+import app.absentmotion.platform.Uri
 
 internal object MediaPicks {
     private const val FRESH_MS = 120_000L
@@ -49,31 +55,51 @@ internal object MediaPicks {
 
     private val pictures = mutableStateListOf<Pair<Uri, Long>>()
     private val sounds = mutableStateListOf<Pair<Uri, Long>>()
-    private class SharedPicks(val project: String, val pictures: List<Uri>, val sounds: List<Uri>)
     private val shared = mutableStateListOf<SharedPicks>()
 
-    val waiting: Int get() = pictures.size + sounds.size + shared.size
+    private class SharedPicks(val project: String, val media: List<Pair<Uri, String>>)
+
+    private class Drop(val project: String, val incoming: Incoming, val frame: Int?, val layer: Boolean, val at: Long = System.currentTimeMillis())
+
+    private val pastes = mutableStateListOf<Pair<String, Long>>()
+    private val drops = mutableStateListOf<Drop>()
+
+    val waiting: Int get() = pictures.size + sounds.size + shared.size + pastes.size + drops.size
+
+    fun paste(project: String) { pastes += project to System.currentTimeMillis() }
+
+    fun drop(project: String, incoming: Incoming, frame: Int?, layer: Boolean) { drops += Drop(project, incoming, frame, layer) }
 
     fun addPictures(uris: List<Uri>) { pictures += uris.map { it to System.currentTimeMillis() } }
 
     fun addSounds(uris: List<Uri>) { sounds += uris.map { it to System.currentTimeMillis() } }
 
-    /** Media shared from another app is always added to the named project. */
-    fun addShared(project: String, pictures: List<Uri>, sounds: List<Uri>) {
-        if (pictures.isNotEmpty() || sounds.isNotEmpty()) shared += SharedPicks(project, pictures, sounds)
+    fun addShared(project: String, media: List<Pair<Uri, String>>) {
+        shared += SharedPicks(project, media)
     }
 
     suspend fun deliver(state: EditorState, context: Context) {
         val now = System.currentTimeMillis()
         val pictures = take(pictures, now)
         val sounds = take(sounds, now)
-        if (target != null && target != state.projectId && shared.none { it.project == state.projectId }) return
-        if (pictures.isNotEmpty()) state.addPictures(context, pictures)
-        if (sounds.isNotEmpty()) state.addSounds(context, sounds)
-        val pick = shared.firstOrNull { it.project == state.projectId } ?: return
-        shared.remove(pick)
-        if (pick.pictures.isNotEmpty()) state.addPictures(context, pick.pictures)
-        if (pick.sounds.isNotEmpty()) state.addSounds(context, pick.sounds)
+        if (target == null || target == state.projectId) {
+            if (pictures.isNotEmpty()) state.addPictures(context, pictures)
+            if (sounds.isNotEmpty()) state.addSounds(context, sounds)
+        }
+        while (shared.isNotEmpty()) {
+            val pick = shared.removeAt(0)
+            if (pick.project != state.projectId) continue
+            state.addingMedia = true
+            try {
+                for ((uri, mime) in pick.media) state.addPicked(context, uri, alwaysCopy = true, mime = mime)
+            } finally { state.addingMedia = false }
+        }
+        val pasted = pastes.toList().also { pastes.clear() }.count { it.first == state.projectId && now - it.second <= FRESH_MS }
+        repeat(pasted) { state.pasteClipboard(context) }
+        while (drops.isNotEmpty()) {
+            val drop = drops.removeAt(0)
+            if (drop.project == state.projectId && now - drop.at <= FRESH_MS) state.receive(context, drop.incoming, drop.frame, drop.layer)
+        }
     }
 
     private fun take(list: MutableList<Pair<Uri, Long>>, now: Long): List<Uri> =
@@ -91,11 +117,30 @@ internal suspend fun EditorState.addSounds(context: Context, uris: List<Uri>) {
     addingMedia = true
     try {
         for (uri in uris) {
-            val media = audioDeclaration(context, uri)?.let { keepCopy(context, it) }
-            if (media == null || media.duration <= 0) Toast.makeText(context, AppText.get(R.string.library_err_unsupported_type), Toast.LENGTH_LONG).show()
+            val declared = audioDeclaration(context, uri)
+            val media = if (declared == null) null else keepCopy(context, declared)
+            if (media == null || media.duration <= 0) Toast.makeText(context, mediaTroubleOf(context, uri) ?: AppText.get(R.string.library_err_unsupported_type), Toast.LENGTH_LONG).show()
             else addAudio(media)
         }
     } finally { addingMedia = false }
+}
+
+internal suspend fun EditorState.keepPickedCopy(context: Context, media: MediaDeclaration, alwaysCopy: Boolean): MediaDeclaration? =
+    keepCopy(context, media, always = alwaysCopy).takeIf { !alwaysCopy || store.inMediaFolder(it.uri) }
+
+internal suspend fun EditorState.pickBlipSound(context: Context, uri: Uri, layerId: Long, effect: Int) {
+    keepAccess(context, listOf(uri))
+    val media = audioDeclaration(context, uri)?.let { keepCopy(context, it) }?.takeIf { it.duration > 0 }
+    if (media == null) {
+        Toast.makeText(context, mediaTroubleOf(context, uri) ?: AppText.get(R.string.library_err_unsupported_type), Toast.LENGTH_LONG).show()
+        return
+    }
+    if (scene.layer(layerId)?.effects?.getOrNull(effect)?.get("id") != "absent.textblips") return
+    edit { scene ->
+        scene.withMedia(media).update(layerId, sampleMs) { layer ->
+            layer.withEffect(effect) { it.with("src", media.uri).withEffectProperty("voice", "float", formatFloats(floatArrayOf(TextBlips.CUSTOM.toFloat())), layer.t, layer.snap) }
+        }
+    }
 }
 
 private fun EditorState.keepAccess(context: Context, uris: List<Uri>) {

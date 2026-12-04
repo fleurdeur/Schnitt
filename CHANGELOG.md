@@ -1,0 +1,136 @@
+# Changelog
+
+## [5.24.3] - 2026-12-06
+
+### Audio
+
+- Record your own voice in the Audio tab.
+- Slow playback keeps the sound in time.
+- MOV exports can save uncompressed PCM sound.
+
+### Drawing
+
+- Draw on Layer paints onto a picture, video, shape or text layer, with the strokes moving, scaling and fading with the layer.
+- New brush types with Spacing, Flow and Grain.
+- Mask Brush hides and restores parts of any layer, including Cut Selection to New Layer.
+
+### Effects
+
+- Broken Glass gains a Shatter style.
+- More Alight Motion effects and closer Tiles, warps, Copy Background and Motion Blur.
+- Effect categories and pack previews.
+
+### Editing
+
+- Proxies for large videos, with exports always using the originals.
+- Paste Style and Paste Transform carry keyframes.
+- Select media swaps a clip in place.
+- Multi-select in the Media tab, paste and drop media, scalable null layers and variable font weights.
+- Auto Beats follow the music through quiet parts and tempo changes.
+- Faster timeline, preview and exports, including Deep Glow and hardware 540p H.264.
+
+## [5.21.0] - 2026-11-29
+
+### Import
+
+- Raw Alight XML and linked-project keyframes are kept in the layer-local time they were authored in. The 5.20 importer divided every key by the layer span, which moved effect keys far past 1 and left wave warp and other animated effects stuck at wrong values.
+- Projects already imported with 5.20 carry the `normalized` marker and have every transform and effect key multiplied back by the same layer time scale the importer divided by, exactly once. Keys outside the visible range are preserved as intentional trim keys.
+- Speed-map keyframes remain in nanoseconds and are never rescaled.
+
+### Image to XML
+
+- Tracing keeps up to 2048 pixels on the long edge instead of 1200.
+- Filled rectangles and ellipses are written as SVG shapes, not cubic paths.
+- Tiny same-colour islands share one layer, so a photo no longer produces thousands of one-speck layers; large islands remain separate editable icons.
+- Contour extraction uses bounds-local masks and a sparse border graph, removing the hundreds of megabytes and quadratic grouping pass that stalled large photos on low-end phones.
+
+### Face guides
+
+- The deprecated Android face detector is replaced by a bundled 478-landmark LiteRT face mesh for human faces, with a dark-eye fallback for anime and illustrations. It uses the actual iris positions for eye spacing and drives hair flow from the forehead and real face width.
+- The model is 1.2 MB and runs only when the guide button is pressed.
+
+### Branding
+
+- Remaining AbsentMotion labels in update dialogs and notifications now say Schnitt.
+- What's New notes for 5.20 and 5.21 are bundled again.
+
+## [5.20.0] - 2026-11-28
+
+### Export
+
+- High-frame-rate exports now render each frame at its exact sub-millisecond scene time instead of snapping to whole milliseconds, removing repeated and skipped transforms at 120, 144, 240 and custom rates.
+- Matroska and WebM exports use 10 microsecond timestamps for high frame rates, so 1/120 s and 1/240 s no longer alternate between long and short frames.
+- Encoding a custom rate above the device encoder's advertised range now caps only the rate-control hint; every real frame timestamp is still written, so 9999 fps exports can start instead of failing at configure time.
+
+### Import
+
+- Imported projects now upload the repaired scene document to the native renderer, so normalized Alight keyframes drive the preview and export instead of raw second-based times.
+- Legacy Alight lens and zoom blur instances are repaired on open to the new radial blur, with their centers, radii, strengths and keyframes preserved.
+- Effect colours, switches and point parameters continue to survive Alight XML import under their migrated names.
+
+### Image to XML
+
+- Traced rectangles, ellipses and rounded rectangles now become editable native shapes instead of vector paths.
+- Every traced colour island is emitted as its own top-level icon layer, including single-contour even-odd islands that were previously rejected as vectors.
+
+### Blur and colour
+
+- Zoom, lens, replace-colour, spot-colour, hue/saturation, RGB split, vignette, sharpen and displacement effects use the Alight sampling and colour maths.
+- Missing parameter translations for the new radial blur and displacement controls were added in every language.
+
+## [5.19.0] - 2026-11-27
+
+### Editing
+
+- Paste Layer and Paste Style now work with several selected layers at once, on phones and in the desktop multi-selection panel.
+- Clipboard actions keep the selection order and apply each paste to every chosen layer.
+
+### Updates
+
+- The update sheet now lets you pick the APK for your device, downloads it inside the app with a progress bar, checks its signature and checksum, then turns the button into Install.
+- Installing from the update sheet opens the system installer for the downloaded file and removes the temporary APK after a successful install.
+
+### Import
+
+- Project imports show a progress bar with an estimated time, and a normal project opens as soon as the import finishes.
+- Linked imports report download and processing separately, so large packages no longer look frozen.
+
+### Image to XML
+
+- The bitmap tracer was rebuilt: weighted palette selection, small-region cleanup, a solid background where the image is opaque, and safer outline fitting.
+- Traces are much cleaner and smaller, with 10 to 64 colours, snap-to-rectangle and ellipse, and cubic curves only where they stay faithful to the source.
+- The generated SVG now opens directly as an editable project.
+
+### Fixes
+
+- Removed two unsafe non-null assertions in the update flow that could fail on a malformed release response.
+- The release signer fingerprint used by update checks is back in sync with the published APKs.
+- The engine now remembers a graphics backend that closed the app while editing and starts the other backend next time, instead of trying the crashing one again.
+- HONOR phones on Android 17 start with OpenGL, avoiding a driver crash inside the Vulkan renderer.
+- The Vulkan swapchain path now rejects unusable images instead of dereferencing a missing surface.
+
+## [5.18.0] - 2026-11-27
+
+### Export
+
+- Export framing now matches the project timeline on every screen size and aspect ratio. The native renderer fits the scene uniformly into the target and centres it, including rotated portrait video buffers.
+- Bits-per-pixel and explicit 1–200 Mbps export modes, and custom project frame rates up to 9999 fps.
+- Full preview renders at display resolution, and project cards keep the last previewed frame.
+- Exporting an unchanged project with the same settings opens the finished file again instead of re-encoding it. Deleted or unavailable outputs are rendered again.
+
+### Editing
+
+- Paste Style now also copies effects and layer animations. They are available separately on phones and in the desktop multi-selection panel, and full Paste Style includes them.
+- With the playhead past a clip, the tool row now puts Extend end before Move to playhead.
+- Effect search keeps working with the English name after the app is translated.
+
+### Import and compatibility
+
+- Alight XML imports preserve effect colours, switches, point parameters and keyframes; missing effects offer similar choices instead of silent guesses.
+- Linked project imports hand the downloaded package to the importer off the UI thread and clean up the temporary file, so large links no longer leave the import dialog stuck.
+- Upstream Alight Motion effect aliases were merged, including new blur, colour, outline and text-spacing mappings.
+- Compatible builds use a native engine built against Android 7.0 (API 24). Hardware-buffer video paths are guarded to Android 8 and newer, with safe fallbacks on older devices.
+
+### Fixes
+
+- Project saves remain atomic, and export frame counts are clamped safely for very long or very high-frame-rate projects.

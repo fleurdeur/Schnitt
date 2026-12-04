@@ -7,7 +7,9 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
+import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.scaledFrame
+import app.absentmotion.platform.tileFrame
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
@@ -28,6 +30,7 @@ internal interface Demuxer {
 internal interface FrameGrabber {
     fun extractMetadata(key: Int): String?
     fun scaledFrame(timeUs: Long, option: Int, width: Int, height: Int): Bitmap?
+    fun tileFrame(timeUs: Long, nearUs: Long, width: Int, height: Int): Bitmap? = scaledFrame(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, width, height)
     fun release()
 }
 
@@ -41,11 +44,10 @@ internal interface FfampReaders {
 
 internal object MediaBackend {
     @Volatile var ffampReaders: FfampReaders? = null
-    @Volatile var enabled: Boolean = false
-    val rescue: FfampReaders? get() = ffampReaders?.takeIf { enabled && FfampProbe.available }
+    val rescue: FfampReaders? get() = ffampReaders?.takeIf { PlatformFeatures.ffamp }
     private val rescued = ConcurrentHashMap<String, Boolean>()
 
-    fun ffamp(context: Context, uri: Uri, kind: String): FfampReaders? = pickFfamp(ffampReaders, { enabled }, { enabled && FfampProbe.available }) { readers ->
+    fun ffamp(context: Context, uri: Uri, kind: String): FfampReaders? = pickFfamp(ffampReaders, { MediaReader.ffamp(context) }, { PlatformFeatures.ffamp }) { readers ->
         val key = fileVersion(context.contentResolver, uri)?.let { "$kind\n$uri\n$it" }
         ffampRescues(rescued, key, { systemReads(context, uri, kind) }) {
             readers.reads(context, uri, kind).also { if (it) Log.i("AMMedia", "the system cannot read $uri, FFamp reads its $kind track") }
@@ -62,9 +64,16 @@ internal fun ffampRescues(known: MutableMap<String, Boolean>, key: String?, syst
 internal fun soundFound(systemLists: Boolean?, ffampDecodes: () -> Boolean, ffampLists: () -> Boolean?): Boolean =
     systemLists?.let { it || ffampDecodes() } ?: ffampLists() ?: true
 
-internal fun ffampHasTrack(context: Context, uri: Uri, kind: String): Boolean? = MediaBackend.rescue?.let { readers ->
-    runCatching { readers.demuxer(context, uri).run { try { (0 until trackCount).any { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true } } finally { release() } } }.getOrNull()
+private fun ffampFormats(context: Context, uri: Uri): List<MediaFormat>? = MediaBackend.rescue?.let { readers ->
+    runCatching { readers.demuxer(context, uri).run { try { (0 until trackCount).map(::getTrackFormat) } finally { release() } } }.getOrNull()
 }
+
+internal fun ffampHasTrack(context: Context, uri: Uri, kind: String): Boolean? =
+    ffampFormats(context, uri)?.any { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
+
+internal fun ffampTrackUs(context: Context, uri: Uri, kind: String): Long? =
+    ffampFormats(context, uri)?.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
+        ?.let { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L }
 
 private fun systemReads(context: Context, uri: Uri, kind: String): Boolean {
     val extractor = MediaExtractor()
@@ -125,5 +134,6 @@ private class SystemDemuxer(private val extractor: MediaExtractor) : Demuxer {
 private class SystemGrabber(private val retriever: MediaMetadataRetriever) : FrameGrabber {
     override fun extractMetadata(key: Int): String? = retriever.extractMetadata(key)
     override fun scaledFrame(timeUs: Long, option: Int, width: Int, height: Int): Bitmap? = retriever.scaledFrame(timeUs, option, width, height)
+    override fun tileFrame(timeUs: Long, nearUs: Long, width: Int, height: Int): Bitmap? = retriever.tileFrame(timeUs, nearUs, width, height)
     override fun release() = retriever.release()
 }

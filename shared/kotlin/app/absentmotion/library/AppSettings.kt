@@ -4,6 +4,7 @@ import app.absentmotion.R
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
 import app.absentmotion.platform.Context
+import app.absentmotion.ui.theme.Accents
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Palette
 import app.absentmotion.ui.theme.Themes
@@ -19,55 +20,108 @@ class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    private var previewQualityState by mutableStateOf(PreviewQuality.of(prefs.getString("previewQuality", null), prefs.getBoolean("lowQualityPreview", false)))
+    private var previewQualityState by mutableStateOf(PreviewQuality.chosen(prefs.getString("previewQuality", null), prefs.getBoolean("lowQualityPreview", false)))
     private var defaultLayerDurationState by mutableIntStateOf(prefs.getInt("defaultLayerDuration", 2))
     private var sortByState by mutableStateOf(prefs.getString("sortBy", "date")!!)
-    private var audioResamplingState by mutableIntStateOf(prefs.getInt("audioResampling", 2))
+    private var audioResamplingState by mutableStateOf(if (prefs.contains("audioResampling")) prefs.getInt("audioResampling", 2) else null)
+    private var lighterPreviewState by mutableStateOf(if (prefs.contains(LIGHTER_PREVIEW)) prefs.getBoolean(LIGHTER_PREVIEW, false) else null)
     private var demoModeState by mutableStateOf(prefs.getBoolean("demoMode", false))
     private var loopingPlayState by mutableStateOf(prefs.getBoolean("loopingPlay", false))
-    private var xmlUploadState by mutableStateOf(prefs.getBoolean("xmlUpload", false))
+    private var countInState by mutableIntStateOf(prefs.getInt("playCountIn", 0).coerceIn(0, 3))
+    private var overwriteRecordingState by mutableStateOf(prefs.getBoolean("overwriteRecording", false))
+    private var askMobileDataState by mutableStateOf(prefs.getBoolean(app.absentmotion.platform.MobileData.KEY, true))
+
+    var askMobileData: Boolean
+        get() = askMobileDataState
+        set(value) { askMobileDataState = value; prefs.edit().putBoolean(app.absentmotion.platform.MobileData.KEY, value).apply() }
+    private var playbackSpeedState by mutableIntStateOf(prefs.getInt("playbackSpeed", 4).takeIf { it in listOf(1, 2, 4) } ?: 4)
+    private var xmlUploadState by mutableStateOf(prefs.getBoolean("xmlUpload", true))
     private var vibrationState by mutableStateOf(prefs.getBoolean("trimLimitVibration", true))
     private var basicTransformState by mutableStateOf(prefs.getBoolean("basicTransform", true))
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
     private var openGlState by mutableStateOf(prefs.getBoolean("graphicsOpenGl", false))
-    private var adaptivePreviewState by mutableStateOf(prefs.getBoolean("adaptivePreview", true))
-    private var mcpEnabledState by mutableStateOf(prefs.getBoolean("mcpEnabled", false))
-    private var mcpPortState by mutableIntStateOf(prefs.getInt("mcpPort", 8765))
-    private var mcpTokenState by mutableStateOf(prefs.getString("mcpToken", "").orEmpty())
-    private var geminiModelState by mutableStateOf(prefs.getString("geminiModel", app.absentmotion.ai.GeminiClient.DEFAULT_MODEL).orEmpty())
+    private var ffampState by mutableStateOf(app.absentmotion.media.ffampChosen(prefs))
 
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
     private var systemDarkState by mutableStateOf(app.absentmotion.platform.systemDark(context))
     private var customThemeState by mutableStateOf(Themes.custom(context)?.let { it.name ?: "" })
+    private var accentState by mutableStateOf(prefs.getString("accent", null)?.toLongOrNull(16)?.toInt())
+    private var uiFontState by mutableStateOf(prefs.getString("uiFont", null))
+
+    private fun look(accent: Int? = accentState) = Accents.apply(Themes.palette(context, themeState, systemDarkState), accent)
 
     init {
-        // A first run on a small phone starts at half or quarter resolution.
-        // Full-resolution preview is still one tap away, but the default must
-        // not stutter before the user has a chance to change it.
-        if (!prefs.contains("previewQuality") && !prefs.contains("lowQualityPreview")) {
-            val memory = Runtime.getRuntime().maxMemory()
-            val cores = Runtime.getRuntime().availableProcessors()
-            if (memory <= 192L shl 20) previewQualityState = PreviewQuality.Quarter
-            else if (memory <= 320L shl 20 || cores <= 4) previewQualityState = PreviewQuality.Half
-        }
-        // Older builds could leave a stale explicit OpenGL choice behind. Automatic now starts
-        // Vulkan where available, which is dramatically faster with heavy effect stacks.
-        if (!prefs.getBoolean("graphicsAutoV2", false)) {
-            prefs.edit().putBoolean("graphicsAutoV2", true).putBoolean("graphicsOpenGl", false).apply()
-            openGlState = false
-        }
-        app.absentmotion.extensions.ExtensionRuntime.attach(context)
         if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
-        Am.palette = app.absentmotion.extensions.ExtensionRuntime.theme(Themes.palette(context, themeState, systemDarkState))
+        Am.palette = look()
     }
+
+    var accent: Int?
+        get() = accentState
+        set(value) {
+            accentState = value
+            prefs.edit().putString("accent", value?.let(Integer::toHexString)).apply()
+            Am.palette = look()
+        }
+
+    fun showAccent(value: Int) { Am.palette = look(value) }
+
+    fun restoreLook() { Am.palette = look() }
+
+    val themeAccent: androidx.compose.ui.graphics.Color get() = Themes.palette(context, themeState, systemDarkState).HomeAccent
+
+    var uiFont: String?
+        get() = uiFontState
+        set(value) { uiFontState = value; prefs.edit().putString("uiFont", value).apply() }
+
+    private var homePictureState by mutableStateOf(prefs.getString("homePicture", null))
+    private var homePictureOpacityState by mutableIntStateOf(prefs.getInt("homePictureOpacity", 30).coerceIn(0, 100))
+
+    val homePicture: java.io.File? get() = homePictureState?.let { java.io.File(context.filesDir, it) }
+
+    fun chooseHomePicture(name: String?) {
+        val old = homePicture
+        homePictureState = name
+        prefs.edit().putString("homePicture", name).apply()
+        if (old != null && old != homePicture) old.delete()
+    }
+
+    fun copyHomePicture(uri: android.net.Uri): String? {
+        val name = "home/background-${System.currentTimeMillis()}"
+        val file = java.io.File(context.filesDir, name).apply { parentFile?.mkdirs() }
+        val copied = runCatching { context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        if (copied) android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        if (copied && bounds.outWidth > 0) return name
+        file.delete()
+        return null
+    }
+
+    var homePictureOpacity: Int
+        get() = homePictureOpacityState
+        set(value) {
+            val percent = value.coerceIn(0, 100)
+            if (percent != homePictureOpacityState) { homePictureOpacityState = percent; prefs.edit().putInt("homePictureOpacity", percent).apply() }
+        }
 
     private var savedColoursState by mutableStateOf(
         prefs.getString("savedColours", null)?.split(',')?.mapNotNull { it.toIntOrNull() } ?: listOf(0x264653, 0x2A9D8F, 0xE9C46A, 0xE76F51),
     )
 
+    val weakComputer: Boolean get() = app.absentmotion.platform.weakComputer()
+
+    var lighterPreview: Boolean
+        get() = lighterPreviewState ?: weakComputer
+        set(value) {
+            lighterPreviewState = value
+            prefs.edit().putBoolean(LIGHTER_PREVIEW, value).apply()
+            app.absentmotion.media.VideoProxies.settingChanged()
+        }
+
+    val quickerWhileMoving: Boolean get() = previewQualityState == null && lighterPreview
+
     var previewQuality: PreviewQuality
-        get() = previewQualityState
+        get() = previewQualityState ?: if (lighterPreview) PreviewQuality.Half else PreviewQuality.Full
         set(value) { previewQualityState = value; prefs.edit().putString("previewQuality", value.name).apply() }
 
     var defaultLayerDuration: Int
@@ -75,7 +129,7 @@ class AppSettings(private val context: Context) {
         set(value) { defaultLayerDurationState = value; prefs.edit().putInt("defaultLayerDuration", value).apply() }
 
     var audioResampling: Int
-        get() = audioResamplingState
+        get() = audioResamplingState ?: if (lighterPreview) app.absentmotion.audio.Resampler.LOW else app.absentmotion.audio.Resampler.ULTRA
         set(value) { audioResamplingState = value; prefs.edit().putInt("audioResampling", value).apply() }
 
     var demoMode: Boolean
@@ -85,6 +139,18 @@ class AppSettings(private val context: Context) {
     var loopingPlay: Boolean
         get() = loopingPlayState
         set(value) { loopingPlayState = value; prefs.edit().putBoolean("loopingPlay", value).apply() }
+
+    var overwriteRecording: Boolean
+        get() = overwriteRecordingState
+        set(value) { overwriteRecordingState = value; prefs.edit().putBoolean("overwriteRecording", value).apply() }
+
+    var countIn: Int
+        get() = countInState
+        set(value) { countInState = value.coerceIn(0, 3); prefs.edit().putInt("playCountIn", countInState).apply() }
+
+    var playbackSpeed: Int
+        get() = playbackSpeedState
+        set(value) { playbackSpeedState = value.takeIf { it in listOf(1, 2, 4) } ?: 4; prefs.edit().putInt("playbackSpeed", playbackSpeedState).apply() }
 
     var xmlUpload: Boolean
         get() = xmlUploadState
@@ -107,54 +173,36 @@ class AppSettings(private val context: Context) {
         set(value) { openGlState = value; prefs.edit().putBoolean("graphicsOpenGl", value).apply() }
 
     var ffamp: Boolean
-        get() = prefs.getBoolean("ffamp", false) && app.absentmotion.media.FfampProbe.available
-        set(value) {
-            val on = value && app.absentmotion.media.FfampProbe.available
-            prefs.edit().putBoolean("ffamp", on).apply()
-            app.absentmotion.media.MediaBackend.enabled = on
-        }
-
-    /** Drops preview detail while playing, then returns to the chosen quality when paused. */
-    var adaptivePreview: Boolean
-        get() = adaptivePreviewState
-        set(value) { adaptivePreviewState = value; prefs.edit().putBoolean("adaptivePreview", value).apply() }
-
-    var mcpEnabled: Boolean
-        get() = mcpEnabledState
-        set(value) { mcpEnabledState = value; prefs.edit().putBoolean("mcpEnabled", value).apply() }
-
-    var mcpPort: Int
-        get() = mcpPortState
-        set(value) { mcpPortState = value.coerceIn(1024, 65535); prefs.edit().putInt("mcpPort", mcpPortState).apply() }
-
-    var mcpToken: String
-        get() = mcpTokenState
-        set(value) { mcpTokenState = value.trim(); prefs.edit().putString("mcpToken", mcpTokenState).apply() }
-
-    /** The key is kept encrypted by Android Keystore, never in this preference file. */
-    var geminiKey: String
-        get() = app.absentmotion.ai.AgentSecrets.read(context)
-        set(value) { app.absentmotion.ai.AgentSecrets.write(context, value) }
-
-    var geminiModel: String
-        get() = geminiModelState
-        set(value) {
-            geminiModelState = value.trim().ifBlank { app.absentmotion.ai.GeminiClient.DEFAULT_MODEL }
-            prefs.edit().putString("geminiModel", geminiModelState).apply()
-        }
-
-    /** Full is a promise: playback uses exactly the resolution the user chose. */
-    fun previewDivisor(@Suppress("UNUSED_PARAMETER") playing: Boolean): Int = previewQuality.divisor
+        get() = ffampState
+        set(value) { ffampState = value; prefs.edit().putBoolean(app.absentmotion.media.FFAMP_PREF, value).apply() }
 
     var vibration: Boolean
         get() = vibrationState
         set(value) { vibrationState = value; prefs.edit().putBoolean("trimLimitVibration", value).apply() }
+
+    private var scrubSnapState by mutableStateOf(prefs.getBoolean("scrubSnapBookmarks", false))
+
+    var scrubSnap: Boolean
+        get() = scrubSnapState
+        set(value) { scrubSnapState = value; prefs.edit().putBoolean("scrubSnapBookmarks", value).apply() }
 
     private var transitionInPreviewState by mutableStateOf(prefs.getBoolean("transitionInPreview", false))
 
     var transitionInPreview: Boolean
         get() = transitionInPreviewState
         set(value) { transitionInPreviewState = value; prefs.edit().putBoolean("transitionInPreview", value).apply() }
+
+    private var discordStatusState by mutableStateOf(prefs.getBoolean("discordStatus", true))
+
+    var discordStatus: Boolean
+        get() = discordStatusState
+        set(value) { discordStatusState = value; prefs.edit().putBoolean("discordStatus", value).apply() }
+
+    private var dragPastEdgeState by mutableStateOf(prefs.getBoolean("dragPastEdge", true))
+
+    var dragPastEdge: Boolean
+        get() = dragPastEdgeState
+        set(value) { dragPastEdgeState = value; prefs.edit().putBoolean("dragPastEdge", value).apply() }
 
     private var androidEmojiState by mutableStateOf(prefs.getBoolean(app.absentmotion.fonts.FontLibrary.ANDROID_EMOJI, false))
 
@@ -172,15 +220,45 @@ class AppSettings(private val context: Context) {
             app.absentmotion.media.VideoProxies.settingChanged()
         }
 
+    private var useProxiesState by mutableStateOf(prefs.getBoolean(app.absentmotion.media.VideoProxies.USE, previewCopiesState))
+
+    var useProxies: Boolean
+        get() = useProxiesState
+        set(value) {
+            useProxiesState = value
+            prefs.edit().putBoolean(app.absentmotion.media.VideoProxies.USE, value).apply()
+            app.absentmotion.media.VideoProxies.settingChanged()
+        }
+
+    private var proxySizeState by mutableIntStateOf(prefs.getInt(app.absentmotion.media.VideoProxies.SIZE, app.absentmotion.media.ProxyRules.SHORT_SIDE))
+
+    var proxySize: Int
+        get() = proxySizeState
+        set(value) {
+            proxySizeState = value
+            prefs.edit().putInt(app.absentmotion.media.VideoProxies.SIZE, value).apply()
+            app.absentmotion.media.VideoProxies.settingChanged()
+        }
+
+    private var proxyLimitState by mutableIntStateOf(app.absentmotion.media.VideoProxies.limitGb(context))
+
+    var proxyLimitGb: Int
+        get() = proxyLimitState
+        set(value) {
+            proxyLimitState = value
+            prefs.edit().putInt(app.absentmotion.media.VideoProxies.LIMIT, value).apply()
+            app.absentmotion.media.VideoProxies.limitChanged(context)
+        }
+
     private var fullMotionBlurState by mutableStateOf(prefs.getBoolean("fullMotionBlur", false))
-    private var backgroundPreviewState by mutableStateOf(prefs.getBoolean("backgroundPreview", true))
+    private var backgroundPreviewState by mutableStateOf(if (prefs.contains("backgroundPreview")) prefs.getBoolean("backgroundPreview", true) else null)
 
     var fullMotionBlur: Boolean
         get() = fullMotionBlurState
         set(value) { fullMotionBlurState = value; prefs.edit().putBoolean("fullMotionBlur", value).apply() }
 
     var backgroundPreview: Boolean
-        get() = backgroundPreviewState
+        get() = backgroundPreviewState ?: !lighterPreview
         set(value) { backgroundPreviewState = value; prefs.edit().putBoolean("backgroundPreview", value).apply() }
 
     private var highDetailModelsState by mutableStateOf(prefs.getBoolean("highDetailModels", false).also(::useModelDetail))
@@ -197,6 +275,8 @@ class AppSettings(private val context: Context) {
 
     private var keepMediaCopiesState by mutableStateOf(prefs.getBoolean("keepMediaCopies", true))
     private var bundlesFolderState by mutableStateOf(prefs.getString("bundlesFolder", null))
+    private var videoFolderState by mutableStateOf(prefs.getString("videoFolder", null))
+    private var soundFolderState by mutableStateOf(prefs.getString("soundFolder", null))
 
     var communityCreator: String
         get() = prefs.getString("communityCreator", "").orEmpty()
@@ -205,6 +285,14 @@ class AppSettings(private val context: Context) {
     var bundlesFolder: String?
         get() = bundlesFolderState
         set(value) { bundlesFolderState = value; prefs.edit().putString("bundlesFolder", value).apply() }
+
+    var videoFolder: String?
+        get() = videoFolderState
+        set(value) { videoFolderState = value; prefs.edit().putString("videoFolder", value).apply() }
+
+    var soundFolder: String?
+        get() = soundFolderState
+        set(value) { soundFolderState = value; prefs.edit().putString("soundFolder", value).apply() }
 
     var keepMediaCopies: Boolean
         get() = keepMediaCopiesState
@@ -225,15 +313,7 @@ class AppSettings(private val context: Context) {
 
     val checkUpdates: Boolean get() = checkUpdatesState
     val updatesAsked: Boolean get() = updatesAskedState
-    val autoUpdateCheck: Boolean get() = checkUpdatesState
-
-    private var ignoredUpdateState by mutableStateOf(prefs.getString("ignoredUpdate", null))
-    var ignoredUpdate: String?
-        get() = ignoredUpdateState
-        set(value) {
-            ignoredUpdateState = value
-            prefs.edit().putString("ignoredUpdate", value).apply()
-        }
+    val autoUpdateCheck: Boolean get() = updatesAskedState && checkUpdatesState
 
     fun chooseUpdates(on: Boolean) {
         checkUpdatesState = on
@@ -271,14 +351,14 @@ class AppSettings(private val context: Context) {
             themeState = value
             prefs.edit().putString("theme", value).apply()
             if (value == Themes.SYSTEM) systemDarkState = app.absentmotion.platform.systemDark(context)
-            Am.palette = app.absentmotion.extensions.ExtensionRuntime.theme(Themes.palette(context, value, systemDarkState))
+            Am.palette = look()
         }
 
     var systemDark: Boolean
         get() = systemDarkState
         set(value) {
             systemDarkState = value
-            if (themeState == Themes.SYSTEM) Am.palette = app.absentmotion.extensions.ExtensionRuntime.theme(Themes.palette(context, themeState, value))
+            if (themeState == Themes.SYSTEM) Am.palette = look()
         }
 
     val themes: List<Pair<String, UiText>>
@@ -289,8 +369,8 @@ class AppSettings(private val context: Context) {
 
     private fun builtInThemeName(id: String) = when (id) {
         "Daylight" -> txt(R.string.theme_daylight)
+        "LightGreen" -> txt(R.string.theme_light_green)
         "Dark" -> txt(R.string.theme_dark)
-        "Schnitt" -> txt(R.string.theme_amoled)
         else -> txt(R.string.theme_light)
     }
 
@@ -318,6 +398,36 @@ class AppSettings(private val context: Context) {
             toolOrderState = normalized
             prefs.edit().putString("toolOrder", normalized.joinToString(",")).apply()
         }
+
+    private fun savedTools(key: String) = prefs.getString(key, null)?.split(',').orEmpty()
+    private fun knownTools(): Set<String> = if (prefs.contains("toolsKnown")) savedTools("toolsKnown").toSet() else app.absentmotion.ui.home.DefaultToolOrder.toSet() - "merge"
+    private var toolsHiddenState by mutableStateOf(
+        if (prefs.contains("toolsHidden")) app.absentmotion.ui.home.toolSet(savedTools("toolsHidden") + (app.absentmotion.ui.home.DefaultHiddenTools - knownTools()))
+        else app.absentmotion.ui.home.DefaultHiddenTools,
+    )
+    private var projectToolOrderState by mutableStateOf(app.absentmotion.ui.home.toolOrder(savedTools("projectToolOrder")))
+    private var projectToolsHiddenState by mutableStateOf(app.absentmotion.ui.home.toolSet(savedTools("projectToolsHidden")))
+
+    var toolsHidden: Set<String>
+        get() = toolsHiddenState
+        set(value) {
+            toolsHiddenState = app.absentmotion.ui.home.toolSet(value)
+            prefs.edit().putString("toolsHidden", toolsHiddenState.joinToString(",")).putString("toolsKnown", app.absentmotion.ui.home.DefaultToolOrder.joinToString(",")).apply()
+        }
+
+    var projectToolOrder: List<String>
+        get() = projectToolOrderState
+        set(value) { projectToolOrderState = app.absentmotion.ui.home.toolOrder(value); prefs.edit().putString("projectToolOrder", projectToolOrderState.joinToString(",")).apply() }
+
+    var projectToolsHidden: Set<String>
+        get() = projectToolsHiddenState
+        set(value) { projectToolsHiddenState = app.absentmotion.ui.home.toolSet(value); prefs.edit().putString("projectToolsHidden", projectToolsHiddenState.joinToString(",")).apply() }
+
+    private var quickSettingsState by mutableStateOf(app.absentmotion.ui.home.quickSettings(prefs.getString("quickSettings", null)?.split(',')))
+
+    var quickSettings: List<String>
+        get() = quickSettingsState
+        set(value) { quickSettingsState = app.absentmotion.ui.home.quickSettings(value); prefs.edit().putString("quickSettings", quickSettingsState.joinToString(",")).apply() }
 
     var templateHints: Int
         get() = prefs.getInt("templateHints", 0)
@@ -366,16 +476,21 @@ class AppSettings(private val context: Context) {
             .putInt("np.fps", v.fps).putInt("np.background", v.background).apply()
 
     companion object {
+        const val LIGHTER_PREVIEW = "lighterPreview"
+        fun lighterPreview(context: Context): Boolean = context.getSharedPreferences("settings", Context.MODE_PRIVATE).let { prefs ->
+            if (prefs.contains(LIGHTER_PREVIEW)) prefs.getBoolean(LIGHTER_PREVIEW, false) else app.absentmotion.platform.weakComputer()
+        }
         val LAYER_DURATIONS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 45, 60)
+        fun vibrates(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("trimLimitVibration", true)
     }
 }
 
 enum class PreviewQuality(val divisor: Int, @StringRes val label: Int) {
-    Full(1, R.string.settings_preview_full), Half(2, R.string.settings_preview_half), Quarter(4, R.string.settings_preview_quarter),
-    Eighth(8, R.string.settings_preview_eighth), Sixteenth(16, R.string.settings_preview_sixteenth);
+    Full(1, R.string.settings_preview_full), Half(2, R.string.settings_preview_half), Quarter(4, R.string.settings_preview_quarter);
 
     companion object {
-        fun of(stored: String?, draft: Boolean): PreviewQuality = entries.firstOrNull { it.name == stored } ?: if (draft) Half else Full
+        fun of(stored: String?, draft: Boolean): PreviewQuality = chosen(stored, draft) ?: Full
+        fun chosen(stored: String?, draft: Boolean): PreviewQuality? = entries.firstOrNull { it.name == stored } ?: if (draft) Half else null
     }
 }
 
@@ -393,12 +508,12 @@ data class SavedSize(val name: String, val width: Int, val height: Int) {
 }
 
 object SavedSizes {
-    const val MAX = 20
     const val MAX_NAME = 40
 
     fun with(list: List<SavedSize>, name: String, width: Int, height: Int): List<SavedSize> {
         val clean = name.trim().take(MAX_NAME).ifEmpty { "$width × $height" }
-        return (listOf(SavedSize(clean, width, height)) + list.filterNot { it.width == width && it.height == height }).take(MAX)
+        val size = SavedSize(clean, width, height)
+        return listOf(size) + list.filterNot { it == size }
     }
 
     fun renamed(list: List<SavedSize>, size: SavedSize, name: String): List<SavedSize> {
@@ -421,6 +536,6 @@ object SavedSizes {
                 val h = o.getInt("h")
                 if (w in 1..8192 && h in 1..8192) SavedSize(o.getString("n"), w, h) else null
             }.getOrNull()
-        }.take(MAX)
+        }
     }.getOrDefault(emptyList())
 }

@@ -5,7 +5,7 @@ import android.graphics.Rect
 import android.graphics.Bitmap
 import android.view.Surface
 
-class NativeEngine(backend: Backend) : AutoCloseable {
+class NativeEngine(internal val backend: Backend) : AutoCloseable {
     enum class Backend { GRAPHITE, GANESH, GL }
 
     private var handle = nativeCreate(backend.ordinal)
@@ -20,11 +20,13 @@ class NativeEngine(backend: Backend) : AutoCloseable {
 
     fun timing(target: Long): String = nativeTiming(handle, target)
 
-    fun setScene(xml: String) {
-        nativeSetScene(handle, xml.toByteArray())?.let { throw IllegalArgumentException(it) }
+    fun setScene(xml: String, keepHeld: Boolean = false) {
+        nativeSetScene(handle, xml.toByteArray(), keepHeld)?.let { throw IllegalArgumentException(it) }
     }
 
     fun loadEffect(xml: String): String = nativeLoadEffect(handle, xml.toByteArray())
+
+    fun forgetHeld() = nativeForgetHeld(handle)
 
     val maxPictureSize: Int get() = nativeMaxPictureSize(handle)
 
@@ -86,6 +88,7 @@ class NativeEngine(backend: Backend) : AutoCloseable {
     fun layerMatrix(layerId: Long, timeMs: Double): FloatArray? = nativeLayerMatrix(handle, layerId, timeMs)
 
     fun layerBounds(layerId: Long, timeMs: Double): FloatArray? = nativeLayerBounds(handle, layerId, timeMs)
+    fun modelJoints(layerId: Long, timeMs: Double): FloatArray? = nativeModelJoints(handle, layerId, timeMs)
 
     fun layerOutline(layerId: Long, timeMs: Double): String? = nativeLayerOutline(handle, layerId, timeMs)
 
@@ -99,7 +102,7 @@ class NativeEngine(backend: Backend) : AutoCloseable {
 
     fun setModel(uri: String, mesh: app.absentmotion.media.Mesh?): Boolean =
         nativeSetModel(uri.toByteArray(), mesh?.positions, mesh?.normals, mesh?.uvs, mesh?.colors, mesh?.triangles, mesh?.slots, mesh?.twoSided == true,
-            mesh?.partOfVertex, mesh?.partCenters, mesh?.partParents)
+            mesh?.parts, mesh?.skin?.ints(), mesh?.skin?.floats())
 
     override fun close() {
         nativeDestroy(handle)
@@ -108,7 +111,7 @@ class NativeEngine(backend: Backend) : AutoCloseable {
 
     companion object {
         init {
-            app.absentmotion.platform.loadEngineLibrary()
+            System.loadLibrary("amengine")
         }
 
         fun ease(easing: String, us: FloatArray): FloatArray = nativeEase(easing, us)
@@ -117,11 +120,15 @@ class NativeEngine(backend: Backend) : AutoCloseable {
 
         fun ease(easing: String, u: Float): Float = if (easing.isEmpty()) u else nativeEase(easing, floatArrayOf(u))[0]
 
-        fun fastCaptionCpu(): Boolean = nativeFastCaptionCpu()
+        fun captionCpuLevel(): Int = nativeCaptionCpuLevel()
+
+        fun fontOpens(bytes: ByteArray, faces: Int): Boolean = nativeFontOpens(bytes, faces)
 
         fun shapeOutline(scene: String, t: Float, rounded: Boolean): String? = nativeShapeOutline(scene.toByteArray(), t, rounded)
 
         fun vulkanDevice(): String? = nativeVulkanDevice()
+
+        fun frameDebug(poison: Int): IntArray = nativeFrameDebug(poison)
 
         fun usePipelineCache(cacheDir: java.io.File, version: Int) {
             val dir = java.io.File(cacheDir, "gpu-$version")
@@ -143,8 +150,9 @@ class NativeEngine(backend: Backend) : AutoCloseable {
         @JvmStatic private external fun nativeAttach(engine: Long, surface: Surface, forEncoder: Boolean): Long
         @JvmStatic private external fun nativeDetach(engine: Long, target: Long)
         @JvmStatic private external fun nativeTiming(engine: Long, target: Long): String
-        @JvmStatic private external fun nativeSetScene(engine: Long, xml: ByteArray): String?
+        @JvmStatic private external fun nativeSetScene(engine: Long, xml: ByteArray, keepHeld: Boolean): String?
         @JvmStatic private external fun nativeLoadEffect(engine: Long, xml: ByteArray): String
+        @JvmStatic private external fun nativeForgetHeld(engine: Long)
         @JvmStatic private external fun nativeMaxPictureSize(engine: Long): Int
         @JvmStatic private external fun nativeSetPicture(engine: Long, uri: ByteArray, layerId: Long,
                                                         bitmap: Bitmap?, buffer: HardwareBuffer?, opaque: Boolean, standard: Int, range: Int, left: Int, top: Int, right: Int, bottom: Int): Boolean
@@ -171,8 +179,10 @@ class NativeEngine(backend: Backend) : AutoCloseable {
         @JvmStatic private external fun nativeTrim(engine: Long)
         @JvmStatic private external fun nativeEase(easing: String, us: FloatArray): FloatArray
         @JvmStatic private external fun nativeBlipTimes(text: ByteArray, speed: Float, pause: Float, every: Int): FloatArray
-        @JvmStatic private external fun nativeFastCaptionCpu(): Boolean
+        @JvmStatic private external fun nativeCaptionCpuLevel(): Int
+        @JvmStatic private external fun nativeFontOpens(data: ByteArray, faces: Int): Boolean
         @JvmStatic private external fun nativeVulkanDevice(): String?
+        @JvmStatic private external fun nativeFrameDebug(poison: Int): IntArray
         @JvmStatic private external fun nativeLayerBounds(engine: Long, layerId: Long, timeMs: Double): FloatArray?
         @JvmStatic private external fun nativeLayerQuad(engine: Long, layerId: Long, timeMs: Double): FloatArray?
         @JvmStatic private external fun nativePropertyNumbers(engine: Long, layerId: Long, effect: Int, name: String, timeMs: Double): FloatArray?
@@ -184,6 +194,7 @@ class NativeEngine(backend: Backend) : AutoCloseable {
         @JvmStatic private external fun nativeShapeIcon(engine: Long, xml: ByteArray, size: Int, color: Int): ByteArray?
         @JvmStatic private external fun nativeSetModel(uri: ByteArray, positions: FloatArray?, normals: FloatArray?, uvs: FloatArray?,
                                                       colors: IntArray?, triangles: IntArray?, slots: IntArray?, twoSided: Boolean,
-                                                      partOfVertex: IntArray?, partCenters: FloatArray?, partParents: IntArray?): Boolean
+                                                      parts: IntArray?, skinInts: IntArray?, skinFloats: FloatArray?): Boolean
+        @JvmStatic private external fun nativeModelJoints(engine: Long, layerId: Long, timeMs: Double): FloatArray?
     }
 }

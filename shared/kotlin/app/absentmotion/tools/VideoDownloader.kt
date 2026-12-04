@@ -43,7 +43,6 @@ import java.util.zip.GZIPInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import androidx.exifinterface.media.ExifInterface
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -96,6 +95,7 @@ object VideoDownloader : VideoFetcher {
     }
 
     override suspend fun install(context: Context, progress: (Float) -> Unit): Unit = withContext(Dispatchers.IO) {
+        app.absentmotion.platform.MobileData.check()
         val dir = folder(context)
         check(dir.isDirectory || dir.mkdirs()) { context.getString(R.string.downloader_engine_failed) }
         val home = home(context)
@@ -128,6 +128,7 @@ object VideoDownloader : VideoFetcher {
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("checked", 0L) in 0 until DAY_MS) return@withContext
         try {
+            app.absentmotion.platform.MobileData.check(quiet = true)
             val (tag, sha) = latestEngine()
             prefs.edit().putLong("checked", now).apply()
             if (tag == prefs.getString("engine", null) || tag == prefs.getString("pending", null) || tag == prefs.getString("bad", null)) return@withContext
@@ -243,6 +244,7 @@ object VideoDownloader : VideoFetcher {
         withContext(Dispatchers.IO) {
             if (restartNeeded) throw DownloadProblem(R.string.downloader_restart)
             if (!installed(context)) throw DownloadProblem(R.string.downloader_engine_missing)
+            app.absentmotion.platform.MobileData.check()
             try {
                 start(context)
             } catch (e: DownloadProblem) {
@@ -296,29 +298,16 @@ object VideoDownloader : VideoFetcher {
         withContext(Dispatchers.IO) { if (installed(context)) runCatching { start(context) }.onFailure { Log.w(TAG, "the downloader did not start", it) } }
     }
 
-    private val infoCache = ConcurrentHashMap<String, Pair<Long, LinkInfo>>()
-
     override suspend fun check(context: Context, url: String): LinkInfo {
-        infoCache[url]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
         val data = python(context, JSONObject().put("op", "check").put("url", url))
-        val info = parseLinkInfo(data.toString())
-        infoCache[url] = System.currentTimeMillis() to info
-        return info
-    }
-
-    suspend fun search(context: Context, url: String): LinkInfo {
-        val key = "fast:$url"
-        infoCache[key]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
-        val data = python(context, JSONObject().put("op", "check").put("url", url).put("fast", true))
-        val info = parseLinkInfo(data.toString())
-        infoCache[key] = System.currentTimeMillis() to info
-        return info
+        return parseLinkInfo(data.toString())
     }
 
     override suspend fun thumbnail(urls: List<String>): ImageBitmap? = withContext(Dispatchers.IO) { urls.asSequence().take(4).firstNotNullOfOrNull { thumbnail(it, 192) } }
 
     private fun thumbnail(url: String, side: Int): ImageBitmap? =
         runCatching {
+            app.absentmotion.platform.MobileData.check()
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 10_000
@@ -339,48 +328,6 @@ object VideoDownloader : VideoFetcher {
     override val av1Hardware: Boolean by lazy {
         Build.VERSION.SDK_INT >= 31 && MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             !info.isEncoder && MediaFormat.MIMETYPE_VIDEO_AV1 in info.supportedTypes && info.isHardwareAccelerated
-        }
-    }
-
-    /**
-     * Saves only the sound of a direct media URL without the bundled Python
-     * downloader. This keeps audio import working on 32-bit and x86 devices
-     * where the yt-dlp runtime is not available.
-     */
-    suspend fun directAudio(context: Context, url: String, name: String): SavedMedia? = withContext(Dispatchers.IO) {
-        val target = File(context.cacheDir, "direct-audio-${System.nanoTime()}.mp4")
-        try {
-            val connection = URL(url).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 20_000
-                connection.readTimeout = 30_000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
-                connection.setRequestProperty("Referer", "https://www.tiktok.com/")
-                if (connection.responseCode !in 200..299) return@withContext null
-                val limit = 512L shl 20
-                var written = 0L
-                connection.inputStream.use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(1 shl 16)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            written += read
-                            if (written > limit) return@withContext null
-                            output.write(buffer, 0, read)
-                        }
-                    }
-                }
-            } catch (e: IOException) {
-                Log.w(TAG, "direct audio download failed", e)
-                return@withContext null
-            } finally {
-                connection.disconnect()
-            }
-            runCatching { saveAudio(context, target, safeName(name)) }.onFailure { Log.w(TAG, "direct audio save failed", it) }.getOrNull()
-        } finally {
-            target.delete()
         }
     }
 

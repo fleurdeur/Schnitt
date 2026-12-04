@@ -16,10 +16,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -34,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.absentmotion.engine.EngineThread
+import app.absentmotion.engine.PreviewView
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.TemplateStore
 import app.absentmotion.media.mediaDeclaration
@@ -85,6 +89,7 @@ import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.editor.TimelineMath
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.adaptive.WideFrom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,6 +98,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.ui.HoldName
 
 private val Rounded = RoundedCornerShape(12.dp)
 private const val ReplaceHint = 1
@@ -238,7 +244,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
             val media = mediaDeclaration(context, uri)
             val duration = (media?.duration ?: -1) / 1000
             when {
-                media == null -> Toast.makeText(context, context.getString(R.string.library_err_unsupported_type), Toast.LENGTH_SHORT).show()
+                media == null -> Toast.makeText(context, app.absentmotion.ui.editor.mediaTroubleOf(context, uri) ?: context.getString(R.string.library_err_unsupported_type), Toast.LENGTH_SHORT).show()
                 !media.type.startsWith("video/") -> choose(slot, media, 0)
                 !slot.loop && slot.length - 300 > duration -> { frozen = true; choose(slot, media, 0) }
                 slot.length + 600 < duration -> { trimStart = 0; playing = false; trimming = Trimming(slot, media) }
@@ -252,27 +258,37 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     DisposableEffect(Unit) { onDispose { engine.setPlaying(false) } }
     LaunchedEffect(playing) { engine.setPlaying(playing) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playing = false }
-    val divisor = templatePreviewDivisor(shown, box)
-    LaunchedEffect(time, shown, box, divisor) {
-        templatePreviewView(shown, box, time, divisor)?.let(engine::setView)
+    val fit =if (box.width == 0) 1f else min(box.width.toFloat() / shown.width, box.height.toFloat() / shown.height)
+    LaunchedEffect(fit, time, shown, box) {
+        if (box.width > 0) engine.setView(PreviewView(time, fit, (box.width - shown.width * fit) / 2, (box.height - shown.height * fit) / 2, 0, -1))
     }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         if (pos >= total) pos = 0
         val from = pos
+        val audio = engine.audio
+        audio?.quality = settings.audioResampling
+        val audible = audio?.play(from.toDouble()) == true
         val start = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            if (!playing) break
-            val next = from + ((now - start) / 1_000_000).toInt()
-            if (next >= total) { pos = total; playing = false; break }
-            pos = next
+        try {
+            while (true) {
+                val now = withFrameNanos { it }
+                if (!playing) break
+                if (audible && audio.interrupted) { playing = false; break }
+                val next = if (audible) audio.positionMs()?.toInt()?.coerceAtLeast(from) ?: from else from + ((now - start) / 1_000_000).toInt()
+                if (next >= total) { pos = total; playing = false; break }
+                pos = next
+            }
+        } finally {
+            audio?.stop()
         }
     }
     fun timecode(ms: Int) = TimelineMath.timecode((ms * template.fps / 1000f).roundToInt(), template.fps)
 
     Box(Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().pointerInput(Unit) {}, Alignment.TopCenter) {
-    Column(Modifier.then(if (app.absentmotion.platform.PlatformFeatures.desktop) Modifier.widthIn(max = 1280.dp) else Modifier).fillMaxSize()) {
+    BoxWithConstraints(Modifier.then(if (app.absentmotion.ui.adaptive.deskLayout) Modifier.widthIn(max = 1280.dp) else Modifier).fillMaxSize()) {
+    val wide = maxWidth >= WideFrom && maxWidth > maxHeight
+    Column(Modifier.fillMaxSize()) {
         Spacer(Modifier.height(16.dp))
         val clip = trimming
         if (clip == null) {
@@ -284,11 +300,13 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
             })
         }
         Spacer(Modifier.height(16.dp))
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().weight(1f).clip(Rounded).background(Am.PreviewBg).onSizeChanged { box = it }
+        val preview: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.padding(horizontal = 16.dp).clip(Rounded).background(Am.PreviewBg).onSizeChanged { box = it }
             .clickable(enabled = clip == null) { playing = !playing }) {
-            app.absentmotion.platform.SceneSurface(engine, divisor, box, Modifier.fillMaxSize())
+            app.absentmotion.platform.SceneSurface(engine, 1, box, Modifier.fillMaxSize())
             if (clip == null && !playing) Box(Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Color(0x66000000)), Alignment.Center) {
                 Icon(ChromeIcons.Play, stringResource(R.string.template_play), Modifier.size(32.dp), tint = Color.White)
+                HoldName(stringResource(R.string.template_play))
             }
             val hint = when {
                 clip != null -> null
@@ -298,6 +316,8 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
             }
             if (hint != null) Hint(hint.first, Modifier.align(Alignment.BottomCenter)) { hints = hints or hint.second; settings.templateHints = hints }
         }
+        }
+        val controls: @Composable () -> Unit = {
         Spacer(Modifier.height(12.dp))
         if (clip == null) {
             Ltr {
@@ -348,8 +368,17 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
                 "${timecode(trimStart)} - ${timecode(trimStart + needed)}",
                 Modifier.fillMaxWidth().padding(vertical = 12.dp), color = Am.OnDarkDim, fontSize = 14.sp, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(166.dp))
+            if (!wide) Spacer(Modifier.height(166.dp))
         }
+        }
+        if (wide) Row(Modifier.weight(1f).fillMaxWidth()) {
+            preview(Modifier.weight(0.6f).fillMaxHeight())
+            Column(Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState())) { controls() }
+        } else {
+            preview(Modifier.fillMaxWidth().weight(1f))
+            controls()
+        }
+    }
     }
     }
 
@@ -364,7 +393,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     if (frozen) AlertDialog(
         onDismissRequest = { frozen = false }, title = { Text(stringResource(R.string.video_frozen)) },
         text = { Text(stringResource(R.string.your_video_ended_early_so_its)) },
-        confirmButton = { TextButton({ frozen = false }) { Text(stringResource(R.string.ok), color = Am.Accent) } },
+        confirmButton = { DialogPill(stringResource(R.string.ok)) { frozen = false } },
         containerColor = Am.Field, titleContentColor = Am.OnDark, textContentColor = Am.OnDark,
     )
 }
@@ -373,7 +402,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
 private fun TopBar(title: String, icon: ImageVector, description: String, action: String, onBack: () -> Unit, onAction: () -> Unit) {
     val desk = app.absentmotion.platform.PlatformFeatures.desktop
     Box(Modifier.fillMaxWidth().height(48.dp)) {
-        Box(Modifier.size(48.dp).deskPress(8.dp).clickable(onClick = onBack), Alignment.Center) { Icon(icon, description, Modifier.size(24.dp), tint = Am.OnDark) }
+        Box(Modifier.size(48.dp).deskPress(8.dp).clickable(onClick = onBack), Alignment.Center) { Icon(icon, description, Modifier.size(24.dp), tint = Am.OnDark); HoldName(description) }
         Text(title, Modifier.align(Alignment.Center).padding(horizontal = 92.dp), color = Am.OnDark, fontWeight = FontWeight.Bold, maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, if (desk) 18.sp else 22.sp, 0.5.sp))
         Box(Modifier.align(Alignment.CenterEnd).height(48.dp).deskPress(8.dp).clickable(onClick = onAction).padding(horizontal = 16.dp), Alignment.Center) {
@@ -386,7 +415,7 @@ private fun TopBar(title: String, icon: ImageVector, description: String, action
 private fun Hint(text: String, modifier: Modifier, onOk: () -> Unit) {
     Row(modifier.padding(12.dp).clip(Rounded).background(Am.Field).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f, fill = false), color = Am.OnDark, fontSize = 15.sp)
-        TextButton(onOk) { Text(stringResource(R.string.ok), color = Am.Accent) }
+        DialogPill(stringResource(R.string.ok), Modifier.padding(6.dp), onClick = onOk)
     }
 }
 
@@ -421,11 +450,13 @@ private fun SlotCell(picture: ImageBitmap?, selected: Boolean, mode: MediaFillMo
         if (selected) Box(Modifier.align(Alignment.Center).size(40.dp).clip(CircleShape).background(Color(0x99000000)), Alignment.Center) {
             Icon(HomeIcons.Replace, stringResource(R.string.template_replace), Modifier.size(24.dp), tint = Color.White)
         }
+        if (selected) HoldName(stringResource(R.string.template_replace))
         val press = remember { MutableInteractionSource() }
         Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable(press, null, onClick = onScale), Alignment.Center) {
             Box(Modifier.size(28.dp).pressShape(press, CircleShape).background(Color(0x99000000)), Alignment.Center) {
                 Icon(when (mode) { MediaFillMode.Fill -> HomeIcons.CropFill; MediaFillMode.Fit -> HomeIcons.CropFit; MediaFillMode.Stretch -> HomeIcons.CropStretch }, stringResource(R.string.template_scale), Modifier.size(20.dp), tint = Color.White)
             }
+            HoldName(stringResource(R.string.template_scale))
         }
     }
 }
@@ -434,8 +465,8 @@ private fun SlotCell(picture: ImageBitmap?, selected: Boolean, mode: MediaFillMo
 private fun Ask(title: String, body: String, stay: String, onStay: () -> Unit, go: String, onGo: () -> Unit) {
     AlertDialog(
         onDismissRequest = onStay, title = { Text(title) }, text = { Text(body) },
-        confirmButton = { TextButton(onGo) { Text(go, color = Am.Accent) } },
-        dismissButton = { TextButton(onStay) { Text(stay, color = Am.Accent) } },
+        confirmButton = { DialogPill(go, onClick = onGo) },
+        dismissButton = { DialogPill(stay, primary = false, editor = true, onClick = onStay) },
         containerColor = Am.Field, titleContentColor = Am.OnDark, textContentColor = Am.OnDark,
     )
 }

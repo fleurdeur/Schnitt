@@ -88,4 +88,27 @@ class AudioClockTest {
         clock.stamp(48_000 * 3 / 2, 1700 * ms)
         assertEquals(1600.0, clock.positionMs(1710 * ms)!!, 1e-6)
     }
+
+    @Test fun aStalledWriterCannotAdvancePastTheSubmittedAudio() {
+        val clock = AudioClock(1000.0, 48_000)
+        clock.submittedFrames = 4800
+        clock.stamp(4320, 90 * ms)
+        assertEquals(1100.0, clock.positionMs(3000 * ms)!!, 1e-6)
+        clock.submittedFrames = 9600
+        clock.stamp(5280, 3010 * ms)
+        assertEquals(1120.0, clock.positionMs(3020 * ms)!!, 1e-6)
+    }
+
+    @Test fun changingThePlaybackSpeedWhilePlayingKeepsSoundAndPictureContinuous() {
+        val pace = PlaySpeed(1000.0, 1.0)
+        val starts = (0 until 8).map { block ->
+            if (block == 4) pace.wanted = 0.5
+            pace.block(block * 480L, 48_000, 480)
+        }
+        assertEquals(listOf(1000.0, 1010.0, 1020.0, 1030.0, 1040.0, 1045.0, 1050.0, 1055.0), starts)
+        assertEquals(1030.0, pace.projectMs(1030.0), 1e-9)
+        assertEquals(1040.0, pace.projectMs(1040.0), 1e-9)
+        assertEquals(1045.0, pace.projectMs(1050.0), 1e-9)
+        assertEquals(1055.0, pace.projectMs(1070.0), 1e-9)
+    }
 }

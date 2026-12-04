@@ -565,6 +565,11 @@ class UpdateDownloadTest {
     }
 
     @Test fun aPartRemovedByAndroidDuringTheDownloadIsFetchedAgain() {
+        val probe = File.createTempFile("removed-part", ".tmp")
+        val open = java.io.FileOutputStream(probe)
+        val removable = probe.delete()
+        open.close()
+        org.junit.Assume.assumeTrue("deleting an open file is not possible here", removable)
         var chunks = 0
         assertEquals(UpdateFailure.Removed, failure { download { if (++chunks == 2) files().part.delete() } })
         assertFalse(files().apk.exists())

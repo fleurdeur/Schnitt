@@ -16,7 +16,7 @@ enum class AiKind(val xml: String, @StringRes val title: Int, val attribute: Str
     Smooth("smooth", R.string.smooth_clip, "fillVideo", false),
     Enhance("enhance", R.string.ai_enhance, "fillVideo"),
     Reverse("reverse", R.string.speed_reverse, null, false),
-    Dfr("dfr", R.string.ai_dfr, "fillVideo", false),
+    Remove("remove", R.string.ai_remove_object, "fillVideo"),
 }
 
 enum class NoiseSource(val xml: String, @StringRes val title: Int, @StringRes val hint: Int, val rumbleHz: Double, val blend: Double) {
@@ -29,6 +29,7 @@ class AiMark(val node: XmlNode) {
     val kind: AiKind? get() = AiKind.entries.firstOrNull { it.xml == node["type"] }
     val source: NoiseSource? get() = NoiseSource.entries.firstOrNull { it.xml == node["option"] }
     val enhance: EnhanceOptions? get() = if (kind == AiKind.Enhance) EnhanceOptions.parse(node["option"]) else null
+    val attribute: String? get() = node["attribute"] ?: kind?.attribute
     val original: String? get() = node["original"]
     val result: String? get() = node["result"]
     val shift: Int get() = node["shift"]?.toIntOrNull() ?: 0
@@ -51,12 +52,13 @@ fun Layer.withAiMark(kind: AiKind, original: String?, result: String?, option: S
     return copy(node = node.copy(children = node.children.filterNot { it.name == AI_TAG && it["type"] == kind.xml } + XmlNode(AI_TAG, attrs, listOfNotNull(kept?.node))))
 }
 
-val AiMark.restorable: Boolean get() = kind?.attribute != null && original != null
+val AiMark.restorable: Boolean get() = attribute != null && original != null
 
 internal fun Layer.aiStack(kind: AiKind): List<AiMark> {
-    val key = kind.attribute ?: return emptyList()
-    val marks = aiMarks.filter { it.kind?.attribute == key }
-    var top = marks.firstOrNull { it.kind == kind } ?: return emptyList()
+    val first = aiMarks.firstOrNull { it.kind == kind } ?: return emptyList()
+    val key = first.attribute ?: return emptyList()
+    val marks = aiMarks.filter { it.attribute == key }
+    var top = first
     val stack = mutableListOf(top)
     while (top.result != node[key]) {
         val built = top
@@ -74,7 +76,8 @@ internal fun Layer.shiftedMedia(by: Int): Layer {
     val fill = mediaFill
     if (by == 0 || fill == null) return this
     val inTime = (fill.inTime.toLong() + by).coerceAtLeast(0)
-    val moved = node.with("inTime", "$inTime").let { n ->
+    val looped = node["loopIn"]?.toLongOrNull()?.takeIf { it <= fill.inTime && node["loop"] == "true" }?.let { node.with("loopIn", "${(it + inTime - fill.inTime).coerceAtLeast(0)}") } ?: node
+    val moved = looped.with("inTime", "$inTime").let { n ->
         val delta = (inTime - fill.inTime) * 1_000_000.0
         val map = n.child("speedMap")
         if (map == null || delta == 0.0) n
@@ -93,7 +96,7 @@ internal fun Layer.shiftedMedia(by: Int): Layer {
 
 fun Layer.withoutAiMark(kind: AiKind): Layer {
     val mark = aiMarks.firstOrNull { it.kind == kind } ?: return this
-    val key = kind.attribute
+    val key = mark.attribute
     val stack = aiStack(kind)
     val back = if (key != null && mark.original != null && stack.isNotEmpty()) Layer(node.with(key, mark.original)).shiftedMedia(stack.sumOf { it.shift }).node else node
     val gone = (stack.ifEmpty { listOf(mark) }).map { it.node }.toSet()

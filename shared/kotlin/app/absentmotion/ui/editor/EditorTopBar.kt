@@ -1,6 +1,8 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.model.shownName
 import app.absentmotion.ui.editor.panels.buttonLabel
+import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.tutorial.tutorialTarget
 import app.absentmotion.ui.tutorial.tutorialGuard
 import androidx.compose.foundation.background
@@ -63,6 +65,8 @@ import app.absentmotion.ui.theme.pressScale
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.animatedBackground
 import app.absentmotion.ui.theme.enterFade
+import app.absentmotion.ui.theme.withUiFont
+import app.absentmotion.ui.HoldName
 
 private val Underline get() = Am.Deepest
 
@@ -75,7 +79,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             PointTopBar(state, it, modifier)
             return
         }
-        if (MultiSelect.active) {
+        if (MultiSelect.active && state.sourcePick == null) {
             MultiTopBar(state, modifier)
             return
         }
@@ -129,7 +133,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             }
             key(layer?.id) {
                 val id = layer?.id
-                NameField(layer?.label ?: state.scene.title, Modifier.weight(1f).fillMaxHeight().enterFade()) { name ->
+                NameField(state, layer?.shownName() ?: state.scene.title, Modifier.weight(1f).fillMaxHeight().enterFade(), clearable = layer?.label?.isNotBlank() == true) { name ->
                     if (id == null) state.rename(name) else state.renameLayer(id, name)
                 }
             }
@@ -141,12 +145,14 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
                 Box(Modifier.size(40.dp, 28.dp).pressScale(exportPress).background(Am.Accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                     Icon(ChromeIcons.Share, stringResource(R.string.topbar_export_share), Modifier.size(18.dp), tint = Am.OnAccent)
                 }
+                HoldName(stringResource(R.string.topbar_export_share))
             }
             else BarButton(ChromeIcons.Share, stringResource(R.string.topbar_export_share), cell.enterFade().tutorialTarget("export")) { act { state.playing = false; state.exportOpen = true } }
         } else if (!inPanel) {
             Spacer(Modifier.width(5.dp))
             Box(cell.enterFade().buttonLabel(stringResource(R.string.structure_link_parent)).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) {
                 LayerParentIcon()
+                HoldName(stringResource(R.string.structure_link_parent))
                 Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
             }
             Spacer(Modifier.width(6.dp))
@@ -181,19 +187,21 @@ internal fun RowScope.GroupCrumbs(state: EditorState, fontSize: TextUnit, act: (
 
 @Composable
 private fun Modifier.crumbHover(radius: androidx.compose.ui.unit.Dp): Modifier =
-    if (PlatformFeatures.desktop) clip(RoundedCornerShape(radius)).hoverFill(radius).handCursor() else this
+    if (deskLayout) clip(RoundedCornerShape(radius)).hoverFill(radius).handCursor() else this
 
-internal fun typedName(typed: String, shown: String): String? = typed.trim().takeIf { typed != shown && it.isNotEmpty() && it != shown }
+internal fun typedName(typed: String, shown: String, clearable: Boolean = false): String? =
+    if (clearable && typed.isBlank() && shown.isNotBlank()) "" else typed.trim().takeIf { typed != shown && it.isNotEmpty() && it != shown }
 
 @Composable
-private fun NameField(value: String, modifier: Modifier, onCommit: (String) -> Unit) {
-    var text by remember(value) { mutableStateOf(value) }
+private fun NameField(state: EditorState, value: String, modifier: Modifier, clearable: Boolean = false, onCommit: (String) -> Unit) {
+    var text by remember(value, clearable) { mutableStateOf(value) }
+    var shown by remember(value, clearable) { mutableStateOf(value) }
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun commit() {
-        val name = typedName(text, value)
-        text = name ?: value
-        if (name != null) onCommit(name)
+        val name = typedName(text, shown, clearable)
+        text = name ?: shown
+        if (name != null) { shown = name; onCommit(name) }
     }
     val commitNow by rememberUpdatedState(::commit)
     DisposableEffect(Unit) { onDispose { commitNow() } }
@@ -204,13 +212,13 @@ private fun NameField(value: String, modifier: Modifier, onCommit: (String) -> U
         },
     ) {
         BasicTextField(
-            text, { text = it },
+            text, { text = it; state.typing = commitNow },
             Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 4.dp)
                 .onFocusChanged {
                     if (focused && !it.isFocused) commit()
                     focused = it.isFocused
                 },
-            textStyle = TextStyle(color = Am.OnDark, fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+            textStyle = TextStyle(color = Am.OnDark, fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content).withUiFont(),
             singleLine = true,
             cursorBrush = SolidColor(Am.Accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

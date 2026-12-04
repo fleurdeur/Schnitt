@@ -57,7 +57,7 @@ internal fun aiDuration(seconds: Double): String {
 internal fun guessedRate(phone: AiPhone): Double {
     val gpu = when (phone.speed) { PhoneSpeed.Fast -> 400.0; PhoneSpeed.Good -> 120.0; PhoneSpeed.Basic -> 35.0 }
     val cpu = when (phone.speed) { PhoneSpeed.Fast -> 40.0; PhoneSpeed.Good -> 15.0; PhoneSpeed.Basic -> 6.0 }
-    return if (phone.usesGpu) gpu * (if (phone.gpu?.fp16 == true) 1.0 else 0.6) else cpu
+    return if (phone.usesGpu) gpu * (if (phone.gpu?.fp16 == true) 1.0 else 0.6) else if (app.absentmotion.platform.PlatformFeatures.desktop) DESKTOP_CPU_RATE else cpu
 }
 
 internal fun aiVerdict(phone: AiPhone, seconds: Double): AiVerdict = when {
@@ -72,6 +72,7 @@ internal fun aiEstimate(phone: AiPhone, gmac: Double, measuredRate: Double?): Ai
 }
 
 private const val MIN_RAM = 2_500_000_000L
+private const val DESKTOP_CPU_RATE = 60.0
 private const val GOOD_RAM = 4_000_000_000L
 private const val STRUGGLE_SECONDS = 45 * 60.0
 private const val CPU_STRUGGLE_SECONDS = 10 * 60.0
@@ -184,6 +185,8 @@ internal object AiDevice {
 
     fun gpuOn(context: Context): Boolean = !quarantined && aiUsesGpu(AiNative.gpu, gpuChoice(context))
 
+    private fun gpuUsable(context: Context): Boolean = !AiNet.cpuOnly && !app.absentmotion.Tier.openGl && gpuOn(context)
+
     fun gpuRisky(context: Context): Boolean = AiNative.gpu?.known != true || gpuPrefs(context).getBoolean(GPU_FAILED, false)
 
     fun setGpu(context: Context, on: Boolean) {
@@ -207,7 +210,7 @@ internal object AiDevice {
     fun gpuProven(context: Context, model: AiModel): Boolean = gpuOn(context) && gpuPrefs(context).getString(proofKey(context, model), null) == GPU_OK
 
     suspend fun probeGpu(context: Context, model: AiModel): Boolean = probing.withLock {
-        if (!withContext(Dispatchers.Default) { gpuOn(context) }) return false
+        if (!withContext(Dispatchers.Default) { gpuUsable(context) }) return false
         if (gpuProven(context, model)) return true
         if (!model.installed(context)) return false
         val work = running[model]?.takeIf { it.isActive } ?: probes.async {
@@ -250,7 +253,7 @@ internal object AiDevice {
     suspend fun phone(context: Context): AiPhone {
         val ram = aiRam(context)
         val speed = runCatching { DeviceCapabilities.of(context).load()?.let { phoneCheckResult(it, if (Build.VERSION.SDK_INT >= 31) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0).speed } }.getOrNull() ?: PhoneSpeed.Basic
-        return withContext(Dispatchers.Default) { AiPhone(AiNative.loaded, AiNative.gpu, ram, speed, gpuOn(context)) }
+        return withContext(Dispatchers.Default) { AiPhone(AiNative.loaded, AiNative.gpu, ram, speed, gpuUsable(context)) }
     }
 
     fun measured(model: AiModel, gpu: Boolean): Double? = rates[model to gpu]

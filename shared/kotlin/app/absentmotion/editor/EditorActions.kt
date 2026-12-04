@@ -1,6 +1,7 @@
 package app.absentmotion.editor
 
 import app.absentmotion.model.finiteFloat
+import app.absentmotion.library.keptUris
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -96,6 +97,12 @@ fun EditorState.clearSelection() {
     deselectLayer()
 }
 
+fun EditorState.selectAll() {
+    deselectLayer()
+    MultiSelect.ids = scene.layers.filterNot { it.locked }.map { it.id }.toSet()
+    MultiSelect.active = MultiSelect.ids.isNotEmpty()
+}
+
 fun EditorState.deleteSelected() {
     val id = selectedId ?: return
     edit { it.unparentChildrenOf(setOf(id), sampleMs).remove(id) }
@@ -104,12 +111,19 @@ fun EditorState.deleteSelected() {
 
 fun EditorState.duplicateSelected() {
     val layer = selected ?: return
-    val copy = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true).single().withLabel(AppText.get(R.string.edit_layer_copy_name, layer.label))
+    val copy = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true, newId = scene::freeLayerId).single().withLabel(AppText.get(R.string.edit_layer_copy_name, layer.label))
     edit { it.addAbove(copy, layer.id) }
     selectedId = copy.id
 }
 
 fun EditorState.toggleHidden(id: Long) = edit { it.update(id) { layer -> layer.withHidden(!layer.hidden) } }
+
+fun EditorState.setLock(id: Long, lock: String?) = edit { it.update(id) { layer -> layer.withLock(lock) } }
+
+fun EditorState.toggleLock(id: Long) {
+    val layer = scene.layer(id) ?: return
+    setLock(id, if (layer.node["lock"] == null) "all" else null)
+}
 
 fun EditorState.trimStart() {
     val trimmed = selected?.let { scene.trimStartAt(it, frame) } ?: return
@@ -138,8 +152,10 @@ internal fun Scene.withTrims(ids: List<Long>, frame: Int, sampleMs: Int, start: 
 }
 
 fun EditorState.split() {
-    val next = scene.withSplits(chosenLayers.map { it.id }, frame, sampleMs) ?: return
+    val before = scene
+    val next = before.withSplits(chosenLayers.map { it.id }, frame, sampleMs) ?: return
     edit { next }
+    if (scene.node === before.node) return
     MultiSelect.clear()
     deselectLayer()
 }
@@ -161,11 +177,16 @@ internal fun Scene.navigationStops(layer: Layer?, scope: KeyScope? = null): List
 private fun EditorState.stops(): List<Int> = scene.navigationStops(selected, keyScope)
 
 fun EditorState.skipBack() {
+    val from = playheadFrame
     frame = stops().lastOrNull { it < frame } ?: frame
+    jumpedFrom(from)
 }
 
 fun EditorState.skipForward() {
-    frame = stops().firstOrNull { it > frame } ?: frame
+    val from = playheadFrame
+    val next = stops().firstOrNull { it > frame }
+    if (next == null || next >= scene.lastFrame) parkAtEnd() else frame = next
+    jumpedFrom(from)
 }
 
 fun EditorState.resetTransform(tabs: List<Int>) {
@@ -284,12 +305,7 @@ fun EditorState.removeAudioOfChosen(): Int {
     return ids.size
 }
 
-fun EditorState.pasteStyleOnChosen(parts: Set<StylePart>): Int {
-    val from = copiedLayerForStyle ?: return 0
-    val ids = chosenLayers.map { it.id }
-    if (ids.isNotEmpty()) edit { s -> ids.fold(s) { acc, id -> acc.withPastedStyle(id, sampleMs, from, copiedMediaForStyle, parts) } }
-    return ids.size
-}
+fun EditorState.pasteStyleOnChosen(parts: Set<StylePart>): PastedStyle? = pasteStyleOn(chosenLayers.map { it.id }, parts)
 
 fun EditorState.pasteEffectsOnChosen(): Pair<Int, Int> {
     val ids = chosenLayers.map { it.id }.toSet()
@@ -301,9 +317,12 @@ fun EditorState.pasteEffectsOnChosen(): Pair<Int, Int> {
 
 private var copiedLayers: List<Layer> = emptyList()
 private var copiedMedia: List<MediaDeclaration> = emptyList()
+private var copiedFrame: Pair<Int, Int>? = null
 
 val EditorState.canPaste: Boolean get() = copiedLayers.isNotEmpty()
 val EditorState.pasteCount: Int get() = copiedLayers.size
+
+internal fun clipboardUris(): Set<String> = (copiedLayers.map { it.node } + EffectClipboard.effects).flatMapTo(HashSet()) { it.keptUris() }
 
 internal val copiedLayerForStyle: Layer? get() = copiedLayers.lastOrNull()
 internal val copiedMediaForStyle: List<MediaDeclaration> get() = copiedMedia
@@ -315,6 +334,8 @@ val EditorState.chosenLayers: List<Layer>
 fun EditorState.copySelected() {
     copiedLayers = scene.layersToCopy(chosenLayers.map { it.id }.toSet())
     copiedMedia = scene.media
+    copiedFrame = scene.width to scene.height
+    app.absentmotion.platform.markLayerCopy()
 }
 
 internal fun Scene.layersToCopy(ids: Set<Long>): List<Layer> {
@@ -329,7 +350,7 @@ internal fun Scene.layersToCopy(ids: Set<Long>): List<Layer> {
 
 fun EditorState.duplicateChosen() {
     if (!MultiSelect.active) return duplicateSelected()
-    val copies = chosenLayers.zip(copyLayers(chosenLayers.map { scene.pinnedPath(it) }, preserveOutsideParents = true))
+    val copies = chosenLayers.zip(copyLayers(chosenLayers.map { scene.pinnedPath(it) }, preserveOutsideParents = true, newId = scene::freeLayerId))
         .associate { (source, copy) -> source.id to copy.withLabel(AppText.get(R.string.edit_layer_copy_name, source.label)) }
     if (copies.isEmpty()) return
     edit { it.withCopiesAbove(copies) }
@@ -346,12 +367,27 @@ fun EditorState.deleteChosen() {
 }
 
 fun EditorState.pasteLayer() {
-    val copies = copyLayers(copiedLayers, timeMs, move = scene::movedClip)
+    val copies = scene.pastedCopies(copiedLayers, copiedFrame, timeMs)
     if (copies.isEmpty()) return
     val wanted = copies.flatMap { it.node.mediaUris() }.toSet()
     edit { s -> copies.fold(copiedMedia.filter { it.uri in wanted }.fold(s) { acc, media -> acc.withMedia(media) }) { acc, layer -> acc.add(layer) } }
     MultiSelect.clear()
     deselectLayer()
+}
+
+internal fun Scene.pastedCopies(layers: List<Layer>, from: Pair<Int, Int>?, timeMs: Int): List<Layer> {
+    val copies = copyLayers(layers, timeMs, move = ::movedClip)
+    val (w, h) = from ?: return copies
+    if (w <= 0 || h <= 0 || w == width && h == height) return copies
+    val placed = copies.filter { it.node["parent"] == null && it.kind != "audio" }
+    if (placed.isEmpty()) return copies
+    fun middle(values: List<Float>, size: Int) = values.map { it.coerceIn(0f, size.toFloat()) }.let { (it.min() + it.max()) / 2f }
+    val x = middle(placed.map { it.location[0] }, w)
+    val y = middle(placed.map { it.location[1] }, h)
+    val dx = x * width / w - x
+    val dy = y * height / h - y
+    val ids = placed.mapTo(HashSet()) { it.id }
+    return copies.map { if (it.id in ids) it.copy(node = it.node.mapTransform("location") { v -> v[0] += dx; v[1] += dy }) else it }
 }
 
 fun EditorState.changeSettings(width: Int, height: Int, fps: Int, bgColor: Int) =

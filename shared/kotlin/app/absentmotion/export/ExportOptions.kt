@@ -18,12 +18,12 @@ data class Resolution(val label: String, val shortSide: Int)
 
 val VideoResolutions = listOf(
     Resolution("2160p (4k)", 2160), Resolution("1440p (QHD)", 1440), Resolution("1080p (FHD)", 1080),
-    Resolution("720p (HD)", 720), Resolution("540p (SD)", 540), Resolution("480p", 480), Resolution("360p", 360),
+    Resolution("720p (HD)", 720), Resolution("540p (SD)", 540), Resolution("360p", 360),
     Resolution("270p", 270), Resolution("180p", 180),
 )
 
 val GifResolutions = VideoResolutions.filter { it.shortSide <= 720 }
-val VideoFrameRates = listOf(10, 15, 24, 25, 30, 48, 50, 60, 120, 144, 240, 480, 960, 9999)
+val VideoFrameRates = listOf(10, 15, 24, 25, 30, 48, 50, 60)
 val GifFrameRates = listOf(5, 10, 12, 15, 20, 25, 30)
 
 enum class Codec(val label: String, val mime: String, val bitsVsH264: Double) {
@@ -44,6 +44,7 @@ enum class Container(val label: String, val ext: String, val mime: String) {
 enum class AudioCodec(val label: String, val mime: String) {
     Aac("AAC", "audio/mp4a-latm"),
     Opus("Opus", "audio/opus"),
+    Pcm("PCM", "audio/raw"),
 }
 
 data class AudioSettings(
@@ -75,7 +76,8 @@ fun videoCodecsFor(container: Container): List<Codec> = when (container) {
 }
 
 fun audioCodecsFor(container: Container): List<AudioCodec> = when (container) {
-    Container.Mp4, Container.Mov -> listOf(AudioCodec.Aac)
+    Container.Mp4 -> listOf(AudioCodec.Aac)
+    Container.Mov -> listOf(AudioCodec.Pcm, AudioCodec.Aac)
     Container.WebM -> listOf(AudioCodec.Opus)
     Container.Mkv -> listOf(AudioCodec.Aac, AudioCodec.Opus)
 }
@@ -137,15 +139,6 @@ enum class FrameInterpolation(@StringRes val label: Int, @StringRes val help: In
     Ai(R.string.export_interpolation_ai, R.string.export_interpolation_ai_help, R.string.export_interpolation_ai_levels),
 }
 
-enum class RateMode(@StringRes val label: Int) {
-    Quality(R.string.export_rate_quality),
-    Pixels(R.string.export_rate_pixels),
-    Bitrate(R.string.export_rate_bitrate),
-}
-
-const val MaxBitrateMbps = 1000
-const val MaxBitsPerPixel = 16f
-
 enum class SmoothLevel(@StringRes val label: Int) {
     Low(R.string.export_level_low), Medium(R.string.export_level_medium), High(R.string.export_level_high)
 }
@@ -166,7 +159,7 @@ data class Smoothing(
     fun flowParams(medium: FloatArray): FloatArray = when {
         method != FrameInterpolation.Flow -> medium
         level == SmoothLevel.Low -> floatArrayOf(8f, 4f, 4f, 1f, 0.15f, 4f)
-        level == SmoothLevel.High && Tier.has(Feature.FlowHigh) -> floatArrayOf(2f, 6f, 8f, 2f, 0.15f, 4f)
+        level == SmoothLevel.High && Tier.runs(Feature.FlowHigh) -> floatArrayOf(2f, 6f, 8f, 2f, 0.15f, 4f)
         else -> medium.copyOf().also { it[3] = maxOf(it[3], 2f) }
     }
 }
@@ -175,7 +168,7 @@ data class ExportSettings(
     val shortSide: Int,
     val fps: Int,
     val codec: Codec = Codec.H264,
-    val quality: Float = 0.72f,
+    val quality: Float = 0.5f,
     val image: ImageKind = ImageKind.Png,
     val imageQuality: Int = 95,
     val background: Int = BackgroundWhite,
@@ -185,18 +178,14 @@ data class ExportSettings(
     val audioFormat: AudioFormat = AudioFormat.M4a,
     val interpolationLevel: SmoothLevel = SmoothLevel.Medium,
     val motionBlur: MotionBlur = MotionBlur.Off,
-    val rateMode: RateMode = RateMode.Quality,
-    val bitsPerPixel: Float = 0.6f,
-    val bitrateMbps: Int = 50,
+    val bitrate: Int = 0,
 ) {
     val smoothing: Smoothing get() = Smoothing(interpolation, interpolationLevel, motionBlur)
 }
 
 fun defaultSettings(kind: ExportKind, scene: Scene): ExportSettings = when (kind) {
     ExportKind.Video -> ExportSettings(
-        minOf(scene.width, scene.height).coerceAtLeast(2).let { native ->
-            VideoResolutions.map { it.shortSide }.filter { it <= native }.maxOrNull() ?: native
-        },
+        VideoResolutions.firstOrNull { it.shortSide <= minOf(scene.width, scene.height) }?.shortSide ?: VideoResolutions.last().shortSide,
         scene.fps,
     )
     ExportKind.Gif -> ExportSettings(360, 15)
@@ -213,35 +202,32 @@ fun exportSize(scene: Scene, shortSide: Int, even: Boolean): Pair<Int, Int> {
 }
 
 fun frameCount(scene: Scene, fps: Int): Int =
-    if (fps == scene.fps) scene.lastFrame + 1
-    else (((scene.totalTime + 1L) * fps + 999) / 1000).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    if (fps == scene.fps) scene.lastFrame + 1 else (((scene.totalTime + 1L) * fps + 999) / 1000).toInt().coerceAtLeast(1)
 
 fun frameTimeMs(scene: Scene, fps: Int, index: Int): Int = if (fps == scene.fps) scene.frameStart(index) else (index * 1000L / fps).toInt()
 
-/**
- * Exact scene time for an encoded frame. Alight keyframes are in seconds, so
- * truncating 60/120/240 fps to whole milliseconds adds visible stutter. The
- * native renderer accepts a double and the encoder timestamps are exact.
- */
-fun exportFrameTimeMs(fps: Int, index: Int): Double = index * 1000.0 / fps.coerceAtLeast(1)
-
 fun sequenceFrameName(index: Int, ext: String): String = String.format(Locale.ROOT, "frame_%05d.%s", index + 1, ext)
 
-fun videoBitsPerPixel(width: Int, height: Int, s: ExportSettings): Double = when (s.rateMode) {
-    // 0.15..16 bits per pixel on an exponential curve. The old ceiling of
-    // 1.5 bpp starved 4K/8K exports; the curve still keeps low settings
-    // compact while giving lossless-grade headroom at the top.
-    RateMode.Quality -> 0.15 * (MaxBitsPerPixel / 0.15).pow(s.quality.coerceIn(0f, 1f).toDouble()) * s.codec.bitsVsH264
-    RateMode.Pixels -> s.bitsPerPixel.coerceIn(0.001f, 16f).toDouble()
-    RateMode.Bitrate -> s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000 / (width.toDouble() * height * s.fps.coerceAtLeast(1))
+fun videoBitrate(width: Int, height: Int, s: ExportSettings): Int {
+    if (s.bitrate > 0) return s.bitrate
+    val bitsPerPixel = 0.03 * 10.0.pow(s.quality.coerceIn(0f, 1f).toDouble()) * s.codec.bitsVsH264
+    return (width.toDouble() * height * s.fps * bitsPerPixel).coerceAtMost(Int.MAX_VALUE.toDouble()).roundToInt()
 }
 
-fun videoBitrate(width: Int, height: Int, s: ExportSettings): Int {
-    val bitsPerPixel = if (s.rateMode == RateMode.Bitrate) 0.0 else videoBitsPerPixel(width, height, s)
-    val rate = if (s.rateMode == RateMode.Bitrate) s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000
-        else width.toDouble() * height * s.fps * bitsPerPixel
-    return rate.coerceIn(1.0, Int.MAX_VALUE.toDouble()).roundToInt()
+fun soleVideo(scene: Scene): String? {
+    val videos = ArrayList<app.absentmotion.model.XmlNode>()
+    fun walk(n: app.absentmotion.model.XmlNode) {
+        if (n.name == "media") return
+        if (n["fillVideo"] != null) videos += n
+        n.children.forEach(::walk)
+    }
+    walk(scene.node)
+    val only = app.absentmotion.model.Layer(videos.singleOrNull() ?: return null)
+    return only.node["fillVideo"]?.takeIf { (only.endTime - only.startTime + 1) * 10L >= (scene.totalTime + 1) * 9L }
 }
+
+fun videoBitrate(width: Int, height: Int, s: ExportSettings, bitrates: IntRange?): Int =
+    videoBitrate(width, height, s).let { rate -> bitrates?.takeIf { it.last > 0 }?.let { rate.coerceIn(it) } ?: rate }
 
 fun audioRate(s: ExportSettings): Int = if (s.audioFormat == AudioFormat.Ogg) 48000 else s.audio.sampleRate
 
@@ -270,9 +256,8 @@ fun estimateBytes(kind: ExportKind, scene: Scene, s: ExportSettings, hasAudio: B
     val frames = frameCount(scene, s.fps)
     return when (kind) {
         ExportKind.Video -> exportSize(scene, s.shortSide, true).let {
-            val video = videoBitrate(it.first, it.second, s).let { rate -> bitrates?.takeIf { r -> r.last > 0 }?.let { r -> rate.coerceIn(r) } ?: rate }
-            (video.toDouble() + if (hasAudio) s.audio.bitrateKbps * 1000 else 0) / 8 * seconds
-        }.toLong()
+            (videoBitrate(it.first, it.second, s, bitrates) / 8.0 * seconds).toLong() + audioTrackBytes(scene, s, hasAudio)
+        }
         ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { it.first.toLong() * it.second * frames * GifBytesPerPixel }.toLong()
         ExportKind.Sequence -> exportSize(scene, s.shortSide, false).let {
             (it.first.toLong() * it.second * frames * s.image.bytesPerPixel)

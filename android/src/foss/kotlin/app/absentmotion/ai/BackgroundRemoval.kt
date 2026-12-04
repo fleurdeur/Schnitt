@@ -24,6 +24,7 @@ internal fun modelIntact(file: File): Boolean = file.length() == MODEL_BYTES && 
 internal object BackgroundRemoval {
     val AVAILABLE: Boolean by lazy { runCatching { System.loadLibrary("amengine") }.isSuccess }
     private var handle = 0L
+    private val users = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var checked = false
 
     private external fun nativeLoad(path: String): Long
@@ -35,6 +36,7 @@ internal object BackgroundRemoval {
         var bitmap: Bitmap? = null
         var file: File? = null
         var success = false
+        users.incrementAndGet()
         try {
             file = aiFile(context, "png")
             progress(0f, AppText.get(R.string.ai_loading_model))
@@ -54,7 +56,7 @@ internal object BackgroundRemoval {
             progress(0.2f, AppText.get(R.string.ai_removing_background))
             val turn = original?.orientation ?: 0
             val upright = bitmap.turned(turn)
-            val uprightAlpha = try { cutout.refine(matte(context, upright), upright.width, upright.height) } finally { if (upright !== bitmap) upright.recycle() }
+            val uprightAlpha = try { cutout.turned(turn).refine(matte(context, upright), upright.width, upright.height) } finally { if (upright !== bitmap) upright.recycle() }
             val alpha = uprightAlpha.turned(if (turn % 180 == 0) width else height, if (turn % 180 == 0) height else width, 360 - turn)
             coroutineContext.ensureActive()
             check(alpha.size == width * height) { AppText.get(R.string.ai_mask_unexpected_size) }
@@ -72,6 +74,7 @@ internal object BackgroundRemoval {
             return aiMedia(context, file, "image/png", mapOf("width" to "$width", "height" to "$height",
                 "orientation" to "${original?.orientation ?: 0}")).also { success = true }
         } finally {
+            users.decrementAndGet()
             bitmap?.recycle()
             if (!success) file?.delete()
         }
@@ -79,13 +82,19 @@ internal object BackgroundRemoval {
 
     suspend fun <T> withFrameMatte(context: Context, block: suspend (suspend (IntArray, Int, Int) -> ByteArray) -> T): T {
         if (!AVAILABLE) throw ModelNotReady()
-        val handle = model(context)
-        return block { argb, width, height ->
-            val rgb = ByteArray(width * height * 3)
-            for (i in 0 until width * height) {
-                rgb[3 * i] = (argb[i] shr 16).toByte(); rgb[3 * i + 1] = (argb[i] shr 8).toByte(); rgb[3 * i + 2] = argb[i].toByte()
+        ensureModel(context) {}
+        users.incrementAndGet()
+        try {
+            val handle = model(context)
+            return block { argb, width, height ->
+                val rgb = ByteArray(width * height * 3)
+                for (i in 0 until width * height) {
+                    rgb[3 * i] = (argb[i] shr 16).toByte(); rgb[3 * i + 1] = (argb[i] shr 8).toByte(); rgb[3 * i + 2] = argb[i].toByte()
+                }
+                synchronized(this) { nativeMatte(handle, rgb, width, height) }
             }
-            synchronized(this) { nativeMatte(handle, rgb, width, height) }
+        } finally {
+            users.decrementAndGet()
         }
     }
 
@@ -104,10 +113,15 @@ internal object BackgroundRemoval {
         return synchronized(this) { nativeMatte(model(context), rgb, width, height) }
     }
 
-    @Synchronized
+    fun missingBytes(context: Context): Long = if (modelFile(context).length() == MODEL_BYTES) 0L else MODEL_BYTES
+
     fun release() {
-        if (handle != 0L) nativeRelease(handle)
-        handle = 0L
+        if (users.get() > 0) return
+        synchronized(this) {
+            if (users.get() > 0) return
+            if (handle != 0L) nativeRelease(handle)
+            handle = 0L
+        }
     }
 
     @Synchronized

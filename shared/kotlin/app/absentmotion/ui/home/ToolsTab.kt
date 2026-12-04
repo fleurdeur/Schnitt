@@ -1,28 +1,22 @@
 package app.absentmotion.ui.home
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.key
-import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import app.absentmotion.platform.BackHandler
+import androidx.compose.foundation.gestures.scrollBy
 import kotlin.math.abs
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Environment
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,7 +33,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -56,12 +52,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -73,14 +69,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.LinkAnnotation
@@ -104,9 +108,14 @@ import app.absentmotion.export.formatBytes
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.ProjectStore
 import app.absentmotion.media.mediaDeclaration
+import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.Scene
+import app.absentmotion.platform.BackHandler
+import app.absentmotion.platform.Hint
 import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.editor.LocalWide
+import app.absentmotion.ui.editor.PanelIcons
+import app.absentmotion.ui.editor.effects.EffectIcons
 import app.absentmotion.platform.DialogStatusBarIcons
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Toast
@@ -128,6 +137,7 @@ import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.animatedColor
+import app.absentmotion.ui.theme.withUiFont
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,14 +146,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.absentmotion.ui.HoldName
 
 private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
 private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
-internal val DefaultToolOrder = listOf(
-    "twixor", "dfr", "gmAnime", "gmSoul", "presets", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif", "downloader", "extensions",
-)
+internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "downloader", "enhance", "convert", "importer", "send")
+
+internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert", "importer")
 
 internal fun toolOrder(saved: List<String>): List<String> {
     val valid = DefaultToolOrder.toSet()
@@ -156,99 +167,46 @@ internal fun movedToolOrder(order: List<String>, from: Int, to: Int): List<Strin
     return order.toMutableList().apply { add(to, removeAt(from)) }
 }
 
-private class ToolSlide {
-    var order: List<String> = emptyList()
-    var at by mutableStateOf<Offset?>(null)
-    var size = IntSize.Zero
-    var from: Offset = Offset.Zero
-    var pending by mutableStateOf(false)
-    val progress = Animatable(1f)
-    var job: Job? = null
+internal fun toolSet(saved: Collection<String>): Set<String> = saved.map { it.trim() }.filterTo(LinkedHashSet()) { it in DefaultToolOrder }
+
+internal class ToolInfo(val icon: ImageVector, val title: Int, val about: Int, val open: Int)
+
+internal fun toolInfo(id: String): ToolInfo = when (id) {
+    "compress" -> ToolInfo(HomeIcons.Compress, R.string.tools_compress, R.string.tools_compress_about, 1)
+    "trim" -> ToolInfo(HomeIcons.Trim, R.string.tools_trim, R.string.tools_trim_about, 3)
+    "extract" -> ToolInfo(HomeIcons.Audio, R.string.tools_extract, R.string.tools_extract_about, 4)
+    "gif" -> ToolInfo(HomeIcons.Gif, R.string.tools_gif, R.string.tools_gif_about, 5)
+    "merge" -> ToolInfo(HomeIcons.Merge, R.string.tools_merge, R.string.tools_merge_about, 9)
+    "downloader" -> ToolInfo(HomeIcons.Download, R.string.tools_downloader, R.string.tools_downloader_about, 2)
+    "enhance" -> ToolInfo(HomeIcons.Compress, R.string.tools_enhance_image, R.string.tools_enhance_image_about, 6)
+    "convert" -> ToolInfo(HomeIcons.ImageConvert, R.string.tools_convert_image, R.string.tools_convert_image_about, 8)
+    "importer" -> ToolInfo(HomeIcons.ProjectImporter, R.string.tools_importer, R.string.tools_importer_about, 0)
+    else -> ToolInfo(HomeIcons.Devices, R.string.tools_send, R.string.tools_send_about, 7)
 }
 
-private class ToolBoard(var order: List<String>) {
-    var coords: LayoutCoordinates? = null
-    var viewport: LayoutCoordinates? = null
-    val slides = HashMap<String, ToolSlide>()
-    var dragging by mutableStateOf<String?>(null)
-    var dragAt by mutableStateOf(Offset.Zero)
-    var grab = Offset.Zero
-
-    fun lifted(id: String): Offset = dragAt - grab - (slides[id]?.at ?: Offset.Zero)
-
-    fun under(point: Offset): String? = order.firstOrNull { id ->
-        val slide = slides[id]
-        val at = slide?.at
-        slide != null && at != null && point.x in at.x..at.x + slide.size.width && point.y in at.y..at.y + slide.size.height
-    }
-
-    fun target(): Int? {
-        val id = dragging ?: return null
-        val size = slides[id]?.size ?: return null
-        val centre = dragAt - grab + Offset(size.width / 2f, size.height / 2f)
-        return order.indexOfFirst { other ->
-            val slide = slides[other]
-            val at = slide?.at
-            other != id && slide != null && at != null && abs(centre.x - at.x - slide.size.width / 2f) < slide.size.width / 4f &&
-                abs(centre.y - at.y - slide.size.height / 2f) < slide.size.height / 4f
-        }.takeIf { it >= 0 }
-    }
-
-    fun drop(scope: kotlinx.coroutines.CoroutineScope) {
-        val id = dragging ?: return
-        slides[id]?.let { slide ->
-            slide.from = lifted(id)
-            slide.pending = true
-            slide.job?.cancel()
-            slide.job = scope.launch {
-                slide.progress.snapTo(0f)
-                slide.pending = false
-                slide.progress.animateTo(1f, Motion.enter())
-                slide.from = Offset.Zero
-            }
-        }
-        dragging = null
-    }
-}
-
-private fun Modifier.animateToolPlace(board: ToolBoard, id: String, scope: kotlinx.coroutines.CoroutineScope): Modifier {
-    val slide = board.slides.getOrPut(id) { ToolSlide().also { it.order = board.order } }
-    return onPlaced { coords ->
-        val host = board.coords
-        if (host == null || !host.isAttached || !coords.isAttached) return@onPlaced
-        val current = host.localPositionOf(coords, Offset.Zero)
-        val prev = slide.at
-        slide.at = current
-        slide.size = coords.size
-        if (slide.order != board.order) {
-            slide.order = board.order
-            if (prev != null) {
-                val visual = if (slide.pending) slide.from else slide.from * (1f - slide.progress.value)
-                val delta = (prev + visual) - current
-                if (delta.getDistanceSquared() > 1f) {
-                    slide.from = delta
-                    slide.pending = true
-                    slide.job?.cancel()
-                    slide.job = scope.launch {
-                        slide.progress.snapTo(0f)
-                        slide.pending = false
-                        slide.progress.animateTo(1f, Motion.enter())
-                        slide.from = Offset.Zero
-                    }
-                }
-            }
-        }
-    }.graphicsLayer {
-        val d = if (board.dragging == id) board.lifted(id) else if (slide.pending) slide.from else slide.from * (1f - slide.progress.value)
-        translationX = d.x
-        translationY = d.y
-        scaleX = if (board.dragging == id) 1.03f else 1f
-        scaleY = scaleX
-    }.zIndex(if (board.dragging == id) 1f else 0f)
+internal fun projectTools(settings: AppSettings, importer: Boolean): List<String> = settings.projectToolOrder.filter {
+    it !in settings.projectToolsHidden && (it != "downloader" || downloader.available) && (it != "importer" || importer)
 }
 
 @Composable
-internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, onOpen: (String) -> Unit, onPreset: (app.absentmotion.model.Scene) -> Unit = {}, onImportXml: (android.net.Uri) -> Unit = {}) {
+internal fun ToolsCustomizeButton(onCustomize: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.tools_customize)
+    val trigger: @Composable () -> Unit = {
+        Box(
+            modifier.size(if (PlatformFeatures.desktop) 36.dp else 50.dp)
+                .then(if (PlatformFeatures.desktop) Modifier.clip(RoundedCornerShape(10.dp)).deskPress(10.dp) else Modifier)
+                .clickable(role = Role.Button, onClick = onCustomize),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(app.absentmotion.ui.editor.DrawingIcons.Tune, label, Modifier.size(if (PlatformFeatures.desktop) 20.dp else 24.dp), tint = Am.Navy)
+            HoldName(label)
+        }
+    }
+    if (PlatformFeatures.desktop) Hint(label, trigger) else trigger()
+}
+
+@Composable
+internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val revision by downloader.revision.collectAsState()
@@ -256,46 +214,9 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
     var open by rememberSaveable { mutableIntStateOf(0) }
     var compressFrom by remember { mutableStateOf<Uri?>(null) }
     var asking by remember { mutableStateOf(false) }
-    var arranging by rememberSaveable { mutableStateOf(false) }
-    val order = settings.toolOrder
-    val board = remember { ToolBoard(order) }
-    board.order = order
-    val scroll = rememberScrollState()
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    fun reorder() {
-        val to = board.target() ?: return
-        val next = movedToolOrder(board.order, board.order.indexOf(board.dragging), to)
-        if (next != board.order) {
-            board.order = next
-            settings.toolOrder = next
-        }
-    }
-    LaunchedEffect(board.dragging) {
-        val edge = with(density) { 64.dp.toPx() }
-        while (board.dragging != null) {
-            withFrameNanos { }
-            val view = board.viewport
-            val host = board.coords
-            if (view == null || host == null || !view.isAttached || !host.isAttached) continue
-            val y = view.localPositionOf(host, board.dragAt).y
-            val speed = when {
-                y < edge -> -(edge - y) / edge
-                y > view.size.height - edge -> (y - view.size.height + edge) / edge
-                else -> 0f
-            }.coerceIn(-1.5f, 1.5f) * 22f
-            if (speed == 0f) continue
-            val used = scroll.scrollBy(speed)
-            if (used != 0f) {
-                board.dragAt += Offset(0f, used)
-                reorder()
-            }
-        }
-    }
-    BackHandler(arranging) {
-        board.dragging = null
-        arranging = false
-    }
+    var adding by remember { mutableStateOf(false) }
+    val order = settings.toolOrder.filterNot { it in settings.toolsHidden }
+    val more = settings.toolOrder.filter { it in settings.toolsHidden }
     LaunchedEffect(revision) {
         if (engine !is Engine.Getting) engine = if (!downloader.available) Engine.Unavailable else if (downloader.installed(context)) Engine.Ready else Engine.Missing
     }
@@ -328,79 +249,44 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
             }
         }
     }
-    fun moveTool(index: Int, delta: Int) {
-        val next = movedToolOrder(order, index, index + delta)
-        if (next != order) settings.toolOrder = next
-    }
-    val cardFor: @Composable (String, Int, Modifier) -> Unit = { id, index, m ->
-        val placed = m.animateToolPlace(board, id, scope)
-        val up = if (arranging && index > 0) { { moveTool(index, -1) } } else null
-        val down = if (arranging && index < order.lastIndex) { { moveTool(index, 1) } } else null
-        when (id) {
-            "twixor" -> ToolCard(AiVideoMode.Twixtor.icon, stringResource(AiVideoMode.Twixtor.title), stringResource(AiVideoMode.Twixtor.about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 9 }
-            "dfr" -> ToolCard(AiVideoMode.DeadFrames.icon, stringResource(AiVideoMode.DeadFrames.title), stringResource(AiVideoMode.DeadFrames.about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 10 }
-            "gmAnime" -> ToolCard(AiVideoMode.GmAnime.icon, stringResource(AiVideoMode.GmAnime.title), stringResource(AiVideoMode.GmAnime.about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 11 }
-            "gmSoul" -> ToolCard(AiVideoMode.GmSoul.icon, stringResource(AiVideoMode.GmSoul.title), stringResource(AiVideoMode.GmSoul.about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 12 }
-            "presets" -> ToolCard(HomeIcons.Notes, stringResource(R.string.tools_presets), stringResource(R.string.tools_presets_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 6 }
-            "tiktok" -> ToolCard(HomeIcons.Notes, stringResource(R.string.tools_tiktok), stringResource(R.string.tools_tiktok_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 7 }
-            "compress" -> ToolCard(HomeIcons.Compress, stringResource(R.string.tools_compress), stringResource(R.string.tools_compress_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { compressFrom = null; open = 1 }
-            "trim" -> ToolCard(HomeIcons.Trim, stringResource(R.string.tools_trim), stringResource(R.string.tools_trim_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 3 }
-            "extract" -> ToolCard(HomeIcons.Audio, stringResource(R.string.tools_extract), stringResource(R.string.tools_extract_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 4 }
-            "gif" -> ToolCard(HomeIcons.Gif, stringResource(R.string.tools_gif), stringResource(R.string.tools_gif_about), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 5 }
-            "downloader" -> ToolCard(HomeIcons.Download, stringResource(R.string.tools_downloader), stringResource(R.string.tools_downloader_about), engine = engine, modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) {
-                when {
+    val cardFor: @Composable (String, Modifier) -> Unit = { id, m ->
+        val tool = toolInfo(id)
+        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, modifier = m) {
+            when (id) {
+                "downloader" -> when {
                     engine is Engine.Getting -> Unit
                     !downloader.available || downloader.installed(context) -> open = 2
                     else -> asking = true
                 }
+                "importer" -> onImportLink()
+                else -> { compressFrom = null; open = tool.open }
             }
-            "extensions" -> ToolCard(HomeIcons.custom("tools.extensions", HomeIcons.Extensions), "Extensions", "Themes, icons, effects, layout and safe behaviors from .sc bundles.", modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 8 }
-            "imagetoxml" -> ToolCard(HomeIcons.Notes, stringResource(R.string.tools_imagetoxml), stringResource(R.string.tools_imagetoxml_about), badge = stringResource(R.string.imagetoxml_unstable), modifier = placed, arranging = arranging, onMoveUp = up, onMoveDown = down) { open = 13 }
         }
     }
-    Column(modifier.fillMaxSize().onPlaced { board.viewport = it }.verticalScroll(scroll).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = if (arranging) 12.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (arranging) R.string.tools_layout_hint else R.string.tools_title), Modifier.weight(1f), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 17.sp)
-            if (arranging) {
-                TextButton({ settings.toolOrder = DefaultToolOrder }) { Text(stringResource(R.string.audiofx_reset), color = Am.Navy, fontSize = 13.sp, maxLines = 1) }
-                TextButton({ board.dragging = null; arranging = false }) { Text(stringResource(R.string.done), color = Am.Accent, fontSize = 13.sp, maxLines = 1) }
-            } else {
-                TextButton({ arranging = true }) { Text(stringResource(R.string.tools_layout_change), color = Am.Navy, fontSize = 13.sp, maxLines = 1) }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp)) {
+        if (PlatformFeatures.desktop) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                ToolsCustomizeButton({ onCustomizing(true) })
             }
+        } else {
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().onPlaced { board.coords = it }.then(if (!arranging) Modifier else Modifier.pointerInput(Unit) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = { at ->
-                    val id = board.under(at) ?: return@detectDragGesturesAfterLongPress
-                    board.grab = at - (board.slides[id]?.at ?: Offset.Zero)
-                    board.dragAt = at
-                    board.dragging = id
-                    if (settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                },
-                onDragEnd = { board.drop(scope) },
-                onDragCancel = { board.drop(scope) },
-            ) { change, _ ->
-                if (board.dragging == null) return@detectDragGesturesAfterLongPress
-                change.consume()
-                board.dragAt = change.position
-                reorder()
-            }
-        })) {
-            if (PlatformFeatures.desktop || LocalWide.current || app.absentmotion.ui.editor.LocalTablet.current) ToolGrid(order, board.dragging, cardFor)
-            else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                order.forEachIndexed { index, id ->
-                    key(id) { cardFor(id, index, Modifier) }
-                }
-            }
+        if (PlatformFeatures.desktop || LocalWide.current || app.absentmotion.ui.editor.LocalTablet.current) ToolGrid(order, cardFor)
+        else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            order.forEach { id -> key(id) { cardFor(id, Modifier) } }
+        }
+        if (more.isNotEmpty()) {
+            Spacer(Modifier.height(if (order.isEmpty()) 0.dp else 12.dp))
+            AddMoreTools { adding = true }
         }
         Spacer(Modifier.height(28.dp))
+        ToolsFooter()
         if (asking) AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(stringResource(R.string.tools_downloader), color = Am.Navy) },
             text = { Text(stringResource(R.string.tools_downloader_intro, (downloader.downloadBytes / (1024f * 1024f)).roundToInt()), color = Am.Navy) },
-            confirmButton = { TextButton({ asking = false; getDownloader() }) { Text(stringResource(R.string.downloader_download), color = Am.Accent) } },
-            dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.home_back), color = Am.Navy) } },
+            confirmButton = { DialogPill(stringResource(R.string.downloader_download)) { asking = false; getDownloader() } },
+            dismissButton = { DialogPill(stringResource(R.string.home_back), primary = false) { asking = false } },
             containerColor = Am.Card,
         )
         Spacer(Modifier.height(28.dp))
@@ -411,28 +297,65 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         3 -> TrimScreen { open = 0 }
         4 -> ExtractAudioScreen { open = 0 }
         5 -> GifScreen { open = 0 }
-        6 -> PresetsScreen({ open = 0 }, { scene -> open = 0; onPreset(scene) })
-        7 -> TikTokScreen({ open = 0 }, onImportXml)
-        8 -> ExtensionScreen { open = 0 }
-        9 -> AiVideoScreen(AiVideoMode.Twixtor) { open = 0 }
-        10 -> AiVideoScreen(AiVideoMode.DeadFrames) { open = 0 }
-        11 -> AiVideoScreen(AiVideoMode.GmAnime) { open = 0 }
-        12 -> AiVideoScreen(AiVideoMode.GmSoul) { open = 0 }
-        13 -> ImageToXmlScreen(store, onClose = { open = 0 }, onOpen = { id -> open = 0; onOpen(id) })
+        6 -> EnhanceImageScreen { open = 0 }
+        7 -> SendScreen(store) { open = 0 }
+        8 -> ConvertImageScreen { open = 0 }
+        9 -> MergeScreen { open = 0 }
+    }
+    if (customizing) CustomizeToolsSheet(settings) { onCustomizing(false) }
+    if (adding) AddToolsSheet(settings) { adding = false }
+}
+
+@Composable
+private fun AddMoreTools(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(Am.HomeAccent.copy(alpha = 0.1f)).border(1.5.dp, Am.HomeAccent.copy(alpha = 0.55f), shape)
+            .deskPress(12.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(HomeIcons.Plus, null, Modifier.size(22.dp), tint = Am.HomeAccent)
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.tools_add_more), color = Am.HomeAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun ToolGrid(order: List<String>, lifted: String?, card: @Composable (String, Int, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val revision = app.absentmotion.extensions.ExtensionRuntime.revision
-    val preferred = remember(revision) { app.absentmotion.extensions.ExtensionRuntime.layoutColumns(0) }
-    val columns = preferred.takeIf { it in 1..3 } ?: ((maxWidth + 16.dp) / 336.dp).toInt().coerceIn(1, 3)
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        order.withIndex().chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).zIndex(if (row.any { it.value == lifted }) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { (index, id) ->
-                    key(id) { card(id, index, Modifier.weight(1f).fillMaxHeight()) }
+private fun AddToolsSheet(settings: AppSettings, onClose: () -> Unit) {
+    val hidden = settings.toolOrder.filter { it in settings.toolsHidden }
+    LaunchedEffect(hidden.isEmpty()) { if (hidden.isEmpty()) onClose() }
+    ToolSheet(stringResource(R.string.tools_add_more), onClose, closeButton = true) {
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            hidden.forEach { id ->
+                key(id) {
+                    val tool = toolInfo(id)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(tool.icon, null, Modifier.size(22.dp), tint = Am.OnNavy)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(tool.title), color = Am.Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(tool.about), color = Am.HomeDim, fontSize = 14.sp, lineHeight = 18.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        BigButton(stringResource(R.string.community_add), Modifier.widthIn(min = 72.dp)) { settings.toolsHidden = settings.toolsHidden - id }
+                    }
                 }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ToolGrid(order: List<String>, card: @Composable (String, Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = ((maxWidth + 16.dp) / 336.dp).toInt().coerceIn(1, 3)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        order.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                row.forEach { id -> key(id) { card(id, Modifier.weight(1f).fillMaxHeight()) } }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -441,14 +364,18 @@ private fun ToolGrid(order: List<String>, lifted: String?, card: @Composable (St
 
 @Composable
 private fun ToolCard(
-    icon: ImageVector, title: String, about: String, engine: Engine? = null, badge: String? = null, modifier: Modifier = Modifier,
-    arranging: Boolean = false, onMoveUp: (() -> Unit)? = null, onMoveDown: (() -> Unit)? = null, onClick: () -> Unit,
+    icon: ImageVector,
+    title: String,
+    about: String,
+    engine: Engine? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
     Row(
         modifier.fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
-            .then(if (arranging) Modifier else Modifier.deskPress(12.dp).clickable(onClick = onClick))
-            .padding(start = 16.dp, top = if (arranging) 12.dp else 16.dp, bottom = if (arranging) 12.dp else 16.dp, end = if (arranging) 8.dp else 16.dp),
+            .deskPress(12.dp).clickable(onClick = onClick)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
@@ -456,13 +383,7 @@ private fun ToolCard(
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                if (badge != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(badge, Modifier.background(Am.Warning, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp), color = Am.Navy, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth()) {
                 Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)
@@ -474,40 +395,41 @@ private fun ToolCard(
                 )
             }
         }
-        if (arranging) {
-            Spacer(Modifier.width(4.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                MoveArrowButton(HomeIcons.ChevronUp, stringResource(R.string.tools_layout_move_up), onMoveUp)
-                MoveArrowButton(HomeIcons.ChevronDown, stringResource(R.string.tools_layout_move_down), onMoveDown)
-            }
-        } else {
-            Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp).alpha(if (missing) 0.45f else 1f), tint = Am.HomeMid)
-        }
+        Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp).alpha(if (missing) 0.45f else 1f), tint = Am.HomeMid)
     }
 }
 
 @Composable
-private fun MoveArrowButton(icon: ImageVector, label: String, onClick: (() -> Unit)?) {
-    if (onClick == null) {
-        Spacer(Modifier.size(44.dp, 40.dp))
-        return
+private fun ToolsFooter() {
+    val links = LocalUriHandler.current
+    val found = rememberReportLinks()
+    val github = stringResource(R.string.tools_github)
+    val form = stringResource(R.string.tools_form)
+    val discord = "Discord"
+    val message = stringResource(R.string.tools_suggestions, github, form, discord)
+    val style = TextLinkStyles(style = SpanStyle(color = Am.Navy, textDecoration = TextDecoration.Underline))
+    val text = buildAnnotatedString {
+        append(message)
+        listOf(github to "$HOME_PAGE/issues/new/choose", form to found.feature, discord to found.discord).forEach { (label, url) ->
+            val start = message.indexOf(label)
+            if (start >= 0) addLink(LinkAnnotation.Clickable(url, style) { runCatching { links.openUri(url) } }, start, start + label.length)
+        }
     }
-    Box(
-        Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(10.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(20.dp), tint = Am.Navy) }
+    Text(stringResource(R.string.tools_more), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
+    Spacer(Modifier.height(6.dp))
+    Text(text, color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable
 internal fun ToolSheet(
-    title: String, onBack: () -> Unit, bounded: Boolean = false, bottom: @Composable ColumnScope.() -> Unit = {},
+    title: String, onBack: () -> Unit, bounded: Boolean = false, closeButton: Boolean = false, bottom: @Composable ColumnScope.() -> Unit = {},
     side: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onBack, sheetDialogProperties()) {
         val body: @Composable (Boolean) -> Unit = { twoColumns ->
             DialogStatusBarIcons(darkIcons = Am.Card.luminance() > 0.5f)
             Column(Modifier.fillMaxSize().background(Am.SheetBg).navigationBarsPadding()) {
-                TitleBar(title, ExportIcons.Back, stringResource(R.string.home_back), onBack)
+                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), onBack)
                 if (twoColumns && side != null) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 16.dp), content = content)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -523,14 +445,36 @@ internal fun ToolSheet(
                 }
             }
         }
-        if (bounded || !PlatformFeatures.desktop && (LocalWide.current || app.absentmotion.ui.editor.LocalTablet.current)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Am.SheetBg), contentAlignment = Alignment.Center) {
-            val twoColumns = side != null && maxWidth >= WideToolSheet && maxWidth > maxHeight
-            Box(Modifier.widthIn(max = if (twoColumns) 1040.dp else 560.dp).fillMaxSize()) { body(twoColumns) }
-        } else PhoneScreen { body(false) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth > maxHeight && maxWidth - 48.dp >= app.absentmotion.ui.adaptive.WideFrom) {
+                val twoColumns = side != null && maxWidth - 48.dp >= FramedTwoColumns
+                app.absentmotion.ui.adaptive.AdaptiveWindow(
+                    maxCardWidth = if (twoColumns) 1040.dp else 560.dp, maxCardHeight = 720.dp,
+                    heightRatio = if (twoColumns) 0.7f else null, corner = 12.dp,
+                ) {
+                    body(side != null && app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true)
+                }
+            } else if (PlatformFeatures.desktop || app.absentmotion.ui.editor.LocalTablet.current) BoxWithConstraints(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
+                    .pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val twoColumns = side != null && maxWidth >= FramedTwoColumns
+                val width = minOf(maxWidth, if (twoColumns) 1040.dp else 560.dp)
+                val height = minOf(maxHeight, 720.dp, if (twoColumns) width * 0.7f else 720.dp)
+                Box(Modifier.size(width, height).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides false) { body(twoColumns) }
+                }
+            } else if (bounded || LocalWide.current) BoxWithConstraints(Modifier.fillMaxSize().background(Am.SheetBg), contentAlignment = Alignment.Center) {
+                val twoColumns = side != null && maxWidth >= WideToolSheet && maxWidth > maxHeight
+                Box(Modifier.widthIn(max = if (twoColumns) 1040.dp else 560.dp).fillMaxSize()) { body(twoColumns) }
+            } else PhoneScreen { body(false) }
+        }
     }
 }
 
 private val WideToolSheet = 840.dp
+private val FramedTwoColumns = 720.dp
 
 @Composable
 internal fun SectionTitle(text: String) {
@@ -755,12 +699,13 @@ internal fun DownloaderScreen(store: ProjectStore, settings: AppSettings, onOpen
                 if (text.isEmpty()) Text(stringResource(R.string.downloader_hint), color = Am.HomeDim, fontSize = 16.sp, maxLines = 1)
                 BasicTextField(
                     text, { typed -> change { text = typed; pasteMissed = false } }, Modifier.fillMaxWidth(), singleLine = true, enabled = !running,
-                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp), cursorBrush = SolidColor(Am.Accent),
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp).withUiFont(), cursorBrush = SolidColor(Am.Accent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 )
             }
             Box(Modifier.size(44.dp).alpha(if (text.isEmpty()) 0f else 1f).clickable(enabled = text.isNotEmpty() && !running) { text = ""; pasteMissed = false }, contentAlignment = Alignment.Center) {
                 Icon(HomeIcons.ClearCircle, stringResource(R.string.downloader_clear), Modifier.size(22.dp), tint = Am.HomeMid)
+                if (text.isNotEmpty()) HoldName(stringResource(R.string.downloader_clear))
             }
             Box(
                 Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(Am.Navy).clickable(enabled = !running) {
@@ -787,7 +732,7 @@ internal fun DownloaderScreen(store: ProjectStore, settings: AppSettings, onOpen
         Box {
             Column(Modifier.alpha(if (pictures) 0f else 1f)) {
                 listOf(R.string.downloader_video_audio, R.string.downloader_video_only, R.string.downloader_audio_only).forEachIndexed { i, label ->
-                    ChoiceRow(stringResource(label), null, save == i, enabled = !pictures && !running && (info == null || single)) { change { save = i } }
+                    ChoiceRow(stringResource(label), null, if (info == null || single) save == i else i == 0, enabled = !pictures && !running && (info == null || single)) { change { save = i } }
                 }
                 SectionTitle(stringResource(R.string.downloader_quality))
                 QualityRow(check, single, options, choice, enabled = !running) { picked -> change { choice = picked } }
@@ -807,7 +752,7 @@ internal fun DownloaderScreen(store: ProjectStore, settings: AppSettings, onOpen
             onDismissRequest = { why = null },
             title = { Text(site.title, color = Am.Navy) },
             text = { Text(stringResource(reason), color = Am.Navy) },
-            confirmButton = { TextButton({ why = null }) { Text(stringResource(R.string.ok), color = Am.Navy) } },
+            confirmButton = { DialogPill(stringResource(R.string.ok)) { why = null } },
             containerColor = Am.Card,
         )
     }
@@ -964,15 +909,17 @@ private fun SupportBlock(onWhy: (LinkSite, Int) -> Unit) {
     }
 }
 
-private fun folderOf(media: SavedMedia): String = when {
+private fun folderOf(store: app.absentmotion.export.ExportStore, media: SavedMedia): String = store.location(when {
     media.mime.startsWith("image/") -> Environment.DIRECTORY_PICTURES
     media.mime.startsWith("audio/") -> Environment.DIRECTORY_MUSIC
     else -> Environment.DIRECTORY_MOVIES
-} + "/" + AppFolder
+} + "/" + AppFolder)
 
 @Composable
 private fun DownloadBar(fetch: Fetch, enabled: Boolean, onStart: () -> Unit, onCancel: () -> Unit, onProject: (SavedMedia) -> Unit, onCompress: (SavedMedia) -> Unit) {
     val add = LocalAddToProject.current
+    val context = LocalContext.current
+    val store = remember { app.absentmotion.export.MediaStoreExport(context) }
     Column(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp)) {
         Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.CenterStart) {
             when (fetch) {
@@ -984,7 +931,7 @@ private fun DownloadBar(fetch: Fetch, enabled: Boolean, onStart: () -> Unit, onC
                     )
                 }
                 is Fetch.Done -> {
-                    val folders = fetch.saved.map(::folderOf).distinct().joinToString(" · ")
+                    val folders = fetch.saved.map { folderOf(store, it) }.distinct().joinToString(" · ")
                     val message = if (fetch.saved.size == 1) stringResource(R.string.compress_saved_to, folders) else stringResource(R.string.downloader_saved_many, fetch.saved.size, folders)
                     Text(message, color = Am.Navy, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -1017,16 +964,20 @@ private suspend fun projectFrom(context: android.content.Context, store: Project
     val media = mediaDeclaration(context, saved.uri) ?: error("unreadable")
     val id = withContext(Dispatchers.IO) { store.newId() }
     val kept = keepCopy(context, settings, store, id, media, null)
-    val turned = kept.orientation % 180 != 0
-    val width = if (turned) kept.height else kept.width
-    val height = if (turned) kept.width else kept.height
+    val scene = mediaProject(saved.name.substringBeforeLast('.').take(60), kept)
+    val layer = (if (saved.video) scene.videoLayer(kept, 0) else scene.imageLayer(kept, 0, settings.defaultLayerDuration)) ?: error("no layer")
+    withContext(Dispatchers.IO) { store.save(id, scene.add(layer, listOf(kept))) }
+    return id
+}
+
+internal fun mediaProject(title: String, media: MediaDeclaration): Scene {
+    val turned = media.orientation % 180 != 0
+    val width = if (turned) media.height else media.width
+    val height = if (turned) media.width else media.height
     check(width > 0 && height > 0)
     val scale = minOf(1.0, 3840.0 / maxOf(width, height))
     val w = ((width * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
     val h = ((height * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
-    val fps = (kept.fps ?: 30f).roundToInt().coerceIn(12, 60)
-    val scene = Scene.create(saved.name.substringBeforeLast('.').take(60), w, h, fps, 0xFF000000.toInt())
-    val layer = (if (saved.video) scene.videoLayer(kept, 0) else scene.imageLayer(kept, 0, settings.defaultLayerDuration)) ?: error("no layer")
-    withContext(Dispatchers.IO) { store.save(id, scene.add(layer, listOf(kept))) }
-    return id
+    val fps = (media.fps ?: 30f).roundToInt().coerceIn(12, 60)
+    return Scene.create(title, w, h, fps, 0xFF000000.toInt())
 }

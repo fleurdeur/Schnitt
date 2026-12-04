@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -87,7 +86,8 @@ fun Modifier.fadeBackground(on: Boolean, color: Color): Modifier {
 }
 
 @Composable
-fun Modifier.enterFade(rise: Dp = 0.dp, delayMs: Int = 0): Modifier {
+fun Modifier.enterFade(rise: Dp = 0.dp, delayMs: Int = 0, skip: Boolean = false): Modifier {
+    if (skip) return this
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) { p.animateTo(1f, tween(Motion.EnterMs, delayMs, Motion.EaseOut)) }
     val risePx = with(LocalDensity.current) { rise.toPx() }
@@ -299,11 +299,8 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
                 if (g > 0f) drawRect(tint, alpha = g * 0.7f)
             }
             val l = level.value
-            if (l > 0f) {
-                val radius = androidx.compose.ui.geometry.CornerRadius(minOf(10.dp.toPx(), size.minDimension / 2f))
-                drawRoundRect(tint, cornerRadius = radius, alpha = l * if (soft) 0.38f else 0.24f)
-                drawRoundRect(tint, cornerRadius = radius, alpha = l * 0.9f, style = Stroke(1.dp.toPx()))
-            }
+            if (l > 0f && soft) drawRoundRect(tint, cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(12.dp.toPx(), size.minDimension / 2f)), alpha = l)
+            else if (l > 0f) drawRect(tint, alpha = l)
         }
     }
 }
