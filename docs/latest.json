@@ -1,48 +1,48 @@
 {
-  "tag": "v5.24.8",
-  "name": "Schnitt 5.24.8",
-  "published": "2026-12-05T14:53:29Z",
-  "notes": "# What's new in 5.24.8\n\nAbsentMotion 5.5.0 is in, with its phone features ported file by file — plus the imported-effects and Community fixes.\n\n## New from 5.5.0\n\n- Custom tools from the Community, installed from signed tool packs and run in the editor: Text Physics, Background Gradient, Build Timer and Frame Grab are in the box as examples.\n- A drawing top row with Eyedropper and Layers, and a brush library that imports Photoshop, Procreate, Krita, GIMP and MyPaint brushes.\n- Keyframes for audio effect parameters, with a keyframe button on every audio slider.\n- Import link or QR code on phones too, and a timing strip while trimming.\n- FFamp updated: its own H.264 encoder and its own DivX, Xvid and MPEG-2 decoders (desktop changes do not affect the phone build).\n- Fixes for big SVG projects, nested exports, drawing strokes and engine crashes.\n\n## Effects library\n\n- Every effect from the amz, Gold, True and Nova packs now loads with its shaders and textures: 1,729 more True effects, 271 more Gold effects and all 345 Nova effects joined the External tab, with their bundled texture files.\n- Imported packs from those editors now work too: their category names, multi-stage shaders, vector parameters and texture spellings are understood, and shader uniforms bind to the right controls.\n\n## Community shelf (fixed)\n\n- The Home Community tab pointed at a repository that does not exist, so it always errored. It now reads this project's own community shelf, lists the uploaded presets and XML projects, and downloads them encoded correctly (emoji filenames included).\n\n## Everything else\n\nAll 5.24.7 fixes remain: the updater trusts the release signer, projects open without waiting for every shader to compile, and updates work from any previous version.\n",
+  "tag": "v5.24.9",
+  "name": "Schnitt 5.24.9",
+  "published": "2026-12-05T22:29:30Z",
+  "notes": "# What's new in 5.24.9\n\nProjects now open and close fast — the editor no longer waits for the whole effects library.\n\n## Speed\n\n- Opening a project no longer waits for all ~3,800 effects to be parsed and compiled. The editor opens with the core effects, your current project's effects load on demand, and the full library (True pack, Alight and Nova effects, plugins) finishes loading in the background.\n- The parsed library is cached on disk between launches, and a cold first parse now runs in parallel, so later opens skip most of that work entirely.\n- The engine starts while your project loads instead of before it, media checks run in parallel, unchanged projects skip their snapshot re-hash, and leaving a project no longer does audio teardown on the main thread.\n\n## Effects library\n\n- 171 bundled effects that silently failed to load are fixed: final-stage shaders, blur helper stages and choice defaults from other editors' packs are now understood, so those effects appear and render instead of vanishing.\n\n## Everything else\n\nAll 5.24.8 features remain: custom Community tools, brush imports, audio effect keyframes, the full effects library, the fixed Community shelf, and updates from any previous version.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 138244292,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/app-arm64-v8a.apk"
+      "size": 138247780,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 133682915,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/app-armeabi-v7a.apk"
+      "size": 133686403,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 121791248,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/app-compatible-arm64-v8a.apk"
+      "size": 121799552,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 117195647,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/app-compatible-armeabi-v7a.apk"
+      "size": 117203951,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 156597490,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/app-universal.apk"
+      "size": 156600978,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.24.8-compatible-32bit.apk",
-      "size": 117195647,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/Schnitt-5.24.8-compatible-32bit.apk"
+      "name": "Schnitt-5.24.9-compatible-32bit.apk",
+      "size": 117203951,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.24.8-compatible.apk",
-      "size": 121791248,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/Schnitt-5.24.8-compatible.apk"
+      "name": "Schnitt-5.24.9-compatible.apk",
+      "size": 121799552,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-compatible.apk"
     },
     {
-      "name": "Schnitt-5.24.8-foss.apk",
-      "size": 156597490,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.8/Schnitt-5.24.8-foss.apk"
+      "name": "Schnitt-5.24.9-foss.apk",
+      "size": 156600978,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-foss.apk"
     }
   ]
 }
