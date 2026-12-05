@@ -1,33 +1,48 @@
 {
-  "tag": "v5.24.4",
-  "name": "Schnitt 5.24.4",
-  "published": "2026-12-05T09:04:11Z",
-  "notes": "# What's new in 5.24.4\n\n**The Add panel puts the section tabs at the bottom**, with the shapes, media, audio, objects, templates, tools and plugins above them.\n\n## Add panel and Media\n\n- The Add panel's section tabs are now below the content, like Schnitt 5.24.2.\n- **From files**, **Image library**, **Drive or folder**, **Camera**, **Search** and **Clipboard** are now full-size tiles instead of cramped half-height buttons.\n\n## Preview and export\n\n- The held-play preview-quality picker includes **1/8** and **1/16** again, alongside Full, Half and Quarter.\n- FFamp's codec list is shared across decoders, encoders and proxies, so opening media and exports spend less time enumerating codecs.\n- FFamp remains the same Comett1225/FFamp engine used by 5.4.6, with the proxy keyframe and capture improvements.\n\n## Fixes and decluttering\n\n- **Report an issue** opens the Schnitt issue tracker; **Suggest a feature** stays on the feature form.\n- The duplicate **Plugins** entry in the Add panel's Tools page and the duplicate **AI agent** tool in the layer tools are gone. Each has one clear home.\n- The community index is rebuilt from the published uploads so its workflow no longer tries to push a detached commit.\n\n## Everything else\n\nAll 5.24.3 features remain: the Schnitt icon and dark green themes, pre-render on held play, the three export rate modes, Draw on Layer, Proxies, Auto Beats, Voice recording, Plugins, Extensions, Presets, Image to XML, TikTok and the Alight Motion compatibility work.\n",
+  "tag": "v5.24.5",
+  "name": "Schnitt 5.24.5",
+  "published": "2026-12-05T09:39:27Z",
+  "notes": "# What's new in 5.24.5\n\n**A crash on opening projects is fixed**, and the in-app updater now shows every build for your phone.\n\n## Fixes\n\n- **Crash on open** - a shared codec list could call itself forever and overflow the stack when a project opened. Fixed.\n- **Updater signing check** - the update check now accepts the release signer in either direction of key rotation, normalizes fingerprints, and no longer fails when a device returns no signer for the running app. The platform installer still enforces that an update really is signed by the same key.\n- **Choose your build** - the update dialog now lists **ARM64 (armv8a)**, **ARMv7 (armeabi-v7a)** and **Universal** builds (for your variant), with sizes, and downloads the one you pick. Your phone's build is preselected.\n- Older installed apps that only look for the legacy file names can now update too: this release also ships those names.\n\n## Everything else\n\nAll 5.24.4 features remain: the Add panel tabs at the bottom with full-size Media tiles, 1/8 and 1/16 preview qualities, the three export rate modes, pre-render on held play, Draw on Layer, Proxies, Auto Beats, voice recording, Plugins, Extensions, Presets, Image to XML and TikTok.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 123054865,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.4/app-arm64-v8a.apk"
+      "size": 123062661,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 118518946,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.4/app-armeabi-v7a.apk"
+      "size": 118526742,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 106605969,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.4/app-compatible-arm64-v8a.apk"
+      "size": 106610917,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 102035302,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.4/app-compatible-armeabi-v7a.apk"
+      "size": 102040254,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 140989405,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.4/app-universal.apk"
+      "size": 140997201,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-universal.apk"
+    },
+    {
+      "name": "Schnitt-5.24.5-compatible-32bit.apk",
+      "size": 102040254,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-compatible-32bit.apk"
+    },
+    {
+      "name": "Schnitt-5.24.5-compatible.apk",
+      "size": 106610917,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-compatible.apk"
+    },
+    {
+      "name": "Schnitt-5.24.5-foss.apk",
+      "size": 140997201,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-foss.apk"
     }
   ]
 }
