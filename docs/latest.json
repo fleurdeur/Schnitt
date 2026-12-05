@@ -1,48 +1,48 @@
 {
-  "tag": "v5.24.5",
-  "name": "Schnitt 5.24.5",
-  "published": "2026-12-05T09:39:27Z",
-  "notes": "# What's new in 5.24.5\n\n**A crash on opening projects is fixed**, and the in-app updater now shows every build for your phone.\n\n## Fixes\n\n- **Crash on open** - a shared codec list could call itself forever and overflow the stack when a project opened. Fixed.\n- **Updater signing check** - the update check now accepts the release signer in either direction of key rotation, normalizes fingerprints, and no longer fails when a device returns no signer for the running app. The platform installer still enforces that an update really is signed by the same key.\n- **Choose your build** - the update dialog now lists **ARM64 (armv8a)**, **ARMv7 (armeabi-v7a)** and **Universal** builds (for your variant), with sizes, and downloads the one you pick. Your phone's build is preselected.\n- Older installed apps that only look for the legacy file names can now update too: this release also ships those names.\n\n## Everything else\n\nAll 5.24.4 features remain: the Add panel tabs at the bottom with full-size Media tiles, 1/8 and 1/16 preview qualities, the three export rate modes, pre-render on held play, Draw on Layer, Proxies, Auto Beats, voice recording, Plugins, Extensions, Presets, Image to XML and TikTok.\n",
+  "tag": "v5.24.6",
+  "name": "Schnitt 5.24.6",
+  "published": "2026-12-05T10:26:08Z",
+  "notes": "# What's new in 5.24.6\n\n**The full Schnitt effects library is back** - every effect from 5.24.2, with its properties, shaders and files.\n\n## Effects library restored\n\n- **External tab** - Alight Motion effects imported from the bundled Alight XML library, the True effects pack, AEX effects, plug-in effects and extension effects all appear again under **External**, with their real names, properties, keyframes and shaders.\n- **Imported tab** - your added effect packs are back under **Imported**, grouped by creator as before.\n- **Import effect button** - the effects library header has the import button again: pick an .aex, .xml or .zip effect file and it is added to the library.\n- **Origin badges** - every effect tile and detail page shows where it comes from: **Schnitt**, **Alight Motion** or **Imported**.\n\n## Fixes\n\n- The shared codec list no longer calls itself when a project opens.\n- The updater accepts the release signer in either direction of key rotation, and the update dialog lets you choose ARM64, ARMv7 or Universal.\n\n## Everything else\n\nAll 5.24.5 features remain: the Add panel tabs at the bottom with full-size Media tiles, 1/8 and 1/16 preview qualities, the three export rate modes, pre-render on held play, Draw on Layer, Proxies, Auto Beats, voice recording, Presets, Image to XML and TikTok.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 123062661,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-arm64-v8a.apk"
+      "size": 123066837,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 118526742,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-armeabi-v7a.apk"
+      "size": 118530918,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 106610917,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-compatible-arm64-v8a.apk"
+      "size": 106612597,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 102040254,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-compatible-armeabi-v7a.apk"
+      "size": 102041930,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 140997201,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/app-universal.apk"
+      "size": 141001377,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.24.5-compatible-32bit.apk",
-      "size": 102040254,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-compatible-32bit.apk"
+      "name": "Schnitt-5.24.6-compatible-32bit.apk",
+      "size": 102041930,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/Schnitt-5.24.6-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.24.5-compatible.apk",
-      "size": 106610917,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-compatible.apk"
+      "name": "Schnitt-5.24.6-compatible.apk",
+      "size": 106612597,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/Schnitt-5.24.6-compatible.apk"
     },
     {
-      "name": "Schnitt-5.24.5-foss.apk",
-      "size": 140997201,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.5/Schnitt-5.24.5-foss.apk"
+      "name": "Schnitt-5.24.6-foss.apk",
+      "size": 141001377,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.6/Schnitt-5.24.6-foss.apk"
     }
   ]
 }
