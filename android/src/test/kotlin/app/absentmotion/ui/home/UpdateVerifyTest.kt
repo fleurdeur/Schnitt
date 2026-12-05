@@ -33,6 +33,11 @@ class UpdateVerifyTest {
         assertEquals(UpdateFailure.Signature, judgeApk(good.copy(signers = setOf(other), history = setOf(other), variant = null, versionCode = 39), installed, "4.1.4"))
     }
 
+    @Test fun theReleaseKeyPassesEvenWhenTheInstalledSignersAreUnreadable() {
+        assertNull(judgeApk(good.copy(signers = setOf(RELEASE_SIGNER), history = setOf(RELEASE_SIGNER)), installed.copy(signers = emptySet()), "4.1.4"))
+        assertNull(judgeApk(good.copy(signers = setOf(RELEASE_SIGNER)), installed.copy(signers = setOf(other)), "4.1.4"))
+    }
+
     @Test fun aRotatedKeyThatProvesTheInstalledKeyPasses() {
         assertTrue(signersMatch(setOf(key), setOf(other), setOf(key, other)))
         assertFalse(signersMatch(setOf(key), setOf(other), setOf(other)))
@@ -58,7 +63,7 @@ class UpdateVerifyTest {
         assertTrue(updatesInApp("com.android.packageinstaller", setOf(RELEASE_SIGNER), emptySet(), release))
         assertTrue(updatesInApp("org.fdroid.fdroid", setOf(RELEASE_SIGNER), emptySet(), release))
         assertFalse(updatesInApp(null, setOf(other), emptySet(), release))
-        assertFalse(updatesInApp(null, emptySet(), emptySet(), release))
+        assertTrue(updatesInApp(null, emptySet(), emptySet(), release))
         assertFalse(updatesInApp(null, setOf(RELEASE_SIGNER, other), emptySet(), release))
         assertTrue(updatesInApp(null, setOf(other), setOf(RELEASE_SIGNER, other), release))
         assertFalse(updatesInApp("com.android.vending", setOf(RELEASE_SIGNER), emptySet(), release))

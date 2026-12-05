@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.24.7] - 2026-12-06
+
+### Performance
+
+- Publish the effects catalog as soon as it is parsed and compile the current scene's effects on demand, so projects open without waiting for the full ~1,400-effect library to compile. The rest keeps compiling in the background; exports, stills and preview captures load only the effects they use.
+
+### Updater
+
+- Accept an update signed with the release key on its own merit, so devices that misreport the installed signers no longer block genuine updates with a false different-key report. Android still enforces signature continuity at install time.
+- Normalize signer fingerprints and accept key rotation in either direction.
+- Log the installed and update signers when an update is refused for signing.
+
 ## [5.24.6] - 2026-12-06
 
 ### Effects library

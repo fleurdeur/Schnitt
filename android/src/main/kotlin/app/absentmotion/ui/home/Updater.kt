@@ -348,6 +348,13 @@ internal object Updater {
             judgeApk(apkFacts(app, file), installed, release.version)
         }
         if (problem != null) {
+            if (problem == UpdateFailure.Signature) {
+                runCatching {
+                    val facts = apkFacts(app, file)
+                    Log.i("AMUpdate", "signature refused: installed=" + installedApp(app, Updates.installed(app))?.signers?.map { it.take(8) } +
+                        " apk=" + facts?.signers?.map { it.take(8) } + " apkHistory=" + facts?.history?.map { it.take(8) })
+                }
+            }
             withContext(Dispatchers.IO) { files(app).clear() }
             on(UpdateEvent.Fail(problem))
             return

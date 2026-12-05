@@ -28,10 +28,15 @@ internal fun signersMatch(installed: Set<String>, current: Set<String>, history:
 internal fun judgeApk(apk: ApkFacts?, installed: InstalledApp, version: String): UpdateFailure? {
     apk ?: return UpdateFailure.WrongApp
     if (apk.packageName != installed.packageName) return UpdateFailure.WrongApp
-    val signerOk = signersMatch(installed.signers, apk.signers, apk.history, installed.history) ||
-        // The installed signers could not be read (some devices return none for the
-        // running app); the platform installer still enforces signature continuity.
-        (installed.signers.isEmpty() && apk.signers == setOf(RELEASE_SIGNER))
+    fun norm(values: Set<String>) = values.mapTo(HashSet()) { it.lowercase(java.util.Locale.ROOT).replace(":", "") }
+    val apkSigners = norm(apk.signers)
+    val apkHistory = norm(apk.history)
+    val signerOk = signersMatch(norm(installed.signers), apkSigners, apkHistory, norm(installed.history)) ||
+        // Signed by the published release key itself. Only its holder can produce
+        // such an APK, and the platform installer still enforces that it matches
+        // the installed app, so a device that misreports the installed signers
+        // must not block a genuine release update.
+        RELEASE_SIGNER in apkSigners || RELEASE_SIGNER in apkHistory
     if (!signerOk) return UpdateFailure.Signature
     if (apk.variant != installed.variant) return UpdateFailure.WrongApp
     if (apk.versionName != version || apk.versionCode <= installed.versionCode || isNewer(version, installed.versionName) != true) return UpdateFailure.NotNewer
@@ -77,17 +82,19 @@ private fun legacySignatures(info: PackageInfo): List<Signature> = info.signatur
 
 private fun fingerprint(signature: Signature): String = hex(MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())).lowercase(java.util.Locale.ROOT).replace(":", "")
 
+@Suppress("DEPRECATION")
 private fun packageInfo(manager: PackageManager, name: String): PackageInfo =
-    if (Build.VERSION.SDK_INT >= 33) manager.getPackageInfo(name, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+    if (Build.VERSION.SDK_INT >= 33) manager.getPackageInfo(name, PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES).toLong()))
     else legacyPackageInfo(manager, name)
 
 @Suppress("DEPRECATION")
 private fun legacyPackageInfo(manager: PackageManager, name: String): PackageInfo =
     manager.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
 
+@Suppress("DEPRECATION")
 private fun archiveInfo(manager: PackageManager, path: String): PackageInfo? =
     if (Build.VERSION.SDK_INT >= 33) {
-        manager.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_META_DATA).toLong()))
+        manager.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES or PackageManager.GET_META_DATA).toLong()))
     } else legacyArchiveInfo(manager, path)
 
 @Suppress("DEPRECATION")

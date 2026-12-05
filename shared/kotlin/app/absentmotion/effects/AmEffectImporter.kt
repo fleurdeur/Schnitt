@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
  */
 object AmEffectImporter {
     private const val FOLDER = "am-effects"
+    private val NonAlphanumeric = Regex("[^a-z0-9]+")
     private val AutoEffects = setOf("oscillate", "oscillate2", "oscillate3", "spin", "pulsate", "pulsate2",
         "swing", "swing2", "jitter", "randomdisplace", "shake", "shake2", "scaleassist")
     private val OpacityEffects = setOf("fade", "blink", "blink2", "flicker", "flicker2", "pulse-opacity", "pulse_opacity2")
@@ -119,7 +120,7 @@ object AmEffectImporter {
             !it.key.startsWith("am-") && !it.external && effectName(it.name) == effectName(def.name)
         }
 
-    internal fun effectName(value: String) = value.lowercase().replace(Regex("[^a-z0-9]+"), "")
+    internal fun effectName(value: String) = value.lowercase().replace(NonAlphanumeric, "")
 
     private fun EffectDefinition.withImages(context: Context): EffectDefinition {
         if (resourcePaths.isEmpty() || images.isNotEmpty()) return this

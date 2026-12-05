@@ -46,6 +46,9 @@ internal fun updatesInApp(installer: String?, signers: Set<String>, history: Set
     fun norm(values: Set<String>) = values.mapTo(HashSet()) { it.lowercase(Locale.ROOT).replace(":", "") }
     val trustedSet = norm(trusted)
     val current = norm(signers)
+    // Some devices report no signer for the running app; let the release-signer
+    // check and the platform installer decide instead of forcing a browser download.
+    if (current.isEmpty()) return true
     return current.size == 1 && (current.first() in trustedSet || norm(history).any { it in trustedSet })
 }
 
