@@ -2952,7 +2952,7 @@
     <string name="effect_remap_applied">Effects updated</string>
     <string name="settings_telegram">Telegram community</string>
     <string name="settings_telegram_failed">No app can open Telegram</string>
-    <string name="added_effect_category">More Effects</string>
+    <string name="added_effect_category">Imported</string>
     <string name="added_effect_card">+ Add effect</string>
     <string name="added_effect_empty_title">Add effects made by others</string>
     <string name="added_effect_empty_body">Open an effect file (.abmfx or .json) that someone shared. It shows up here and works like any other effect.</string>

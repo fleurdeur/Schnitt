@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 
-val EffectCategories: List<Pair<String, String>> = EffectCatalog.Categories.toList() + (if (app.absentmotion.platform.PlatformFeatures.ai) listOf("ai" to "AI") else emptyList())
+val EffectCategories: List<Pair<String, String>> = EffectCatalog.Categories.toList() + (if (app.absentmotion.platform.PlatformFeatures.ai) listOf("ai" to "AI") else emptyList()) + listOf("external" to "External")
 
 data class EffectCatalog(
     val definitions: List<EffectDefinition> = emptyList(),
@@ -115,11 +115,23 @@ internal fun isShownInCategory(effect: EffectDefinition) = effect.category != nu
             "procedural" to "Procedural", "3d" to "3D", "move" to "Move/Transform", "repeat" to "Repeat", "key" to "Matte/Mask/Key",
             "opacity" to "Opacity/Visibility", "text" to "Text", "other" to "Other")
 
+        private val baseLock = Any()
+        @Volatile private var baseCache: Pair<String, EffectCatalog>? = null
+
         fun read(context: Context): EffectCatalog {
             val tag = currentLanguage(context).tag
             app.absentmotion.i18n.LanguagePacks.prepare(context, tag)
-            return parse(tag) { app.absentmotion.i18n.LanguagePacks.open(context, tag, "effects/$it") }
-                .let { if (it.message != null) it.copy(message = context.getString(R.string.effects_not_loaded)) else it }
+            val application = context.applicationContext
+            // The shipped pack is immutable, so keep one parsed base catalog
+            // and only append the dynamic custom/plugin/extension entries.
+            val base = synchronized(baseLock) {
+                baseCache?.takeIf { it.first == tag }?.second ?: TrueEffectLibrary.append(application, parse(tag) {
+                    app.absentmotion.i18n.LanguagePacks.open(application, tag, "effects/$it")
+                }).also { baseCache = tag to it }
+            }
+            return base
+                .let { if (it.message != null) it.copy(message = context.getString(R.string.effects_not_loaded)) else app.absentmotion.plugins.FfxPreset.append(context, app.absentmotion.plugins.PluginEffectImporter.append(context, AmEffectImporter.append(context, AexImporter.append(context, it)))) }
+                .let { catalog -> app.absentmotion.extensions.ExtensionRuntime.effects().takeIf { it.isNotEmpty() }?.let { catalog.copy(definitions = catalog.definitions + it) } ?: catalog }
                 .withAdded(AddedEffectStore(context))
         }
 

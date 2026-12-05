@@ -16,6 +16,13 @@ internal object TrueEffectLibrary {
         val extra = List(keys.length()) { keys.getString(it) }.mapNotNull { key ->
             runCatching {
                 val json = JSONObject(assets.open("true-effects/$key.json").bufferedReader().use { it.readText() })
+                // The True pack still uses the retired category names; map them onto
+                // the current ones so its effects pass the strict catalog schema.
+                when (json.optString("category")) {
+                    "stylize" -> json.put("category", "drawing")
+                    "noise" -> json.put("category", "procedural")
+                    "beat" -> json.put("category", "move")
+                }
                 EffectDefinition.parse(json).copy(alsoIn = listOf("external"))
             }.getOrNull()
         }

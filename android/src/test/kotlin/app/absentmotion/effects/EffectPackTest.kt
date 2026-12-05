@@ -158,10 +158,10 @@ class EffectPackTest {
         val appLine = appVersion.split('.').take(2).map { it.toInt() }
         val packLine = releases.last().split('.').take(2).map { it.toInt() }
         assertTrue("app version $appVersion is behind effect pack ${releases.last()}", appLine[0] > packLine[0] || (appLine[0] == packLine[0] && appLine[1] >= packLine[1]))
-        assertEquals(EffectCatalog.Categories.keys.toList() + "new" + "ai", catalog.categories.map { it.first })
+        assertEquals(EffectCatalog.Categories.keys.toList() + "new" + "ai" + "external", catalog.categories.map { it.first })
         val old = EffectCatalog(catalog.definitions.map { d -> d.copy(since = null, shortcuts = d.shortcuts.map { it.copy(since = null) }) }, disableNewEffects = true)
         assertTrue(old.listed("new").isEmpty())
-        assertEquals(EffectCatalog.Categories.keys.toList() + "ai", old.categories.map { it.first })
+        assertEquals(EffectCatalog.Categories.keys.toList() + "ai" + "external", old.categories.map { it.first })
     }
 
     @Test fun thumbnailsStaySmallAndMovingEffectsAnimate() {

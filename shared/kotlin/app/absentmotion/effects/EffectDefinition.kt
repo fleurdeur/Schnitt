@@ -138,6 +138,11 @@ data class EffectDefinition(
 ) {
     val available: Boolean get() = status == "ok"
     val external: Boolean get() = id.startsWith("com.alightcreative.")
+    val origin: String get() = when {
+        id.startsWith("com.alightcreative.") -> "Alight Motion"
+        id.startsWith("absent.") -> "Schnitt"
+        else -> "Imported"
+    }
     val isAdded: Boolean get() = id.startsWith(AddedEffectPrefix)
     val thumbnail: String get() = if (isAdded) addedPicture ?: "added/$key.webp" else "thumb/${shortcut ?: key}.webp"
     val hero: String get() = if (isAdded) addedHero ?: thumbnail else "thumb/${shortcut ?: key}.hero.avif"

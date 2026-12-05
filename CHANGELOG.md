@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.24.6] - 2026-12-06
+
+### Effects library
+
+- Restore the External tab with the Alight XML library, the True effects pack, AEX effects, plug-in effects, FFX presets and extension effects, with their shaders, properties and keyframes.
+- Restore the Imported tab for added effect packs, grouped by creator.
+- Restore the Import effect button (.aex, .xml and .zip) in the effects library header.
+- Show each effect's origin (Schnitt, Alight Motion or Imported) on its tile and detail page.
+- Map the True pack's retired category names onto the current categories so its effects load.
+
+### Fixes
+
+- Fix the stack-overflow crash when opening a project.
+- Harden the updater signing check and add ARM64/ARMv7/Universal choices to the update dialog.
+
 ## [5.24.5] - 2026-12-06
 
 ### Fixes

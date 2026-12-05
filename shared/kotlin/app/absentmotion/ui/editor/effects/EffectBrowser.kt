@@ -7,6 +7,8 @@ import app.absentmotion.platform.asImageBitmap
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.editor.addEffectToChosen
 import app.absentmotion.platform.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -181,6 +183,22 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember(state, context, scope) { AiTools(context.applicationContext, state, scope) }
+    val aexPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val imported = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val name = uri.lastPathSegment.orEmpty()
+                if (name.endsWith(".xml", true) || name.endsWith(".zip", true)) app.absentmotion.effects.AmEffectImporter.import(context, uri)
+                else app.absentmotion.effects.AexImporter.import(context, uri)
+            }
+            state.engine.relabelEffects(context)
+            app.absentmotion.platform.Toast.makeText(
+                context,
+                context.getString(if (imported != null) R.string.effects_imported else R.string.effects_import_failed),
+                app.absentmotion.platform.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
     val history = remember { context.getSharedPreferences("effects", 0) }
     var recent by remember { mutableStateOf(history.getString("recent", "")!!.split('|').filter { it.isNotEmpty() }) }
     var favourites by remember { mutableStateOf(history.getStringSet("favourites", emptySet())!!.toSet()) }
@@ -404,6 +422,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
             else Text(heading, Modifier.weight(1f), color = Am.OnDark, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 1)
             if (audio) Spacer(Modifier.size(44.dp))
             else BrowserButton(EffectIcons.Search, stringResource(R.string.home_search), { state.effectDetail = null; detail = null; searching = true })
+            BrowserButton(app.absentmotion.ui.home.HomeIcons.Upload, stringResource(R.string.effects_import), { aexPicker.launch(arrayOf("*/*")) })
         }
         val detailPane: @Composable () -> Unit = {
         androidx.compose.animation.AnimatedVisibility(
@@ -762,6 +781,8 @@ private fun EffectTile(catalog: EffectCatalog, effect: EffectDefinition, width: 
         }
         Text(preset?.name ?: effect.name, Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else if (recommended || width > 100) 10.sp else 8.sp,
             lineHeight = if (deskLayout) 14.sp else if (recommended) 12.sp else 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(effect.origin, Modifier.fillMaxWidth().padding(top = 1.dp), color = if (effect.external) Color(0xFF8FD8FF) else Am.Accent.copy(alpha = 0.85f),
+            fontSize = if (deskLayout) 9.sp else 6.5.sp, lineHeight = if (deskLayout) 10.sp else 7.sp, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 
@@ -902,6 +923,8 @@ private fun EffectHero(catalog: EffectCatalog, effect: EffectDefinition) {
             Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 0.8f to BrowserBg.copy(alpha = 0.72f), 1f to BrowserBg)))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
                 Text(effect.name, color = Am.OnDark, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(effect.origin, Modifier.padding(top = 2.dp).clip(RoundedCornerShape(3.dp)).background(if (effect.external) Color(0xFF155A7A) else Am.Accent.copy(alpha = 0.8f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp), color = if (effect.external) Color(0xFFC8F1FF) else Am.OnAccent, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 Text(effect.description, Modifier.padding(top = 4.dp), color = Am.OnDark, fontSize = 15.sp)
             }
         }
