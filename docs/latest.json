@@ -1,48 +1,48 @@
 {
-  "tag": "v5.24.9",
-  "name": "Schnitt 5.24.9",
-  "published": "2026-12-05T22:29:30Z",
-  "notes": "# What's new in 5.24.9\n\nProjects now open and close fast — the editor no longer waits for the whole effects library.\n\n## Speed\n\n- Opening a project no longer waits for all ~3,800 effects to be parsed and compiled. The editor opens with the core effects, your current project's effects load on demand, and the full library (True pack, Alight and Nova effects, plugins) finishes loading in the background.\n- The parsed library is cached on disk between launches, and a cold first parse now runs in parallel, so later opens skip most of that work entirely.\n- The engine starts while your project loads instead of before it, media checks run in parallel, unchanged projects skip their snapshot re-hash, and leaving a project no longer does audio teardown on the main thread.\n\n## Effects library\n\n- 171 bundled effects that silently failed to load are fixed: final-stage shaders, blur helper stages and choice defaults from other editors' packs are now understood, so those effects appear and render instead of vanishing.\n\n## Everything else\n\nAll 5.24.8 features remain: custom Community tools, brush imports, audio effect keyframes, the full effects library, the fixed Community shelf, and updates from any previous version.\n",
+  "tag": "v5.24.10",
+  "name": "Schnitt 5.24.10",
+  "published": "2026-12-05T23:57:44Z",
+  "notes": "# What's new in 5.24.10\n\nProjects open and close in about a second now — measured on a low-end phone: the editor is there in ~1s instead of ~48s.\n\n## Speed\n\n- Opening a project no longer waits for the engine's GPU proof, effect migration, or the missing-packs check. The editor opens as soon as the scene file loads; migration (adopted only if you have not edited yet) and the packs prompt finish in the background.\n- The background pass that compiled all ~3,800 effect shaders at startup is gone. Effects now compile the moment your scene or a tap uses them, and broken shaders are marked in the library when first tried.\n- The Alight pack filter no longer compares every effect name against the whole catalog, and media relink checks run in parallel.\n\n## Everything else\n\nAll 5.24.9 features remain: staged catalog loading with disk cache, parallel cold parse, snapshot manifest skip, and fast open/exit on both small and large projects.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 138247780,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-arm64-v8a.apk"
+      "size": 138251841,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 133686403,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-armeabi-v7a.apk"
+      "size": 133690464,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 121799552,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-compatible-arm64-v8a.apk"
+      "size": 121800805,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 117203951,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-compatible-armeabi-v7a.apk"
+      "size": 117205204,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 156600978,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/app-universal.apk"
+      "size": 156605039,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.24.9-compatible-32bit.apk",
-      "size": 117203951,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-compatible-32bit.apk"
+      "name": "Schnitt-5.24.10-compatible-32bit.apk",
+      "size": 117205204,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/Schnitt-5.24.10-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.24.9-compatible.apk",
-      "size": 121799552,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-compatible.apk"
+      "name": "Schnitt-5.24.10-compatible.apk",
+      "size": 121800805,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/Schnitt-5.24.10-compatible.apk"
     },
     {
-      "name": "Schnitt-5.24.9-foss.apk",
-      "size": 156600978,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.9/Schnitt-5.24.9-foss.apk"
+      "name": "Schnitt-5.24.10-foss.apk",
+      "size": 156605039,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.24.10/Schnitt-5.24.10-foss.apk"
     }
   ]
 }
