@@ -65,7 +65,7 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
     }
 
     companion object {
-        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "https://t.me/schnitts", "https://forms.gle/6bY8KBPMKc2iUypV6", BuiltInFeature)
+        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "https://t.me/schnitts", "https://forms.gle/6bY8KBPMKc2iUypV6", "$HOME_PAGE/issues/new/choose")
         private const val PREFS = "report_links"
         @Volatile private var fetched: ReportLinks? = null
 
@@ -75,7 +75,7 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
             return BuiltIn.copy(
                 chat = prefs.getString("chat", null)?.takeIf(::isChatLink) ?: BuiltIn.chat,
                 form = prefs.getString("form", null)?.takeIf(::isFormLink) ?: BuiltIn.form,
-                feature = prefs.getString("feature", null)?.takeIf(::isFormLink) ?: BuiltIn.feature,
+                feature = BuiltIn.feature,
             )
         }
 
@@ -144,7 +144,7 @@ internal fun parseReportLinks(readme: String, fallback: ReportLinks = ReportLink
     val chat = ChatLink.find(readme)?.value
     val form = readme.lineSequence().filter { BugLine.containsMatchIn(it) && !it.contains("feature", ignoreCase = true) }.firstNotNullOfOrNull { FormLink.find(it)?.value }
     val feature = readme.lineSequence().filter { FeatureLine.containsMatchIn(it) && !BugLine.containsMatchIn(it) }.firstNotNullOfOrNull { FormLink.find(it)?.value }
-    return fallback.copy(chat = chat ?: fallback.chat, form = form ?: fallback.form, feature = feature ?: fallback.feature)
+    return fallback.copy(chat = chat ?: fallback.chat, form = form ?: fallback.form)
 }
 
 private val MailAddress = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")

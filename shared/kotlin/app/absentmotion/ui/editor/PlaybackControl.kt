@@ -1,15 +1,29 @@
 package app.absentmotion.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +40,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.editor.EditorState
+import app.absentmotion.editor.PreviewCache
+import app.absentmotion.editor.isPlainGroup
+import app.absentmotion.library.PreviewQuality
 import app.absentmotion.ui.theme.Am
 
 @Composable
 internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, desktop: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val settings = state.settings
+    val context = LocalContext.current
+    val scope = LocalEditorScope.current
     val active = state.playing || state.countInRemaining > 0
     val secondary = if (desktop) Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
@@ -53,6 +72,15 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
         if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
         val colors = MenuDefaults.itemColors(textColor = Am.OnDark)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Am.Field) {
+            PrerenderSection(state, context, close = { open = false }) { grouped ->
+                state.playing = false
+                if (grouped && !state.inGroup) {
+                    val id = state.selectedId
+                    if (id != null && state.scene.layer(id)?.isPlainGroup == true) state.enterGroup(id)
+                }
+                PreviewCache.render(state, context, scope)
+                open = false
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = Am.OnDarkDim, fontSize = 12.sp) }, onClick = {}, enabled = false)
             listOf(0 to R.string.play_count_off, 1 to R.string.play_count_one, 2 to R.string.play_count_two, 3 to R.string.play_count_three).forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.countIn == value) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.countIn = value; open = false })
@@ -65,4 +93,65 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             if (desktop && app.absentmotion.ui.adaptive.deskLayout) ShortcutItems(app.absentmotion.desk.Shortcut.PlayPause, divider = true) { open = false }
         }
     }
+}
+
+@Composable
+private fun PrerenderSection(state: EditorState, context: android.content.Context, close: () -> Unit, render: (Boolean) -> Unit) {
+    val grouped = state.inGroup || state.selected?.isPlainGroup == true
+    val rendering = PreviewCache.phase == PreviewCache.Phase.Rendering
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.prerender_hold_title), Modifier.weight(1f), color = Am.OnDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.action_close), Modifier.clickable(onClick = close).padding(horizontal = 6.dp, vertical = 2.dp), color = Am.OnDarkDim, fontSize = 11.sp)
+    }
+    Text(
+        stringResource(if (grouped) R.string.prerender_hold_grouped_hint else R.string.prerender_hold_active),
+        Modifier.padding(horizontal = 12.dp), color = Am.OnDarkDim, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2,
+    )
+    Spacer(Modifier.height(7.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PreviewQuality.entries.forEach { quality ->
+            val active = state.settings.previewQuality == quality
+            Box(
+                Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (active) Am.Accent else Am.Well)
+                    .clickable { state.settings.previewQuality = quality }.padding(horizontal = 2.dp),
+                Alignment.Center,
+            ) {
+                Text(
+                    stringResource(quality.label), color = if (active) Am.OnAccent else Am.OnDark, fontSize = 9.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                )
+            }
+        }
+        val adaptive = state.settings.adaptivePreview
+        Box(
+            Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (adaptive) Am.Accent else Am.Well)
+                .clickable { state.settings.adaptivePreview = !adaptive }.padding(horizontal = 8.dp),
+            Alignment.Center,
+        ) { Text("Adaptive", color = if (adaptive) Am.OnAccent else Am.OnDark, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+        val loop = state.settings.loopingPlay
+        Box(
+            Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (loop) Am.Accent else Am.Well)
+                .clickable { state.settings.loopingPlay = !loop }.padding(horizontal = 8.dp),
+            Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(ChromeIcons.PlayRepeat, null, Modifier.size(13.dp), tint = if (loop) Am.OnAccent else Am.OnDark)
+                Spacer(Modifier.width(3.dp))
+                Text(stringResource(R.string.element_retime_loop), color = if (loop) Am.OnAccent else Am.OnDark, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    Spacer(Modifier.height(7.dp))
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent)
+            .clickable { if (rendering) PreviewCache.cancel() else render(grouped) },
+        Alignment.Center,
+    ) {
+        Text(
+            if (rendering) "${(PreviewCache.progress * 100).toInt()}% - ${context.getString(R.string.preview_cache_cancel_render)}"
+            else if (grouped) stringResource(R.string.prerender_hold_grouped) else stringResource(R.string.prerender),
+            color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+    }
+    Spacer(Modifier.height(6.dp))
 }

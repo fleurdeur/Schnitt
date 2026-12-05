@@ -249,6 +249,10 @@ import app.absentmotion.export.suggestionLabel
 import app.absentmotion.export.ExportClock
 import app.absentmotion.export.timeLabel
 import app.absentmotion.export.videoBitrate
+import app.absentmotion.export.videoBitsPerPixel
+import app.absentmotion.export.RateMode
+import app.absentmotion.export.MaxBitrateMbps
+import app.absentmotion.export.MaxBitsPerPixel
 import app.absentmotion.export.withContainer
 import app.absentmotion.platform.rememberStorageAccess
 import app.absentmotion.model.Scene
@@ -1216,11 +1220,35 @@ private fun VideoFields(
                 ?.takeIf { it.video && it.durationUs > 0 }?.let { app.absentmotion.tools.sourceVideoBitrate(it) }?.takeIf { it < Int.MAX_VALUE }
         }
     }
-    Field(stringResource(R.string.export_quality), "%.1f Mbps".format(Locale.ROOT, videoBitrate(w, h, s, report?.bitrates(s, w, h)) / 1e6)) {
+    Field(stringResource(R.string.export_rate_mode)) {
+        Segments(RateMode.entries.map { Choice(it) }, s.rateMode, { stringResource(it.label) }, onReason) { onChange(s.copy(rateMode = it, bitrate = 0)) }
+    }
+    val mbps = videoBitrate(w, h, s) / 1e6
+    val bpp = videoBitsPerPixel(w, h, s)
+    Field(stringResource(R.string.export_rate_value), "%.1f Mbps \u00b7 %.3f bpp".format(Locale.ROOT, mbps, bpp)) {
         if (sole != null) Segments(listOf(Choice(false), Choice(true, if (source == null) txt(R.string.compress_unreadable) else null)), s.bitrate > 0,
             { stringResource(if (it) R.string.export_same_as_source else R.string.compress_level_custom) }, onReason) { same -> onChange(s.copy(bitrate = if (same) source ?: 0 else 0)) }
-        ExportSlider(s.quality) { onChange(s.copy(quality = it, bitrate = 0)) }
-        Ends(stringResource(R.string.export_quality_low), stringResource(R.string.export_quality_high))
+        when (s.rateMode) {
+            RateMode.Quality -> {
+                ExportSlider(s.quality) { onChange(s.copy(quality = it, bitrate = 0)) }
+                Ends(stringResource(R.string.export_quality_low), stringResource(R.string.export_quality_high))
+            }
+            RateMode.Pixels -> {
+                val span = MaxBitsPerPixel - 0.01f
+                ExportSlider(((s.bitsPerPixel - 0.01f) / span).coerceIn(0f, 1f)) {
+                    onChange(s.copy(bitsPerPixel = 0.01f + it * span, bitrate = 0))
+                }
+                Ends("0.010", "%.3f".format(Locale.ROOT, MaxBitsPerPixel))
+            }
+            RateMode.Bitrate -> {
+                val span = (MaxBitrateMbps - 1).toFloat()
+                ExportSlider(((s.bitrateMbps - 1) / span).coerceIn(0f, 1f)) {
+                    onChange(s.copy(bitrateMbps = 1 + (it * span).roundToInt(), bitrate = 0))
+                }
+                Ends("1 Mbps", "$MaxBitrateMbps Mbps")
+            }
+        }
+        Hint(stringResource(R.string.export_rate_hint))
     }
     Field(stringResource(R.string.export_kind_audio)) { audio() }
 }

@@ -186,7 +186,7 @@ private fun EffectRow(state: EditorState, layer: Layer, instance: XmlNode, defin
 }
 
 private val MovesTheLayer = setOf("autoshake", "echo", "facetrack", "movealongpath", "offset", "oscillate", "parenthelper", "pulseopacity", "pulsesize",
-    "randomdisplace", "randomjitter", "rastertransform", "scaleassist", "shutterblur", "spin", "stabilizer", "stretchaxis", "swing", "timequant")
+    "randomdisplace", "randomjitter", "rastertransform", "scaleassist", "shutterblur", "spin", "stabilizer", "stretchaxis", "swing", "timequant", "eyeblink", "hairflow")
 
 private val EffectParam.tall: Boolean get() = kind == "float" || kind == "angle" || kind == "point"
 

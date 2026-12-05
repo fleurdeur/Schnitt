@@ -15,6 +15,7 @@ val EffectCategories: List<Pair<String, String>> = EffectCatalog.Categories.toLi
 data class EffectCatalog(
     val definitions: List<EffectDefinition> = emptyList(),
     val message: String? = null,
+val disableNewEffects: Boolean = false,
     private val open: ((String) -> InputStream)? = null,
     val newest: Set<String> = emptySet(),
     val categoryNames: Map<String, String> = emptyMap(),
@@ -24,7 +25,7 @@ data class EffectCatalog(
 ) {
     fun find(id: String): EffectDefinition? = definitions.firstOrNull { it.id == id }
 
-    fun isNew(effect: EffectDefinition): Boolean = effect.since in newest
+    fun isNew(effect: EffectDefinition): Boolean = effect.since in newest || (!disableNewEffects && effect.key in NewSchnittEffects)
 
     private val tiles: List<EffectDefinition> get() = definitions + definitions.flatMap { it.shortcutTiles() }
 
@@ -37,7 +38,9 @@ data class EffectCatalog(
         }
     }
 
-    internal fun isShownInCategory(effect: EffectDefinition) = effect.category != null && effect.id in shownAddedEffects
+    internal val NewSchnittEffects = setOf("perfectscreen", "headbop", "innershadow")
+
+internal fun isShownInCategory(effect: EffectDefinition) = effect.category != null && effect.id in shownAddedEffects
 
     internal fun placeAddedEffect(store: AddedEffectStore, id: String, show: Boolean): EffectCatalog {
         if (show && find(id)?.let { it.isAdded && it.category in Categories } != true) return this

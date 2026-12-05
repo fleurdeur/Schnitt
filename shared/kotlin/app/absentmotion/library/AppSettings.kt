@@ -20,6 +20,7 @@ class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
+    private var adaptivePreviewState by mutableStateOf(prefs.getBoolean("adaptivePreview", true))
     private var previewQualityState by mutableStateOf(PreviewQuality.chosen(prefs.getString("previewQuality", null), prefs.getBoolean("lowQualityPreview", false)))
     private var defaultLayerDurationState by mutableIntStateOf(prefs.getInt("defaultLayerDuration", 2))
     private var sortByState by mutableStateOf(prefs.getString("sortBy", "date")!!)
@@ -124,6 +125,10 @@ class AppSettings(private val context: Context) {
         }
 
     val quickerWhileMoving: Boolean get() = previewQualityState == null && lighterPreview
+
+    var adaptivePreview: Boolean
+        get() = adaptivePreviewState
+        set(value) { adaptivePreviewState = value; prefs.edit().putBoolean("adaptivePreview", value).apply() }
 
     var previewQuality: PreviewQuality
         get() = previewQualityState ?: if (lighterPreview) PreviewQuality.Half else PreviewQuality.Full

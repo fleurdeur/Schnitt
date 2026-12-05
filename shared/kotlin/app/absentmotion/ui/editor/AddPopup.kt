@@ -50,6 +50,8 @@ import app.absentmotion.ui.home.rememberFileBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import app.absentmotion.plugins.PluginStore
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
@@ -113,7 +115,7 @@ private class Tab(@StringRes val label: Int, val icon: ImageVector)
 private val Tabs = listOf(
     Tab(R.string.add_tab_shape, ChromeIcons.ShapeTab), Tab(R.string.add_tab_media, ChromeIcons.MediaTab), Tab(R.string.add_tab_audio, ChromeIcons.AudioTab),
     Tab(R.string.add_tab_object_asset, ChromeIcons.ObjectTab), Tab(R.string.add_tab_template, ChromeIcons.TemplateTab),
-    Tab(R.string.add_tab_tools, app.absentmotion.ui.home.HomeIcons.ToolsTab),
+    Tab(R.string.add_tab_tools, app.absentmotion.ui.home.HomeIcons.ToolsTab), Tab(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins),
 )
 
 @Composable
@@ -136,7 +138,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                 Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Column(Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight), Arrangement.SpaceBetween) {
                         Column(Modifier.padding(top = 4.dp)) {
-                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(58.dp)) { selectedTab = i } }
+                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(52.dp)) { selectedTab = i } }
                         }
                         QuickBar(state, Modifier.fillMaxWidth(), close = false)
                     }
@@ -147,8 +149,8 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp)) {
-                val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
+                val tabWidth = minOf(60.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 val startFade by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.fast(), label = "tabStart")
                 val endFade by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.fast(), label = "tabEnd")
@@ -171,7 +173,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
             Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
         }
-        QuickBar(state, Modifier.width(64.dp).fillMaxHeight())
+        QuickBar(state, Modifier.width(60.dp).fillMaxHeight())
     }
 }
 
@@ -180,7 +182,7 @@ internal val LocalSideLibrary = androidx.compose.runtime.compositionLocalOf { fa
 
 @Composable
 private fun TabPage(tab: Int, state: EditorState, library: AddLibrary) {
-    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ToolsPage(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
+    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ToolsPage(state, Modifier.fillMaxSize()); 6 -> PluginsPage(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
 }
 
 @Composable
@@ -240,6 +242,17 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
     val importLink = app.absentmotion.ui.home.LocalImportLink.current
     val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null)
     LazyHorizontalGrid(AtLeastTwo(96.dp), modifier.clipToBounds()) {
+        item(key = "mcp") {
+            val press = remember { MutableInteractionSource() }
+            Column(
+                Modifier.size(80.dp, 96.dp).tutorialGuard().pressScale(press, TilePress)
+                    .clickable(press, LocalIndication.current) { state.addOpen = false; state.mcpOpen = true },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(PanelIcons.Bot, null, Modifier.size(28.dp), tint = if (state.settings.mcpEnabled) Am.Accent else Am.OnDark)
+                Text("AI agent", Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.Accent, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 2)
+            }
+        }
         items(tools, key = { it }) { id ->
             val tool = app.absentmotion.ui.home.toolInfo(id)
             val press = remember { MutableInteractionSource() }
@@ -334,5 +347,35 @@ internal class AtLeastTwo(private val cell: Dp) : GridCells {
         val count = maxOf(2, (availableSize + spacing) / (cell.roundToPx() + spacing).coerceAtLeast(1))
         val total = availableSize - spacing * (count - 1)
         return List(count) { total / count + if (it < total % count) 1 else 0 }
+    }
+}
+
+@Composable
+private fun PluginsPage(state: EditorState, modifier: Modifier) {
+    val context = LocalContext.current
+    var plugins by remember { mutableStateOf(PluginStore(context).list()) }
+    LaunchedEffect(state.pluginOpen) { if (!state.pluginOpen) plugins = PluginStore(context).list() }
+    Column(modifier.padding(10.dp)) {
+        if (plugins.isEmpty()) {
+            Text(stringResource(R.string.plugins_empty), color = Am.OnDarkDim, fontSize = 12.sp, lineHeight = 16.sp)
+        } else LazyHorizontalGrid(AtLeastTwo(100.dp), Modifier.fillMaxWidth().height(96.dp)) {
+            items(plugins, key = { it.id }) { plugin ->
+                val press = remember { MutableInteractionSource() }
+                Column(
+                    Modifier.size(92.dp, 92.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) {
+                        state.pluginOpen = true
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(app.absentmotion.ui.home.HomeIcons.Plugins, null, Modifier.size(24.dp), tint = if (plugin.enabled) Am.Accent else Am.OnDarkDim)
+                    Text(plugin.name, Modifier.padding(top = 5.dp, start = 3.dp, end = 3.dp), color = Am.OnDark, fontSize = 10.sp, maxLines = 2,
+                        textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent).clickable { state.pluginOpen = true },
+            Alignment.Center,
+        ) { Text(stringResource(R.string.plugins_open), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
     }
 }

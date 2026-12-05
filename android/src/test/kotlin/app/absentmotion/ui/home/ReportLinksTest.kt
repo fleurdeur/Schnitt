@@ -27,9 +27,9 @@ class ReportLinksTest {
     @Test
     fun readsFeatureFormAndNamesEveryLink() {
         val links = parseReportLinks(readme)
-        assertEquals("https://forms.gle/FeatureForm9", links.feature)
+        assertEquals(ReportLinks.BuiltIn.feature, links.feature)
         assertEquals("https://forms.gle/BugForm123", links.named("bug-form"))
-        assertEquals("https://forms.gle/FeatureForm9", links.named("feature-form"))
+        assertEquals(ReportLinks.BuiltIn.feature, links.named("feature-form"))
         assertEquals("https://t.me/schnitts", links.named("chat"))
         assertEquals(links.issues, links.named("github-issues"))
         assertEquals("https://example.com/a", links.named("https://example.com/a"))
@@ -42,7 +42,7 @@ class ReportLinksTest {
         val long = "https://docs.google.com/forms/d/e/1FAIpQLSf_Long-Id123/viewform"
         val links = parseReportLinks("<a href=\"$long?usp=sf_link\"><img alt=\"Report a bug\"></a>\n[Suggest a feature](https://docs.google.com/forms/d/Abc_1-2/viewform)")
         assertEquals(long, links.form)
-        assertEquals("https://docs.google.com/forms/d/Abc_1-2/viewform", links.feature)
+        assertEquals(ReportLinks.BuiltIn.feature, links.feature)
         assertTrue(isFormLink(long))
         assertFalse(isFormLink("https://docs.google.com/forms/d/e/../viewform"))
         assertFalse(isFormLink("https://docs.google.com.evil.example/forms/d/e/abc/viewform"))

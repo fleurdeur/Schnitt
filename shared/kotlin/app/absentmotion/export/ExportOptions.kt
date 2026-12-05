@@ -139,6 +139,15 @@ enum class FrameInterpolation(@StringRes val label: Int, @StringRes val help: In
     Ai(R.string.export_interpolation_ai, R.string.export_interpolation_ai_help, R.string.export_interpolation_ai_levels),
 }
 
+enum class RateMode(@StringRes val label: Int) {
+    Quality(R.string.export_rate_quality),
+    Pixels(R.string.export_rate_pixels),
+    Bitrate(R.string.export_rate_bitrate),
+}
+
+const val MaxBitrateMbps = 1000
+const val MaxBitsPerPixel = 16f
+
 enum class SmoothLevel(@StringRes val label: Int) {
     Low(R.string.export_level_low), Medium(R.string.export_level_medium), High(R.string.export_level_high)
 }
@@ -168,7 +177,7 @@ data class ExportSettings(
     val shortSide: Int,
     val fps: Int,
     val codec: Codec = Codec.H264,
-    val quality: Float = 0.5f,
+    val quality: Float = 0.72f,
     val image: ImageKind = ImageKind.Png,
     val imageQuality: Int = 95,
     val background: Int = BackgroundWhite,
@@ -179,6 +188,9 @@ data class ExportSettings(
     val interpolationLevel: SmoothLevel = SmoothLevel.Medium,
     val motionBlur: MotionBlur = MotionBlur.Off,
     val bitrate: Int = 0,
+    val rateMode: RateMode = RateMode.Quality,
+    val bitsPerPixel: Float = 0.6f,
+    val bitrateMbps: Int = 50,
 ) {
     val smoothing: Smoothing get() = Smoothing(interpolation, interpolationLevel, motionBlur)
 }
@@ -208,10 +220,20 @@ fun frameTimeMs(scene: Scene, fps: Int, index: Int): Int = if (fps == scene.fps)
 
 fun sequenceFrameName(index: Int, ext: String): String = String.format(Locale.ROOT, "frame_%05d.%s", index + 1, ext)
 
+fun videoBitsPerPixel(width: Int, height: Int, s: ExportSettings): Double = when (s.rateMode) {
+    // 0.15..16 bits per pixel on an exponential curve. The old ceiling of
+    // 1.5 bpp starved 4K/8K exports; the curve still keeps low settings
+    // compact while giving lossless-grade headroom at the top.
+    RateMode.Quality -> (0.03 * 10.0.pow(s.quality.coerceIn(0f, 1f).toDouble())) * s.codec.bitsVsH264
+    RateMode.Pixels -> s.bitsPerPixel.coerceIn(0.001f, 16f).toDouble()
+    RateMode.Bitrate -> s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000 / (width.toDouble() * height * s.fps.coerceAtLeast(1))
+}
+
 fun videoBitrate(width: Int, height: Int, s: ExportSettings): Int {
     if (s.bitrate > 0) return s.bitrate
-    val bitsPerPixel = 0.03 * 10.0.pow(s.quality.coerceIn(0f, 1f).toDouble()) * s.codec.bitsVsH264
-    return (width.toDouble() * height * s.fps * bitsPerPixel).coerceAtMost(Int.MAX_VALUE.toDouble()).roundToInt()
+    val rate = if (s.rateMode == RateMode.Bitrate) s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000
+        else width.toDouble() * height * s.fps * videoBitsPerPixel(width, height, s)
+    return rate.coerceIn(1.0, Int.MAX_VALUE.toDouble()).roundToInt()
 }
 
 fun soleVideo(scene: Scene): String? {

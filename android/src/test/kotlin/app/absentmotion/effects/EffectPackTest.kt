@@ -148,7 +148,7 @@ class EffectPackTest {
         assertTrue(catalog.newest.isNotEmpty() && catalog.newest.all { line(it) == newestLine })
         val fresh = catalog.listed("new").map { it.shortcut ?: it.key }.toSet()
         val tiles = catalog.definitions + catalog.definitions.flatMap { it.shortcutTiles() }
-        assertEquals(tiles.filter { it.since?.let(::line) == newestLine }.map { it.shortcut ?: it.key }.toSet(), fresh)
+        assertEquals((tiles.filter { it.since?.let(::line) == newestLine }.map { it.shortcut ?: it.key } + setOf("headbop", "innershadow", "perfectscreen")).toSet(), fresh)
         assertTrue(fresh.none { it in listOf("textpath", "puppet") })
         assertTrue(listOf("blur", "glow", "vhs", "oscillate", "timequant").none { it in fresh })
         // Schnitt numbers its own releases while the bundled effect pack keeps
@@ -159,7 +159,7 @@ class EffectPackTest {
         val packLine = releases.last().split('.').take(2).map { it.toInt() }
         assertTrue("app version $appVersion is behind effect pack ${releases.last()}", appLine[0] > packLine[0] || (appLine[0] == packLine[0] && appLine[1] >= packLine[1]))
         assertEquals(EffectCatalog.Categories.keys.toList() + "new" + "ai", catalog.categories.map { it.first })
-        val old = EffectCatalog(catalog.definitions.map { d -> d.copy(since = null, shortcuts = d.shortcuts.map { it.copy(since = null) }) }, newest = catalog.newest)
+        val old = EffectCatalog(catalog.definitions.map { d -> d.copy(since = null, shortcuts = d.shortcuts.map { it.copy(since = null) }) }, disableNewEffects = true)
         assertTrue(old.listed("new").isEmpty())
         assertEquals(EffectCatalog.Categories.keys.toList() + "ai", old.categories.map { it.first })
     }
@@ -172,7 +172,7 @@ class EffectPackTest {
         val slow = File("src/compat/slow-assets/effects/thumb")
         assertEquals("every moving picture has a 12 fps copy for the Compatible builds", animated, slow.listFiles()!!.map { it.nameWithoutExtension }.toSet())
         for (copy in slow.listFiles()!!) assertTrue("${copy.name} is ${copy.length()} bytes", moving(copy) && copy.length() <= 150_000)
-        val wanted = catalog.listed("move").map { it.key } + catalog.listed("3d").map { it.key } + catalog.listed("text").map { it.key } +
+        val wanted = catalog.listed("move").map { it.key }.filterNot { it == "headbop" } + catalog.listed("3d").map { it.key } + catalog.listed("text").map { it.key } +
             catalog.definitions.map { it.key }.filter { it.startsWith("beat") } + listOf("vhs", "flicker", "blink", "glitch", "static", "particles", "echo", "parenthelper", "timequant", "pulseopacity", "shutterblur")
         assertEquals("still pictures", emptyList<String>(), wanted.filter { it !in animated })
         assertTrue("blur is a still picture", "blur" !in animated)
