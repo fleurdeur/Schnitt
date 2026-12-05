@@ -113,11 +113,19 @@ object AmEffectImporter {
         val custom = if (files.isEmpty()) emptyList() else customCache?.takeIf { it.first == stamp }?.second ?: files.mapNotNull { f ->
             runCatching { parse(f.readText(), words) }.getOrNull()?.withImages(context)
         }.also { customCache = stamp to it }
-        val builtIn = bundled ?: runCatching {
-            context.assets.list("am-effects").orEmpty().filter { it.endsWith(".xml") }.mapNotNull { name ->
-                runCatching { context.assets.open("am-effects/$name").bufferedReader().use { parse(it.readText(), words) } }.getOrNull()
-            }.map { it.withImages(context) }
-        }.getOrDefault(emptyList()).also { bundled = it }
+        val builtIn = bundled ?: run {
+            // The bundled XMLs ship in the APK and cannot change within a version,
+            // so the parsed list is cached on disk between cold starts.
+            val cacheFile = File(context.cacheDir, "effect-cache/am-bundled-${app.absentmotion.BuildConfig.VERSION_CODE}.bin")
+            val cached = (EffectCache.read(cacheFile) as? ArrayList<*>)?.filterIsInstance<EffectDefinition>()
+            (cached?.takeIf { it.isNotEmpty() } ?: runCatching {
+                parallelEffectMap(context.assets.list("am-effects").orEmpty().filter { it.endsWith(".xml") }) { name ->
+                    runCatching { context.assets.open("am-effects/$name").bufferedReader().use { parse(it.readText(), words) } }.getOrNull()
+                }.filterNotNull().map { it.withImages(context) }
+            }.getOrDefault(emptyList()).also { parsed ->
+                if (parsed.isNotEmpty()) EffectCache.writeAsync(cacheFile, ArrayList(parsed))
+            }).also { bundled = it }
+        }
         // The bundled Alight XMLs include copies of effects that now have a
         // native implementation (Directional Blur, Motion Blur, Rays, Cube,
         // Grid, Page Curl...). Keep the built-in one: the imported copy can be

@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.24.9] - 2026-12-06
+
+### Performance
+
+- Publish the effects catalog in stages (core + added packs first, full library behind it) so projects open without waiting for thousands of bundled definitions to parse or compile; exports and stills still wait for the complete catalog.
+- Cache the parsed bundled packs on disk between cold starts and parse them in parallel on a cold cache.
+- Start the engine while the project loads; construct the engine off the main thread; skip the snapshot re-hash for unchanged projects (block-wise digest); parallelize media relink checks; release audio off the main thread on exit.
+
+### Effects library
+
+- Fix 171 bundled effects that failed to parse (blank-target final stages, nativeEffect blur stages, choice defaults given as shader values) so they appear and render.
+
 ## [5.24.8] - 2026-12-06
 
 ### Ported from AbsentMotion 5.5.0 (phone files only)

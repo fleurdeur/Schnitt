@@ -32,7 +32,7 @@ data class EffectParam(
     val header: Boolean = false,
     val slider: Pair<Float, Float>? = null,
     val drag: Float = 0f,
-) {
+) : java.io.Serializable {
     val type: String get() = when (kind) { "point" -> "vec2"; "wheel", "point3" -> "vec3"; "color" -> "color"; "switch" -> "bool"; "text" -> "string"; else -> "float" }
     val missingDefault: String get() = legacyDefault ?: default
     val rulerStep: Float get() = when {
@@ -77,11 +77,14 @@ data class EffectParam(
             val header = json.optBoolean("header") && kind == "switch" && section != null
             if (kind == "choice") {
                 val options = json.getJSONArray("options").let { a -> List(a.length()) { a.getString(it) } }
-                require(options.isNotEmpty() && (d as Number).toInt() in options.indices) { "$id: choice $d" }
                 // AMZ/Alight exports use optionValues for the real shader values; older effects use values.
+                // Their defaults are shader values (optionValues entries), not option indexes.
                 val values = (json.optJSONArray("optionValues") ?: json.optJSONArray("values"))
                     ?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty()
                 val valuesOrDefault = values.ifEmpty { options.indices.map { it.toFloat() } }
+                val defaultNumber = (d as? Number)?.toDouble()
+                require(options.isNotEmpty() && defaultNumber != null &&
+                    (defaultNumber.toInt() in options.indices || valuesOrDefault.any { kotlin.math.abs(it - defaultNumber) < 1e-6 })) { "$id: choice $d" }
                 require(valuesOrDefault.size == options.size) { "$id: choice values" }
                 return EffectParam(id, json.optString("label", id), kind, default, valuesOrDefault.min(), valuesOrDefault.max(), 1f,
                     options = options, legacyDefault = legacyDefault, showWhen = showWhen, section = section, choiceValues = valuesOrDefault)
@@ -100,14 +103,14 @@ data class EffectParam(
     }
 }
 
-data class EffectPass(val target: String, val sksl: String?, val blur: String? = null, val downsample: Int = 1, val condition: Pair<String, Float>? = null)
+data class EffectPass(val target: String, val sksl: String?, val blur: String? = null, val downsample: Int = 1, val condition: Pair<String, Float>? = null) : java.io.Serializable
 
-data class EffectShortcut(val key: String, val name: String, val description: String, val since: String? = null, val also: List<String> = emptyList())
+data class EffectShortcut(val key: String, val name: String, val description: String, val since: String? = null, val also: List<String> = emptyList()) : java.io.Serializable
 
 data class EffectPreset(
     val name: String, val values: Map<String, String>, val keys: Map<String, List<Keyframe>>,
     val slug: String = name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-'),
-)
+) : java.io.Serializable
 
 data class EffectDefinition(
     val id: String,
@@ -140,7 +143,7 @@ data class EffectDefinition(
     val condition: Pair<String, Float>? = null,
     val resourcePaths: Map<String, String> = emptyMap(),
     val applyToChildren: Boolean = false,
-) {
+) : java.io.Serializable {
     val available: Boolean get() = status == "ok"
     val external: Boolean get() = id.startsWith("com.alightcreative.")
     val origin: String get() = when {
@@ -268,6 +271,15 @@ data class EffectDefinition(
         /** Skia SkSL has no #version line; packs from other editors carry a GLSL one. */
         private fun withoutVersion(shader: String): String = shader.replaceFirst(Regex("^\\s*#version[^\\n]*\\n"), "")
 
+        /** Some packs store helper effect ids as ASCII hex instead of text. */
+        private fun decodeForeignId(raw: String): String {
+            if (raw.length < 16 || raw.length % 2 != 0 || !raw.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return raw
+            val text = runCatching {
+                ByteArray(raw.length / 2) { raw.substring(it * 2, it * 2 + 2).toInt(16).toByte() }.toString(Charsets.UTF_8)
+            }.getOrNull() ?: return raw
+            return text.takeIf { it.startsWith("com.") || it.startsWith("absent.") || it.startsWith("nova.") } ?: raw
+        }
+
         private class Stages(val passes: List<EffectPass>, val images: Map<String, String>, val repeat: String?, val condition: Pair<String, Float>?)
 
         private fun stages(key: String, json: JSONObject, params: List<EffectParam>): Stages {
@@ -285,13 +297,32 @@ data class EffectDefinition(
             require(pictures.size <= 8) { "$key: too many images" }
             // Other editors call the pass list "stages".
             val list = json.optJSONArray("passes") ?: json.optJSONArray("stages") ?: JSONArray()
-            require(list.length() <= 8) { "$key: too many passes" }
-            val passes = List(list.length()) { i ->
-                val p = list.getJSONObject(i)
-                val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }
+            require(list.length() <= 16) { "$key: too many passes" }
+            // Other editors: a blank target is the final stage (already the main shader),
+            // repeated targets overwrite each other, and nativeEffect stages are helper
+            // effects (usually a blur) feeding the named buffer.
+            val byTarget = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until list.length()) {
+                val p = list.optJSONObject(i) ?: continue
+                val t = p.optString("target")
+                if (t.isBlank() || !name.matches(t)) continue
+                byTarget[t] = p
+            }
+            require(byTarget.size <= 8) { "$key: too many passes" }
+            val passes = byTarget.values.mapNotNull { p ->
+                val target = p.getString("target")
+                if (!taken.add(target)) return@mapNotNull null
                 val sksl = p.optString("sksl").takeIf { it.isNotBlank() }
                 val raw = p.opt("blur")
-                val blur = if (raw is Number) raw.toDouble().also { require(it.isFinite()) { "$key: pass $target blur" } }.toString() else (raw as? String)?.let(::number)
+                var blur = if (raw is Number) raw.toDouble().also { require(it.isFinite()) { "$key: pass $target blur" } }.toString() else (raw as? String)?.let(::number)
+                if (sksl == null && blur == null) {
+                    val helper = p.optString("nativeEffect").takeIf { it.isNotBlank() } ?: p.optString("effect").takeIf { it.isNotBlank() }
+                    if (helper == null || !decodeForeignId(helper).contains("blur", true)) return@mapNotNull null
+                    val blurParam = params.firstOrNull { (it.kind == "float" || it.kind == "angle") && ("blur" in it.id.lowercase() || "radius" in it.id.lowercase()) }
+                        ?: params.firstOrNull { it.kind == "float" || it.kind == "angle" }
+                        ?: return@mapNotNull null
+                    blur = blurParam.id
+                }
                 require((sksl == null) != (blur == null) && (sksl?.toByteArray()?.size ?: 0) <= 64 * 1024) { "$key: pass $target needs one shader or blur" }
                 EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))
             }

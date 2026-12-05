@@ -128,6 +128,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -756,16 +757,30 @@ class MainActivity : ComponentActivity() {
         openJob = lifecycleScope.launch { try { openNow(id) } finally { openingProject = false } }
     }
 
-    private suspend fun engineWorks(): Boolean {
-        val problem = (kotlinx.coroutines.withTimeoutOrNull(30_000) { engine.startProblem().await() ?: "" } ?: "engine start timed out").ifEmpty { return true }
+    private suspend fun engineWorks(): Boolean = withContext(Dispatchers.IO) {
+        // First access constructs the engine (fonts, media libraries, GPU check);
+        // keep that off the main thread so opening a project never stalls the UI.
+        val problem = (kotlinx.coroutines.withTimeoutOrNull(30_000) { engine.startProblem().await() ?: "" } ?: "engine start timed out").ifEmpty { return@withContext true }
         engineProblem = problem
         problemShown = true
-        return false
+        false
     }
 
     internal suspend fun openNow(id: String): EditorState? {
-        if (!engineWorks()) return null
-        val scene = loadInBackground(id) ?: return null
+        // Start the engine (GPU probe) while the scene loads on the disk thread,
+        // so neither waits for the other.
+        val works = lifecycleScope.async { engineWorks() }
+        val scene = try {
+            loadInBackground(id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            works.cancel()
+            throw e
+        }
+        if (scene == null) {
+            works.cancel()
+            return null
+        }
+        if (!works.await()) return null
         addedEffects.confirmMissing(scene, id)
         cameFromEditor = true
         val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
@@ -873,7 +888,7 @@ class MainActivity : ComponentActivity() {
             closeAnyway = false
             CrashLogs.closed(scene)
             closing.saver.snapshot(scene)
-            engine.audio?.release()
+            withContext(Dispatchers.IO) { engine.audio?.release() }
             MultiSelect.clear()
             if (editor === closing) { editor = null; engine.still = null }
             closingEditor = false

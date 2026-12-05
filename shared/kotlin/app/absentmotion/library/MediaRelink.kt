@@ -34,11 +34,43 @@ object MediaRelink {
     internal fun pick(media: MediaDeclaration, candidates: Sequence<Long>): Long? =
         if (media.filename.isEmpty() || media.size <= 0) null else candidates.take(2).toList().singleOrNull()
 
-    fun relink(context: Context, scene: Scene): Scene = scene.media.fold(scene) { s, m ->
-        val uri = if (opens(context, m.uri)) m.uri else find(context, m)
-        if (uri == null) s else {
-            val linked = if (uri == m.uri && !s.isMissing(uri)) s else s.replaceMedia(m.uri, MediaDeclaration(m.node.with("uri", uri).with("missing", null)))
-            if (m.type.startsWith("image/") && m.orientation == 0) linked.withLegacyExifOrientation(uri, exifTag(context.contentResolver, Uri.parse(uri))) else linked
+    private fun opensFast(context: Context, uri: String): Boolean {
+        // Project-local files only need a stat, not a content-resolver open.
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull()
+        val scheme = parsed?.scheme
+        if (scheme == null || scheme == "file") {
+            val path = parsed?.path ?: uri
+            if (path.isNotEmpty()) return runCatching { java.io.File(path).exists() }.getOrDefault(false)
+        }
+        return opens(context, uri)
+    }
+
+    fun relink(context: Context, scene: Scene): Scene {
+        val decls = scene.media
+        if (decls.isEmpty()) return scene
+        // Resolving each declaration opens a descriptor (and reads EXIF for images);
+        // do those checks in parallel, then apply the results in the original order.
+        fun resolve(m: MediaDeclaration): Pair<String?, Int> {
+            val uri = if (opensFast(context, m.uri)) m.uri else find(context, m)
+            val tag = if (uri != null && m.type.startsWith("image/") && m.orientation == 0) {
+                exifTag(context.contentResolver, Uri.parse(uri))
+            } else 0
+            return uri to tag
+        }
+        val resolved = if (decls.size < 2) decls.map(::resolve) else {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(8, decls.size))
+            try {
+                decls.map { m -> pool.submit<Pair<String?, Int>> { resolve(m) } }.map { it.get() }
+            } finally {
+                pool.shutdown()
+            }
+        }
+        return decls.zip(resolved).fold(scene) { s, (m, r) ->
+            val (uri, tag) = r
+            if (uri == null) s else {
+                val linked = if (uri == m.uri && !s.isMissing(uri)) s else s.replaceMedia(m.uri, MediaDeclaration(m.node.with("uri", uri).with("missing", null)))
+                if (m.type.startsWith("image/") && m.orientation == 0) linked.withLegacyExifOrientation(uri, tag) else linked
+            }
         }
     }
 }

@@ -13,7 +13,7 @@ internal object TrueEffectLibrary {
     fun append(context: Context, catalog: EffectCatalog): EffectCatalog = runCatching {
         val assets = context.assets
         val keys = JSONArray(assets.open("true-effects/index.json").bufferedReader().use { it.readText() })
-        val extra = List(keys.length()) { keys.getString(it) }.mapNotNull { key ->
+        val extra = parallelEffectMap(List(keys.length()) { keys.getString(it) }) { key ->
             runCatching {
                 val json = JSONObject(assets.open("true-effects/$key.json").bufferedReader().use { it.readText() })
                 // The True pack still uses the retired category names; map them onto
@@ -25,7 +25,7 @@ internal object TrueEffectLibrary {
                 }
                 EffectDefinition.parse(json).copy(alsoIn = listOf("external"))
             }.getOrNull()
-        }
+        }.filterNotNull()
         if (extra.isEmpty()) catalog else catalog.copy(definitions = catalog.definitions + extra)
     }.getOrDefault(catalog)
 }

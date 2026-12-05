@@ -241,6 +241,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         } }
     }
     private val catalogReady = kotlinx.coroutines.CompletableDeferred<Unit>().also { if (context == null) it.complete(Unit) }
+    private val catalogComplete = kotlinx.coroutines.CompletableDeferred<Unit>().also { if (context == null) it.complete(Unit) }
 
     // Only touched on the engine dispatcher: loadEffect calls are serialized there.
     private val loadedEffects = mutableSetOf<String>()
@@ -266,16 +267,38 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     private val effectJob = context?.let { app -> mediaScope.launch {
-        val catalog = try {
-            EffectCatalog.read(app)
+        // Phase 1: core pack (plus added packs) so the editor opens at once;
+        // the full library follows in phase 2 without blocking the preview.
+        val core = try {
+            EffectCatalog.readCore(app)
         } catch (e: Exception) {
             EffectCatalog(message = "The effects could not be loaded")
         }
-        // Publish the parsed catalog right away so the editor and the effects
-        // library are usable while shaders compile in the background below.
-        // The current scene's effects are loaded on demand before drawing.
-        if (!closed) effectCatalog.value = catalog
+        if (!closed) effectCatalog.value = core
         catalogReady.complete(Unit)
+        withContext(dispatcher) {
+            if (!closed) {
+                runCatching { scene?.let { loadSceneEffects(engine(), it) } }
+                renderNow()
+            }
+        }
+        // Phase 2: the full catalog (True pack, Alight/AEX imports, plugins,
+        // extensions). Merge onto whatever is current so imports and added-pack
+        // changes made meanwhile are not overwritten.
+        val catalog = try {
+            EffectCatalog.read(app)
+        } catch (e: Exception) {
+            core
+        }
+        if (!closed) {
+            val current = effectCatalog.value
+            var merged = catalog.withRuntimeStatusFrom(current)
+            val known = merged.definitions.mapTo(HashSet()) { it.id }
+            val extra = current.definitions.filter { it.id !in known && !it.isAdded }
+            if (extra.isNotEmpty()) merged = merged.copy(definitions = merged.definitions + extra)
+            effectCatalog.value = merged
+        }
+        catalogComplete.complete(Unit)
         withContext(dispatcher) {
             if (!closed) {
                 runCatching { scene?.let { loadSceneEffects(engine(), it) } }
@@ -845,7 +868,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     suspend fun stillPng(document: Scene, timeMs: Int, width: Int, height: Int, file: File): Boolean = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
-        catalogReady.await()
+        catalogComplete.await()
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
         var shown: Scene? = null
         try {
@@ -921,7 +944,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                                   block: suspend ExportSession.() -> T): T = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
-        catalogReady.await()
+        catalogComplete.await()
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
         var shown: Scene? = null
         var swapped = false

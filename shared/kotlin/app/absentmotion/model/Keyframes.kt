@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-data class Keyframe(val t: Float, val v: String, val e: String? = null, val gen: String? = null, val extra: Map<String, String> = emptyMap())
+data class Keyframe(val t: Float, val v: String, val e: String? = null, val gen: String? = null, val extra: Map<String, String> = emptyMap()) : java.io.Serializable
 
 private val KnownKeyAttributes = setOf("t", "v", "e", "gen")
 

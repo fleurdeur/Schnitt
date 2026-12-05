@@ -12,6 +12,47 @@ import java.io.InputStream
 
 val EffectCategories: List<Pair<String, String>> = EffectCatalog.Categories.toList() + (if (app.absentmotion.platform.PlatformFeatures.ai) listOf("ai" to "AI") else emptyList()) + listOf("external" to "External")
 
+/** Parsed definitions of the immutable bundled packs, cached to disk between cold starts. */
+internal class CachedCatalog(
+    val definitions: ArrayList<EffectDefinition>,
+    val newest: HashSet<String>,
+    val categoryNames: HashMap<String, String>,
+) : java.io.Serializable
+
+internal object EffectCache {
+    fun read(file: java.io.File): Any? = runCatching {
+        java.io.ObjectInputStream(file.inputStream().buffered()).use { it.readObject() }
+    }.getOrNull()
+
+    fun write(file: java.io.File, value: Any) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = java.io.File(file.parentFile, file.name + "-" + System.nanoTime() + ".tmp")
+            java.io.ObjectOutputStream(tmp.outputStream().buffered()).use { it.writeObject(value) }
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
+
+    /** Serializing thousands of definitions takes a moment; never block the caller on it. */
+    fun writeAsync(file: java.io.File, value: Any) {
+        Thread({ write(file, value) }, "effect-cache").apply { isDaemon = true }.start()
+    }
+}
+
+/** Order-preserving parallel map for parsing bundled pack files on cold starts. */
+internal fun <T, R> parallelEffectMap(items: List<T>, transform: (T) -> R): List<R> {
+    if (items.size < 16) return items.map(transform)
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    try {
+        return items.map { item -> pool.submit<R> { transform(item) } }.map { it.get() }
+    } finally {
+        pool.shutdown()
+    }
+}
+
 data class EffectCatalog(
     val definitions: List<EffectDefinition> = emptyList(),
     val message: String? = null,
@@ -124,10 +165,22 @@ internal fun isShownInCategory(effect: EffectDefinition) = effect.category != nu
             val application = context.applicationContext
             // The shipped pack is immutable, so keep one parsed base catalog
             // and only append the dynamic custom/plugin/extension entries.
+            // The parsed base is also cached on disk (keyed by app version, since
+            // the shipped assets cannot change within a version), so cold starts
+            // after the first do not re-parse thousands of bundled definitions.
+            val openAssets: (String) -> InputStream = { app.absentmotion.i18n.LanguagePacks.open(application, tag, "effects/$it") }
             val base = synchronized(baseLock) {
-                baseCache?.takeIf { it.first == tag }?.second ?: TrueEffectLibrary.append(application, parse(tag) {
-                    app.absentmotion.i18n.LanguagePacks.open(application, tag, "effects/$it")
-                }).also { baseCache = tag to it }
+                baseCache?.takeIf { it.first == tag }?.second ?: run {
+                    val cacheFile = java.io.File(application.cacheDir, "effect-cache/base-${app.absentmotion.BuildConfig.VERSION_CODE}-$tag.bin")
+                    val cached = (EffectCache.read(cacheFile) as? CachedCatalog)?.let { c ->
+                        EffectCatalog(c.definitions, open = openAssets, newest = c.newest, categoryNames = c.categoryNames)
+                    }
+                    (cached ?: TrueEffectLibrary.append(application, parse(tag, openAssets)).also { parsed ->
+                        if (parsed.message == null) {
+                            EffectCache.writeAsync(cacheFile, CachedCatalog(ArrayList(parsed.definitions), HashSet(parsed.newest), HashMap(parsed.categoryNames)))
+                        }
+                    }).also { baseCache = tag to it }
+                }
             }
             return base
                 .let { if (it.message != null) it.copy(message = context.getString(R.string.effects_not_loaded)) else app.absentmotion.plugins.FfxPreset.append(context, app.absentmotion.plugins.PluginEffectImporter.append(context, AmEffectImporter.append(context, AexImporter.append(context, it)))) }
@@ -135,12 +188,31 @@ internal fun isShownInCategory(effect: EffectDefinition) = effect.category != nu
                 .withAdded(AddedEffectStore(context))
         }
 
+        /** Core pack only (plus the user's added packs): published first so the editor opens at once. */
+        internal fun readCore(context: Context): EffectCatalog {
+            val tag = currentLanguage(context).tag
+            app.absentmotion.i18n.LanguagePacks.prepare(context, tag)
+            val application = context.applicationContext
+            val openAssets: (String) -> InputStream = { app.absentmotion.i18n.LanguagePacks.open(application, tag, "effects/$it") }
+            val cacheFile = java.io.File(application.cacheDir, "effect-cache/core-${app.absentmotion.BuildConfig.VERSION_CODE}-$tag.bin")
+            val parsed = (EffectCache.read(cacheFile) as? CachedCatalog)?.let { c ->
+                EffectCatalog(c.definitions, open = openAssets, newest = c.newest, categoryNames = c.categoryNames)
+            } ?: parse(tag, openAssets).also { result ->
+                if (result.message == null) {
+                    EffectCache.writeAsync(cacheFile, CachedCatalog(ArrayList(result.definitions), HashSet(result.newest), HashMap(result.categoryNames)))
+                }
+            }
+            return parsed
+                .let { if (it.message != null) it.copy(message = context.getString(R.string.effects_not_loaded)) else it }
+                .withAdded(AddedEffectStore(context))
+        }
+
         fun parse(language: String = "en", open: (String) -> InputStream): EffectCatalog = runCatching {
             fun text(path: String) = open(path).bufferedReader().use { it.readText() }
             val keys = JSONArray(text("index.json"))
-            val definitions = List(keys.length()) { keys.getString(it) }.mapNotNull { key ->
+            val definitions = parallelEffectMap(List(keys.length()) { keys.getString(it) }) { key ->
                 runCatching { EffectDefinition.parse(JSONObject(text("$key.json"))) }.getOrNull()
-            }
+            }.filterNotNull()
             val releases = runCatching { JSONArray(text("releases.json")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
             val catalog = EffectCatalog(definitions, open = open, newest = (definitions.mapNotNull { it.since } + definitions.flatMap { it.shortcuts }.mapNotNull { it.since }).let { since -> newestLine(releases + since, since) })
             if (language == "en") catalog else runCatching { catalog.translated(JSONObject(text("i18n/$language.json"))) }.getOrDefault(catalog)

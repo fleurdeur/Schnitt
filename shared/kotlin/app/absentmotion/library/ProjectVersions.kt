@@ -35,10 +35,18 @@ class ProjectVersions(private val root: File, private val now: () -> Long = Syst
         }) { writeAtomically(it, write = scene::writeXml) }
 
     @Synchronized
-    internal fun snapshotFile(id: String, source: File): Boolean =
-        source.isFile && source.length() > 0 && snapshot(id, 0, { sameSceneFiles(it, source) }) { version ->
+    internal fun snapshotFile(id: String, source: File): Boolean {
+        if (!source.isFile || source.length() <= 0L) return false
+        // Unchanged since the last snapshot: skip re-hashing both files on every open.
+        val stamp = File(dir(id), "snapshot.stamp")
+        val signature = source.length().toString() + ":" + source.lastModified()
+        if (runCatching { stamp.readText() }.getOrNull() == signature && list(id).isNotEmpty()) return false
+        val result = snapshot(id, 0, { sameSceneFiles(it, source) }) { version ->
             writeFileAtomically(version) { out -> source.inputStream().use { it.copyTo(out) } }
         }
+        runCatching { stamp.writeText(signature) }
+        return result
+    }
 
     private fun snapshot(id: String, minGapMs: Long, same: (File) -> Boolean, write: (File) -> Unit): Boolean {
         val newest = list(id).firstOrNull()
@@ -89,7 +97,7 @@ private val Stamp = Regex(""" modifiedTime="[^"]*"""")
 internal fun sameScene(a: String, b: String): Boolean = a == b || Stamp.replaceFirst(a, "") == Stamp.replaceFirst(b, "")
 
 internal fun sameSceneFiles(a: File, b: File): Boolean =
-    a.isFile && b.isFile && a.sceneDigest().contentEquals(b.sceneDigest())
+    a.isFile && b.isFile && a.length() == b.length() && a.sceneDigest().contentEquals(b.sceneDigest())
 
 private fun sceneDigest(write: (OutputStream) -> Unit): ByteArray {
     val hash = MessageDigest.getInstance("SHA-256")
@@ -103,25 +111,59 @@ private fun sceneDigest(write: (OutputStream) -> Unit): ByteArray {
 
 private val StampPrefix = " modifiedTime=\"".toByteArray()
 
-private fun File.sceneDigest(): ByteArray = sceneDigest { out ->
+private fun File.sceneDigest(): ByteArray {
+    // Same digest as a byte-wise scan, but hashed in blocks once the stamp is past:
+    // seek the stamp prefix, skip its quoted value, then hash the rest in bulk.
+    val hash = MessageDigest.getInstance("SHA-256")
+    val stamp = StampPrefix
+    var matched = 0
+    var skipping = false
+    var resolved = false
     inputStream().buffered().use { source ->
-        var matched = 0
+        val buffer = ByteArray(8192)
         while (true) {
-            val byte = source.read()
-            if (byte == -1) {
-                out.write(StampPrefix, 0, matched)
-                break
+            val read = source.read(buffer)
+            if (read == -1) break
+            if (resolved) {
+                hash.update(buffer, 0, read)
+                continue
             }
-            if (byte == StampPrefix[matched].toInt()) {
-                if (++matched != StampPrefix.size) continue
-                var next = source.read()
-                while (next != -1 && next != '"'.code) next = source.read()
-                source.copyTo(out)
-                break
+            var i = 0
+            if (skipping) {
+                while (i < read && buffer[i] != '"'.code.toByte()) i++
+                if (i == read) continue
+                skipping = false
+                resolved = true
+                i++
+                if (i < read) hash.update(buffer, i, read - i)
+                continue
             }
-            out.write(StampPrefix, 0, matched)
-            matched = if (byte == StampPrefix[0].toInt()) 1 else 0
-            if (matched == 0) out.write(byte)
+            while (i < read) {
+                val byte = buffer[i]
+                if (byte == stamp[matched]) {
+                    matched++
+                    i++
+                    if (matched == stamp.size) {
+                        matched = 0
+                        skipping = true
+                        while (i < read && buffer[i] != '"'.code.toByte()) i++
+                        if (i < read) {
+                            skipping = false
+                            resolved = true
+                            i++
+                            if (i < read) hash.update(buffer, i, read - i)
+                        }
+                        break
+                    }
+                    continue
+                }
+                if (matched > 0) hash.update(stamp, 0, matched)
+                matched = if (byte == stamp[0]) 1 else 0
+                if (matched == 0) hash.update(byte)
+                i++
+            }
         }
+        if (matched > 0) hash.update(stamp, 0, matched)
     }
+    return hash.digest()
 }
