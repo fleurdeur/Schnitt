@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.24.10] - 2026-12-06
+
+### Performance
+
+- Open projects without waiting for the engine GPU proof, effect migration or the missing-packs check: migration runs after the editor opens and is adopted only when nothing was edited yet; the packs prompt appears over the editor.
+- Remove the startup pass that compiled all ~3,800 effect shaders in the background; effects compile on demand and failures are marked in the library.
+- Make the Alight pack duplicate filter linear instead of quadratic.
+- Measured on a Tecno Spark Go (BG6): tap-to-editor dropped from ~48s to about 1s (scene load 63–114ms), exit similarly fast.
+
 ## [5.24.9] - 2026-12-06
 
 ### Performance

@@ -132,8 +132,13 @@ object AmEffectImporter {
         // an old shader or a partial translation, and showing both is the
         // duplicate that looks broken in the library.
         val known = catalog.definitions.flatMap { listOf(it.key, it.id) }.toMutableSet()
+        // Normalized native names once, not per comparison: this filter runs over
+        // every bundled def against the whole catalog on each catalog read.
+        val nativeNames = catalog.definitions
+            .filter { !it.key.startsWith("am-") && !it.external }
+            .mapTo(HashSet()) { effectName(it.name) }
         val extra = (builtIn + custom).filter { def ->
-            !duplicateOfNative(def, catalog) && known.add(def.key) && known.add(def.id)
+            effectName(def.name) !in nativeNames && known.add(def.key) && known.add(def.id)
         }.distinctBy { it.key }.map { it.withImages(context) }
         return if (extra.isEmpty()) catalog else catalog.copy(definitions = catalog.definitions + extra)
     }

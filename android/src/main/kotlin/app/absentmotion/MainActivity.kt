@@ -726,7 +726,10 @@ class MainActivity : ComponentActivity() {
             loaded?.let { scene ->
                 withContext(Dispatchers.IO) {
                     ShapeCatalog.load(applicationContext)
-                    migration.migrate(MediaRelink.relink(this@MainActivity, scene)).scene
+                    // Effect migration is deferred until after the editor opens
+                    // (see openNow): it needs the full effects catalog, which must
+                    // not block showing the project.
+                    MediaRelink.relink(this@MainActivity, scene)
                         .let { if (it.oldAlightImport()) it.withReimportTipShown().also { tip = true } else it }.also {
                         if (it != scene) try { store.save(id, it) } catch (e: java.io.IOException) { Log.e("AMStore", "cannot save the updated project $id", e) }
                     }
@@ -748,7 +751,14 @@ class MainActivity : ComponentActivity() {
     private fun exportFromList(id: String) {
         if (opening || openingProject) return
         openingProject = true
-        openJob = lifecycleScope.launch { try { if (engineWorks()) exportingFromList = loadInBackground(id) } finally { openingProject = false } }
+        openJob = lifecycleScope.launch {
+            try {
+                if (engineWorks()) {
+                    val loaded = loadInBackground(id)
+                    exportingFromList = loaded?.let { withContext(Dispatchers.IO) { migration.migrate(it).scene } }
+                }
+            } finally { openingProject = false }
+        }
     }
 
     private fun open(id: String) {
@@ -767,24 +777,35 @@ class MainActivity : ComponentActivity() {
     }
 
     internal suspend fun openNow(id: String): EditorState? {
-        // Start the engine (GPU probe) while the scene loads on the disk thread,
-        // so neither waits for the other.
-        val works = lifecycleScope.async { engineWorks() }
-        val scene = try {
-            loadInBackground(id)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            works.cancel()
-            throw e
-        }
-        if (scene == null) {
-            works.cancel()
-            return null
-        }
-        if (!works.await()) return null
-        addedEffects.confirmMissing(scene, id)
+        // The editor opens as soon as the scene file is loaded. Engine startup
+        // (GPU proof), effect migration and the missing-packs prompt all run
+        // alongside instead of blocking the first frame.
+        lifecycleScope.launch { engineWorks() }
+        val scene = loadInBackground(id) ?: return null
         cameFromEditor = true
         val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
-        return EditorState(id, scene, store, engine, settings, saver).also { editor = it; installFonts(it); CrashLogs.opened(scene) }
+        val state = EditorState(id, scene, store, engine, settings, saver)
+        editor = state
+        installFonts(state)
+        CrashLogs.opened(scene)
+        deferPostOpenChecks(scene, id, state)
+        return state
+    }
+
+    private fun deferPostOpenChecks(scene: Scene, id: String, state: EditorState) {
+        lifecycleScope.launch {
+            runCatching { addedEffects.confirmMissing(scene, id) }
+                .onFailure { Log.e("AMStore", "cannot check the added effects of $id", it) }
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val migrated = runCatching { migration.migrate(scene).scene }.getOrNull() ?: return@launch
+            if (migrated == scene) return@launch
+            val adopted = withContext(Dispatchers.Main) { if (editor === state) state.adoptMigratedScene(scene, migrated) else false }
+            if (adopted) {
+                runCatching { store.save(id, migrated) }
+                    .onFailure { Log.e("AMStore", "cannot save the migrated project $id", it) }
+            }
+        }
     }
 
     private fun collectMedia(id: String) {

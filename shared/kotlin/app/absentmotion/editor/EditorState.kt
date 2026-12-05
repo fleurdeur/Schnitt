@@ -441,6 +441,21 @@ class EditorState(
         if (!lookOnly) engine.setScene(scene)
     }
 
+    /**
+     * Adopts a background-migrated version of the just-opened scene, but only
+     * when the user has not edited anything yet (root is still the opened scene).
+     * Returns false when the user is already editing, leaving their work intact;
+     * the migration then applies on the next open.
+     */
+    internal fun adoptMigratedScene(from: Scene, migrated: Scene): Boolean {
+        if (root.node !== from.node) return false
+        val next = migrated.withMattesFollowing()
+        if (next.node === root.node) return true
+        history.amend(next)
+        if (!lookOnly) engine.setScene(scene)
+        return true
+    }
+
     fun edit(key: Any? = null, pivot: Long? = null, change: (Scene) -> Scene) {
         val step = key ?: batchKey
         Glide.interrupt()

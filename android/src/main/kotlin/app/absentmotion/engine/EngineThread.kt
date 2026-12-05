@@ -98,8 +98,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         mediaScope.launch {
             runCatching {
                 withContext(dispatcher) {
-                    engine().loadEffect(definition.runtimeXml())
-                    loadedEffects += definition.id
+                    val status = runCatching { engine().loadEffect(definition.runtimeXml()) }
+                        .getOrElse { "shader error: ${it.message}" }.substringBefore('\n')
+                    if (status == "ok") {
+                        loadedEffects += definition.id
+                    } else {
+                        failedEffects += definition.id
+                        publishEffectStatus(definition.id, status)
+                    }
                 }
             }
             withContext(dispatcher) { renderNow() }
@@ -245,6 +251,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     // Only touched on the engine dispatcher: loadEffect calls are serialized there.
     private val loadedEffects = mutableSetOf<String>()
+    private val failedEffects = mutableSetOf<String>()
+
+    private fun publishEffectStatus(id: String, status: String) {
+        effectCatalog.update { cat ->
+            if (cat.definitions.none { it.id == id && it.status != status }) cat
+            else cat.copy(definitions = cat.definitions.map { if (it.id == id) it.copy(status = status) else it })
+        }
+    }
 
     private fun loadSceneEffects(native: NativeEngine, document: Scene) = loadSceneEffects(native, document.node)
 
@@ -256,13 +270,19 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             node.children.forEach(::visit)
         }
         visit(root)
-        if (ids.isEmpty() || ids.all { it in loadedEffects }) return
+        if (ids.isEmpty() || ids.all { it in loadedEffects || it in failedEffects }) return
         val byId = effects.value.definitions.associateBy { it.id }
         for (id in ids) {
-            if (id in loadedEffects) continue
+            if (id in loadedEffects || id in failedEffects) continue
             val def = byId[id] ?: continue
-            runCatching { native.loadEffect(def.runtimeXml()) }
-            loadedEffects += id
+            val status = runCatching { native.loadEffect(def.runtimeXml()) }
+                .getOrElse { "shader error: ${it.message}" }.substringBefore('\n')
+            if (status == "ok") {
+                loadedEffects += id
+            } else {
+                failedEffects += id
+                publishEffectStatus(id, status)
+            }
         }
     }
 
@@ -299,36 +319,9 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             effectCatalog.value = merged
         }
         catalogComplete.complete(Unit)
-        withContext(dispatcher) {
-            if (!closed) {
-                runCatching { scene?.let { loadSceneEffects(engine(), it) } }
-                renderNow()
-            }
-        }
-        val sources = catalog.definitions.map { it.runtimeXml() }
-        val status = HashMap<String, String>()
-        var made = -1
-        var at = 0
-        while (at < sources.size && !closed) withContext(dispatcher) {
-            if (closed) return@withContext
-            val result = runCatching {
-                val native = engine()
-                if (made != generation) { made = generation; at = 0; loadedEffects.clear() }
-                if (mediaJob?.isActive == true) pauseWatch() else gpuCheck?.keep(native.openGl)
-                native.loadEffect(sources[at])
-            }.getOrElse { e -> "shader error: ${e.message}" }
-            status[sources[at]] = result
-            catalog.definitions.getOrNull(at)?.id?.let { loadedEffects += it }
-            at++
-        }
-        if (!closed) {
-            // Merge the compile results onto the current catalog, which may have
-            // newer entries (imports, added packs) than the snapshot read above.
-            val current = effectCatalog.value
-            effectCatalog.value = current.copy(definitions = current.definitions.map { def ->
-                status[def.runtimeXml()]?.let { def.copy(status = it.substringBefore('\n')) } ?: def
-            })
-        }
+        // Effects compile into the native engine on demand (loadSceneEffects,
+        // loadEffectAsync) instead of all at startup: compiling thousands of
+        // shaders here starved the preview and burned minutes of CPU.
         withContext(dispatcher) { surviveLater(); renderNow() }
     } }
 
@@ -353,6 +346,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 Handler(android.os.Looper.getMainLooper()).post(::refreshMedia)
             }
             loadedEffects.clear()
+            failedEffects.clear()
             scene?.let { document ->
                 val prepared = fonts?.prepareText(document, textTime) ?: document.node
                 loadSceneEffects(next, prepared)
