@@ -70,7 +70,14 @@ data class ImportReport(
     val template: Boolean = false,
     val community: CommunityInfo? = null,
     val bundledEffects: Map<String, ByteArray> = emptyMap(),
-) : Serializable
+    val gaps: List<app.absentmotion.compat.EffectMigration.Gap> = emptyList(),
+) : Serializable {
+    /** Effects or settings the import could not bring over. */
+    val warnings: Boolean
+        get() = gaps.isNotEmpty() || sections.any { (heading, lines) ->
+            lines.isNotEmpty() && heading.id == R.string.library_report_cannot_run
+        }
+}
 
 class CommunityInfo(
     val title: String,

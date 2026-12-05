@@ -35,6 +35,13 @@ internal data class Sim(val a: Double = 1.0, val b: Double = 0.0, val tx: Double
     val scale: Double get() = hypot(a, b)
     val degrees: Double get() = Math.toDegrees(atan2(b, a))
 
+    /** The motion that undoes this one, or the identity when it collapses to a point. */
+    fun inverse(): Sim {
+        val d = a * a + b * b
+        if (d < 1e-9) return Sim()
+        return Sim(a / d, -b / d, (-a * tx - b * ty) / d, (b * tx - a * ty) / d)
+    }
+
     companion object {
         fun between(from: List<Pt>, to: List<Pt>): Sim {
             if (from.size < 2) return Sim(tx = (to[0].x - from[0].x).toDouble(), ty = (to[0].y - from[0].y).toDouble())
@@ -315,6 +322,10 @@ class TrackMode(layerId: Long) : DrawingMode(layerId, created = false) {
     val points = mutableStateListOf<Pt>()
     var range by mutableStateOf(TrackRange.Forward)
     var target by mutableStateOf<Long?>(null)
+    var camera by mutableStateOf(false)
+    var cameraId by mutableStateOf<Long?>(null)
+    var stabilize by mutableStateOf(false)
+    internal val cameraPoses = HashMap<Int, CameraPose>()
     var running by mutableStateOf(false)
     var progress by mutableFloatStateOf(0f)
     var message by mutableStateOf("")

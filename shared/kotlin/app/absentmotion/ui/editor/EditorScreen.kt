@@ -106,6 +106,7 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             val color = remember { arrayOfNulls<FullColor>(1) }.also { if (state.fullColor != null) it[0] = state.fullColor }[0]
             Presence(state.fullColor != null) { color?.let { PhoneScreen(onDismiss = { state.endGesture(); state.fullColor = null }, title = stringResource(R.string.color), onConfirm = { state.endGesture(); state.fullColor = null }) { Box(Modifier.fillMaxSize().presence(rise = 16.dp)) { FullColorPicker(state, it) } } } }
             if (state.cameraOpen) EditorCamera(state, scope)
+            if (state.mcpOpen) McpPanel(state)
             if (state.captionsOpen) CaptionsSheet(state) { state.captionsOpen = false }
             if (state.recordOpen) RecordSheet(state, { state.recordOpen = false })
             if (deskLayout) SourcePickBar(state, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
@@ -179,6 +180,8 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         SlideOver(state.effectBrowserOpen) { PhoneScreen(fillWidth = if (!deskLayout && app.absentmotion.ui.adaptive.adaptiveWindowIsWide()) 0.dp else if (wide && LocalConfiguration.current.screenWidthDp >= 900) Dp.Infinity else 720.dp) { app.absentmotion.ui.editor.effects.EffectBrowser(state) } }
         SlideOver(state.presetsOpen) { PhoneScreen { PresetScreen(state) } }
         SlideOver(state.toolOpen != 0) { PhoneScreen(fillWidth = 720.dp) { EditorTools(state, LocalEditorScope.current) } }
+        SlideOver(state.pluginOpen) { PluginSheet(state) { state.pluginOpen = false } }
+        if (state.beatSheetOpen) BeatSheet(state) { state.beatSheetOpen = false }
     }
 }
 
@@ -272,6 +275,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.sourcePick != null -> "pick"
             state.drawing is app.absentmotion.editor.PointMode -> "points"
             state.addOpen -> "add"
+            state.puppetOpen -> "puppet"
             MultiSelect.active -> "multi"
             state.selectedId == null -> "button"
             state.panel == EditorPanel.Tools -> if (state.volumeOpen) "volume" to state.easingOpen else "tools"
@@ -289,6 +293,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.sourcePick != null -> SourcePickBar(state, lower)
             state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
+            state.puppetOpen -> PuppetPanel(state, lower.height(AddPopupHeight))
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
             state.selectedId == null -> {
                 if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)

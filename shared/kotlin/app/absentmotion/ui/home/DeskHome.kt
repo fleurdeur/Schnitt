@@ -213,7 +213,7 @@ internal fun DeskHome(
                 Box(Modifier.widthIn(max = ContentMax).fillMaxSize()) {
                     when (section) {
                         DeskSection.Templates -> DeskTemplates(version + changes, query, onTemplate, onTemplateProject, engine)
-                        DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }, onImportLink = onImportLink) { id -> version++; onOpen(id) }
+                        DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }, onImportLink = onImportLink, onOpen = { id -> version++; onOpen(id) })
                         DeskSection.Community -> CommunityTab(Modifier.fillMaxSize(), engine) { onImportFiles(listOf(Uri.fromFile(it))) }
                         else -> Column(Modifier.fillMaxSize()) {
                             if (app.absentmotion.platform.PlatformFeatures.desktop || settings.xmlUpload) HomeImportRow(

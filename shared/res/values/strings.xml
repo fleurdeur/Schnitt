@@ -3114,7 +3114,7 @@
 <string name="settings_sound_folder">Sounds folder</string>
 <string name="settings_folder_default">Use the default folder</string>
 <string name="export_folder_lost">Can\'t reach this folder. Tap to pick it again; until then exports save to %1$s.</string>
-<string name="join_discord">Join Discord</string>
+<string name="join_telegram">Join Telegram</string>
 <string name="theme_light_green">Light Green</string>
 <string name="theme_create">Create theme…</string>
 <string name="theme_maker_title">Create theme</string>
@@ -3223,7 +3223,6 @@
 <string name="community_download_failed">Couldn\'t download this item. Try again.</string>
 <string name="community_download_damaged">The download was damaged. Try again.</string>
 <string name="desk_export_copy">Copy</string>
-<string name="report_discord">Discord</string>
 <string name="newproject_save_size_hint">Choose a name, or leave blank to use %1$s</string>
 <string name="export_same_as_source">Same as source</string>
 <string name="export_running_ai_smooth">Downloading AI Smooth</string>
@@ -3386,6 +3385,16 @@
         <item quantity="one">%1$s transition skipped: it needs a clip right before or after the layer</item>
         <item quantity="other">%1$s transitions skipped: they need a clip right before or after the layer</item>
     </plurals>
+<string name="settings_clear_preview_copies">Clear preview copies</string>
+<string name="settings_clear_preview_title">Clear preview copies?</string>
+<string name="settings_clear_preview_text">Preview copies are rebuilt when a project needs them.</string>
+<string name="desk_start">Go to start</string>
+<string name="desk_end">Go to end</string>
+<string name="desk_export_no_ffmpeg">Schnitt could not start FFmpeg, the program it uses to write video and sound files. Install Schnitt again.</string>
+    <string name="tools_extensions">Extensions</string>
+    <string name="tools_extensions_about">Themes, icons, effects, layout and safe behaviors from .sc bundles.</string>
+    <string name="tools_plugins_about">Import, enable or remove effect and panel plugins.</string>
+    <string name="ai_agent">AI agent</string>
 </resources>
 
 

@@ -31,6 +31,41 @@ fun EditorState.startTracking() {
     drawing = TrackMode(layer.id).apply { points += trackStartPoints(media.width, media.height, 1) }
 }
 
+/** Starts a 4-point planar camera solve.  The button lives in the 3D panel. */
+fun EditorState.startCameraTracking() {
+    val video = selected?.takeIf { it.canTrack } ?: return
+    val media = scene.media(video.mediaFill!!.uri)?.takeIf { it.width > 0 && it.height > 0 } ?: return
+    if (sampleMs !in video.startTime..video.endTime) frame = scene.firstShownFrame(video.startTime)
+    if (scene.layers.none { it.kind == "camera" }) addCamera()
+    val cam = scene.layers.firstOrNull { it.kind == "camera" } ?: return
+    selectedId = video.id
+    playing = false
+    panel = EditorPanel.Tools
+    drawing = TrackMode(video.id).apply {
+        points += trackStartPoints(media.width, media.height, 4)
+        camera = true
+        cameraId = cam.id
+        stabilize = false
+        target = cam.id
+    }
+}
+
+/** Two-point inverse track that locks the selected clip against camera shake. */
+fun EditorState.startStabilize() {
+    val video = selected?.takeIf { it.canTrack } ?: return
+    val media = scene.media(video.mediaFill!!.uri)?.takeIf { it.width > 0 && it.height > 0 } ?: return
+    if (sampleMs !in video.startTime..video.endTime) frame = scene.firstShownFrame(video.startTime)
+    selectedId = video.id
+    playing = false
+    panel = EditorPanel.Tools
+    drawing = TrackMode(video.id).apply {
+        points += trackStartPoints(media.width, media.height, 2)
+        camera = false
+        stabilize = true
+        target = video.id
+    }
+}
+
 fun EditorState.setTrackPointCount(mode: TrackMode, count: Int) {
     if (mode.running || mode.points.size == count) return
     val media = scene.layer(mode.layerId)?.mediaFill?.uri?.let(scene::media) ?: return
@@ -109,9 +144,20 @@ fun EditorState.runTracking(context: Context, mode: TrackMode, scope: CoroutineS
                         }
                         val motion = document.motionOf(video, outcome.steps, width, height, run.base)
                         last = outcome.steps.lastOrNull() ?: last
+                        val poses = if (mode.camera) {
+                            val camera = mode.cameraId?.let(document::layer)
+                            if (camera == null) emptyMap() else document.cameraTrack(
+                                camera, outcome.steps, width, height,
+                                toScene = { f, p -> document.videoToScene(video, f, width, height)?.map(p) },
+                                base = cameraBase(camera), baseZoom = document.cameraZoom,
+                            )
+                        } else emptyMap()
                         withContext(Dispatchers.Main) {
                             mode.motion.putAll(motion)
-                            if (motion.size > 1) writeTrack(mode, video, apply)
+                            if (poses.isNotEmpty()) {
+                                mode.cameraPoses.putAll(poses)
+                                edit("camera-track") { it.withCameraTrack(mode.cameraId!!, poses) }
+                            } else if (motion.size > 1) writeTrack(mode, video, apply)
                         }
                         partial = null
                         val at = outcome.lostAt ?: continue
@@ -136,7 +182,9 @@ fun EditorState.runTracking(context: Context, mode: TrackMode, scope: CoroutineS
                     mode.points += step.points
                     frame = step.frame
                 }
-                mode.message = AppText.get(R.string.track_motion_done, mode.motion.size.toString(), scene.layer(apply.targetId)?.label?.ifEmpty { null } ?: AppText.get(R.string.track_motion_target_layer))
+                val count = if (mode.camera) mode.cameraPoses.size else mode.motion.size
+                val label = if (mode.camera) AppText.get(R.string.model_layer_camera) else scene.layer(apply.targetId)?.label?.ifEmpty { null } ?: AppText.get(R.string.track_motion_target_layer)
+                mode.message = AppText.get(R.string.track_motion_done, count.toString(), label)
             }
         } catch (_: CancellationException) {
             partial?.takeIf { scope.isActive }?.invoke()?.takeIf { it.size > 1 }?.let { mode.motion.putAll(it); writeTrack(mode, video, apply) }
@@ -162,7 +210,8 @@ private fun EditorState.writeTrack(mode: TrackMode, video: Layer, apply: TrackAp
             val count = next.layers.count { it.kind == "nullobj" && it.label.startsWith("$name ") } + 1
             next = next.add(trackNull(apply.targetId, video, Pt(apply.origin.x, apply.origin.y), "$name $count"))
         }
-        next.withTrack(apply, mode.motion)
+        if (mode.stabilize) next.withTrack(apply, mode.motion.mapValues { it.value.inverse() })
+        else next.withTrack(apply, mode.motion)
     }
 }
 

@@ -181,6 +181,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
     var albumsOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    var imageLibrary by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val picks = library.picks
     DisposableEffect(Unit) { onDispose { picks.clear() } }
@@ -265,6 +266,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
             item(key = "files") {
                 Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     MediaSquare(TextIcons.Import, stringResource(R.string.sounds_from_files), false) { MediaPicks.openFiles() }
+                    MediaSquare(app.absentmotion.ui.home.HomeIcons.Folder, stringResource(R.string.image_library), false) { imageLibrary = true }
                     if (app.absentmotion.platform.PlatformFeatures.linkFolders) MediaSquare(app.absentmotion.ui.home.HomeIcons.Folder, app.absentmotion.platform.linkFolderLabel(), false) { app.absentmotion.platform.linkMediaFolder() }
                 }
             }
@@ -309,6 +311,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
         }
         if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), content = cells)
         else LazyHorizontalGrid(AtLeastTwo(96.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp), content = cells)
+        if (imageLibrary) ImageLibrarySheet(state) { imageLibrary = false }
         Presence(searching) {
             Box(Modifier.align(Alignment.TopCenter).presence(slide = -1f).fillMaxWidth().background(Am.Panel).padding(6.dp)) {
                 SearchField(search, { search = it }, Modifier.fillMaxWidth().height(36.dp), hint = stringResource(R.string.mediatab_search_hint), autoFocus = true,

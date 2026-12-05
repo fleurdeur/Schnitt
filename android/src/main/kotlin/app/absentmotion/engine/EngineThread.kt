@@ -89,6 +89,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     internal suspend fun awaitEffects() { effectJob?.join() }
 
+    /** Loads one effect in the background so a new effect shows without blocking the caller. */
+    fun loadEffectAsync(definition: EffectDefinition) {
+        mediaScope.launch {
+            runCatching { withContext(dispatcher) { engine().loadEffect(definition.runtimeXml()) } }
+            withContext(dispatcher) { renderNow() }
+        }
+    }
+
     internal suspend fun previewAddedEffects(context: Context, added: List<AddedEffect>, pictured: Set<String> = emptySet()): List<AddedEffectPreview> {
         if (added.isEmpty()) return emptyList()
         val sample = withContext(Dispatchers.IO) { runCatching { addedEffectSample(context) }.getOrNull() }

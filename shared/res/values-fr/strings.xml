@@ -196,7 +196,7 @@
     <string name="settings_about">À propos</string>
     <string name="settings_report_issue">Signaler un problème</string>
     <string name="settings_suggest_feature">Suggérer une fonctionnalité</string>
-    <string name="join_discord">Rejoindre Discord</string>
+    <string name="join_telegram">Rejoindre Telegram</string>
     <string name="alight_reimport_tip">Ancienne importation d’Alight Motion : importez-la à nouveau depuis Alight Motion pour obtenir le dernier rendu.</string>
     <string name="settings_help">Aide</string>
     <string name="tutorial_settings_start">Démarrer le tutoriel</string>
@@ -838,7 +838,7 @@
     <string name="report_title">Copier et signaler</string>
     <string name="report_copied">Les détails ont été copiés. Collez-les dans votre signalement.</string>
     <string name="report_github">Ticket GitHub</string>
-    <string name="report_discord">Discord</string>
+    <string name="report_telegram">Telegram</string>
     <string name="report_form">Formulaire de signalement de bug</string>
     <string name="report_open_failed">Un projet n’a pas pu être ouvert.</string>
     <string name="safety_open_failed_with_history">Le fichier du projet est manquant ou endommagé ; rien n’a été modifié. Vous pouvez restaurer une version antérieure depuis l’historique des versions.</string>
@@ -3168,7 +3168,6 @@
     <string name="library_err_alight_unavailable">Alight Motion did not release this project package for download. Export the project from Alight Motion and import the ZIP instead.</string>
     <string name="community_coming">Coming in 5.2</string>
     <string name="community_coming_note">Community bundles will be shared here, so you can find what others make with Schnitt.</string>
-    <string name="report_telegram">Telegram</string>
     <string name="project_link_download_failed">The project could not be downloaded. Check the link and try again.</string>
     <string name="library_text_value" translatable="false">%1$s</string>
     <string name="export_rate_mode">Rate control</string>

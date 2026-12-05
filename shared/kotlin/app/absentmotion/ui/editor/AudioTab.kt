@@ -102,6 +102,8 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val activity = LocalActivity.current
     val scope = LocalEditorScope.current
     var browsing by remember { mutableStateOf(false) }
+    var libraryOpen by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var view by remember { mutableStateOf(state.settings.soundView) }
     val query = debounced(search)
@@ -151,6 +153,8 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
             item(key = "files") { ActionTile(cell, stringResource(R.string.sounds_from_files), { Icon(TextIcons.Import, null, Modifier.size(20.dp), tint = Am.OnDark) }, ::fromFiles) }
             if (app.absentmotion.platform.PlatformFeatures.linkFolders) item(key = "folder") { ActionTile(cell, app.absentmotion.platform.linkFolderLabel(), { Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Am.OnDark) }) { app.absentmotion.platform.linkMediaFolder() } }
             item(key = "record") { ActionTile(cell, stringResource(R.string.audio_record), { Icon(PanelIcons.Mic, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); state.recordOpen = true } }
+            item(key = "speech") { ActionTile(cell, stringResource(R.string.text_to_speech), { Icon(ChromeIcons.Captions, null, Modifier.size(20.dp), tint = Am.OnDark) }) { speaking = true } }
+            item(key = "library") { ActionTile(cell, stringResource(R.string.audio_library), { Icon(app.absentmotion.ui.home.HomeIcons.Download, null, Modifier.size(20.dp), tint = Am.OnDark) }) { libraryOpen = true } }
             if (!allowed) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
                 AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask)
             }
@@ -185,6 +189,8 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
         if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(80.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
         else LazyHorizontalGrid(AtLeastTwo(84.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
     }
+    if (speaking) VoiceSheet(state) { speaking = false }
+    if (libraryOpen) AudioLibrarySheet(state) { libraryOpen = false }
     if (browsing) SoundLibrary(
         library.audio, view, allowed, blocked, preview, state.addingMedia,
         onView = { view = it; state.settings.soundView = it }, onAsk = ::ask, onFiles = ::fromFiles,

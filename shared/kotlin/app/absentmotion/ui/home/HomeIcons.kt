@@ -16,6 +16,7 @@ internal object HomeIcons {
     val ChevronRight = icon("ChevronRight", stroke = "M9 18L15 12L9 6", mirror = true)
     val Close = icon("Close", stroke = "M19.2 4.8L4.8 19.2M4.8 4.8L19.2 19.2", width = 1.8f)
     val Discord = icon("Discord", fill = "M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189Z")
+    val Telegram = icon("Telegram", fill = "M 9.78 18.65 l .28 -4.23 l 7.68 -6.92 c .34 -0.31 -0.07 -0.46 -0.52 -0.19 L 7.74 13.38 L 3.64 12.08 c -0.88 -0.25 -0.89 -0.86 .2 -1.3 l 15.97 -6.16 c .73 -0.33 1.43 .18 1.15 1.3 l -2.72 12.81 c -0.19 .91 -0.74 1.13 -1.5 .71 L 12.6 16.3 l -1.99 1.93 c -0.23 .23 -0.42 .42 -0.83 .42 Z")
     val Plus = icon("Plus", stroke = "M1.85 12L22.15 12M12 1.85L12 22.15", width = 1.8f)
     val ClearCircle = icon("ClearCircle", stroke = "M4.2 12A7.8 7.8 0 1 0 19.8 12A7.8 7.8 0 1 0 4.2 12ZM14.34 9.66L9.66 14.34M9.66 9.66L14.34 14.34", width = 1.4f)
     val More = icon("More", stroke = "M10.9 12A1.1 1.1 0 1 0 13.1 12A1.1 1.1 0 1 0 10.9 12ZM18.6 12A1.1 1.1 0 1 0 20.8 12A1.1 1.1 0 1 0 18.6 12ZM3.2 12A1.1 1.1 0 1 0 5.4 12" +
@@ -58,6 +59,9 @@ internal object HomeIcons {
     val TemplatesTabOn = icon("TemplatesTabOn", stroke = "M4 3L20 3A1 1 0 0 1 21 4L21 9A1 1 0 0 1 20 10L4 10A1 1 0 0 1 3 9L3 4A1 1 0 0 1 4 3ZM4 14L11 14A1 1 0 0 1 12 15L12 20A1 1 0 0 1 11 21L4 21" +
             "A1 1 0 0 1 3 20L3 15A1 1 0 0 1 4 14ZM17 14L20 14A1 1 0 0 1 21 15L21 20A1 1 0 0 1 20 21L17 21A1 1 0 0 1 16 20L16 15A1 1 0 0 1 17 14Z", fill = "M4 3L20 3A1 1 0 0 1 21 4L21 9A1 1 0 0 1 20 10L4 10A1 1 0 0 1 3 9L3 4A1 1 0 0 1 4 3Z", width = 1.8f)
     val ToolsTab = icon("ToolsTab", stroke = WRENCH, width = 1.8f)
+    val Plugins = icon("Plugins", stroke = "M9 7V4.5A2.5 2.5 0 0 1 11.5 2H12.5A2.5 2.5 0 0 1 15 4.5V7H19A2 2 0 0 1 21 9V12.5A2.5 2.5 0 0 0 18.5 15A2.5 2.5 0 0 0 21 17.5V19A2 2 0 0 1 19 21H15V17.5A2.5 2.5 0 0 0 12.5 15A2.5 2.5 0 0 0 10 17.5V21H5A2 2 0 0 1 3 19V15H5.5A2.5 2.5 0 0 0 8 12.5A2.5 2.5 0 0 0 5.5 10H3V9A2 2 0 0 1 5 7Z")
+    val Extensions = icon("Extensions", stroke = "M8.5 3H5A2 2 0 0 0 3 5V8.5A2.5 2.5 0 1 1 3 13.5V19A2 2 0 0 0 5 21H10.5A2.5 2.5 0 1 1 15.5 21H19A2 2 0 0 0 21 19V13.5A2.5 2.5 0 1 0 21 8.5V5A2 2 0 0 0 19 3H15.5A2.5 2.5 0 1 0 10.5 3Z", width = 1.7f)
+    val PluginsOn = icon("PluginsOn", fill = "M9 7V4.5A2.5 2.5 0 0 1 11.5 2H12.5A2.5 2.5 0 0 1 15 4.5V7H19A2 2 0 0 1 21 9V12.5A2.5 2.5 0 0 0 18.5 15A2.5 2.5 0 0 0 21 17.5V19A2 2 0 0 1 19 21H15V17.5A2.5 2.5 0 0 0 12.5 15A2.5 2.5 0 0 0 10 17.5V21H5A2 2 0 0 1 3 19V15H5.5A2.5 2.5 0 0 0 8 12.5A2.5 2.5 0 0 0 5.5 10H3V9A2 2 0 0 1 5 7Z", width = 1.8f)
     val CommunityTab = icon("CommunityTab", stroke = PEOPLE)
     val CommunityTabOn = icon("CommunityTabOn", stroke = PEOPLE, fill = PEOPLE_FILL)
     val ToolsTabOn = icon("ToolsTabOn", stroke = WRENCH, fill = WRENCH, width = 1.8f)
@@ -73,6 +77,24 @@ internal object HomeIcons {
     val Download = icon("Download", stroke = "M12 15L12 3M21 15L21 19A2 2 0 0 1 19 21L5 21A2 2 0 0 1 3 19L3 15M7 10L12 15L17 10", width = 1.8f)
     val TemplatesTab = icon("TemplatesTab", stroke ="M4 3L20 3A1 1 0 0 1 21 4L21 9A1 1 0 0 1 20 10L4 10A1 1 0 0 1 3 9L3 4A1 1 0 0 1 4 3ZM4 14L11 14A1 1 0 0 1 12 15L12 20A1 1 0 0 1 11 21L4 21" +
             "A1 1 0 0 1 3 20L3 15A1 1 0 0 1 4 14ZM17 14L20 14A1 1 0 0 1 21 15L21 20A1 1 0 0 1 20 21L17 21A1 1 0 0 1 16 20L16 15A1 1 0 0 1 17 14Z", width = 1.8f)
+
+    private val customIcons = HashMap<String, ImageVector>()
+    private var customRevision = -1
+
+    /** Home and tools icons can be replaced by an enabled icons extension. */
+    fun custom(name: String, fallback: ImageVector): ImageVector {
+        val revision = app.absentmotion.extensions.ExtensionRuntime.revision
+        if (revision != customRevision) {
+            customIcons.clear()
+            customRevision = revision
+        }
+        return customIcons.getOrPut(name) {
+            val spec = app.absentmotion.extensions.ExtensionRuntime.iconSpec(name) ?: return@getOrPut fallback
+            runCatching {
+                icon("Ext." + name, stroke = spec.path.takeIf { spec.stroke }, fill = spec.path.takeUnless { spec.stroke }, width = spec.width, mirror = spec.mirror)
+            }.getOrDefault(fallback)
+        }
+    }
 }
 
 private const val WRENCH = "M14.7 6.3A1 1 0 0 0 14.7 7.7L16.3 9.3A1 1 0 0 0 17.7 9.3L20.806 6.195C21.126 5.873 21.669 5.975 21.789 6.413A6 6 0 0 1 13.53 13.47L5.62 21.38" +

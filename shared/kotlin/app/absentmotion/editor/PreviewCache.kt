@@ -676,3 +676,59 @@ object PreviewCache {
     private const val UI_HIDDEN = 20
     private const val BACKGROUND = 40
 }
+
+private val HeavyPreviewEffects = setOf(
+    "absent.blur", "absent.boxblur", "absent.lensblur", "absent.zoomblur", "absent.motionblur", "absent.motionblur1",
+    "absent.motionblur2", "absent.motionblur3", "absent.motionblur4", "absent.shutterblur", "absent.lightglow",
+    "absent.softglow", "absent.glow", "absent.glowscan", "absent.glass", "absent.displacementmap", "absent.fractalwarp",
+    "absent.wavewarp", "absent.shader", "absent.depth", "absent.bokeh", "absent.chromatic",
+)
+
+private fun previewEffectCost(id: String): Int {
+    val name = id.lowercase()
+    return when {
+        "particle" in name || "shatter" in name || "fracture" in name || "scatter" in name -> 18
+        id in HeavyPreviewEffects || "blur" in name || "glow" in name || "light" in name -> 8
+        "distort" in name || "warp" in name || "displace" in name || "mosaic" in name || "pixel" in name -> 6
+        else -> 4
+    }
+}
+
+/** Extra preview reduction for scenes that are expensive to draw. */
+fun previewComplexityDivisor(scene: Scene): Int {
+    // Groups can hide most of a project below the top level. Count the whole
+    // tree, not only scene.layers, or a busy composition looks cheap.
+    fun costOf(node: app.absentmotion.model.XmlNode): Int {
+        var cost = 0
+        for (child in node.children) {
+            if (child.name !in Scene.LAYER_TAGS && child.name != "scene") continue
+            if (child["hidden"] == "true") continue
+            if (child.name == "scene") { cost += costOf(child); continue }
+            cost += 1
+            if (child.name == "text" || child.name == "drawing") cost += 1
+            if (child["fillVideo"] != null || child["fillImage"] != null) cost += 2
+            for (effect in child.children) {
+                if (effect.name != "effect" || effect["hidden"] == "true") continue
+                cost += effect["id"]?.let(::previewEffectCost) ?: 4
+            }
+            cost += when (child.name) {
+                "model" -> 12
+                "camera" -> 4
+                "light" -> 2
+                else -> 0
+            }
+            if (child.name == "embedScene") cost += costOf(child)
+        }
+        return cost
+    }
+    val cost = costOf(scene.node)
+    return when {
+        cost > 700 -> 12
+        cost > 450 -> 8
+        cost > 260 -> 6
+        cost > 140 -> 4
+        cost > 60 -> 2
+        cost > 24 -> 1
+        else -> 0
+    }
+}

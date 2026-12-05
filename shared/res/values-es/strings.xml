@@ -196,7 +196,7 @@
     <string name="settings_about">Acerca de</string>
     <string name="settings_report_issue">Informar de un problema</string>
     <string name="settings_suggest_feature">Sugerir una función</string>
-    <string name="join_discord">Únete a Discord</string>
+    <string name="join_telegram">Únete a Telegram</string>
     <string name="alight_reimport_tip">Importación antigua de Alight Motion: vuelve a importarla desde Alight Motion para ver el aspecto más reciente.</string>
     <string name="settings_help">Ayuda</string>
     <string name="tutorial_settings_start">Comenzar el tutorial</string>
@@ -838,7 +838,7 @@
     <string name="report_title">Copiar y reportar</string>
     <string name="report_copied">Se copiaron los detalles. Pégalos en tu reporte.</string>
     <string name="report_github">Incidencia en GitHub</string>
-    <string name="report_discord">Discord</string>
+    <string name="report_telegram">Telegram</string>
     <string name="report_form">Formulario de reporte de errores</string>
     <string name="report_open_failed">No se pudo abrir un proyecto.</string>
     <string name="safety_open_failed_with_history">El archivo del proyecto falta o está dañado, así que no se cambió nada. Puedes recuperar una versión anterior desde el historial de versiones.</string>
@@ -3168,7 +3168,6 @@
     <string name="library_err_alight_unavailable">Alight Motion did not release this project package for download. Export the project from Alight Motion and import the ZIP instead.</string>
     <string name="community_coming">Coming in 5.2</string>
     <string name="community_coming_note">Community bundles will be shared here, so you can find what others make with Schnitt.</string>
-    <string name="report_telegram">Telegram</string>
     <string name="project_link_download_failed">The project could not be downloaded. Check the link and try again.</string>
     <string name="library_text_value" translatable="false">%1$s</string>
     <string name="export_rate_mode">Rate control</string>

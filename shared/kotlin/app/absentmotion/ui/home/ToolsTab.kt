@@ -152,7 +152,10 @@ private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.
 private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
-internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "downloader", "enhance", "convert", "importer", "send")
+internal val DefaultToolOrder = listOf(
+    "twixor", "dfr", "gmAnime", "gmSoul", "presets", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif",
+    "merge", "downloader", "enhance", "convert", "importer", "send", "extensions", "plugins",
+)
 
 internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert", "importer")
 
@@ -181,6 +184,15 @@ internal fun toolInfo(id: String): ToolInfo = when (id) {
     "enhance" -> ToolInfo(HomeIcons.Compress, R.string.tools_enhance_image, R.string.tools_enhance_image_about, 6)
     "convert" -> ToolInfo(HomeIcons.ImageConvert, R.string.tools_convert_image, R.string.tools_convert_image_about, 8)
     "importer" -> ToolInfo(HomeIcons.ProjectImporter, R.string.tools_importer, R.string.tools_importer_about, 0)
+    "twixor" -> ToolInfo(AiVideoMode.Twixtor.icon, AiVideoMode.Twixtor.title, AiVideoMode.Twixtor.about, 10)
+    "dfr" -> ToolInfo(AiVideoMode.DeadFrames.icon, AiVideoMode.DeadFrames.title, AiVideoMode.DeadFrames.about, 11)
+    "gmAnime" -> ToolInfo(AiVideoMode.GmAnime.icon, AiVideoMode.GmAnime.title, AiVideoMode.GmAnime.about, 12)
+    "gmSoul" -> ToolInfo(AiVideoMode.GmSoul.icon, AiVideoMode.GmSoul.title, AiVideoMode.GmSoul.about, 13)
+    "presets" -> ToolInfo(HomeIcons.Notes, R.string.tools_presets, R.string.tools_presets_about, 14)
+    "imagetoxml" -> ToolInfo(HomeIcons.Notes, R.string.tools_imagetoxml, R.string.tools_imagetoxml_about, 15)
+    "tiktok" -> ToolInfo(HomeIcons.Notes, R.string.tools_tiktok, R.string.tools_tiktok_about, 16)
+    "extensions" -> ToolInfo(HomeIcons.custom("tools.extensions", HomeIcons.Extensions), R.string.tools_extensions, R.string.tools_extensions_about, 17)
+    "plugins" -> ToolInfo(HomeIcons.Plugins, R.string.plugins_title, R.string.tools_plugins_about, 18)
     else -> ToolInfo(HomeIcons.Devices, R.string.tools_send, R.string.tools_send_about, 7)
 }
 
@@ -206,7 +218,7 @@ internal fun ToolsCustomizeButton(onCustomize: () -> Unit, modifier: Modifier = 
 }
 
 @Composable
-internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, onOpen: (String) -> Unit) {
+internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, onOpen: (String) -> Unit, onPreset: (app.absentmotion.model.Scene) -> Unit = {}, onImportXml: (android.net.Uri) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val revision by downloader.revision.collectAsState()
@@ -301,6 +313,15 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         7 -> SendScreen(store) { open = 0 }
         8 -> ConvertImageScreen { open = 0 }
         9 -> MergeScreen { open = 0 }
+        10 -> AiVideoScreen(AiVideoMode.Twixtor) { open = 0 }
+        11 -> AiVideoScreen(AiVideoMode.DeadFrames) { open = 0 }
+        12 -> AiVideoScreen(AiVideoMode.GmAnime) { open = 0 }
+        13 -> AiVideoScreen(AiVideoMode.GmSoul) { open = 0 }
+        14 -> PresetsScreen({ open = 0 }, { scene -> open = 0; onPreset(scene) })
+        15 -> ImageToXmlScreen(store, onClose = { open = 0 }, onOpen = { id -> open = 0; onOpen(id) })
+        16 -> TikTokScreen({ open = 0 }, onImportXml)
+        17 -> ExtensionScreen { open = 0 }
+        18 -> PluginsTab(Modifier.fillMaxSize())
     }
     if (customizing) CustomizeToolsSheet(settings) { onCustomizing(false) }
     if (adding) AddToolsSheet(settings) { adding = false }
@@ -405,12 +426,12 @@ private fun ToolsFooter() {
     val found = rememberReportLinks()
     val github = stringResource(R.string.tools_github)
     val form = stringResource(R.string.tools_form)
-    val discord = "Discord"
+    val discord = "Telegram"
     val message = stringResource(R.string.tools_suggestions, github, form, discord)
     val style = TextLinkStyles(style = SpanStyle(color = Am.Navy, textDecoration = TextDecoration.Underline))
     val text = buildAnnotatedString {
         append(message)
-        listOf(github to "$HOME_PAGE/issues/new/choose", form to found.feature, discord to found.discord).forEach { (label, url) ->
+        listOf(github to "$HOME_PAGE/issues/new/choose", form to found.feature, discord to found.chat).forEach { (label, url) ->
             val start = message.indexOf(label)
             if (start >= 0) addLink(LinkAnnotation.Clickable(url, style) { runCatching { links.openUri(url) } }, start, start + label.length)
         }

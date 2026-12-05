@@ -27,6 +27,7 @@ data class EffectParam(
     val showWhen: Pair<String, Set<Int>>? = null,
     val palette: Boolean = false,
     val slow: Int = 1,
+    val choiceValues: List<Float> = emptyList(),
     val section: String? = null,
     val header: Boolean = false,
     val slider: Pair<Float, Float>? = null,
@@ -72,7 +73,13 @@ data class EffectParam(
             if (kind == "choice") {
                 val options = json.getJSONArray("options").let { a -> List(a.length()) { a.getString(it) } }
                 require(options.isNotEmpty() && (d as Number).toInt() in options.indices) { "$id: choice $d" }
-                return EffectParam(id, json.optString("label", id), kind, default, 0f, options.size - 1f, 1f, options = options, legacyDefault = legacyDefault, showWhen = showWhen, section = section)
+                // AMZ/Alight exports use optionValues for the real shader values; older effects use values.
+                val values = (json.optJSONArray("optionValues") ?: json.optJSONArray("values"))
+                    ?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }.orEmpty()
+                val valuesOrDefault = values.ifEmpty { options.indices.map { it.toFloat() } }
+                require(valuesOrDefault.size == options.size) { "$id: choice values" }
+                return EffectParam(id, json.optString("label", id), kind, default, valuesOrDefault.min(), valuesOrDefault.max(), 1f,
+                    options = options, legacyDefault = legacyDefault, showWhen = showWhen, section = section, choiceValues = valuesOrDefault)
             }
             val min = json.optDouble("min", -Float.MAX_VALUE.toDouble()).toFloat()
             val max = json.optDouble("max", Float.MAX_VALUE.toDouble()).toFloat()
@@ -88,7 +95,7 @@ data class EffectParam(
     }
 }
 
-data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)
+data class EffectPass(val target: String, val sksl: String?, val blur: String? = null, val downsample: Int = 1, val condition: Pair<String, Float>? = null)
 
 data class EffectShortcut(val key: String, val name: String, val description: String, val since: String? = null, val also: List<String> = emptyList())
 
@@ -126,8 +133,11 @@ data class EffectDefinition(
     val images: Map<String, String> = emptyMap(),
     val repeat: String? = null,
     val condition: Pair<String, Float>? = null,
+    val resourcePaths: Map<String, String> = emptyMap(),
+    val applyToChildren: Boolean = false,
 ) {
     val available: Boolean get() = status == "ok"
+    val external: Boolean get() = id.startsWith("com.alightcreative.")
     val isAdded: Boolean get() = id.startsWith(AddedEffectPrefix)
     val thumbnail: String get() = if (isAdded) addedPicture ?: "added/$key.webp" else "thumb/${shortcut ?: key}.webp"
     val hero: String get() = if (isAdded) addedHero ?: thumbnail else "thumb/${shortcut ?: key}.hero.avif"
@@ -186,7 +196,8 @@ data class EffectDefinition(
     }
 
     fun runtimeXml(): String = XmlNode("effect", listOfNotNull("id" to id, sksl?.let { "sksl" to it }, repeat?.let { "repeat" to it },
-        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),
+        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
+        if (applyToChildren) "applyToChildren" to "true" else null).toMap(),
         params.map { XmlNode("param", mapOf("name" to it.id, "value" to it.missingDefault)) } +
             passes.map { p ->
                 XmlNode("pass", listOfNotNull("target" to p.target, p.sksl?.let { "sksl" to it }, p.blur?.let { "blur" to it }, "downsample" to "${p.downsample}",

@@ -43,6 +43,11 @@ class AppSettings(private val context: Context) {
     private var openGlState by mutableStateOf(prefs.getBoolean("graphicsOpenGl", false))
     private var ffampState by mutableStateOf(app.absentmotion.media.ffampChosen(prefs))
 
+    private var mcpEnabledState by mutableStateOf(prefs.getBoolean("mcpEnabled", false))
+    private var mcpPortState by mutableIntStateOf(prefs.getInt("mcpPort", 8765))
+    private var mcpTokenState by mutableStateOf(prefs.getString("mcpToken", "").orEmpty())
+    private var geminiModelState by mutableStateOf(prefs.getString("geminiModel", app.absentmotion.ai.GeminiClient.DEFAULT_MODEL).orEmpty())
+
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
     private var systemDarkState by mutableStateOf(app.absentmotion.platform.systemDark(context))
     private var customThemeState by mutableStateOf(Themes.custom(context)?.let { it.name ?: "" })
@@ -285,6 +290,34 @@ class AppSettings(private val context: Context) {
     var bundlesFolder: String?
         get() = bundlesFolderState
         set(value) { bundlesFolderState = value; prefs.edit().putString("bundlesFolder", value).apply() }
+
+    var mcpEnabled: Boolean
+        get() = mcpEnabledState
+        set(value) { mcpEnabledState = value; prefs.edit().putBoolean("mcpEnabled", value).apply() }
+
+    var mcpPort: Int
+        get() = mcpPortState
+        set(value) { mcpPortState = value.coerceIn(1024, 65535); prefs.edit().putInt("mcpPort", mcpPortState).apply() }
+
+    var mcpToken: String
+        get() = mcpTokenState
+        set(value) { mcpTokenState = value.trim(); prefs.edit().putString("mcpToken", mcpTokenState).apply() }
+
+    /** The key is kept encrypted by Android Keystore, never in this preference file. */
+    var geminiKey: String
+        get() = app.absentmotion.ai.AgentSecrets.read(context)
+        set(value) { app.absentmotion.ai.AgentSecrets.write(context, value) }
+
+    var geminiModel: String
+        get() = geminiModelState
+        set(value) {
+            geminiModelState = value.trim().ifBlank { app.absentmotion.ai.GeminiClient.DEFAULT_MODEL }
+            prefs.edit().putString("geminiModel", geminiModelState).apply()
+        }
+
+    var ignoredUpdate: String?
+        get() = prefs.getString("ignoredUpdate", null)
+        set(value) { prefs.edit().putString("ignoredUpdate", value).apply() }
 
     var videoFolder: String?
         get() = videoFolderState

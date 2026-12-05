@@ -30,7 +30,7 @@ enum class EditorPanel(@StringRes val title: Int) {
     EditShape(R.string.edit_panel_shape_options), EditText(R.string.edit_panel_edit_text),
     BorderShadow(R.string.edit_panel_frame_shadow), Blending(R.string.edit_panel_opacity_blend), Effects(R.string.edit_panel_effects), Camera(R.string.edit_panel_camera_options), Model(R.string.edit_panel_model_options), Crop(R.string.layer_tool_crop),
     Edge(R.string.cutout_edge), Light(R.string.light_options), Frame(R.string.layer_tool_frame),
-    Textures(R.string.model_textures), Pose(R.string.model_pose),
+    Textures(R.string.model_textures), Pose(R.string.model_pose), ThreeD(R.string.three_d_layer),
 }
 
 data class KeyTarget(val ref: PropRef, val default: String, val type: String = "float")
@@ -278,6 +278,37 @@ class EditorState(
     var missingMedia by mutableStateOf<Set<String>>(emptySet())
 
     var drawing by mutableStateOf<DrawingMode?>(null)
+    var pluginOpen by mutableStateOf(false)
+    var puppetOpen by mutableStateOf(false)
+    var recordingTransform by mutableStateOf(false)
+    var mcpOpen by mutableStateOf(false)
+
+    var expressionOpen by mutableStateOf(false)
+    var expressionRef by mutableStateOf<PropRef?>(null)
+        private set
+    var expressionLabel by mutableStateOf("")
+        private set
+    var expressionText by mutableStateOf("")
+
+    fun openExpression(ref: PropRef, label: String, current: FloatArray) =
+        openExpression(ref, label, current.joinToString(",") { it.toString() })
+
+    fun openExpression(ref: PropRef, label: String, current: String) {
+        val layer = selected ?: return
+        expressionRef = ref
+        expressionLabel = label
+        expressionText = layer.expressionText(ref) ?: current
+        expressionOpen = true
+    }
+
+    fun applyExpression() {
+        val ref = expressionRef ?: return
+        val id = selectedId ?: return
+        val text = expressionText.trim().ifEmpty { "0" }
+        edit("expression") { it.bakeExpression(id, ref, text, expressionLabel) }
+        endGesture()
+        expressionOpen = false
+    }
 
     var fullColor by mutableStateOf<FullColor?>(null)
 

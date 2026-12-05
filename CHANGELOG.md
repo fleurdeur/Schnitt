@@ -29,6 +29,16 @@
 - Auto Beats follow the music through quiet parts and tempo changes.
 - Faster timeline, preview and exports, including Deep Glow and hardware 540p H.264.
 
+### Schnitt tools
+- Plugins, Extensions, Presets, Image to XML, TikTok search, Image library and the GM Anime and GM Soul upscalers are back in Tools.
+- MCP agent, Plugins sheet, Beat sheet, Puppet panel and the 3D panel are back in the editor.
+- Camera tracking and stabilization are back in the 3D panel.
+- The About page keeps the developer card, the feature overview and the project links, with Crash logs and a Telegram community button.
+
+### Look
+- The Schnitt launcher icon, notification icon and in-app logo are back.
+- The dark green Schnitt theme, with Dark and Daylight, is the default look again.
+
 ## [5.21.0] - 2026-11-29
 
 ### Import

@@ -12,7 +12,7 @@ plugins {
 val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
 val appAbi = providers.gradleProperty("amAbi").getOrElse("universal")
 require(appAbi in setOf("arm64-v8a", "x86_64", "armeabi-v7a", "universal")) { "amAbi must be arm64-v8a, x86_64, armeabi-v7a or universal, not $appAbi" }
-val appAbis = if (appAbi == "universal") listOf("arm64-v8a", "x86_64", "armeabi-v7a") else listOf(appAbi)
+val appAbis = if (appAbi == "universal") listOf("arm64-v8a", "armeabi-v7a") else listOf(appAbi)
 
 android {
     namespace = "app.absentmotion"

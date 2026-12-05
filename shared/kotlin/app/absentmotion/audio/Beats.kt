@@ -13,6 +13,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+enum class BeatBand { Full, Bass, Vocal }
+
+data class BeatAnalysis(val bpm: Float, val beats: List<Double>)
+
 object Beats {
     private const val WINDOW = 512
     private const val HOP_SECONDS = 0.023
@@ -38,13 +42,27 @@ object Beats {
 
     fun detect(pcm: FloatArray, rate: Int): List<Double> = Stream(rate).also { it.add(pcm, pcm.size) }.beats()
 
-    class Stream(private val rate: Int) {
+    class Stream(
+        private val rate: Int,
+        private val sensitivity: Float = 1f,
+        private val bandChoice: BeatBand = BeatBand.Full,
+        private val minBpm: Double = MIN_BPM,
+        private val maxBpm: Double = MAX_BPM,
+    ) {
         private val hop = (rate * HOP_SECONDS).roundToInt().coerceAtLeast(1)
         private val window = DoubleArray(WINDOW) { 0.5 - 0.5 * cos(2 * PI * it / WINDOW) }
         private val norm = 2.0 / window.sum()
         private val cosines = DoubleArray(WINDOW / 2) { cos(2 * PI * it / WINDOW) }
         private val sines = DoubleArray(WINDOW / 2) { -sin(2 * PI * it / WINDOW) }
-        private val band = IntArray(WINDOW / 2) { k -> if (k * rate.toDouble() / WINDOW < LOW_HZ) -1 else (BANDS_PER_OCTAVE * ln(k * rate.toDouble() / WINDOW / LOW_HZ) / ln(2.0)).toInt() }
+        private val band = IntArray(WINDOW / 2) { k ->
+            val hz = k * rate.toDouble() / WINDOW
+            val keep = hz >= LOW_HZ && when (bandChoice) {
+                BeatBand.Full -> true
+                BeatBand.Bass -> hz <= 190.0
+                BeatBand.Vocal -> hz in 220.0..4200.0
+            }
+            if (keep) (BANDS_PER_OCTAVE * ln(hz / LOW_HZ) / ln(2.0)).toInt() else -1
+        }
         private val bands = band.max() + 1
         private val width = IntArray(bands).also { w -> band.forEach { if (it >= 0) w[it]++ } }
         private val re = DoubleArray(WINDOW)
@@ -100,16 +118,25 @@ object Beats {
 
         fun beats(): List<Double> {
             if (frames < 16) return emptyList()
-            return pick(flux.copyOf(frames), hop, rate)
+            return pick(flux.copyOf(frames), hop, rate, sensitivity, minBpm, maxBpm)
+        }
+
+        fun analysis(): BeatAnalysis {
+            val found = beats()
+            if (found.size < 2) return BeatAnalysis(0f, found)
+            val gaps = found.zipWithNext { a, b -> b - a }.sorted()
+            val median = gaps[gaps.size / 2]
+            return BeatAnalysis(if (median > 0) (60_000.0 / median).toFloat() else 0f, found)
         }
     }
 
-    private fun pick(flux: DoubleArray, hop: Int, rate: Int): List<Double> {
+    private fun pick(flux: DoubleArray, hop: Int, rate: Int, sensitivity: Float = 1f, minBpm: Double = MIN_BPM, maxBpm: Double = MAX_BPM): List<Double> {
         val hopMs = hop * 1000.0 / rate
         val gap = (MIN_GAP_SECONDS * 1000 / hopMs).roundToInt().coerceAtLeast(1)
         val radius = (MEAN_SECONDS * 1000 / hopMs).roundToInt()
-        if (pickOnsets(flux, gap, radius, FLOOR).size < 4) return emptyList()
-        val period = tempo(flux, hopMs)
+        val floor = (FLOOR / sensitivity.coerceIn(0.25f, 4f)).coerceIn(0.02, 0.9)
+        if (pickOnsets(flux, gap, radius, floor).size < 4) return emptyList()
+        val period = tempo(flux, hopMs, minBpm, maxBpm)
         val periods = localPeriods(flux, period, hopMs)
         val onsets = pickOnsets(flux, gap, radius, EDGE_FLOOR)
         val edge = GRID_TOLERANCE * period
@@ -171,11 +198,11 @@ object Beats {
         return path.asReversed()
     }
 
-    private fun tempo(flux: DoubleArray, hopMs: Double): Double {
+    private fun tempo(flux: DoubleArray, hopMs: Double, minBpm: Double = MIN_BPM, maxBpm: Double = MAX_BPM): Double {
         val mean = flux.average()
         val x = DoubleArray(flux.size) { max(0.0, flux[it] - mean) }
-        val minLag = 60_000 / MAX_BPM / hopMs
-        val maxLag = 60_000 / MIN_BPM / hopMs
+        val minLag = 60_000 / maxBpm / hopMs
+        val maxLag = 60_000 / minBpm / hopMs
         fun auto(lag: Int): Double {
             var sum = 0.0
             for (i in lag until x.size) sum += x[i] * x[i - lag]

@@ -149,7 +149,7 @@ fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.Dra
 
 internal val DrawerWidth = 280.dp
 
-internal fun quickGap(last: String?, id: String): Boolean = last != null && id != "discord" && last != "discord"
+internal fun quickGap(last: String?, id: String): Boolean = last != null && id != "telegram" && last != "telegram"
 
 @Composable
 internal fun DrawerTitle() = Text(
@@ -185,12 +185,12 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
                 Pill(stringResource(R.string.settings_suggest_feature), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { runCatching { links.openUri(found.feature) } }
             }
         }
-        "discord" -> {
+        "telegram" -> {
             val links = LocalUriHandler.current
             val found = rememberReportLinks()
             Text(
-                stringResource(R.string.join_discord),
-                Modifier.padding(horizontal = 6.dp).clickable { runCatching { links.openUri(found.discord) } }.padding(horizontal = 15.dp, vertical = 10.dp),
+                stringResource(R.string.join_telegram),
+                Modifier.padding(horizontal = 6.dp).clickable { runCatching { links.openUri(found.chat) } }.padding(horizontal = 15.dp, vertical = 10.dp),
                 color = Am.HomeInk, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
             )
         }
@@ -204,7 +204,7 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     }
 }
 
-internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "discord", "crash")
+internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "telegram", "crash")
 internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
@@ -219,7 +219,7 @@ internal fun quickLabel(id: String): String = when (id) {
     "tutorial" -> stringResource(R.string.tutorial_settings_start)
     "about" -> stringResource(R.string.settings_about)
     "report" -> stringResource(R.string.settings_report_issue) + " · " + stringResource(R.string.settings_suggest_feature)
-    "discord" -> stringResource(R.string.join_discord)
+    "telegram" -> stringResource(R.string.join_telegram)
     "crash" -> stringResource(R.string.crash_logs)
     "accent" -> stringResource(R.string.settings_theme_color)
     "font" -> stringResource(R.string.settings_app_font)

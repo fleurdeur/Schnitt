@@ -87,6 +87,9 @@ import app.absentmotion.editor.KeypadRequest
 import app.absentmotion.editor.editDrawing
 import app.absentmotion.editor.paintOnLayer
 import app.absentmotion.model.paintable
+import app.absentmotion.model.Layer
+import app.absentmotion.model.effects
+import app.absentmotion.model.addEffect
 import app.absentmotion.editor.requestPoints
 import app.absentmotion.editor.canCrop
 import android.widget.Toast
@@ -157,11 +160,13 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
     var moving by remember(state.selectedId) { mutableStateOf(false) }
     var captions by remember(state.selectedId) { mutableStateOf(false) }
     var controls by remember(state.selectedId) { mutableStateOf(false) }
+    var depthSetup by remember(state.selectedId) { mutableStateOf<Layer?>(null) }
     var marking by remember(state.selectedId) { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember(state, context, scope) { app.absentmotion.ai.AiTools(context.applicationContext, state, scope) }
     if (captions) CaptionsSheet(state, clipId = state.selectedId) { captions = false }
+    depthSetup?.let { layer -> DepthMapSheet(state, layer) { depthSetup = null } }
     if (properties) {
         ElementProperties(state, { properties = false }, modifier)
         return
@@ -275,6 +280,10 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 else if (storage.ready { shoot() }) shoot()
             } else null,
             if (still?.paintable == true) Tile(DrawOnLayer) { state.paintOnLayer() } else null,
+            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(DepthMapTool, enabled = ai.running == null, active = app.absentmotion.ai.DepthAnything.installed(context)) { depthSetup = still } else null,
+            Tile(LayerPlugins) { state.pluginOpen = true },
+            Tile(AiAgentTool, active = state.settings.mcpEnabled) { state.mcpOpen = true },
+            if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
         )
         if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
         else if (more.isEmpty()) TileRows(rows, null)
@@ -372,6 +381,19 @@ private fun openEffectBrowser(state: EditorState, category: String) {
     state.effectBrowserOpen = true
 }
 
+private fun openPuppet(state: EditorState, layer: Layer) {
+    val definition = state.engine.effects.value.find("absent.puppet") ?: return
+    var index = layer.effects.indexOfFirst { it["id"] == "absent.puppet" }
+    if (index < 0) {
+        state.editSelected { it.addEffect(definition.instance(null, it.endTime - it.startTime)) }
+        index = state.selected?.effects?.indexOfFirst { it["id"] == "absent.puppet" } ?: -1
+    }
+    if (index >= 0) {
+        state.effectIndex = index
+        state.puppetOpen = true
+    }
+}
+
 private fun openPresets(state: EditorState) {
     state.playing = false
     state.presetsOpen = true
@@ -400,6 +422,10 @@ private val CameraMoves = Tool(R.string.camera_moves, PanelIcons.Animate, 19.4f)
 private val ModelOptions = Tool(R.string.layer_tool_model_options, PanelIcons.TabTilt, 19.4f)
 private val LightOptions = Tool(R.string.light_options, PanelIcons.Brightness, 19.4f)
 private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f)
+private val DepthMapTool = Tool(R.string.depth_map, PanelIcons.Brightness, 19.4f)
+private val LayerPlugins = Tool(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins, 19.4f)
+private val AiAgentTool = Tool(R.string.ai_agent, PanelIcons.Send, 19.4f)
+private val PuppetTool = Tool(R.string.puppet, PanelIcons.Pin, 19.4f)
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
@@ -552,6 +578,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             EditorPanel.Frame -> app.absentmotion.ui.editor.panels.FramePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Textures -> app.absentmotion.ui.editor.panels.TexturesPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Pose -> app.absentmotion.ui.editor.panels.PosePanel(state, layer, Modifier.fillMaxSize())
+        EditorPanel.ThreeD -> app.absentmotion.ui.editor.panels.ThreeDPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }
         Box(Modifier.width(2.px).fillMaxHeight().background(PanelDark))

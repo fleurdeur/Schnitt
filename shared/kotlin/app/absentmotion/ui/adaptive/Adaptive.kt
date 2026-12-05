@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
@@ -114,21 +115,23 @@ fun AdaptiveSections(sections: List<@Composable ColumnScope.() -> Unit>, modifie
     }
 }
 
+private val LogoBack = Color(0xFF171B20)
+private val LogoInk = Color(0xFFF3EBDD)
 private val LogoOrange = Color(0xFFFF5A36)
 
+// The Schnitt mark: a cut monogram built from one continuous stroke.
 private val LogoMark: ImageVector = ImageVector.Builder("SchnittLogo", 108.dp, 108.dp, 108f, 108f).apply {
-    listOf(
-        "M31.447,45.792 A24,24 0 0 1 74.785,42",
-        "M44.238,75.925 A24,24 0 0 1 30.131,56.509",
-        "M64.521,75.571 A24,24 0 0 1 54.838,77.985",
-    ).forEach { addPath(addPathNodes(it), stroke = SolidColor(Color.White), strokeLineWidth = 7f, strokeLineCap = StrokeCap.Round) }
-    addPath(addPathNodes("M69.412,68.776 a3.5,3.5 0 1 0 7,0 a3.5,3.5 0 1 0 -7,0 z"), fill = SolidColor(Color.White))
-    addPath(addPathNodes("M47,54 a7,7 0 1 0 14,0 a7,7 0 1 0 -14,0 z"), fill = SolidColor(Color.White))
+    addPath(
+        addPathNodes("M72,35 H47.5 A9.5,9.5 0 0 0 47.5,54 H60.5 A9.5,9.5 0 0 1 60.5,73 H36"),
+        stroke = SolidColor(LogoInk), strokeLineWidth = 10f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+    )
+    addPath(addPathNodes("M79,25 L29,83"), stroke = SolidColor(LogoBack), strokeLineWidth = 12f, strokeLineCap = StrokeCap.Round)
+    addPath(addPathNodes("M78,27 L31,81"), stroke = SolidColor(LogoOrange), strokeLineWidth = 4.5f, strokeLineCap = StrokeCap.Round)
 }.build()
 
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoOrange)) {
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoBack)) {
         Image(LogoMark, null, Modifier.fillMaxSize())
     }
 }

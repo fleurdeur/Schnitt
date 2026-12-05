@@ -143,6 +143,38 @@ class ProjectStore(private val root: File, private val dropProxies: (Collection<
         return list().filter { it.id != id && text(it.id)?.contains(link) == true }.map { it.title }
     }
 
+    /** Swaps unsupported imported effects for effects the user picked, keeping every property and keyframe. */
+    fun remapEffects(
+        id: String,
+        replacements: Map<String, String>,
+        definitions: Map<String, app.absentmotion.effects.EffectDefinition>,
+        migration: app.absentmotion.compat.EffectMigration? = null,
+    ): Int {
+        val current = text(id) ?: return 0
+        val root = runCatching { XmlNode.parse(current, XmlNode.IMPORT_NODES) }.getOrNull() ?: return 0
+        var changed = 0
+        fun visit(node: XmlNode): XmlNode {
+            if (node.name == "effect") {
+                // Accept the canonical id, the short key and the exporter's spelling.
+                val source = listOfNotNull(node["importedFrom"], node["id"])
+                    .flatMap { listOf(it, it.removePrefix("absent.")) }
+                    .distinct()
+                    .firstOrNull { it in replacements }
+                    ?: return node.copy(children = node.children.map(::visit))
+                val target = replacements.getValue(source)
+                val definition = definitions[target] ?: definitions.values.firstOrNull { it.key == target }
+                    ?: return node.copy(children = node.children.map(::visit))
+                changed++
+                val translated = migration?.remap(node, definition) ?: node.copy(attrs = (node.attrs - "gen") + ("id" to definition.id), children = node.children.filter { it.name != "property" || it["name"] in definition.params.map { p -> p.id } })
+                return translated.copy(children = translated.children.map(::visit))
+            }
+            return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))
+        }
+        val next = visit(root)
+        if (changed > 0) save(id, next.toXml())
+        return changed
+    }
+
     fun save(id: String, scene: Scene) = save(id, scene.toXml())
 
     @Synchronized

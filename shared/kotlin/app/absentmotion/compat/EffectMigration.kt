@@ -21,6 +21,8 @@ import kotlin.math.pow
 import kotlin.math.withSign
 
 class EffectMigration(private val rules: Map<String, Rule>, private val catalog: EffectCatalog) {
+    private val definitionsById = catalog.definitions.associateBy { it.id }
+    private val definitionsByKey = catalog.definitions.associateBy { it.key }
     class Conversion(
         val to: String?,
         val power: Float = 1f,
@@ -61,13 +63,31 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
 
     class Rule(val to: String, val params: Map<String, List<Conversion?>>, val set: Map<String, String>, val onlyWith: String? = null, val turn: Turn? = null)
 
-    data class Result(val scene: Scene, val converted: Map<String, Int>, val dropped: Set<String>) {
+    /** One effect or setting group that needs the user's decision after import. */
+    data class Gap(
+        val id: String,
+        val label: String,
+        val properties: List<String>,
+        /** True when the whole effect was missing, not only some of its settings. */
+        val missing: Boolean = false,
+        /** Native effects that look closest, best first. */
+        val suggestions: List<String> = emptyList(),
+        /** Effect the importer used as a temporary stand-in, if any. */
+        val mappedTo: String? = null,
+    ) : java.io.Serializable
+
+    data class Result(val scene: Scene, val converted: Map<String, Int>, val dropped: Set<String>, val gaps: List<Gap> = emptyList()) {
         val changed: Boolean get() = converted.isNotEmpty()
     }
 
     fun migrate(scene: Scene): Result {
         val converted = linkedMapOf<String, Int>()
         val dropped = sortedSetOf<String>()
+        val gaps = linkedMapOf<String, MutableSet<String>>()
+        fun noteGap(node: XmlNode, properties: Collection<String>) {
+            val id = node["id"] ?: return
+            gaps.getOrPut(id) { linkedSetOf() }.addAll(properties)
+        }
         var renamed = false
         val media = scene.node.children.filter { it.name == "media" }.mapNotNull { m ->
             val w = m["width"]?.finiteFloat()?.takeIf { it > 0f } ?: return@mapNotNull null
@@ -80,7 +100,7 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
             val older = own != null && node["id"] == own.id
             if (rule != null && own != null && (!older || node.children.any { c -> c.name == "property" && own.params.none { it.id == c["name"] } && (rule.params.isEmpty() || c["name"] in rule.params) })) {
                 if (older) renamed = true else converted.merge("${node["id"]!!.substringAfterLast('.')} → ${own.name}", 1, Int::plus)
-                val convertedEffect = convert(node, rule, own, older, dims) { dropped += "${own.name}: $it" }
+                val convertedEffect = convert(node, rule, own, older, dims) { dropped += "${own.name}: $it"; noteGap(node, listOf(it)) }
                 return if (node["id"] == "com.alightcreative.effects.lumastamper" && clipped) convertedEffect.copy(children = convertedEffect.children.map {
                     if (it["name"] == "compositing") it.with("value", "0") else it
                 }) else convertedEffect
@@ -94,7 +114,37 @@ class EffectMigration(private val rules: Map<String, Rule>, private val catalog:
         var root = visit(scene.node, floatArrayOf(w, h, 0f, w, h, w, h))
         val foreign = root["am"]?.startsWith("com.alightcreative") == true
         if (foreign) root = root.copy(attrs = root.attrs + ("am" to "app.absentmotion") + ("alightImport" to "true") + ("alightPivots" to "true"), children = root.children.map { heldGroup(alightStrokes(pixelText(premulBlend(squaredBlendOpacity(it))))) }).let(::pivotPlaced)
-        return Result(if (converted.isEmpty() && !renamed && !foreign) scene else Scene(root), converted, dropped)
+        val made = gaps.map { (id, properties) ->
+            val name = definitionsById[id]?.name ?: id.substringAfterLast('.').replace('-', ' ')
+            Gap(id, name, properties.toList(), missing = true,
+                suggestions = catalog.definitions.filter { it.available }.map { d ->
+                    val words = (name.lowercase() + " " + properties.joinToString(" ").lowercase()).split(Regex("[^a-z0-9]+")).filter { it.length > 2 }.toSet()
+                    val text = (d.name + " " + d.description + " " + d.params.joinToString(" ") { it.label }).lowercase()
+                    d.id to words.count { text.contains(it) }
+                }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3).map { it.first })
+        }
+        return Result(if (converted.isEmpty() && !renamed && !foreign) scene else Scene(root), converted, dropped, made)
+    }
+
+    /** Swaps one imported effect for a chosen one, keeping every property value and keyframe. */
+    fun remap(effect: XmlNode, definition: EffectDefinition): XmlNode {
+        if (effect.name != "effect") return effect
+        val from = effect["id"]
+        val source = from?.let { definitionsById[it] ?: definitionsByKey[it] }
+        val renamed = effect.children.map { child ->
+            if (child.name != "property") return@map child
+            val name = child["name"] ?: return@map child
+            val param = definition.params.firstOrNull { it.id == name }
+                ?: source?.params?.firstOrNull { it.id == name }?.let { old ->
+                    val label = old.label.lowercase()
+                    definition.params.firstOrNull { it.label.lowercase() == label }
+                }
+            if (param == null || param.id == name) child else child.with("name", param.id)
+        }
+        return effect.copy(
+            attrs = (effect.attrs - "gen") + ("id" to definition.id) + ("importedFrom" to (effect["importedFrom"] ?: from ?: "")),
+            children = renamed,
+        )
     }
 
     private fun oldAlightCube(effect: XmlNode): XmlNode? {

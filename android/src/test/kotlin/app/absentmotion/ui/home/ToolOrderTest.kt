@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ToolOrderTest {
+    private fun withKept(kept: List<String>): List<String> = kept + DefaultToolOrder.filterNot { it in kept }
+
     @Test fun emptyOrBlankRestoresDefaultOrder() {
         assertEquals(DefaultToolOrder, toolOrder(emptyList()))
         assertEquals(DefaultToolOrder, toolOrder(listOf("", "   ")))
@@ -11,36 +13,36 @@ class ToolOrderTest {
 
     @Test fun importerAppendsToAnOldSavedOrder() {
         val old = listOf("downloader", "enhance", "compress", "gif", "trim", "extract")
-        assertEquals(old + "merge" + "convert" + "importer" + "send", toolOrder(old))
+        assertEquals(withKept(old), toolOrder(old))
         val custom = listOf("importer", "send", "convert") + old
-        assertEquals(custom + "merge", toolOrder(custom))
+        assertEquals(withKept(custom), toolOrder(custom))
     }
 
     @Test fun unknownIdsAreDroppedAndMissingIdsAppendInDefaultOrder() {
         assertEquals(
-            listOf("downloader", "enhance", "compress", "trim", "extract", "gif", "merge", "convert", "importer", "send"),
+            withKept(listOf("downloader", "enhance")),
             toolOrder(listOf("unknown", "downloader", "future_tool", "enhance", "")),
         )
     }
 
     @Test fun duplicateIdsKeepFirstOccurrence() {
         assertEquals(
-            listOf("gif", "trim", "compress", "extract", "merge", "downloader", "enhance", "convert", "importer", "send"),
+            withKept(listOf("gif", "trim", "compress")),
             toolOrder(listOf("gif", "trim", "gif", "compress", "trim")),
         )
     }
 
     @Test fun movedToolOrderSwapsWithinBounds() {
         assertEquals(
-            listOf("trim", "compress", "extract", "gif", "merge", "downloader", "enhance", "convert", "importer", "send"),
+            DefaultToolOrder.toMutableList().apply { add(1, removeAt(0)) },
             movedToolOrder(DefaultToolOrder, 0, 1),
         )
         assertEquals(
-            listOf("downloader", "compress", "trim", "extract", "gif", "merge", "enhance", "convert", "importer", "send"),
+            DefaultToolOrder.toMutableList().apply { add(0, removeAt(5)) },
             movedToolOrder(DefaultToolOrder, 5, 0),
         )
         assertEquals(DefaultToolOrder, movedToolOrder(DefaultToolOrder, 0, -1))
-        assertEquals(DefaultToolOrder, movedToolOrder(DefaultToolOrder, 9, 10))
+        assertEquals(DefaultToolOrder, movedToolOrder(DefaultToolOrder, DefaultToolOrder.lastIndex, DefaultToolOrder.size))
         assertEquals(DefaultToolOrder, movedToolOrder(DefaultToolOrder, 2, 2))
     }
 }

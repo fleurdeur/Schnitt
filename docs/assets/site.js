@@ -59,7 +59,8 @@
     if (!release || !release.assets || !release.assets.length) return null;
     const assets = release.assets;
     if (abi) {
-      const exact = assets.find(a => a.name.toLowerCase().includes(abi.toLowerCase()));
+      const wanted = abi === "armv7" ? /arm(eabi|v7)/i : abi === "arm64" ? /arm64|aarch64/i : new RegExp(abi, "i");
+      const exact = assets.find(a => wanted.test(a.name));
       if (exact) return exact;
       // The 32-bit and 64-bit phone builds ship as one universal foss APK.
       if (abi === "arm64" || abi === "armv7") {

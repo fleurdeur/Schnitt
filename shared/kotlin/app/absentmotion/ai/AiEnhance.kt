@@ -27,7 +27,9 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
     Upscale2("upscale2", R.string.ai_enhance_upscale2, R.string.ai_enhance_upscale2_hint, R.string.ai_enhance_upscale2_help, 2, 720),
     Upscale4("upscale4", R.string.ai_enhance_upscale4, R.string.ai_enhance_upscale4_hint, R.string.ai_enhance_upscale4_help, 4, 360),
     Sharpen("sharpen", R.string.ai_enhance_sharpen, R.string.ai_enhance_sharpen_hint, R.string.ai_enhance_sharpen_help, 1, 1080),
-    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160);
+    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160),
+    GmAnime("gm-anime", R.string.ai_enhance_gm_anime, R.string.ai_enhance_gm_anime_hint, R.string.ai_enhance_gm_anime_help, 4, 8192),
+    GmSoul("gm-soul", R.string.ai_enhance_gm_soul, R.string.ai_enhance_gm_soul_hint, R.string.ai_enhance_gm_soul_help, 4, 8192);
 
     val imageHint: Int get() = when (this) {
         Upscale2 -> R.string.ai_enhance_image_upscale2_hint
@@ -40,6 +42,7 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
         Upscale4 -> R.string.ai_enhance_image_upscale4_help
         Sharpen -> R.string.ai_enhance_image_sharpen_help
         Faces -> R.string.ai_enhance_image_faces_help
+        GmAnime, GmSoul -> help
     }
 
     fun fits(width: Int, height: Int): Boolean = width > 0 && height > 0 && min(width, height) <= maxShortSide
@@ -47,19 +50,25 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
 
 data class EnhanceOptions(val mode: EnhanceMode = EnhanceMode.Upscale2, val cartoon: Boolean = false, val grain: Boolean = false, val quick: Boolean = false, val max: Boolean = false) {
     internal val model: AiModel get() = when {
+        mode == EnhanceMode.GmAnime -> AiModel.Cartoon
+        mode == EnhanceMode.GmSoul -> AiModel.Detail
         max && cartoon -> AiModel.CartoonMax
         max -> AiModel.DetailMax
         cartoon -> AiModel.Cartoon
         else -> AiModel.Detail
     }
     internal val blend: AiModel? get() = if (!cartoon && !max && grain) AiModel.Grain else null
-    internal val models: List<AiModel> get() = listOfNotNull(model, blend)
+    internal val models: List<AiModel> get() = if (lockedModel) emptyList() else listOfNotNull(model, blend)
+    internal val lockedModel: Boolean get() = mode == EnhanceMode.GmAnime || mode == EnhanceMode.GmSoul
     internal fun forPlatform(image: Boolean, desktop: Boolean): EnhanceOptions = copy(max = max && image && desktop)
     val usesAi: Boolean get() = !(mode == EnhanceMode.Sharpen && quick)
     val xml: String get() = mode.xml + (if (cartoon) "+cartoon" else "") + (if (!cartoon && grain) "+grain" else "") + (if (max) "+max" else "")
 
-    internal fun gmacPerFrame(width: Int, height: Int): Double = model.gmacPerMegapixel *
-        if (mode == EnhanceMode.Faces) FACE_MEGAPIXELS else width.toDouble() * height / 1e6 * TILE_OVERHEAD
+    internal fun gmacPerFrame(width: Int, height: Int): Double = model.gmacPerMegapixel * when {
+        mode == EnhanceMode.Faces -> FACE_MEGAPIXELS
+        lockedModel -> width.toDouble() * height / 1e6 * mode.scale * mode.scale * TILE_OVERHEAD
+        else -> width.toDouble() * height / 1e6 * TILE_OVERHEAD
+    }
 
     companion object {
         fun parse(xml: String?): EnhanceOptions? {
@@ -238,6 +247,7 @@ internal fun imagePixelCap(mode: EnhanceMode, max: Boolean): Long = when (mode) 
     EnhanceMode.Upscale4 -> if (max) 1_000_000 else 750_000
     EnhanceMode.Sharpen -> if (max) 8_000_000 else 6_000_000
     EnhanceMode.Faces -> 8_000_000
+    EnhanceMode.GmAnime, EnhanceMode.GmSoul -> 8_000_000
 }
 
 internal fun imageFits(width: Int, height: Int, options: EnhanceOptions): Boolean =
