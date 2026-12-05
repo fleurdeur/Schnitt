@@ -25,5 +25,6 @@ jobs:
             echo "Index already current"
           else
             git commit -m "Index community uploads"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi

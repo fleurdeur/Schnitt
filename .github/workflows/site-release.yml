@@ -56,4 +56,5 @@ jobs:
           if git diff --quiet -- docs/latest.json; then exit 0; fi
           git add docs/latest.json
           git commit -m "Refresh site release data"
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
