@@ -481,7 +481,7 @@ private fun proxyPlan(visibleWidth: Int, visibleHeight: Int, fps: Int, shortSide
             setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
-        val codec = MediaCodec.createByCodecName(MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format)
+        val codec = MediaCodec.createByCodecName(app.absentmotion.media.CodecList.regular.findEncoderForFormat(format)
             ?: error("no encoder for a ${width}x$height preview copy"))
         try { codec.configureFitting(format, null, MediaCodec.CONFIGURE_FLAG_ENCODE) } catch (t: Throwable) { codec.release(); throw t }
         codec

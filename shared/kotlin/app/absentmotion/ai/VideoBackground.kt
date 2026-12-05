@@ -320,7 +320,7 @@ internal class MatteEncoder private constructor(private val codec: MediaCodec, p
 
     companion object {
         fun open(file: File, width: Int, height: Int, fps: Int): MatteEncoder {
-            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val list = app.absentmotion.media.CodecList.regular
             for ((w, h) in listOf(width to height, (width + 15) / 16 * 16 to (height + 15) / 16 * 16)) {
                 val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)

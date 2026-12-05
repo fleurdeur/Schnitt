@@ -31,7 +31,7 @@ internal fun MediaCodec.configureFitting(format: MediaFormat, surface: android.v
 
 internal fun decoderNames(format: MediaFormat, anySize: Boolean = false): List<String> {
     val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-    val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+    val list = app.absentmotion.media.CodecList.regular
     val width = format.intOr(MediaFormat.KEY_WIDTH, 0)
     val height = format.intOr(MediaFormat.KEY_HEIGHT, 0)
     val others = list.codecInfos.filter { info ->

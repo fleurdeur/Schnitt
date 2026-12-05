@@ -154,7 +154,7 @@ private val downloader = videoDownloader()
 
 internal val DefaultToolOrder = listOf(
     "twixor", "dfr", "gmAnime", "gmSoul", "presets", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif",
-    "merge", "downloader", "enhance", "convert", "importer", "send", "extensions", "plugins",
+    "merge", "downloader", "enhance", "convert", "importer", "send", "extensions",
 )
 
 internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert", "importer")

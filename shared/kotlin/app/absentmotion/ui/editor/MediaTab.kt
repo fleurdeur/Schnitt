@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -257,17 +259,33 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     }
                 }
             }
-            item(key = "camera") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (app.absentmotion.platform.PlatformFeatures.camera) MediaSquare(CameraIcons.Camera, stringResource(R.string.camera), false) { state.playing = false; state.cameraOpen = true }
-                    MediaSquare(TextIcons.Search, stringResource(R.string.search_hint), searching || search.isNotEmpty()) { searching = true }
-                }
+            val mediaCell = if (tall) Modifier.fillMaxWidth().height(96.dp) else Modifier.fillMaxHeight().width(97.dp)
+            if (app.absentmotion.platform.PlatformFeatures.camera) item(key = "camera") {
+                MediaTile(mediaCell, CameraIcons.Camera, stringResource(R.string.camera), false) { state.playing = false; state.cameraOpen = true }
+            }
+            item(key = "search") {
+                MediaTile(mediaCell, TextIcons.Search, stringResource(R.string.search_hint), searching || search.isNotEmpty()) { searching = true }
             }
             item(key = "files") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    MediaSquare(TextIcons.Import, stringResource(R.string.sounds_from_files), false) { MediaPicks.openFiles() }
-                    MediaSquare(app.absentmotion.ui.home.HomeIcons.Folder, stringResource(R.string.image_library), false) { imageLibrary = true }
-                    if (app.absentmotion.platform.PlatformFeatures.linkFolders) MediaSquare(app.absentmotion.ui.home.HomeIcons.Folder, app.absentmotion.platform.linkFolderLabel(), false) { app.absentmotion.platform.linkMediaFolder() }
+                MediaTile(mediaCell, TextIcons.Import, stringResource(R.string.sounds_from_files), false) { MediaPicks.openFiles() }
+            }
+            item(key = "imageLibrary") {
+                MediaTile(mediaCell, app.absentmotion.ui.home.HomeIcons.Notes, stringResource(R.string.image_library), false) { imageLibrary = true }
+            }
+            if (app.absentmotion.platform.PlatformFeatures.linkFolders) item(key = "folder") {
+                MediaTile(mediaCell, app.absentmotion.ui.home.HomeIcons.Folder, app.absentmotion.platform.linkFolderLabel(), false) { app.absentmotion.platform.linkMediaFolder() }
+            }
+            item(key = "clipboard") {
+                MediaTile(mediaCell, ChromeIcons.CopyPaste, stringResource(R.string.clipboard), false) {
+                    scope.launch {
+                        val added = try {
+                            state.pasteClipboard(context)
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                        android.widget.Toast.makeText(context, context.getString(if (added) R.string.clipboard_added else R.string.clipboard_empty), android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             if (!full) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
@@ -364,6 +382,24 @@ internal class CellDrop : PopupPositionProvider {
     }
 }
 
+@Composable
+private fun MediaTile(modifier: Modifier, icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    val tint = animatedColor(if (active) Am.Accent else Am.OnDark)
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier.padding(6.dp).clip(RoundedCornerShape(12.dp))
+            .pressScale(press, TilePress)
+            .animatedBackground(if (active) Am.Accent.copy(alpha = 0.16f) else Am.Well)
+            .clickable(press, LocalIndication.current, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = tint)
+            Text(label, Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), color = tint, fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
 @Composable
 private fun ColumnScope.MediaSquare(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val tint = animatedColor(if (active) Am.Accent else Am.OnDark)

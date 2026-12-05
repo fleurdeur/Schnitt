@@ -378,7 +378,7 @@ internal class Attempt<T>(private val limitMs: Long, private val name: String, p
 }
 
 private fun exactSizes(open: List<EncoderCaps>, width: Int, height: Int): Map<String, SizePoint> {
-    val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.associateBy { it.name }
+    val infos = app.absentmotion.media.CodecList.regular.codecInfos.associateBy { it.name }
     return open.mapNotNull { caps ->
         val video = infos[caps.name]?.takeIf { it.isEncoder }?.let { runCatching { it.getCapabilitiesForType(caps.mime).videoCapabilities }.getOrNull() }
         val (w, h) = caps.sizeForExport(width, height)
@@ -403,7 +403,7 @@ internal val ProbeSizes = VideoResolutions.map { it.shortSide }.flatMap { side -
     listOf(16, 20, 21).flatMap { wide -> val long = (side * wide / 9 + 1) and 1.inv(); listOf(side to long, long to side) } + (side to side)
 }
 
-internal fun analyseEncoders(): List<EncoderCaps> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+internal fun analyseEncoders(): List<EncoderCaps> = app.absentmotion.media.CodecList.regular.codecInfos
     .filter { it.isEncoder && !it.alias }
     .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } } +
     listOfNotNull(EncoderCaps("ffamp-pcm", AudioCodec.Pcm.mime, false, maxChannels = 2).takeIf { app.absentmotion.platform.PlatformFeatures.ffamp })

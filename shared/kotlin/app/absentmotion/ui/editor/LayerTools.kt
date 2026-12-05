@@ -282,7 +282,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             if (still?.paintable == true) Tile(DrawOnLayer) { state.paintOnLayer() } else null,
             if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(DepthMapTool, enabled = ai.running == null, active = app.absentmotion.ai.DepthAnything.installed(context)) { depthSetup = still } else null,
             Tile(LayerPlugins) { state.pluginOpen = true },
-            Tile(AiAgentTool, active = state.settings.mcpEnabled) { state.mcpOpen = true },
+
             if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
         )
         if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
@@ -424,7 +424,6 @@ private val LightOptions = Tool(R.string.light_options, PanelIcons.Brightness, 1
 private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f)
 private val DepthMapTool = Tool(R.string.depth_map, PanelIcons.Brightness, 19.4f)
 private val LayerPlugins = Tool(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins, 19.4f)
-private val AiAgentTool = Tool(R.string.ai_agent, PanelIcons.Send, 19.4f)
 private val PuppetTool = Tool(R.string.puppet, PanelIcons.Pin, 19.4f)
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)

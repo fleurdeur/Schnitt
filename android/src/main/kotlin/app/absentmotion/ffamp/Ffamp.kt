@@ -97,7 +97,7 @@ internal class FfampSource private constructor(private val descriptor: ParcelFil
         }
     }
 
-    fun systemDecodes(track: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).findDecoderForFormat(format(track)) != null
+    fun systemDecodes(track: Int): Boolean = app.absentmotion.media.CodecList.regular.findDecoderForFormat(format(track)) != null
 
     private var closed = false
 

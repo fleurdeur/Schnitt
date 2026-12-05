@@ -153,7 +153,7 @@ internal suspend fun runVideo(
     }
 }
 
-private fun avcEncodes(width: Int, height: Int, fps: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+private fun avcEncodes(width: Int, height: Int, fps: Int): Boolean = app.absentmotion.media.CodecList.regular.codecInfos.any { info ->
     info.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in info.supportedTypes &&
         info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities?.areSizeAndRateSupported(width, height, fps.toDouble()) == true
 }
@@ -231,4 +231,4 @@ fun shareCompressed(context: Context, result: Compressed) =
     shareExport(context, ExportResult(listOf(FileProvider.getUriForFile(context, "${context.packageName}.files", result.file)), result.mime, ""))
 
 fun sizeChange(before: Long, after: Long): Pair<String, Int> =
-    "${formatBytes(before)} → ${formatBytes(after)}" to if (before > 0) ((1 - after.toDouble() / before) * 100).toInt() else 0
+    "${formatBytes(before)} â†’ ${formatBytes(after)}" to if (before > 0) ((1 - after.toDouble() / before) * 100).toInt() else 0

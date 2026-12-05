@@ -44,7 +44,7 @@ suspend fun gifVideo(context: Context, uri: Uri): GifVideo? = withContext(Dispat
     val summary = summarizeGif({ job.ensureActive() }, ::open)
     if (summary.frames < 2) return@withContext null
     val fps = gifFrameRate(summary)
-    val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+    val list = app.absentmotion.media.CodecList.regular
     val encoder = list.codecInfos.firstOrNull { it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes.map(String::lowercase) }
         ?: error("no H.264 encoder")
     val caps = encoder.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities ?: error("no H.264 video encoder")
@@ -211,7 +211,7 @@ internal class YuvEncoder(private val codec: MediaCodec, private val mux: Mux) :
             }
             var codec: MediaCodec? = null
             try {
-                val name = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format) ?: error("no H.264 encoder for ${width}x$height")
+                val name = app.absentmotion.media.CodecList.regular.findEncoderForFormat(format) ?: error("no H.264 encoder for ${width}x$height")
                 codec = MediaCodec.createByCodecName(name)
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 codec.start()

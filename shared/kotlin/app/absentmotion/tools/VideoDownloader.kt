@@ -326,7 +326,7 @@ object VideoDownloader : VideoFetcher {
         }.getOrNull()
 
     override val av1Hardware: Boolean by lazy {
-        Build.VERSION.SDK_INT >= 31 && MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+        Build.VERSION.SDK_INT >= 31 && app.absentmotion.media.CodecList.regular.codecInfos.any { info ->
             !info.isEncoder && MediaFormat.MIMETYPE_VIDEO_AV1 in info.supportedTypes && info.isHardwareAccelerated
         }
     }

@@ -176,7 +176,7 @@ internal class FrameEncoder private constructor(
         fun open(context: Context, file: File, stride: Int, rows: Int, fps: Float, rotation: Int, soundFrom: String?): FrameEncoder {
             val width = maxOf(2, stride and 1.inv())
             val height = maxOf(2, rows and 1.inv())
-            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val list = app.absentmotion.media.CodecList.regular
             for (mime in listOf(MediaFormat.MIMETYPE_VIDEO_AVC, MediaFormat.MIMETYPE_VIDEO_HEVC)) {
                 val format = MediaFormat.createVideoFormat(mime, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)

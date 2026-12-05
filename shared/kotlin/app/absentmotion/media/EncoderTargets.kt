@@ -19,7 +19,7 @@ private data class H264Encoder(val name: String, val caps: MediaCodecInfo.VideoC
 internal fun h264Target(width: Int, height: Int, fps: Int): EncoderTarget? {
     if (width < 2 || height < 2) return null
     val encoders = runCatching {
-        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
+        app.absentmotion.media.CodecList.regular.codecInfos.mapNotNull { info ->
             if (!info.isEncoder || info.alias || MediaFormat.MIMETYPE_VIDEO_AVC !in info.supportedTypes) return@mapNotNull null
             val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull()
                 ?: return@mapNotNull null
@@ -72,7 +72,7 @@ internal fun h264Target(width: Int, height: Int, fps: Int): EncoderTarget? {
 
 internal fun h264EncoderNames(width: Int, height: Int, fps: Int): List<String> {
     return runCatching {
-        val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        val encoders = app.absentmotion.media.CodecList.regular.codecInfos
             .filter { it.isEncoder && !it.alias && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes }
             .mapNotNull { info ->
                 val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull()

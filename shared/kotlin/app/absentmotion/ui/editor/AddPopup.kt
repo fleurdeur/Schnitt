@@ -127,7 +127,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(42.dp).background(PopupBar), Alignment.Center) {
                     Text(stringResource(Tabs[selectedTab].label), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
-                    if (selectedTab == 1) MediaPickBar(state, library)
+                    if (selectedTab == 1) Box(Modifier.fillMaxWidth()) { MediaPickBar(state, library) }
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideLibrary provides true) {
                     Swap(selectedTab, Modifier.weight(1f).fillMaxWidth(), rise = 0.dp) { TabPage(selectedTab, state, library) }
@@ -149,29 +149,16 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
-                val tabWidth = minOf(60.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
-                val scroll = androidx.compose.foundation.rememberScrollState()
-                val startFade by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.fast(), label = "tabStart")
-                val endFade by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.fast(), label = "tabEnd")
-                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                Row(Modifier.fillMaxHeight().horizontalScroll(scroll).padding(start = 6.dp)) {
-                    Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
-                }
-                Box(
-                    Modifier.align(Alignment.CenterStart).width(24.dp).fillMaxHeight()
-                        .graphicsLayer { alpha = startFade }
-                        .background(Brush.horizontalGradient(if (rtl) listOf(Color.Transparent, TabShadow) else listOf(TabShadow, Color.Transparent))),
-                )
-                Box(
-                    Modifier.align(Alignment.CenterEnd).width(24.dp).fillMaxHeight()
-                        .graphicsLayer { alpha = endFade }
-                        .background(Brush.horizontalGradient(if (rtl) listOf(TabShadow, Color.Transparent) else listOf(Color.Transparent, TabShadow))),
-                )
-                if (selectedTab == 1) MediaPickBar(state, library)
-            }
+            // The section's assets fill the space above; the section tabs sit at the bottom.
             val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
             Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
+                val tabWidth = minOf(60.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+                Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp)) {
+                    Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
+                }
+                if (selectedTab == 1) MediaPickBar(state, library)
+            }
         }
         QuickBar(state, Modifier.width(60.dp).fillMaxHeight())
     }
@@ -240,7 +227,7 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
 @Composable
 private fun ToolsPage(state: EditorState, modifier: Modifier) {
     val importLink = app.absentmotion.ui.home.LocalImportLink.current
-    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null)
+    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null).filterNot { it == "plugins" }
     LazyHorizontalGrid(AtLeastTwo(96.dp), modifier.clipToBounds()) {
         item(key = "mcp") {
             val press = remember { MutableInteractionSource() }

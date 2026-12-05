@@ -117,7 +117,7 @@ private fun openVideoEncoder(
     s: ExportSettings, width: Int, height: Int, hot: Boolean, note: (UiText) -> Unit, bitrate: Int? = null, pad540p: Boolean,
 ): OpenedEncoder {
     val mime = s.codec.mime
-    val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && !it.alias && mime in it.supportedTypes }
+    val all = app.absentmotion.media.CodecList.regular.codecInfos.filter { it.isEncoder && !it.alias && mime in it.supportedTypes }
     val requested = width to height
     val infos = encoderOrder(all.mapNotNull { info -> info.encodeSize(mime, width, height, pad540p)?.let { info to it } }
         .ifEmpty { all.map { it to requested } }, { it.first.name in EncoderTrouble.bad }, { it.first.hardware }, { it.second == requested })
@@ -182,7 +182,7 @@ private fun encoderFormat(info: MediaCodecInfo, s: ExportSettings, width: Int, h
     if (hot) setInteger(MediaFormat.KEY_OPERATING_RATE, s.fps)
 }
 
-private fun hardwareEncodes(mime: String, width: Int, height: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+private fun hardwareEncodes(mime: String, width: Int, height: Int): Boolean = app.absentmotion.media.CodecList.regular.codecInfos.any {
     it.isEncoder && !it.alias && it.hardware && mime in it.supportedTypes && it.encodeSize(mime, width, height, pad540p = true) != null
 }
 
@@ -492,7 +492,7 @@ internal fun createAudioEncoder(a: AudioSettings): MediaCodec =
 
 internal fun startEncoder(format: MediaFormat, label: String): MediaCodec {
     val mime = format.getString(MediaFormat.KEY_MIME)!!
-    val names = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+    val names = app.absentmotion.media.CodecList.regular.codecInfos
         .filter { it.isEncoder && !it.alias && it.supportedTypes.any { type -> type.equals(mime, ignoreCase = true) } }.map { it.name }
     if (names.isEmpty()) throw ExportError(txt(R.string.export_support_no_encoder, label))
     for (name in names) {

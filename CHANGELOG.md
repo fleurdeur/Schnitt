@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.24.4] - 2026-12-06
+
+### Add panel and Media
+
+- Move the Add panel's section tabs to the bottom, with the section assets above them.
+- Give From files, Image library, Drive or folder, Camera, Search and Clipboard full-size, readable tiles.
+
+### Preview and export
+
+- Restore 1/8 and 1/16 to the held-play preview-quality picker.
+- Share the Android codec list across FFamp decoders, encoders and proxies.
+
+### Fixes
+
+- Report an issue opens the Schnitt issue tracker.
+- Remove duplicate Plugins and AI agent buttons; rebuild the community index.
+
 ## [5.24.3] - 2026-12-06
 
 ### Audio
