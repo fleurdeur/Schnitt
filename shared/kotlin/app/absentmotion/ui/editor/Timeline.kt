@@ -310,7 +310,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     }
     view.wide = wide
     view.rail = LocalRail.current
-    val measurer = rememberTextMeasurer(cacheSize = if (deskLayout) 128 else 64)
+    val measurer = rememberTextMeasurer(cacheSize = if (deskLayout) 512 else 256)
     val font = androidx.compose.material3.LocalTextStyle.current.fontFamily
     val styles = remember(Am.palette, font) { TimelineStyles(font) }
     val eye = rememberVectorPainter(TimelineIcons.Eye)
@@ -328,6 +328,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val mediaPictures = buildMap {
         for (row in strips.rows) {
             val layer = view.layerAt(row) ?: continue
+            if (layer.mediaFill == null) continue
             val info = layer.mediaFill?.let { state.scene.media(it.uri) }
             val turned = info?.orientation == 90 || info?.orientation == 270
             val width = (if (turned) info.height else info?.width)?.coerceAtLeast(1) ?: 1

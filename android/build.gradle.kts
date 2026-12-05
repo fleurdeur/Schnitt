@@ -10,8 +10,9 @@ plugins {
 }
 
 val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
-val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")
-require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }
+val appAbi = providers.gradleProperty("amAbi").getOrElse("universal")
+require(appAbi in setOf("arm64-v8a", "x86_64", "armeabi-v7a", "universal")) { "amAbi must be arm64-v8a, x86_64, armeabi-v7a or universal, not $appAbi" }
+val appAbis = if (appAbi == "universal") listOf("arm64-v8a", "x86_64", "armeabi-v7a") else listOf(appAbi)
 
 android {
     namespace = "app.absentmotion"
@@ -64,7 +65,10 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release")
             vcsInfo.include = false
-            isMinifyEnabled = true
+            // Keep the proven packaging path: no shrinking of native-reached
+            // classes or resources.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro"))
         }
     }
@@ -83,6 +87,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -95,13 +100,14 @@ android {
         create("foss") {
             dimension = "distribution"
             manifestPlaceholders["variant"] = "foss"
-            ndk { abiFilters += appAbi }
+            ndk { abiFilters += appAbis }
         }
         create("compat") {
             dimension = "distribution"
             manifestPlaceholders["variant"] = "compat"
+            // The native media path (AImageReader hardware buffers) needs Android 8.0.
             minSdk = 26
-            ndk { abiFilters += appAbi }
+            ndk { abiFilters += appAbis }
             buildConfigField("boolean", "COMPATIBLE", "true")
             externalNativeBuild { cmake { arguments += "-DAM_COMPAT=ON" } }
         }
@@ -217,6 +223,18 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
+    implementation("androidx.media3:media3-common:1.6.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.6.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
+    implementation("org.mozilla:rhino:1.7.15")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-view:1.6.2")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
@@ -224,6 +242,7 @@ dependencies {
     implementation("org.brotli:dec:0.1.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
     testImplementation("org.json:json:20260814")

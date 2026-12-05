@@ -61,8 +61,13 @@
     if (abi) {
       const exact = assets.find(a => a.name.toLowerCase().includes(abi.toLowerCase()));
       if (exact) return exact;
+      // The 32-bit and 64-bit phone builds ship as one universal foss APK.
+      if (abi === "arm64" || abi === "armv7") {
+        const phones = assets.find(a => /-foss\.apk$/i.test(a.name));
+        if (phones) return phones;
+      }
     }
-    return assets.find(a => /universal/i.test(a.name)) || assets.find(a => /arm64/i.test(a.name)) || assets[0];
+    return assets.find(a => /universal/i.test(a.name)) || assets.find(a => /-foss\.apk$/i.test(a.name)) || assets.find(a => /arm64/i.test(a.name)) || assets[0];
   }
 
   function applyRelease(release) {
