@@ -43,7 +43,10 @@ internal val STORE_INSTALLERS = setOf("com.android.vending")
 internal fun updatesInApp(installer: String?, signers: Set<String>, history: Set<String>, trusted: Set<String>?): Boolean {
     if (installer in STORE_INSTALLERS) return false
     if (trusted == null) return true
-    return signers.size == 1 && (signers.first() in trusted || history.any { it in trusted })
+    fun norm(values: Set<String>) = values.mapTo(HashSet()) { it.lowercase(Locale.ROOT).replace(":", "") }
+    val trustedSet = norm(trusted)
+    val current = norm(signers)
+    return current.size == 1 && (current.first() in trustedSet || norm(history).any { it in trustedSet })
 }
 
 internal const val MAX_REDIRECTS = 5

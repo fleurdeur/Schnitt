@@ -97,8 +97,8 @@ internal fun UpdateDialog() {
     UpdateCard(HomeIcons.ArrowDown, stringResource(R.string.update_available, release.version), close) {
         UpdateOfferContent(
             available, Updates.installed(context), warnMetered(available, remember(available) { Updater.metered(context) }), Updates.source.label,
-            onChangelog = { open(release.link) }, onLater = close, onDownload = {
-                if (release.apk != null) start(release) else { close(); open(release.link) }
+            onChangelog = { open(release.link) }, onLater = close, onDownload = { chosen ->
+                if (chosen.apk != null) start(chosen) else { close(); open(release.link) }
             },
         )
     }

@@ -3395,6 +3395,10 @@
     <string name="tools_extensions_about">Themes, icons, effects, layout and safe behaviors from .sc bundles.</string>
     <string name="tools_plugins_about">Import, enable or remove effect and panel plugins.</string>
     <string name="ai_agent">AI agent</string>
+    <string name="update_abi_choose">Choose a build for your phone</string>
+    <string name="update_abi_arm64">ARM64 (armv8a)</string>
+    <string name="update_abi_armv7">ARMv7 (armeabi-v7a)</string>
+    <string name="update_abi_universal">Universal</string>
 </resources>
 
 

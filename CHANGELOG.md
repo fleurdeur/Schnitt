@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.24.5] - 2026-12-06
+
+### Fixes
+
+- Fix a stack-overflow crash when opening a project, caused by the shared codec list calling itself.
+- Harden the updater signing check: normalized fingerprints, key rotation accepted in either direction, and a release-signed update is no longer blocked when a device reports no signer for the running app.
+- The update dialog now lists the ARM64, ARMv7 and Universal builds for your variant and downloads the one you pick, with your architecture preselected.
+- Publish the legacy file names alongside the ABI names so older installed apps can update in place.
+
 ## [5.24.4] - 2026-12-06
 
 ### Add panel and Media

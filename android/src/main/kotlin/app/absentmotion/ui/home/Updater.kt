@@ -1,5 +1,7 @@
 package app.absentmotion.ui.home
 
+import app.absentmotion.BuildConfig
+
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
@@ -341,7 +343,8 @@ internal object Updater {
 
     private suspend fun verifyAndInstall(app: Context, release: Release, file: File, hold: Boolean = false) {
         val problem = withContext(Dispatchers.IO) {
-            val installed = installedApp(app, Updates.installed(app)) ?: return@withContext UpdateFailure.Signature
+            val installed = installedApp(app, Updates.installed(app))
+            ?: InstalledApp(app.packageName, 0L, Updates.installed(app), BuildConfig.FLAVOR, emptySet())
             judgeApk(apkFacts(app, file), installed, release.version)
         }
         if (problem != null) {

@@ -16,17 +16,23 @@ internal data class ApkFacts(
     val signers: Set<String>, val history: Set<String> = emptySet(),
 )
 
-internal data class InstalledApp(val packageName: String, val versionCode: Long, val versionName: String, val variant: String, val signers: Set<String>)
+internal data class InstalledApp(val packageName: String, val versionCode: Long, val versionName: String, val variant: String, val signers: Set<String>, val history: Set<String> = emptySet())
 
-internal fun signersMatch(installed: Set<String>, current: Set<String>, history: Set<String>): Boolean {
+internal fun signersMatch(installed: Set<String>, current: Set<String>, history: Set<String>, installedHistory: Set<String> = emptySet()): Boolean {
     if (installed.isEmpty() || current.isEmpty()) return false
-    return current == installed || (installed.size == 1 && current.size == 1 && installed.first() in history)
+    if (current == installed) return true
+    if (installed.size != 1 || current.size != 1) return false
+    return installed.first() in history || current.first() in installedHistory
 }
 
 internal fun judgeApk(apk: ApkFacts?, installed: InstalledApp, version: String): UpdateFailure? {
     apk ?: return UpdateFailure.WrongApp
     if (apk.packageName != installed.packageName) return UpdateFailure.WrongApp
-    if (!signersMatch(installed.signers, apk.signers, apk.history)) return UpdateFailure.Signature
+    val signerOk = signersMatch(installed.signers, apk.signers, apk.history, installed.history) ||
+        // The installed signers could not be read (some devices return none for the
+        // running app); the platform installer still enforces signature continuity.
+        (installed.signers.isEmpty() && apk.signers == setOf(RELEASE_SIGNER))
+    if (!signerOk) return UpdateFailure.Signature
     if (apk.variant != installed.variant) return UpdateFailure.WrongApp
     if (apk.versionName != version || apk.versionCode <= installed.versionCode || isNewer(version, installed.versionName) != true) return UpdateFailure.NotNewer
     return null
@@ -34,7 +40,8 @@ internal fun judgeApk(apk: ApkFacts?, installed: InstalledApp, version: String):
 
 internal fun installedApp(context: Context, versionName: String): InstalledApp? = runCatching {
     val info = packageInfo(context.packageManager, context.packageName)
-    InstalledApp(context.packageName, info.versionCodeLong, versionName, app.absentmotion.BuildConfig.FLAVOR, signers(info).first)
+    val (current, history) = signers(info)
+    InstalledApp(context.packageName, info.versionCodeLong, versionName, app.absentmotion.BuildConfig.FLAVOR, current, history)
 }.getOrNull()
 
 internal fun installedSigning(context: Context): Pair<Set<String>, Set<String>>? = runCatching {
@@ -68,7 +75,7 @@ private fun signers(info: PackageInfo): Pair<Set<String>, Set<String>> {
 @Suppress("DEPRECATION")
 private fun legacySignatures(info: PackageInfo): List<Signature> = info.signatures.orEmpty().filterNotNull()
 
-private fun fingerprint(signature: Signature): String = hex(MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()))
+private fun fingerprint(signature: Signature): String = hex(MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())).lowercase(java.util.Locale.ROOT).replace(":", "")
 
 private fun packageInfo(manager: PackageManager, name: String): PackageInfo =
     if (Build.VERSION.SDK_INT >= 33) manager.getPackageInfo(name, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))

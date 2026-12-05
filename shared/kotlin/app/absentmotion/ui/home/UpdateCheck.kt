@@ -3,9 +3,11 @@ package app.absentmotion.ui.home
 import app.absentmotion.platform.readAtMost
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -59,7 +62,7 @@ import java.net.HttpURLConnection
 
 internal data class ApkAsset(val name: String, val url: String, val size: Long, val sha256: String?, val sums: String?, val manifest: String? = null)
 
-internal data class Release(val version: String, val link: String, val apk: ApkAsset? = null) {
+internal data class Release(val version: String, val link: String, val apk: ApkAsset? = null, val alternatives: List<ApkAsset> = emptyList()) {
     val download: String? get() = apk?.url
 }
 
@@ -150,7 +153,8 @@ private fun releaseOf(release: JSONObject, flavour: String, source: UpdateSource
     if (Version.parse(tag) == null) return null
     val page = release.optString("html_url").takeIf { it.startsWith("$HOME_PAGE/", ignoreCase = true) } ?: "$HOME_PAGE/releases/latest"
     val version = tag.removePrefix("v").removePrefix("V")
-    return Release(version, page, apkOf(release, tag, version, flavour, source, abi))
+    val assets = apkAssetsOf(release, tag, version, flavour, source, abi)
+    return Release(version, page, assets.firstOrNull(), assets)
 }
 
 private val SAFE_VERSION = Regex("^[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?$")
@@ -193,18 +197,55 @@ internal fun apkCandidates(version: String, flavour: String, abi: String? = null
     }.distinct()
 }
 
-private fun apkOf(release: JSONObject, tag: String, version: String, flavour: String, source: UpdateSource, abi: String?): ApkAsset? {
-    if (flavour !in setOf("foss", "compat", "compat32", "desktop") || !SAFE_VERSION.matches(version) || tag.trim() !in setOf("v$version", "V$version")) return null
-    val assets = release.optJSONArray("assets") ?: return null
+/** Every installable choice for this flavour, best (this device) first. */
+internal fun apkChoiceNames(version: String, flavour: String, abi: String? = null): List<String> {
+    val legacy = apkName(version, flavour, abi)
+    if (flavour == "desktop") return listOf(legacy)
+    val compatible = flavour == "compat" || flavour == "compat32"
+    val prefix = if (compatible) "app-compatible-" else "app-"
+    val tag = abiTag(abi)
+    val tags = when (flavour) {
+        "compat32" -> listOf("armeabi-v7a")
+        else -> when (tag) {
+            "arm64-v8a" -> listOf("arm64-v8a", "armeabi-v7a")
+            "armeabi-v7a" -> listOf("armeabi-v7a", "arm64-v8a")
+            "x86_64" -> listOf("x86_64", "x86")
+            "x86" -> listOf("x86", "x86_64")
+            else -> listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+    return (tags.map { "$prefix$it.apk" } + "${prefix}universal.apk" + legacy).distinct()
+}
+
+private fun apkAssetsOf(release: JSONObject, tag: String, version: String, flavour: String, source: UpdateSource, abi: String?): List<ApkAsset> {
+    if (flavour !in setOf("foss", "compat", "compat32", "desktop") || !SAFE_VERSION.matches(version) || tag.trim() !in setOf("v$version", "V$version")) return emptyList()
+    val assets = release.optJSONArray("assets") ?: return emptyList()
     val list = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
     fun linkOf(file: String) = list.firstOrNull { it.optString("name") == file }?.takeIf { it.optString("browser_download_url").equals(source.asset(tag.trim(), file), ignoreCase = true) }
-    val (name, asset) = (if (flavour == "desktop") installerName(list.map { it.optString("name") }, version)?.let { n -> linkOf(n)?.let { n to it } }
-        else apkCandidates(version, flavour, abi).firstNotNullOfOrNull { n -> linkOf(n)?.let { n to it } }) ?: return null
-    val size = asset.optLong("size", -1L).takeIf { it in 1..MAX_APK_BYTES } ?: return null
-    val sums = linkOf(SUMS)?.let { source.asset(tag.trim(), SUMS) }
-    val manifest = if (flavour == "desktop" && linkOf(MANIFEST) != null && linkOf("$MANIFEST.sig") != null) source.asset(tag.trim(), MANIFEST) else null
-    return ApkAsset(name, source.asset(tag.trim(), name), size, parseDigest(asset.optString("digest")), sums, manifest)
+    fun assetOf(file: String): ApkAsset? {
+        val asset = linkOf(file) ?: return null
+        val size = asset.optLong("size", -1L).takeIf { it in 1..MAX_APK_BYTES } ?: return null
+        val sums = linkOf(SUMS)?.let { source.asset(tag.trim(), SUMS) }
+        val manifest = if (flavour == "desktop" && linkOf(MANIFEST) != null && linkOf("$MANIFEST.sig") != null) source.asset(tag.trim(), MANIFEST) else null
+        return ApkAsset(file, source.asset(tag.trim(), file), size, parseDigest(asset.optString("digest")), sums, manifest)
+    }
+    if (flavour == "desktop") {
+        val name = installerName(list.map { it.optString("name") }, version) ?: return emptyList()
+        return listOfNotNull(assetOf(name))
+    }
+    val picked = ArrayList<ApkAsset>()
+    for (name in apkChoiceNames(version, flavour, abi)) {
+        val asset = assetOf(name) ?: continue
+        // The legacy name and the universal name are the same build in releases
+        // that ship both; list a size only once.
+        if (picked.any { it.size == asset.size }) continue
+        picked += asset
+    }
+    return picked
 }
+
+private fun apkOf(release: JSONObject, tag: String, version: String, flavour: String, source: UpdateSource, abi: String?): ApkAsset? =
+    apkAssetsOf(release, tag, version, flavour, source, abi).firstOrNull()
 
 private const val SUMS = "SHA256SUMS.txt"
 private const val MANIFEST = "update-manifest.json"
@@ -346,21 +387,51 @@ internal fun WideUpdateCard(icon: ImageVector, title: String, version: String?, 
     }
 }
 
+
 @Composable
-internal fun UpdateOfferContent(available: UpdateAnswer.Available, installed: String, metered: Boolean, sourceLabel: String?, onChangelog: () -> Unit, onLater: () -> Unit, onDownload: () -> Unit) {
+private fun abiChoiceLabel(name: String): String {
+    val file = name.lowercase(java.util.Locale.ROOT)
+    return when {
+        file.contains("arm64") || file.contains("aarch64") -> stringResource(R.string.update_abi_arm64)
+        file.contains("armeabi") || file.contains("armv7") || file.contains("32bit") -> stringResource(R.string.update_abi_armv7)
+        file.contains("x86_64") -> "x86_64"
+        file.contains("x86") -> "x86"
+        else -> stringResource(R.string.update_abi_universal)
+    }
+}
+
+@Composable
+internal fun UpdateOfferContent(available: UpdateAnswer.Available, installed: String, metered: Boolean, sourceLabel: String?, onChangelog: () -> Unit, onLater: () -> Unit, onDownload: (Release) -> Unit) {
     val release = available.release
+    var picked by remember(release) { mutableStateOf(release.apk) }
     @Composable fun detail(text: String) {
         Text(text, Modifier.padding(top = 6.dp), color = Am.HomeMid, fontSize = 14.sp, lineHeight = 20.sp)
     }
     detail(stringResource(R.string.update_installed, installed))
-    release.apk?.let { detail(stringResource(R.string.update_size, formatBytes(it.size))) }
+    (picked ?: release.apk)?.let { detail(stringResource(R.string.update_size, formatBytes(it.size))) }
+    if (release.alternatives.size > 1) {
+        detail(stringResource(R.string.update_abi_choose))
+        for (option in release.alternatives) {
+            val selected = picked?.name == option.name
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) Am.Navy.copy(alpha = 0.08f) else Am.Card)
+                    .clickable { picked = option }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(abiChoiceLabel(option.name), color = if (selected) Am.Navy else Am.HomeInk, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
+                Text(formatBytes(option.size), color = Am.HomeMid, fontSize = 13.sp)
+            }
+        }
+    }
     if (available.external) detail(stringResource(R.string.update_external))
     if (metered) detail(stringResource(R.string.update_metered))
     sourceLabel?.let { detail(it) }
     FlowRow(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)
         DialogPill(stringResource(R.string.update_later), primary = false, onClick = onLater)
-        if (release.apk != null || !available.external) Button(onDownload, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Am.Navy, contentColor = Am.OnNavy)) {
+        if (release.apk != null || !available.external) Button({ onDownload(release.copy(apk = picked ?: release.apk)) }, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Am.Navy, contentColor = Am.OnNavy)) {
             Text(stringResource(if (release.apk != null) R.string.update_download_update else R.string.update_download), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
