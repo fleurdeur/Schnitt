@@ -185,7 +185,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 "<fillColor value=\"#ffc8503c\"/><property name=\"size\" type=\"vec2\" value=\"160,160\"/>" +
                 def.instance().toXml().substringAfter("?>") + "</shape></scene>"
             try {
-                setEngineScene(xml)
+                setEngineScene(Scene.parse(xml))
                 val pixels = engine().still(100.0, 128, 128)
                 pixels != null && (3 until pixels.size step 4).any { pixels[it].toInt() != 0 }
             } finally { shown?.let { setEngineScene(it) } }
@@ -219,9 +219,9 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         private set
     @Volatile internal var simulateGpuLoss = false
     private var view: PreviewView? = null
-    private var scene: String? = null
+    private var scene: Scene? = null
 
-    private val pendingScene = PendingScene()
+    private val pendingScene = PendingScene<Scene>()
     private var mediaKey: List<Any?>? = null
     private val pendingView = AtomicReference<Pair<PreviewView, Long>?>(null)
     private val renderPosted = AtomicBoolean(false)
@@ -244,12 +244,17 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     // Only touched on the engine dispatcher: loadEffect calls are serialized there.
     private val loadedEffects = mutableSetOf<String>()
-    private val effectIdRegex = Regex("<effect\\b[^>]*\\bid=\"([^\"]+)\"")
+
+    private fun loadSceneEffects(native: NativeEngine, document: Scene) = loadSceneEffects(native, document.node)
 
     /** Compiles just the effects the given scene uses, so opening a project does not wait for the whole library. */
-    private fun loadSceneEffects(native: NativeEngine, xml: String?) {
-        if (xml.isNullOrEmpty()) return
-        val ids = effectIdRegex.findAll(xml).map { it.groupValues[1] }.toSet()
+    private fun loadSceneEffects(native: NativeEngine, root: app.absentmotion.model.XmlNode) {
+        val ids = LinkedHashSet<String>()
+        fun visit(node: app.absentmotion.model.XmlNode) {
+            if (node.name == "effect") node["id"]?.let { ids += it }
+            node.children.forEach(::visit)
+        }
+        visit(root)
         if (ids.isEmpty() || ids.all { it in loadedEffects }) return
         val byId = effects.value.definitions.associateBy { it.id }
         for (id in ids) {
@@ -325,9 +330,11 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 Handler(android.os.Looper.getMainLooper()).post(::refreshMedia)
             }
             loadedEffects.clear()
-            scene?.let {
-                loadSceneEffects(next, it)
-                next.setScene(fonts?.prepareText(it, textTime) ?: it)
+            scene?.let { document ->
+                val prepared = fonts?.prepareText(document, textTime) ?: document.node
+                loadSceneEffects(next, prepared)
+                next.setScene(prepared, gpuCache)
+                installed = prepared
             }
         }
     }
@@ -498,13 +505,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         if (back != null) attachSoon(back) else videos?.suspendPreview()
     }
 
-    fun setScene(next: Scene, xml: String) = setScene(next, lazyOf(xml))
-
-    @Volatile private var sent: Pair<Lazy<String>, Scene>? = null
-
-    fun setScene(next: Scene, xml: Lazy<String> = lazy { next.toXml() }) {
-        sent = xml to next
-        pendingScene.set(xml)
+    fun setScene(next: Scene) {
+        pendingScene.set(next)
         fonts?.let { library ->
             val names = next.fontNames()
             if (names != fontNames) {
@@ -676,30 +678,29 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private var animatedText = false
     private var textTime = Int.MIN_VALUE
 
-    private var installed: String? = null
+    private var installed: app.absentmotion.model.XmlNode? = null
 
-    private fun setEngineScene(xml: String, timeMs: Int = view?.timeMs ?: 0, keepHeld: Boolean = false) {
+    private fun setEngineScene(document: Scene, timeMs: Int = view?.timeMs ?: 0, keepHeld: Boolean = false) {
         val native = engine()
-        val parsed = sent?.takeIf { it.first.isInitialized() && it.first.value === xml }?.second
-        val prepared = fonts?.prepareText(xml, timeMs, parsed) ?: xml
+        val prepared = fonts?.prepareText(document, timeMs) ?: document.node
         if (prepared !== installed) {
             loadSceneEffects(native, prepared)
-            native.setScene(prepared, keepHeld)
+            native.setScene(prepared, gpuCache, keepHeld)
             installed = prepared
-        }
-        rememberScene(xml, timeMs)
+        } else if (!keepHeld) native.forgetHeld()
+        rememberScene(document, timeMs)
     }
 
-    private fun rememberScene(xml: String?, timeMs: Int) {
-        scene = xml
-        animatedText = xml?.let(::animatesTextSpacing) == true
+    private fun rememberScene(document: Scene?, timeMs: Int) {
+        if (scene?.node !== document?.node) animatedText = document?.node?.let(::animatesTextSpacing) == true
+        scene = document
         textTime = timeMs
     }
 
-    private fun restoreScene(xml: String?) {
+    private fun restoreScene(document: Scene?) {
         if (closed) return
-        if (engine?.failed == true) rememberScene(xml, view?.timeMs ?: 0)
-        else xml?.let { setEngineScene(it) }
+        if (engine?.failed == true) rememberScene(document, view?.timeMs ?: 0)
+        else document?.let { setEngineScene(it) }
     }
 
     private fun prepareTextTime(timeMs: Int) {
@@ -838,13 +839,15 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         engine().still(0.0, width, height)
     }
 
-    suspend fun stillPng(xml: String, timeMs: Int, width: Int, height: Int, file: File): Boolean = captureLock.withLock {
+    suspend fun stillPng(xml: String, timeMs: Int, width: Int, height: Int, file: File): Boolean =
+        stillPng(withContext(Dispatchers.Default) { Scene.parse(xml) }, timeMs, width, height, file)
+
+    suspend fun stillPng(document: Scene, timeMs: Int, width: Int, height: Int, file: File): Boolean = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
         catalogReady.await()
-        val (document, sent) = withContext(Dispatchers.Default) { Scene.parseForEngine(xml) }
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
-        var shown: String? = null
+        var shown: Scene? = null
         try {
             media?.pinned = document
             media?.prepare(document)
@@ -853,7 +856,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 applyPending()
                 shown = scene
                 capturing = true
-                setEngineScene(sent, timeMs)
+                setEngineScene(document, timeMs)
             }
             suspend fun draw(): Boolean = withContext(dispatcher) {
                 val start = System.nanoTime()
@@ -911,13 +914,16 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     suspend fun <T> exportSession(xml: String, smoothing: Smoothing = Smoothing(), fps: Int = 0,
+                                  block: suspend ExportSession.() -> T): T =
+        exportSession(withContext(Dispatchers.Default) { Scene.parse(xml) }, smoothing, fps, block)
+
+    suspend fun <T> exportSession(document: Scene, smoothing: Smoothing = Smoothing(), fps: Int = 0,
                                   block: suspend ExportSession.() -> T): T = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
         catalogReady.await()
-        val (document, sent) = withContext(Dispatchers.Default) { Scene.parseForEngine(xml) }
         fonts?.let { library -> document.fontNames().forEach { library.resolve(it) } }
-        var shown: String? = null
+        var shown: Scene? = null
         var swapped = false
         var held: Job? = null
         try {
@@ -933,7 +939,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 shown = scene
                 capturing = true
                 swapped = true
-                setEngineScene(sent, 0)
+                setEngineScene(document, 0)
             }
             ExportSession(document, smoothing, fps).block()
         } finally {
@@ -1008,18 +1014,16 @@ private const val GPU_RETRY_MS = 1000L
 private const val SURVIVE_MS = 8000L
 private const val GOOD_FRAMES = 3
 
-internal class PendingScene {
-    private val next = AtomicReference<Lazy<String>?>(null)
+internal class PendingScene<T> {
+    private val next = AtomicReference<T?>(null)
     private val fonts = AtomicBoolean(false)
 
-    fun set(xml: String) = next.set(lazyOf(xml))
-
-    fun set(xml: Lazy<String>) = next.set(xml)
+    fun set(scene: T) = next.set(scene)
 
     fun fontsChanged() = fonts.set(true)
 
-    fun take(shown: String?): String? {
+    fun take(shown: T?): T? {
         val again = fonts.getAndSet(false)
-        return next.getAndSet(null)?.value ?: shown.takeIf { again }
+        return next.getAndSet(null) ?: shown.takeIf { again }
     }
 }

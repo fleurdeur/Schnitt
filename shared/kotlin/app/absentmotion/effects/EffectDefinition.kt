@@ -33,7 +33,7 @@ data class EffectParam(
     val slider: Pair<Float, Float>? = null,
     val drag: Float = 0f,
 ) {
-    val type: String get() = when (kind) { "point" -> "vec2"; "wheel" -> "vec3"; "color" -> "color"; "switch" -> "bool"; "text" -> "string"; else -> "float" }
+    val type: String get() = when (kind) { "point" -> "vec2"; "wheel", "point3" -> "vec3"; "color" -> "color"; "switch" -> "bool"; "text" -> "string"; else -> "float" }
     val missingDefault: String get() = legacyDefault ?: default
     val rulerStep: Float get() = when {
         drag > 0f -> drag
@@ -44,10 +44,11 @@ data class EffectParam(
     fun format(value: Any?): String = format(id, kind, value)
 
     companion object {
-        val Kinds = setOf("float", "angle", "point", "wheel", "color", "switch", "choice", "text")
+        val Kinds = setOf("float", "angle", "point", "point3", "wheel", "color", "switch", "choice", "text")
 
         fun format(id: String, kind: String, d: Any?): String = when (kind) {
             "point" -> (d as JSONArray).let { formatFloats(floatArrayOf(it.getDouble(0).toFloat(), it.getDouble(1).toFloat())) }
+            "point3" -> (d as JSONArray).let { formatFloats(floatArrayOf(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), if (it.length() > 2) it.getDouble(2).toFloat() else 0f)) }
             "wheel" -> (d as JSONArray).let { a -> formatFloats(floatArrayOf(a.getDouble(0).toFloat().mod(360f), a.getDouble(1).toFloat().coerceIn(0f, 1f), a.getDouble(2).toFloat().coerceIn(-1f, 1f))) }
             "color" -> (d as String).lowercase(Locale.US).let { if (it.length == 7) "#ff" + it.drop(1) else it }
                 .also { require(Regex("#[0-9a-f]{8}").matches(it)) { "$id: colour $d" } }
@@ -58,7 +59,11 @@ data class EffectParam(
 
         fun parse(json: JSONObject): EffectParam {
             val id = json.getString("id")
-            val kind = json.getString("type")
+            // Other editors export vec3/quaternion params; both edit as three components here.
+            val kind = when (json.getString("type")) {
+                "vector3", "quaternion" -> "point3"
+                else -> json.getString("type")
+            }
             require(kind in Kinds) { "$id: unknown type $kind" }
             val palette = json.optBoolean("palette")
             require(!palette || kind == "text") { "$id: palette needs type text" }
@@ -225,16 +230,31 @@ data class EffectDefinition(
             require(native || sksl != null) { "$key: no shader" }
             val parsed = List(params.length()) { EffectParam.parse(params.getJSONObject(it)) }
             parsed.forEachIndexed { i, p -> require(p.after == null || parsed.take(i).any { it.id == p.after }) { "$key.${p.id}: after ${p.after} is not an earlier parameter" } }
+            // Packs from other editors name shader uniforms after the param (shaderId);
+            // the engine binds uniforms by param id, so rename those uniforms to the ids.
+            val shaderIds = buildMap {
+                for (i in 0 until params.length()) {
+                    val p = params.optJSONObject(i) ?: continue
+                    val uniform = p.optString("shaderId")
+                    val paramId = p.optString("id")
+                    if (uniform.isNotBlank() && paramId.isNotBlank() && uniform != paramId) put(uniform, paramId)
+                }
+            }
+            fun bindUniforms(shader: String?): String? = shader?.let { s ->
+                shaderIds.entries.fold(s) { acc, (uniform, paramId) -> acc.replace(Regex("\\b" + Regex.escape(uniform) + "\\b"), paramId) }
+            }
+            val boundSksl = bindUniforms(sksl?.let(::withoutVersion))
             val stages = stages(key, json, parsed)
+            val boundPasses = stages.passes.map { it.copy(sksl = bindUniforms(it.sksl?.let(::withoutVersion))) }
             val presets = json.optJSONArray("presets") ?: JSONArray()
             val shortcuts = json.optJSONArray("shortcuts") ?: JSONArray()
             val aliases = json.optJSONArray("aliases") ?: JSONArray()
             return EffectDefinition("absent.$key", key, json.optString("name", key), category, json.optString("description"),
-                parsed, if (native) null else sksl, native, since = json.optString("since").takeIf { it.isNotBlank() },
+                parsed, if (native) null else boundSksl, native, since = json.optString("since").takeIf { it.isNotBlank() },
                 presets = List(presets.length()) { preset(key, parsed, presets.getJSONObject(it)) },
                 page = json.optString("name", key).lowercase(Locale.US).replace(Regex("[^a-z0-9]"), ""),
                 aliases = List(aliases.length()) { aliases.optString(it) }.filter { it.isNotBlank() },
-                passes = stages.passes, images = stages.images, repeat = stages.repeat, condition = stages.condition,
+                passes = boundPasses, images = stages.images, repeat = stages.repeat, condition = stages.condition,
                 alsoIn = (json.optJSONArray("also") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } }.onEach { require(it in EffectCatalog.Categories && it != category) { "$key: unknown also category $it" } },
                 shortcuts = List(shortcuts.length()) { i ->
                     shortcuts.getJSONObject(i).let { s ->
@@ -244,6 +264,9 @@ data class EffectDefinition(
                     }
                 })
         }
+
+        /** Skia SkSL has no #version line; packs from other editors carry a GLSL one. */
+        private fun withoutVersion(shader: String): String = shader.replaceFirst(Regex("^\\s*#version[^\\n]*\\n"), "")
 
         private class Stages(val passes: List<EffectPass>, val images: Map<String, String>, val repeat: String?, val condition: Pair<String, Float>?)
 
@@ -260,7 +283,8 @@ data class EffectDefinition(
                 }
             }.orEmpty()
             require(pictures.size <= 8) { "$key: too many images" }
-            val list = json.optJSONArray("passes") ?: JSONArray()
+            // Other editors call the pass list "stages".
+            val list = json.optJSONArray("passes") ?: json.optJSONArray("stages") ?: JSONArray()
             require(list.length() <= 8) { "$key: too many passes" }
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)

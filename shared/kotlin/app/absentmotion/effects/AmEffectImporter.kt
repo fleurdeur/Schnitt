@@ -61,20 +61,35 @@ object AmEffectImporter {
                     if (original.startsWith("/") || original.split('/').any { it == ".." }) continue
                     val relative = when {
                         "assets/effects/" in original -> original.substringAfter("assets/effects/")
+                        "/effects/" in original -> original.substringAfter("/effects/")
                         original.startsWith("effects/") -> original.removePrefix("effects/")
                         else -> original
                     }
                     if (relative.endsWith(".xml", true)) {
                         val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
                         val parsed = runCatching { parse(text, globals(context)) }.getOrNull() ?: continue
-                        File(folder, relative.substringAfterLast('/')).writeText(text)
+                        val name = relative.substringAfterLast('/')
+                        val target = File(folder, name)
+                        if (target.isFile && target.readText() != text) {
+                            File(folder, name.removeSuffix(".xml") + "-" + digest(text).take(6) + ".xml").writeText(text)
+                        } else {
+                            target.writeText(text)
+                        }
                         if (first == null) first = parsed
                     } else if (relative.startsWith("resource/") || relative.startsWith("textures/") ||
                         relative.endsWith(".png", true) || relative.endsWith(".webp", true) ||
                         relative.endsWith(".jpg", true) || relative.endsWith(".jpeg", true)) {
-                        File(folder, relative).apply { parentFile?.mkdirs() }.writeBytes(
-                            zip.getInputStream(entry).use { it.readBytes() }
-                        )
+                        // Packs nest textures under their own folder (mypack/textures/...);
+                        // keep them where the effect XML looks for them.
+                        val texRelative = when {
+                            "/textures/" in relative -> "textures/" + relative.substringAfter("/textures/")
+                            "/resource/" in relative -> "resource/" + relative.substringAfter("/resource/")
+                            else -> relative
+                        }
+                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                        File(folder, texRelative).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+                        val bare = texRelative.substringAfterLast('/')
+                        if ('/' in texRelative) File(folder, bare).writeBytes(bytes)
                     }
                 }
             }
@@ -129,12 +144,18 @@ object AmEffectImporter {
             // and assets/effects/textures/foo. Resolve all three against the
             // shared am-effects asset folder.
             val bare = path.substringAfterLast('/')
-            val candidates = listOf(
+            // Packs also spell the same texture with another extension (.png vs
+            // the bundled .webp), so try the sibling extensions of every path.
+            val stems = listOf(
                 path,
                 path.removePrefix("assets/effects/"),
                 "textures/$bare",
                 "resource/$bare",
-            ).distinct()
+            ).distinct().map { candidate ->
+                val dot = candidate.lastIndexOf('.')
+                if (dot > candidate.lastIndexOf('/')) candidate.substring(0, dot) else candidate
+            }.distinct()
+            val candidates = (stems.flatMap { stem -> listOf(stem, "$stem.png", "$stem.webp", "$stem.jpg", "$stem.jpeg") } + path).distinct()
             val bytes = candidates.firstNotNullOfOrNull { candidate ->
                 runCatching { context.assets.open("am-effects/$candidate").use { it.readBytes() } }.getOrNull()
                     ?: runCatching { File(context.filesDir, "$FOLDER/$candidate").readBytes() }.getOrNull()

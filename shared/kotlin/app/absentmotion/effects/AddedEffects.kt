@@ -37,7 +37,7 @@ private val effectKey = Regex("[a-z0-9-]{1,40}")
 internal val addedEffectKey = Regex("[a-z0-9](?:[a-z0-9]|-(?!-)){0,31}\\.[a-z0-9-]{1,40}")
 internal const val AddedEffectBundleLimit = 32 * 1024 * 1024
 
-private val OldCategories = mapOf("stylize" to "drawing", "noise" to "procedural", "beat" to "move")
+private val OldCategories = mapOf("stylize" to "drawing", "noise" to "procedural", "beat" to "move", "transform" to "move", "matte" to "key")
 
 private val MovedEffects = mapOf(
     "stylize" to mapOf(
@@ -65,7 +65,12 @@ private val MovedEffects = mapOf(
 )
 
 private fun movedCategory(effect: String, category: String?): String? =
-    category?.let { MovedEffects[it]?.get(effect) ?: OldCategories[it] ?: it }
+    category?.let { raw ->
+        // Packs from other editors prefix their categories (legacy-color, amz-procedural, ...).
+        val stripped = raw.removePrefix("legacy-").removePrefix("amz-")
+        MovedEffects[stripped]?.get(effect) ?: OldCategories[stripped]
+            ?: stripped.takeIf { it in EffectCatalog.Categories }
+    }
 
 internal fun creatorSlug(author: String): String {
     if (author.isBlank()) return "unknown"
@@ -158,6 +163,8 @@ private fun parseAddedEffect(bytes: ByteArray, keepSource: Boolean = false): Add
         (source.opt(field) as? String)?.let { json.put(field, it) }
     }
     for (field in listOf("passes", "images", "repeat", "when")) source.opt(field)?.let { json.put(field, it) }
+    // Other editors call the pass list "stages".
+    if (!source.has("passes")) source.opt("stages")?.let { json.put("passes", it) }
     val version = if (source.has("version")) requireNotNull(addedEffectVersion(source.opt("version"))) else 1L
     json.put("version", version)
     val deviceKey = "$slug.$key"

@@ -902,7 +902,7 @@ private fun AddedEffectsEmpty() {
         Text(stringResource(R.string.added_effect_empty_body), color = Am.OnDarkDim, fontSize = 14.sp)
         Text(stringResource(R.string.added_effect_safety), color = Am.OnDarkDim, fontSize = 14.sp)
         Text(stringResource(R.string.added_effect_guide), Modifier.handCursor().clickable {
-            runCatching { links.openUri("https://github.com/fleurdeur/Schnitt-Community/blob/main/effects/README.md") }
+            runCatching { links.openUri("https://github.com/fleurdeur/Schnitt/blob/main/docs/EFFECT_PACKS.md") }
         }.padding(vertical = 8.dp), color = Am.Accent, fontSize = 14.sp)
     }
 }

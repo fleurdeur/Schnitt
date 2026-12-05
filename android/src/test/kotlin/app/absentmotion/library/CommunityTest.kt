@@ -28,13 +28,34 @@ class CommunityTest {
         fun withAsset(value: String) = item(",\"asset\":" + org.json.JSONObject.quote(value))
         val release = withAsset("effect-fun-pack.abmfx")
         assertEquals("effect-fun-pack.abmfx", release.asset)
-        assertEquals("https://github.com/fleurdeur/Schnitt-Community/releases/download/items/effect-fun-pack.abmfx", communityDownloadUrl(release))
+        assertEquals("https://github.com/fleurdeur/Schnitt/releases/download/items/effect-fun-pack.abmfx", communityDownloadUrl(release))
         assertNotNull(withAsset("x".repeat(120)).asset)
         val invalid = listOf("", "../asset", "a b", "a%2Fb", "..", "x".repeat(121)).map(::withAsset)
         for (raw in invalid + listOf(item(""), item(",\"asset\":42"), item(",\"asset\":null"))) {
             assertNull(raw.asset)
             assertEquals(COMMUNITY_RAW + raw.file, communityDownloadUrl(raw))
         }
+    }
+
+    @Test fun legacyShelfIndexParsesAndDownloadsWithEncodedNames() {
+        val sha = "b".repeat(64)
+        val index = parseCommunityIndex(
+            """[{"id":"🎀 effects - @koifishhy 2026 20k giveaway.xml","title":"🎀 Effects @Koifishhy","author":"koifishhy","type":"xml","status":"approved","url":"xml/🎀 effects - @koifishhy 2026 20k giveaway.xml","bytes":69657,"sha256":"$sha"},""" +
+                """{"id":"pending.xml","title":"Pending","author":"x","type":"xml","status":"pending","url":"xml/pending.xml","bytes":10,"sha256":"$sha"},""" +
+                """{"id":"evil.xml","title":"Evil","author":"x","type":"xml","status":"approved","url":"xml/../evil.xml","bytes":10,"sha256":"$sha"},""" +
+                """{"id":"nohash.xml","title":"NoHash","author":"x","type":"preset","status":"approved","url":"presets/nohash.xml","bytes":10,"sha256":"nope"}]""",
+            52,
+        )
+        assertEquals(1, index.items.size)
+        val item = index.items.single()
+        assertTrue(item.legacy)
+        assertEquals(CommunityKind.Bundle, item.kind)
+        assertEquals("effects-koifishhy-2026-20k-giveaway", item.name)
+        val url = communityDownloadUrl(item)
+        assertTrue(url, url.startsWith(COMMUNITY_RAW + "xml/%F0%9F%8E%80%20effects%20-%20%40koifishhy%202026%2020k%20giveaway.xml"))
+        assertTrue(safeLegacyCommunityPath("xml/a.xml", CommunityKind.Bundle))
+        assertFalse(safeLegacyCommunityPath("xml/../a.xml", CommunityKind.Bundle))
+        assertFalse(safeLegacyCommunityPath("presets/a.xml", CommunityKind.Bundle))
     }
 
     @Test fun releaseDownloadsTrustOnlyTheUpdatersAssetHostsAfterRedirect() {

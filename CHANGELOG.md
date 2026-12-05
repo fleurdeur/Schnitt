@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.24.8] - 2026-12-06
+
+### Ported from AbsentMotion 5.5.0 (phone files only)
+
+- Custom Community tools (.amtool packs run by QuickJS/WASM in the new amtool native library) with Text Physics, Background Gradient, Build Timer and Frame Grab examples.
+- Drawing top row with Eyedropper and Layers; brush library importing Photoshop, Procreate, Krita, GIMP and MyPaint brushes.
+- Audio effect parameter keyframes; import by link or QR code on phones; timing strip while trimming.
+- FFamp updated to the 5.5.0 pin; fixes for big SVG projects, nested exports, drawing strokes, engine crashes and large-project XML.
+
+### Effects library
+
+- Import other editors' packs correctly: legacy-/amz- categories, stages pass lists, vector parameters, #version shader lines, shaderId uniforms and texture path/extension spellings are mapped instead of dropped.
+- Bundle the remaining amz/Gold/True/Nova effects: 1,729 True effects with thumbnails, 271 Gold XML effects, all 345 Nova effects, and their missing texture files.
+
+### Community
+
+- Point the in-app shelf at this repository's docs/community/data (the old Schnitt-Community repository does not exist), accept the website shelf's legacy index format, URL-encode download names, and record bytes/SHA-256 in the index tool.
+
 ## [5.24.7] - 2026-12-06
 
 ### Performance

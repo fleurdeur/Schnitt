@@ -39,7 +39,9 @@ import java.time.ZoneOffset
 import app.absentmotion.ui.editor.matchesSearch
 
 private val COMMUNITY_OWNER = HOME_PAGE.removePrefix("https://github.com/").substringBefore('/')
-val COMMUNITY_RAW = "https://raw.githubusercontent.com/$COMMUNITY_OWNER/Schnitt-Community/main/"
+// The community shelf lives in this repository (docs/community/data), indexed by
+// tools/community_index.py; there is no separate community repository.
+val COMMUNITY_RAW = "https://raw.githubusercontent.com/$COMMUNITY_OWNER/Schnitt/main/docs/community/data/"
 
 private const val INDEX_MAX_BYTES = 4L shl 20
 private const val THUMB_MAX_BYTES = 4L shl 20
@@ -68,12 +70,14 @@ private val PATH_REGEX = Regex("^[A-Za-z0-9._/-]+$")
 
 internal object CommunitySource : UpdateSource {
     private const val HOST = "raw.githubusercontent.com"
-    private val PREFIX = "/${COMMUNITY_OWNER.lowercase(Locale.ROOT)}/schnitt-community/main/"
+    private val PREFIX = "/${COMMUNITY_OWNER.lowercase(Locale.ROOT)}/schnitt/main/docs/community/data/"
 
     override val releases: String = COMMUNITY_RAW
 
     override fun asset(tag: String, name: String): String =
-        "$COMMUNITY_RAW${name.trimStart('/')}"
+        COMMUNITY_RAW + name.trimStart('/').split('/').joinToString("/") { segment ->
+            java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
+        }
 
     override fun allows(url: URI, first: Boolean): Boolean {
         if (!url.isAbsolute || url.isOpaque || !url.scheme.equals("https", ignoreCase = true)) return false
@@ -95,7 +99,7 @@ internal object CommunitySource : UpdateSource {
 }
 
 internal object CommunityReleaseSource : UpdateSource {
-    private val repository = "$COMMUNITY_OWNER/Schnitt-Community"
+    private val repository = "$COMMUNITY_OWNER/Schnitt"
     private val releasePath = "/$repository/releases/download/$COMMUNITY_RELEASE/"
     override val releases = "https://api.github.com/repos/$repository/releases/tags/$COMMUNITY_RELEASE"
 
@@ -193,7 +197,9 @@ enum class CommunityKind(
 ) {
     Bundle("bundle", "bundles", 20L shl 20),
     Preset("preset", "presets", 1L shl 20),
-    Effect("effect", "effects", AddedEffectMaxBytes.toLong())
+    Effect("effect", "effects", AddedEffectMaxBytes.toLong()),
+    Brush("brush", "brushes", app.absentmotion.brushes.BrushFileMaxBytes.toLong()),
+    Tool("tool", "tools", 2L shl 20)
 }
 
 internal const val OfficialPackMaxBytes = 8L shl 20
@@ -238,6 +244,8 @@ data class CommunityItem(
     val official: Boolean = false,
     val tooNew: Set<String> = emptySet(),
     val cover: String? = null,
+    /** From the website shelf index (docs/community/data), with plain xml/presets file paths. */
+    val legacy: Boolean = false,
 )
 
 internal fun CommunityItem.coverContent(): CommunityEffectContent? = contents.firstOrNull { it.id == cover } ?: contents.firstOrNull()
@@ -249,6 +257,7 @@ data class CommunityIndex(
     val items: List<CommunityItem>,
     val tooNew: Boolean = false,
     val unavailableEffects: List<CommunityItem> = emptyList(),
+    val revokedTools: Set<String> = emptySet(),
 )
 
 class CommunityDamagedException(message: String) : IOException(message)
@@ -288,7 +297,71 @@ fun safeCommunityPath(path: String, folder: String): Boolean {
     return true
 }
 
+internal fun safeLegacyCommunityPath(path: String, kind: CommunityKind): Boolean {
+    val prefix = when (kind) {
+        CommunityKind.Bundle -> "xml/"
+        CommunityKind.Preset -> "presets/"
+        CommunityKind.Effect, CommunityKind.Brush, CommunityKind.Tool -> return false
+    }
+    if (!path.startsWith(prefix)) return false
+    val rest = path.removePrefix(prefix)
+    return rest.isNotEmpty() && rest.length <= 200 && '/' !in rest && '\\' !in rest && rest != "." && rest != ".." &&
+        rest.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("xml", "absproj", "zip")
+}
+
+/**
+ * The website shelf (docs/community/data) is indexed by tools/community_index.py as a
+ * plain list of {id, title, author, type, status, url, bytes, sha256}. Map those entries
+ * onto the same item model so the in-app shelf lists and installs them.
+ */
+internal fun parseLegacyCommunityIndex(text: String): CommunityIndex {
+    val arr = org.json.JSONArray(text)
+    val items = ArrayList<CommunityItem>()
+    val seen = HashSet<String>()
+    for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        if (obj.optString("status", "approved") != "approved") continue
+        val kind = when (obj.optString("type", "")) {
+            "preset" -> CommunityKind.Preset
+            "xml" -> CommunityKind.Bundle
+            else -> continue
+        }
+        val file = obj.optString("url", "")
+        if (!safeLegacyCommunityPath(file, kind)) continue
+        val bytes = obj.optLong("bytes", -1L)
+        if (bytes <= 0L || bytes > communityLimit(kind, file, false)) continue
+        val sha256 = obj.optString("sha256", "")
+        if (!isSha256(sha256)) continue
+        val base = file.substringAfterLast('/').substringBeforeLast('.')
+        val stem = base.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(48).trimEnd('-')
+            .ifEmpty { "item-" + sha256.take(8) }
+        var slug = stem
+        var suffix = 2
+        while (!seen.add("${kind.id}/$slug")) {
+            slug = stem.take(44) + "-" + suffix
+            suffix++
+        }
+        items.add(
+            CommunityItem(
+                kind = kind,
+                name = slug,
+                title = obj.optString("title", "").trim().take(80).ifBlank { base.take(80) },
+                creator = obj.optString("author", "").trim().take(80),
+                description = "",
+                tags = emptyList(),
+                added = "",
+                file = file,
+                bytes = bytes,
+                sha256 = sha256,
+                legacy = true,
+            )
+        )
+    }
+    return CommunityIndex(items)
+}
+
 fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
+    if (text.trimStart().startsWith("[")) return parseLegacyCommunityIndex(text)
     val root = JSONObject(text)
     val format = root.optString("format", "")
     val version = root.optInt("version", -1)
@@ -305,6 +378,8 @@ fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
             CommunityKind.Bundle.id -> CommunityKind.Bundle
             CommunityKind.Preset.id -> CommunityKind.Preset
             CommunityKind.Effect.id -> CommunityKind.Effect
+            CommunityKind.Brush.id -> CommunityKind.Brush
+            CommunityKind.Tool.id -> CommunityKind.Tool
             else -> continue
         }
         val minVersion = obj.optInt("minVersion", 0)
@@ -313,7 +388,7 @@ fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
         if (!NAME_REGEX.matches(name)) continue
         val folder = "${kind.folder}/$name/"
         val file = obj.optString("file", "")
-        if (!safeCommunityPath(file, folder) || (kind == CommunityKind.Effect && !isAddedEffectFile(file))) continue
+        if (!safeCommunityPath(file, folder) || (kind == CommunityKind.Effect && !isAddedEffectFile(file)) || (kind == CommunityKind.Brush && !file.endsWith(".ambrush")) || (kind == CommunityKind.Tool && !file.endsWith(".amtool"))) continue
         val rawThumb = if (kind != CommunityKind.Bundle || obj.isNull("thumbnail")) "" else obj.optString("thumbnail", "")
         if (rawThumb.isNotEmpty() && !safeCommunityPath(rawThumb, folder)) continue
         val bytes = obj.optLong("bytes", -1L)
@@ -362,7 +437,8 @@ fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
                 file = file,
                 bytes = bytes,
                 sha256 = sha256,
-                thumbnail = rawThumb.ifEmpty { null } ?: (obj.opt("thumbnail") as? String)?.takeIf { kind == CommunityKind.Effect && it.endsWith(".webp") && safeCommunityPath(it, folder) },
+                thumbnail = rawThumb.ifEmpty { null } ?: (obj.opt("thumbnail") as? String)?.takeIf { kind == CommunityKind.Effect && it.endsWith(".webp") && safeCommunityPath(it, folder) }
+                    ?: (obj.opt("logo") as? String)?.takeIf { kind == CommunityKind.Tool && it.endsWith(".svg") && safeCommunityPath(it, folder) },
                 width = width,
                 height = height,
                 lengthMs = lengthMs,
@@ -376,7 +452,8 @@ fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
             )
         )
     }
-    return CommunityIndex(items, unavailableEffects = unavailableEffects)
+    val revoked = root.optJSONArray("revokedTools")?.let { list -> (0 until minOf(list.length(), 10_000)).mapNotNull { (list.opt(it) as? String)?.takeIf(::isSha256) }.toSet() }.orEmpty()
+    return CommunityIndex(items, unavailableEffects = unavailableEffects, revokedTools = revoked)
 }
 
 internal class CommunityClient(
@@ -480,19 +557,25 @@ internal class CommunityClient(
     private fun download(item: CommunityItem, preview: Boolean): File {
         if (item.minVersion > BuildConfig.VERSION_CODE) throw CommunityItemUnavailable()
         val folder = "${item.kind.folder}/${item.name}/"
-        if (!NAME_REGEX.matches(item.name) ||
-            !safeCommunityPath(item.file, folder) ||
-            (item.kind == CommunityKind.Effect && !isAddedEffectFile(item.file)) ||
-            item.bytes <= 0L ||
-            item.bytes > communityLimit(item.kind, item.file, item.official) ||
-            !isSha256(item.sha256)
-        ) {
+        val valid = if (item.legacy) {
+            NAME_REGEX.matches(item.name) && safeLegacyCommunityPath(item.file, item.kind) &&
+                item.bytes in 1..communityLimit(item.kind, item.file, item.official) && isSha256(item.sha256)
+        } else {
+            NAME_REGEX.matches(item.name) &&
+                safeCommunityPath(item.file, folder) &&
+                (item.kind != CommunityKind.Effect || isAddedEffectFile(item.file)) &&
+                (item.kind != CommunityKind.Brush || item.file.endsWith(".ambrush")) &&
+                (item.kind != CommunityKind.Tool || item.file.endsWith(".amtool")) &&
+                item.bytes in 1..communityLimit(item.kind, item.file, item.official) &&
+                isSha256(item.sha256)
+        }
+        if (!valid) {
             throw CommunityDamagedException("Invalid community item metadata")
         }
         val source = if (preview) CommunityFeed.source else communityDownloadSource(item)
         val dir = File(cacheDir, if (source == CommunityReleaseSource) "community/release-files" else "community/files")
         cacheWrite { if (!dir.isDirectory && !dir.mkdirs()) throw IOException() }
-        val target = if (item.kind == CommunityKind.Effect) File(dir, "effect-${item.sha256}.${item.file.substringAfterLast('.')}")
+        val target = if (item.kind == CommunityKind.Effect || item.kind == CommunityKind.Brush || item.kind == CommunityKind.Tool) File(dir, "${item.kind.id}-${item.sha256}.${item.file.substringAfterLast('.')}")
             else File(dir, "${item.name}.${if (item.file.endsWith(".absproj")) "absproj" else "xml"}")
         return synchronized(downloads.getOrPut(target.absolutePath) { Any() }) { fetch(item, target, source) }
     }
@@ -605,7 +688,6 @@ fun addCommunityPreset(file: File, store: PresetStore, access: MediaAccess): Str
 }
 
 internal suspend fun renderPresetPicture(engine: EngineThread, scene: Scene): ByteArray? {
-    val xml = scene.toXml()
     val layers = scene.layers.takeIf { it.isNotEmpty() } ?: return null
     val start = layers.minOf { it.startTime }.coerceAtLeast(0)
     val span = (layers.maxOf { it.endTime } - start).coerceAtLeast(0)
@@ -614,7 +696,7 @@ internal suspend fun renderPresetPicture(engine: EngineThread, scene: Scene): By
     fun size(edge: Int) = (edge * scene.width / long).coerceAtLeast(1) to (edge * scene.height / long).coerceAtLeast(1)
     val (probeWidth, probeHeight) = size(PRESET_PROBE_SIDE)
     val (width, height) = size(PRESET_PICTURE_SIDE)
-    val pixels = engine.exportSession(xml) {
+    val pixels = engine.exportSession(scene) {
         val sums = times.map { still(it, probeWidth, probeHeight)?.let(::opacitySum) ?: -1L }
         val best = sums.indices.maxBy { sums[it] }
         if (sums[best] > 0) still(times[best], width, height) else null
