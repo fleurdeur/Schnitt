@@ -2,6 +2,12 @@
 
 ## [5.26.1] - 2026-12-06
 
+### Media
+
+- Preview copies for large videos now progress (throttled) during playback instead of pausing until playback stops, so 2K/4K previews switch to the light copy sooner. Imports and exports always use the original files at full quality.
+
+### Effects library
+
 ### Effects library
 
 - Declutter same-effect duplicates from overlapping packs: keep the best version (native core wins), merge dropped copies' presets/shortcuts into it, and keep genuinely different effects separate.
