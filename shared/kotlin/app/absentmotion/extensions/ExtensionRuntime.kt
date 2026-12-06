@@ -48,7 +48,13 @@ object ExtensionRuntime {
         appContext = app
         val created = ExtensionStore(app)
         store = created
-        runCatching { created.ensureBundled() }.onFailure { Log.w("Extensions", "bundled install failed", it) }
+        // Installing/upgrading bundled extensions touches disk; keep it off
+        // the main thread (attach runs from AppSettings during startup).
+        Thread {
+            runCatching { created.ensureBundled() }.onFailure { Log.w("Extensions", "bundled install failed", it) }
+            snapshot = null
+            revision++
+        }.start()
         snapshot = null
         revision++
     }

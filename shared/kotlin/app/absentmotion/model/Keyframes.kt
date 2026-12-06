@@ -89,9 +89,12 @@ fun XmlNode.valueAt(t: Float): String? {
     if (t <= keys.first().t) return keys.first().v
     if (t >= keys.last().t) return keys.last().v
     val next = keys.indexOfFirst { it.t > t }
+    if (next < 0) return keys.last().v
     val a = keys[next - 1]
     val b = keys[next]
-    val u = (t - a.t) / (b.t - a.t)
+    val span = b.t - a.t
+    if (span <= 0f) return b.v
+    val u = (t - a.t) / span
     return blend(a.v, b.v, if (b.e.isNullOrEmpty()) u else NativeEngine.ease(b.e, u))
 }
 

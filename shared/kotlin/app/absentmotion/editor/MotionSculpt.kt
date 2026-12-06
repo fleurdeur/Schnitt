@@ -97,8 +97,9 @@ class SculptSession(val layerId: Long) {
         partFrom = node["partFrom"]?.finiteFloat() ?: partFrom
         partTo = node["partTo"]?.finiteFloat() ?: partTo
         startFrame = node["startFrame"]?.toIntOrNull() ?: startFrame
-        baseLocation = node["base"]?.split(",")?.mapNotNull { it.trim().finiteFloat() }?.toFloatArray()
-            ?: floatArrayOf(0f, 0f, 0f)
+        baseLocation = node["base"]?.split(",")?.mapNotNull { it.trim().finiteFloat() }?.let { parsed ->
+            floatArrayOf(parsed.getOrElse(0) { 0f }, parsed.getOrElse(1) { 0f }, parsed.getOrElse(2) { 0f })
+        } ?: floatArrayOf(0f, 0f, 0f)
         samples.clear()
         node["samples"]?.split(";")?.forEach { chunk ->
             val parts = chunk.split(",").mapNotNull { it.trim().finiteFloat() }
@@ -221,9 +222,13 @@ fun Scene.bakeMotionSculpt(session: SculptSession): Scene {
             "samples" to stored,
         ),
     )
-    val nextLoc = locElement.withKeyframes((keptKeys(locElement) + locKeys).sortedBy { it.t })
+    // Sculpt keys win timestamp ties: samples clamped to the layer end would
+    // otherwise sit next to an existing key at t=1 with a zero span between
+    // them, which froze interpolation at the end of the layer.
+    val mergedLoc = (locKeys + keptKeys(locElement)).sortedBy { it.t }.distinctBy { it.t }
+    val nextLoc = locElement.withKeyframes(mergedLoc)
         .copy(children = locElement.children.filterNot { it.name == "sculpt" || it.name == "kf" } + sculptNode +
-            (keptKeys(locElement) + locKeys).sortedBy { it.t }.map { k ->
+            mergedLoc.map { k ->
                 val attrs = linkedMapOf("t" to String.format(Locale.US, "%.6f", k.t), "v" to k.v)
                 if (k.e != null) attrs["e"] = k.e
                 if (k.gen != null) attrs["gen"] = k.gen
@@ -239,7 +244,7 @@ fun Scene.bakeMotionSculpt(session: SculptSession): Scene {
             val degrees = Math.toDegrees(atan2((b.second.y - a.second.y).toDouble(), (b.second.x - a.second.x).toDouble())).toFloat()
             Keyframe(frac(tSec), formatFloats(floatArrayOf(-degrees)), gen = "sculpt")
         }.distinctBy { it.t }
-        val nextRot = rotElement.withKeyframes((keptKeys(rotElement) + rotKeys).sortedBy { it.t })
+        val nextRot = rotElement.withKeyframes((rotKeys + keptKeys(rotElement)).sortedBy { it.t }.distinctBy { it.t })
         result = result.update(layer.id) { it.withElement(PropRef.Rotation, nextRot) }
     }
     return result
