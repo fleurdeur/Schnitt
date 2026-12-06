@@ -1,47 +1,47 @@
 {
   "tag": "v5.26.2",
   "name": "Schnitt 5.26.2",
-  "published": "2026-12-06T07:32:40Z",
-  "notes": "# What's new in 5.26.2\n\nCommunity with posts, likes and comments, resizable timeline, Motion Sculpt, Show Touches, a stronger MCP server, and Aurea-style animation polish.\n\n## Community\n\n- New Community feed in the Community tab (next to the presets shelf): post photos, videos, project files and presets; like, comment and reply; follow people; block and report.\n- Profiles with usernames, display names, bios, avatars and verification badges. Your activity (replies and announcement posts) shows in the Activity screen with an unread badge.\n- Accounts use email, with Continue with Google ready to enable. Everything runs on free Cloudflare services — the worker for the community is deployed and live.\n\n## Announcements\n\n- Broadcast announcements from Schnitt appear at the top of Community (dismissible), some as a popup once. Staff accounts can also post in the new Schnitt Official tab.\n\n## Editor\n\n- Resize the timeline: drag the divider above it up or down; double-tap resets to automatic. Your height is remembered.\n- Motion Sculpt (from the + button, Tools): drag a path on the preview and it becomes keyframes. Recorded, constant or eased speed, smoothing, intensity and detail controls, follow-path rotation, re-record just one part, and full re-editing later.\n- Show Touches: a dot follows your finger — turn it on in Settings (Editor) or the editor sidebar. Great for screen recordings and tutorials.\n\n## AI agent MCP\n\n- Permission groups (read, edit, media, device media, delete) with toggles in the MCP panel; deletes always ask you first, and \"ask before every edit\" is available.\n- Activity log of every agent call, one-tap Claude Code / Codex connection snippets for Schnitt's own address, and a new preview.render tool that returns the current frame as an image.\n\n## Feel\n\n- Aurea-style motion: overshoot easing for menus, press animations that dip quicker and release gently, and 300 ms parallax slide-overs between editor panels.\n",
+  "published": "2026-12-06T09:29:28Z",
+  "notes": "# What's new in 5.26.2\r\n\r\nCommunity with posts, likes and comments, resizable timeline, Motion Sketch, Show Touches, a stronger MCP server, and Aurea-style animation polish.\r\n\r\n## Community\r\n\r\n- New Community feed in the Community tab (next to the presets shelf): post photos, videos, project files and presets; like, comment and reply; follow people; block and report.\r\n- Profiles with usernames, display names, bios, avatars and verification badges. Your activity (replies and announcement posts) shows in the Activity screen with an unread badge.\r\n- Accounts use email or Continue with Google. Everything runs on free Cloudflare services — the worker for the community is deployed and live.\r\n\r\n## Announcements\r\n\r\n- Broadcast announcements from Schnitt appear at the top of Community (dismissible), some as a popup once. There's also a Schnitt Official tab for announcements.\r\n\r\n## Editor\r\n\r\n- Resize the timeline: drag the divider above it up or down; double-tap resets to automatic. Your height is remembered.\r\n- Motion Sketch (next to Puppet in the layer tools, for the selected layer): drag a path on the preview and it becomes keyframes. Recorded, constant or eased speed, smoothing, intensity and detail controls, follow-path rotation, re-record just one part, and full re-editing later.\r\n- Show Touches: a dot follows your finger — turn it on in Settings (Editor) or the editor sidebar. Great for screen recordings and tutorials.\r\n\r\n## AI agent MCP\r\n\r\n- Permission groups (read, edit, media, device media, delete) with toggles in the MCP panel; deletes always ask you first, and \"ask before every edit\" is available.\r\n- Activity log of every agent call, one-tap Claude Code / Codex connection snippets for Schnitt's own address, and a new preview.render tool that returns the current frame as an image.\r\n\r\n## Feel\r\n\r\n- Aurea-style motion: overshoot easing for menus, press animations that dip quicker and release gently, and 300 ms parallax slide-overs between editor panels.\r\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 138659761,
+      "size": 138718189,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 134098344,
+      "size": 134157184,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 122217133,
+      "size": 122271141,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 117621544,
+      "size": 117675612,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 157012967,
+      "size": 157071511,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-universal.apk"
     },
     {
       "name": "Schnitt-5.26.2-compatible-32bit.apk",
-      "size": 117621544,
+      "size": 117675612,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible-32bit.apk"
     },
     {
       "name": "Schnitt-5.26.2-compatible.apk",
-      "size": 122217133,
+      "size": 122271141,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible.apk"
     },
     {
       "name": "Schnitt-5.26.2-foss.apk",
-      "size": 157012967,
+      "size": 157071511,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-foss.apk"
     }
   ]
