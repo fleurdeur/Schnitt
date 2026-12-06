@@ -60,6 +60,7 @@ class AppSettings(private val context: Context) {
     init {
         if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
         Am.palette = look()
+        app.absentmotion.extensions.ExtensionRuntime.attach(context)
     }
 
     var accent: Int?
@@ -233,11 +234,38 @@ class AppSettings(private val context: Context) {
         get() = dragPastEdgeState
         set(value) { dragPastEdgeState = value; prefs.edit().putBoolean("dragPastEdge", value).apply() }
 
-    private var androidEmojiState by mutableStateOf(prefs.getBoolean(app.absentmotion.fonts.FontLibrary.ANDROID_EMOJI, false))
+    private var emojiStyleState by mutableIntStateOf(
+        if (prefs.contains(app.absentmotion.fonts.FontLibrary.EMOJI_STYLE)) prefs.getInt(app.absentmotion.fonts.FontLibrary.EMOJI_STYLE, 0).coerceIn(0, 2)
+        else if (prefs.getBoolean(app.absentmotion.fonts.FontLibrary.ANDROID_EMOJI, false)) 1 else 0
+    )
+
+    /** 0 = system, 1 = Android, 2 = iOS style. */
+    var emojiStyle: Int
+        get() = emojiStyleState
+        set(value) { emojiStyleState = value.coerceIn(0, 2); prefs.edit().putInt(app.absentmotion.fonts.FontLibrary.EMOJI_STYLE, emojiStyleState).apply() }
 
     var androidEmoji: Boolean
-        get() = androidEmojiState
-        set(value) { androidEmojiState = value; prefs.edit().putBoolean(app.absentmotion.fonts.FontLibrary.ANDROID_EMOJI, value).apply() }
+        get() = emojiStyleState == 1
+        set(value) { emojiStyle = if (value) 1 else 0 }
+
+    // Screen recorder (Settings > Advanced): 0 = native size, else the
+    // short side in pixels (480/720/1080/1440).
+    private var recorderResolutionState by mutableIntStateOf(prefs.getInt("recorderResolution", 1080))
+    var recorderResolution: Int
+        get() = recorderResolutionState
+        set(value) { recorderResolutionState = value; prefs.edit().putInt("recorderResolution", value).apply() }
+    private var recorderFpsState by mutableIntStateOf(prefs.getInt("recorderFps", 30))
+    var recorderFps: Int
+        get() = recorderFpsState
+        set(value) { recorderFpsState = value; prefs.edit().putInt("recorderFps", value).apply() }
+    private var recorderBitrateState by mutableIntStateOf(prefs.getInt("recorderBitrateMbps", 10))
+    var recorderBitrateMbps: Int
+        get() = recorderBitrateState
+        set(value) { recorderBitrateState = value.coerceIn(1, 25); prefs.edit().putInt("recorderBitrateMbps", recorderBitrateState).apply() }
+    private var recorderAudioState by mutableStateOf(prefs.getBoolean("recorderAudio", false))
+    var recorderAudio: Boolean
+        get() = recorderAudioState
+        set(value) { recorderAudioState = value; prefs.edit().putBoolean("recorderAudio", value).apply() }
 
     private var previewCopiesState by mutableStateOf(prefs.getBoolean(app.absentmotion.media.VideoProxies.SETTING, true))
 

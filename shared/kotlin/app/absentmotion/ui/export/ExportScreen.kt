@@ -732,7 +732,13 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     withContext(NonCancellable + Dispatchers.IO) {
                         runCatching {
                             val client = app.absentmotion.social.SchnittCommunityApi(app.absentmotion.social.SchnittSession.token)
-                            val temp = java.io.File(context.cacheDir, "bundle-post-${System.currentTimeMillis()}.absproj")
+                            val exportedName = runCatching {
+                                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                            }.getOrNull() ?: name
+                            val safeBase = exportedName.substringAfterLast('/').substringAfterLast('\\')
+                                .replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().trimStart('.').ifBlank { "schnitt-project" }
+                            val uploadName = if (safeBase.lowercase().endsWith(".absproj")) safeBase else "$safeBase.absproj"
+                            val temp = java.io.File(context.cacheDir, uploadName)
                             context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } }
                             val asset = client.uploadAsset(temp, if (details.preset) "preset" else "project")
                             temp.delete()

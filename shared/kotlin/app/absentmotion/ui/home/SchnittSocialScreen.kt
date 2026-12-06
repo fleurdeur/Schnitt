@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -169,6 +170,37 @@ private fun VerificationBadge(verification: String) {
     val color = badgeColor(verification) ?: return
     Box(Modifier.size(16.dp).clip(CircleShape).background(color), Alignment.Center) {
         Icon(Icons.Filled.Check, null, Modifier.size(11.dp), tint = Color.White)
+    }
+}
+
+/** Staff checkmark plus award icon badges shown at the end of a name. */
+@Composable
+private fun ProfileBadges(profile: SchnittProfile) {
+    if (!profile.staff && profile.badges.isEmpty() && profile.customBadge == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (profile.staff) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0xFF116149)), Alignment.Center) {
+                Icon(Icons.Filled.Check, null, Modifier.size(11.dp), tint = Color.White)
+            }
+        }
+        profile.badges.forEach { key ->
+            val pair = when (key) {
+                "donator" -> HomeIcons.Heart to Color(0xFFE5484D)
+                "creator" -> HomeIcons.Video to Color(0xFFFF9500)
+                "partner" -> Icons.Filled.Person to Color(0xFF2196F3)
+                else -> null
+            }
+            if (pair != null) {
+                val (icon, tint) = pair
+                Box(Modifier.size(18.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f)), Alignment.Center) {
+                    Icon(icon, null, Modifier.size(12.dp), tint = tint)
+                }
+            }
+        }
+        profile.customBadge?.let { badge ->
+            val bitmap = rememberSocialBitmap(badge, maxSide = 96)
+            if (bitmap != null) Image(bitmap, null, Modifier.size(18.dp))
+        }
     }
 }
 
@@ -480,6 +512,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                             },
                             onOpenPost = { commentsPost = post },
                             onTag = { feedTag = it },
+                            onPinned = { loadFeed(true) },
                         )
                         if (post.id == items.lastOrNull()?.id && cursor != null) {
                             LaunchedEffect(post.id) { loadFeed(false) }
@@ -904,6 +937,7 @@ private fun PostCard(
     onDeleted: () -> Unit,
     onOpenPost: () -> Unit,
     onTag: (String) -> Unit = {},
+    onPinned: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -992,6 +1026,13 @@ private fun PostCard(
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp),
     ) {
+        if (post.pinned) {
+            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(Am.Accent.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text(stringResource(R.string.social_pinned), color = Am.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(post.author, 42.dp) { post.author?.id?.let(onProfile) }
             Spacer(Modifier.width(10.dp))
@@ -999,6 +1040,7 @@ private fun PostCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(post.author?.name?.takeIf { it.isNotBlank() } ?: post.author?.username ?: "Schnitt", color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(enabled = post.author != null) { post.author?.id?.let(onProfile) })
                     post.author?.verification?.let { VerificationBadge(it) }
+                    post.author?.let { ProfileBadges(it) }
                     if (post.status == "pending") {
                         Box(Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).padding(horizontal = 8.dp, vertical = 3.dp)) {
                             Text(stringResource(R.string.social_post_pending), color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -1021,6 +1063,17 @@ private fun PostCard(
                     if (post.asset != null) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.social_download)) },
                         onClick = { menuOpen = false; downloadAssetFile() },
+                    )
+                    if (staff && post.status == "published") androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(if (post.pinned) R.string.social_unpin else R.string.social_pin)) },
+                        onClick = {
+                            menuOpen = false
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).setPostPinned(post.id, !post.pinned) }
+                                    .onSuccess { withContext(Dispatchers.Main) { onPinned() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                            }
+                        },
                     )
                     if (mine) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.social_delete_post), color = Color(0xFFE5484D)) },
@@ -1277,6 +1330,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text(comment.author?.name?.takeIf { it.isNotBlank() } ?: comment.author?.username ?: "", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     comment.author?.verification?.let { VerificationBadge(it) }
+                                    comment.author?.let { ProfileBadges(it) }
                                     Text("@" + (comment.author?.username ?: "") + " · " + formatWhen(comment.createdAt), color = Am.HomeMid, fontSize = 11.sp)
                                 }
                                 if (comment.replyName != null) {
@@ -1441,6 +1495,7 @@ private fun ProfileDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(current.name.takeIf { it.isNotBlank() } ?: current.username, color = Am.HomeInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             VerificationBadge(current.verification)
+                            ProfileBadges(current)
                         }
                         Text("@" + current.username, color = Am.HomeMid, fontSize = 14.sp)
                     }
@@ -1517,6 +1572,7 @@ private fun ProfileDialog(
                         onProfile = onOpenProfile,
                         onImportFile = onImportFile,
                         onDeleted = { posts.removeAll { it.id == post.id } },
+                        onPinned = { load() },
                         onOpenPost = { commentsPost = post },
                     )
                     Spacer(Modifier.height(12.dp))
@@ -1595,6 +1651,7 @@ private fun ProfileListDialog(profileId: String, kind: String, onClose: () -> Un
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text(person.name.takeIf { it.isNotBlank() } ?: person.username, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     VerificationBadge(person.verification)
+                                    ProfileBadges(person)
                                 }
                                 Text("@" + person.username, color = Am.HomeMid, fontSize = 13.sp, maxLines = 1)
                             }
@@ -1828,6 +1885,7 @@ private fun SearchPeopleDialog(onClose: () -> Unit, onOpenProfile: (String) -> U
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(person.name.takeIf { it.isNotBlank() } ?: person.username, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 VerificationBadge(person.verification)
+                                ProfileBadges(person)
                             }
                             Text("@" + person.username, color = Am.HomeMid, fontSize = 13.sp)
                         }

@@ -9,6 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,6 +71,7 @@ import app.absentmotion.social.SchnittAdminSummary
 import app.absentmotion.social.SchnittCommunityApi
 import app.absentmotion.social.SchnittPendingPreset
 import app.absentmotion.social.SchnittPost
+import app.absentmotion.social.SchnittProfile
 import app.absentmotion.social.SchnittReport
 import app.absentmotion.social.SchnittSession
 import app.absentmotion.ui.theme.Am
@@ -154,7 +158,7 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_posts_tab, R.string.admin_reports)
+                val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_posts_tab, R.string.admin_badges_tab, R.string.admin_reports)
                 labels.forEachIndexed { index, res ->
                     val selected = tab == index
                     Box(
@@ -193,6 +197,7 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                             1 -> AdminAnnounceCard()
                             2 -> AdminPresets(pending, onChanged = { load() })
                             3 -> AdminPosts(pendingPosts, onChanged = { load() })
+                            4 -> AdminBadges(onChanged = { load() })
                             else -> AdminReports(reports, onChanged = { load() })
                         }
                         Spacer(Modifier.height(32.dp))
@@ -443,6 +448,173 @@ private fun AdminPosts(pending: List<SchnittPost>, onChanged: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AdminBadges(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    val results = remember { mutableStateListOf<SchnittProfile>() }
+    var searched by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<SchnittProfile?>(null) }
+    val chosenKeys = remember { mutableStateListOf<String>() }
+    var customId by remember { mutableStateOf<String?>(null) }
+    var customFile by remember { mutableStateOf<java.io.File?>(null) }
+    val badgeOptions = listOf(
+        "donator" to R.string.admin_badge_donator,
+        "creator" to R.string.admin_badge_creator,
+        "partner" to R.string.admin_badge_partner,
+    )
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val file = java.io.File(context.cacheDir, "badge-${System.currentTimeMillis()}.png")
+                context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                    ?: throw IllegalStateException("read failed")
+                val asset = SchnittCommunityApi(SchnittSession.token).uploadAsset(file, "badge")
+                file to asset
+            }.onSuccess { (file, asset) ->
+                withContext(Dispatchers.Main) {
+                    customFile = file
+                    customId = asset.id
+                    Toast.makeText(context, "Badge uploaded ✓", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(horizontal = 12.dp, vertical = 11.dp),
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text(stringResource(R.string.admin_badges_search_hint), color = Am.HomeMid, fontSize = 14.sp)
+                        inner()
+                    },
+                )
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { SchnittCommunityApi(SchnittSession.token).adminSearchProfiles(query.trim()) }
+                            .onSuccess { list ->
+                                withContext(Dispatchers.Main) {
+                                    results.clear(); results.addAll(list); searched = true
+                                }
+                            }
+                            .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                    }
+                }.padding(horizontal = 16.dp, vertical = 10.dp),
+                Alignment.Center,
+            ) { Text("Search", color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        }
+        if (searched && results.isEmpty()) {
+            Text(stringResource(R.string.admin_badges_none), color = Am.HomeMid, fontSize = 14.sp)
+        }
+        results.forEach { person ->
+            val isSelected = selected?.id == person.id
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (isSelected) Am.Card else Am.Card.copy(alpha = 0.65f))
+                    .border(if (isSelected) 1.dp else 0.dp, if (isSelected) Am.Accent else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable {
+                        selected = person
+                        chosenKeys.clear(); chosenKeys.addAll(person.badges)
+                        customId = person.customBadge?.id
+                        customFile = null
+                    }.padding(12.dp),
+            ) {
+                Text(
+                    (person.name.takeIf { it.isNotBlank() } ?: person.username) + "  @" + person.username,
+                    color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                val current = buildString {
+                    if (person.staff) append("Staff")
+                    person.badges.forEach { b -> if (isNotEmpty()) append(" · "); append(b) }
+                    if (person.customBadge != null) { if (isNotEmpty()) append(" · "); append("custom") }
+                }
+                if (current.isNotBlank()) {
+                    Text(current, color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+        }
+        selected?.let { person ->
+            Text(
+                stringResource(R.string.admin_badges_tab) + ": @" + person.username,
+                color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                badgeOptions.forEach { (key, labelRes) ->
+                    val on = key in chosenKeys
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card).clickable {
+                            if (on) chosenKeys.remove(key) else chosenKeys.add(key)
+                        }.padding(horizontal = 14.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(labelRes), color = if (on) Am.OnAccent else Am.HomeInk,
+                            fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            Text(stringResource(R.string.admin_badge_custom), color = Am.HomeMid, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val previewFile = customFile
+                val previewId = customId
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card), Alignment.Center) {
+                    when {
+                        previewFile != null -> coil3.compose.AsyncImage(previewFile, null, Modifier.size(32.dp))
+                        previewId != null -> coil3.compose.AsyncImage(
+                            SchnittCommunityApi(SchnittSession.token).assetUrl(previewId), null, Modifier.size(32.dp),
+                        )
+                        else -> Text("—", color = Am.HomeMid, fontSize = 14.sp)
+                    }
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { picker.launch("image/png") }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    Alignment.Center,
+                ) { Text(stringResource(R.string.admin_badge_pick), color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                if (previewId != null || previewFile != null) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { customId = null; customFile = null }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_remove), color = Color(0xFFE5484D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            Box(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { SchnittCommunityApi(SchnittSession.token).setProfileBadges(person.id, chosenKeys.toList(), customId) }
+                            .onSuccess { updated ->
+                                withContext(Dispatchers.Main) {
+                                    if (updated != null) {
+                                        selected = updated
+                                        chosenKeys.clear(); chosenKeys.addAll(updated.badges)
+                                        customId = updated.customBadge?.id
+                                    }
+                                    Toast.makeText(context, "Badges saved ✓", Toast.LENGTH_SHORT).show()
+                                    onChanged()
+                                }
+                            }
+                            .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                    }
+                },
+                Alignment.Center,
+            ) { Text(stringResource(R.string.admin_badges_save), color = Am.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+        } ?: Text(stringResource(R.string.admin_badges_pick_profile), color = Am.HomeMid, fontSize = 13.sp)
     }
 }
 

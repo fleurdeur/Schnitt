@@ -29,6 +29,9 @@ data class SchnittProfile(
     val posts: Int = 0,
     val followed: Boolean = false,
     val blocked: Boolean = false,
+    val staff: Boolean = false,
+    val badges: List<String> = emptyList(),
+    val customBadge: SchnittAsset? = null,
 )
 
 data class SchnittPost(
@@ -44,6 +47,7 @@ data class SchnittPost(
     val category: String = "",
     val tags: List<String> = emptyList(),
     val status: String = "published",
+    val pinned: Boolean = false,
 )
 
 data class SchnittComment(
@@ -127,6 +131,9 @@ object SchnittJson {
             posts = json.optInt("posts"),
             followed = json.optBoolean("followed"),
             blocked = json.optBoolean("blocked"),
+            staff = json.optBoolean("staff"),
+            badges = json.optJSONArray("badges")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
+            customBadge = asset(json.optJSONObject("customBadge")),
         )
     }
 
@@ -143,6 +150,7 @@ object SchnittJson {
         category = json.optString("category"),
         tags = json.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
         status = json.optString("status").takeIf { it == "pending" } ?: "published",
+        pinned = json.optBoolean("pinned"),
     )
 
     fun comment(json: JSONObject): SchnittComment = SchnittComment(
@@ -444,6 +452,25 @@ class SchnittCommunityApi(private val token: String = "") {
 
     fun approvePost(id: String) {
         request("PUT", "${SchnittServices.COMMUNITY_API}/admin/posts/$id/approve", JSONObject())
+    }
+
+    fun setPostPinned(id: String, pinned: Boolean) {
+        request("PUT", "${SchnittServices.COMMUNITY_API}/admin/posts/$id/pin", JSONObject().put("pinned", pinned))
+    }
+
+    fun adminSearchProfiles(query: String): List<SchnittProfile> {
+        val root = request("GET", "${SchnittServices.COMMUNITY_API}/admin/profiles?q=${encode(query)}")
+        val items = root.optJSONArray("items") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.mapNotNull { SchnittJson.profile(it) }
+    }
+
+    fun setProfileBadges(profileId: String, badges: List<String>, customBadge: String?): SchnittProfile? {
+        val body = JSONObject()
+            .put("profileId", profileId)
+            .put("badges", JSONArray(badges))
+            .put("customBadge", customBadge ?: JSONObject.NULL)
+        val root = request("PUT", "${SchnittServices.COMMUNITY_API}/admin/badges", body)
+        return SchnittJson.profile(root.optJSONObject("profile"))
     }
 
     fun adminOverview(): Pair<List<SchnittReport>, SchnittAdminSummary> {

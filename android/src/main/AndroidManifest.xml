@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
@@ -74,6 +75,18 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Screen recorder (Settings > Advanced): countdown overlay and
+             the foreground service that owns the projection session. -->
+        <activity
+            android:name="app.absentmotion.recorder.RecorderCountdownActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <service
+            android:name="app.absentmotion.recorder.ScreenRecorderService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!-- Credential Manager provider components come from the
              credentials-play-services-auth library manifest. -->

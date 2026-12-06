@@ -148,7 +148,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import app.absentmotion.ui.HoldName
 
-private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+private val installScope by lazy { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
 private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 

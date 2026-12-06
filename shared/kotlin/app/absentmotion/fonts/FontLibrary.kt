@@ -33,10 +33,12 @@ import javax.net.ssl.HttpsURLConnection
 class FontLibrary(context: Context) {
     companion object {
         const val ANDROID_EMOJI = "androidEmoji"
+        const val EMOJI_STYLE = "emojiStyle"
         private val ImportLock = Any()
         private val WindowsDeviceName = Regex("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?: *[.]|$)")
         private const val EMOJI = "NotoColorEmoji.ttf"
         private const val EMOJI_FLAGS = "NotoColorEmojiFlags.ttf"
+        private const val IOS_EMOJI = "OpenMojiColorEmoji.ttf"
     }
     private val context = context.applicationContext
     private val prefs = this.context.getSharedPreferences("fonts", Context.MODE_PRIVATE)
@@ -173,8 +175,17 @@ class FontLibrary(context: Context) {
         unicodeCopies[key]?.takeIf { it.isFile } ?: (unicodeCopy(file, File(context.cacheDir, "fonts/unicode/${hash(key)}.${file.extension}")) ?: file).also { unicodeCopies[key] = it }
     }
     fun androidEmoji(): Boolean = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean(ANDROID_EMOJI, false)
-    fun emojiFile(flags: Boolean = false): File? =
-        if (androidEmoji()) bundledFile(if (flags) EMOJI_FLAGS else EMOJI, "emoji") else null
+    /** 0 = device system emoji, 1 = Android (bundled Noto), 2 = iOS style (bundled OpenMoji). */
+    fun emojiStyle(): Int {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        return if (prefs.contains(EMOJI_STYLE)) prefs.getInt(EMOJI_STYLE, 0).coerceIn(0, 2)
+        else if (prefs.getBoolean(ANDROID_EMOJI, false)) 1 else 0
+    }
+    fun emojiFile(flags: Boolean = false): File? = when (emojiStyle()) {
+        1 -> bundledFile(if (flags) EMOJI_FLAGS else EMOJI, "emoji")
+        2 -> bundledFile(IOS_EMOJI, "emoji")
+        else -> null
+    }
     private val faces = ConcurrentHashMap<String, Pair<String, Typeface>>()
     private val unloaded = ConcurrentHashMap.newKeySet<String>()
     fun cachedTypeface(name: String): Typeface? = faces[name]?.second

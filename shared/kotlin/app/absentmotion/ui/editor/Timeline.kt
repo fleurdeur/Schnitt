@@ -51,6 +51,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.Modifier
@@ -348,9 +350,16 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val appear = remember(state.selectedId) { Animatable(if (state.selectedId == null) 1f else 0f) }
     LaunchedEffect(appear) { appear.animateTo(1f, Motion.enter()) }
     LaunchedEffect(view, state.playing) { if (state.playing) view.followPlayback() }
-    LaunchedEffect(view, state.playing, state.playheadFrame) {
-        val config = app.absentmotion.extensions.ExtensionRuntime.autoScroll() ?: return@LaunchedEffect
-        if (state.playing || config.mode == "sweep") view.followAutoScroll(config)
+    val extensionRevision = app.absentmotion.extensions.ExtensionRuntime.revision
+    val autoScroll = remember(extensionRevision) { app.absentmotion.extensions.ExtensionRuntime.autoScroll() }
+    LaunchedEffect(view, state.playing, autoScroll, extensionRevision) {
+        if (!state.playing || autoScroll == null) return@LaunchedEffect
+        snapshotFlow {
+            if (autoScroll.mode == "selected") state.selectedId
+            else app.absentmotion.extensions.AutoScroll.targetLayerId(state.scene, state.frame, view.fps, autoScroll)
+        }.filterNotNull().distinctUntilChanged().collect { id ->
+            view.rowOf(id)?.let { row -> view.followLayer(row, autoScroll) }
+        }
     }
     if (deskLayout) LaunchedEffect(view) {
         snapshotFlow { state.frame to state.playing }.collect { (_, playing) -> if (playing) view.pagePlayback() else view.revealPlayhead() }
@@ -1491,22 +1500,25 @@ private class TimelineView(val state: EditorState, density: Density, private val
 
     private var autoScrollJob: Job? = null
 
-    /** Auto Scroll extension: keeps the followed layer's row centred while playing. */
-    fun followAutoScroll(config: app.absentmotion.extensions.AutoScrollConfig) {
-        val targetId = app.absentmotion.extensions.AutoScroll.targetLayerId(state.scene, state.playheadFrame, fps, config) ?: return
-        val row = layers.indexOfFirst { it.id == targetId }
-        if (row < 0) return
-        val timelineRow = layers.lastIndex - row
-        val target = TimelineMath.centredScroll(timelineRow, rowH, rulerH, rowsBottom).coerceIn(0f, maxScroll)
-        if (config.snap) {
-            autoScrollJob?.cancel()
-            scrollPx = target
-        } else {
-            autoScrollJob?.cancel()
-            val duration = (config.smoothness / config.speed.coerceAtLeast(0.1f)).toInt().coerceIn(60, 2000)
-            autoScrollJob = scope.launch {
-                animate(scrollPx, target, animationSpec = tween(duration)) { value, _ -> scrollPx = value }
-            }
+    /** Vertical follow used by the Auto Scroll extension. It only changes the
+     *  timeline scroll, never the scene, playhead or playback clock. */
+    fun followLayer(row: Int, config: app.absentmotion.extensions.AutoScrollConfig) {
+        if (!state.playing || row !in 0 until layers.size) return
+        val top = rowTop(row)
+        val bottom = top + rowH
+        val bandTop = rulerH + (rowsBottom - rulerH) * 0.24f
+        val bandBottom = rulerH + (rowsBottom - rulerH) * 0.76f
+        val wanted = when {
+            config.snap -> TimelineMath.centredScroll(row, rowH, rulerH, rowsBottom)
+            top < bandTop -> scroll - (bandTop - top)
+            bottom > bandBottom -> scroll + (bottom - bandBottom)
+            else -> scroll
+        }.coerceIn(0f, TimelineMath.maxScroll(layers.size, rowH, rulerH, rowsBottom))
+        if (kotlin.math.abs(wanted - scroll) < 0.5f) return
+        val duration = (config.smoothness / config.speed.coerceIn(0.1f, 4f)).roundToInt().coerceIn(60, 4000)
+        autoScrollJob?.cancel()
+        autoScrollJob = scope.launch {
+            animate(scroll, wanted, animationSpec = tween(duration)) { value, _ -> scrollPx = value }
         }
     }
 

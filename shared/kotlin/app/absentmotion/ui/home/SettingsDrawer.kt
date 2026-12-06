@@ -61,7 +61,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import app.absentmotion.recorder.RecorderCountdownActivity
+import app.absentmotion.recorder.ScreenRecorderHolder
+import app.absentmotion.recorder.ScreenRecorderService
+import app.absentmotion.recorder.ScreenRecorderState
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -301,7 +310,7 @@ internal fun EditorRows(settings: AppSettings) {
     if (DESK) SwitchRow(stringResource(R.string.settings_discord_status), settings.discordStatus, enabled = true) { settings.discordStatus = it }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {
-        Choices(listOf(R.string.settings_emoji_system, R.string.settings_emoji_android), if (settings.androidEmoji) 1 else 0) { settings.androidEmoji = it == 1 }
+        Choices(listOf(R.string.settings_emoji_system, R.string.settings_emoji_android, R.string.settings_emoji_ios), settings.emojiStyle) { settings.emojiStyle = it }
     }
 }
 
@@ -369,6 +378,113 @@ internal fun PlaybackAdvancedRows(settings: AppSettings) {
     }
     ChoicesBlock(R.string.playback_resampling) {
         Choices(listOf(R.string.settings_level_low, R.string.settings_level_high, R.string.settings_level_ultra), settings.audioResampling) { settings.audioResampling = it }
+    }
+    Divider(10.dp)
+}
+
+@Composable
+internal fun ScreenRecorderRows(settings: AppSettings) {
+    if (DESK) return
+    val context = LocalContext.current
+    val recording by ScreenRecorderState.recording.collectAsState()
+    val savedMessage by ScreenRecorderState.message.collectAsState()
+    fun consentIntent(): android.content.Intent? {
+        val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as? android.media.projection.MediaProjectionManager ?: return null
+        return manager.createScreenCaptureIntent()
+    }
+    val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val activity = context as? android.app.Activity ?: return@rememberLauncherForActivityResult
+        val data = result.data
+        if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
+            Toast.makeText(context, context.getString(R.string.settings_recorder_cancelled), Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val manager = activity.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as? android.media.projection.MediaProjectionManager ?: return@rememberLauncherForActivityResult
+        val projection = manager.getMediaProjection(result.resultCode, data) ?: return@rememberLauncherForActivityResult
+        ScreenRecorderHolder.projection = projection
+        val frame = android.graphics.Rect()
+        activity.window.decorView.getWindowVisibleDisplayFrame(frame)
+        ScreenRecorderHolder.contentWidth = frame.width().coerceAtLeast(1)
+        ScreenRecorderHolder.contentHeight = frame.height().coerceAtLeast(1)
+        ScreenRecorderHolder.densityDpi = activity.resources.displayMetrics.densityDpi
+        activity.startActivity(android.content.Intent(activity, RecorderCountdownActivity::class.java))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (settings.recorderAudio && grants[android.Manifest.permission.RECORD_AUDIO] != true) {
+            Toast.makeText(context, context.getString(R.string.settings_recorder_mic_needed), Toast.LENGTH_LONG).show()
+        } else {
+            consentIntent()?.let { projectionLauncher.launch(it) }
+        }
+    }
+    fun startRecording() {
+        val activity = context as? android.app.Activity ?: return
+        val missing = buildList {
+            if (settings.recorderAudio) add(android.Manifest.permission.RECORD_AUDIO)
+            if (android.os.Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { ContextCompat.checkSelfPermission(activity, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            consentIntent()?.let { projectionLauncher.launch(it) }
+        } else {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+    Divider(10.dp)
+    Text(
+        stringResource(R.string.settings_recorder_start),
+        Modifier.padding(horizontal = 15.dp, vertical = 2.dp), color = Am.HomeInk,
+        fontSize = if (DESK) 14.sp else 12.sp, fontWeight = FontWeight.Bold,
+    )
+    val resTiers = listOf(1080, 720, 480, 1440, 0)
+    val resLabels = listOf(R.string.settings_recorder_1080p, R.string.settings_recorder_720p, R.string.settings_recorder_480p, R.string.settings_recorder_1440p, R.string.settings_recorder_native)
+    ChoicesBlock(R.string.settings_recorder_resolution) {
+        Choices(resLabels, resTiers.indexOf(settings.recorderResolution).takeIf { it >= 0 } ?: 0) { settings.recorderResolution = resTiers[it] }
+    }
+    val fpsTiers = listOf(30, 24, 60)
+    ChoicesBlock(R.string.settings_recorder_fps) {
+        Choices(listOf(R.string.settings_recorder_30fps, R.string.settings_recorder_24fps, R.string.settings_recorder_60fps), fpsTiers.indexOf(settings.recorderFps).takeIf { it >= 0 } ?: 0) { settings.recorderFps = fpsTiers[it] }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.settings_recorder_bitrate), Modifier.weight(1f), color = Am.HomeInk,
+            fontSize = if (DESK) 14.sp else 12.sp, fontWeight = FontWeight.Bold,
+        )
+        Text(
+            stringResource(R.string.settings_recorder_bitrate_value, settings.recorderBitrateMbps),
+            color = Am.HomeMid, fontSize = 12.sp,
+        )
+    }
+    Slider(
+        value = settings.recorderBitrateMbps.toFloat(),
+        onValueChange = { settings.recorderBitrateMbps = it.roundToInt() },
+        valueRange = 2f..25f,
+        steps = 22,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
+    )
+    SwitchRow(stringResource(R.string.settings_recorder_audio), settings.recorderAudio, enabled = true) { settings.recorderAudio = it }
+    Box(
+        Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 15.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (recording) Color(0xFFE5484D) else Am.Accent)
+            .clickable {
+                if (recording) ScreenRecorderService.stop(context) else startRecording()
+            },
+        Alignment.Center,
+    ) {
+        Text(
+            stringResource(if (recording) R.string.settings_recorder_stop else R.string.settings_recorder_start),
+            color = if (recording) Color.White else Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+    if (recording) {
+        Text(
+            stringResource(R.string.settings_recorder_recording),
+            Modifier.padding(horizontal = 15.dp, vertical = 6.dp), color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        )
+    } else if (!savedMessage.isNullOrBlank()) {
+        Text(
+            savedMessage ?: "",
+            Modifier.padding(horizontal = 15.dp, vertical = 6.dp), color = Am.HomeMid, fontSize = 12.sp,
+        )
     }
     Divider(10.dp)
 }

@@ -51,6 +51,7 @@
 - **Reverse export** that preserves the source frame size or scales the whole picture uniformly when the encoder cannot.
 - **3D camera and perspective layers** with editable camera, depth and perspective controls.
 - **Templates and presets** that open straight into an editable project.
+- **Emoji styles** — System, Android or iOS-style emoji for text layers, with the complete emoji set.
 
 #### Effects and shaders
 - **GPU effect browser** for colour, blur, distort, light, retro, text, 3D and beat effects.
@@ -84,6 +85,7 @@
 - **Vulkan, Ganesh and OpenGL fallback** instead of device blacklists.
 - **Opt-in FFamp media reader** on arm64 for extra containers and codecs, with automatic fallback to the platform reader.
 - **AMOLED green and green Daylight themes**, high-contrast text, and theme-aware preview.
+- **Screen recorder** in Settings → Advanced — resolution, frame rate and bitrate controls, optional microphone, records just the app screen (no status bar or navigation buttons) after a 5-second countdown.
 - **No feature paywalls.** All included presets and effects are free to use.
 - **Updates on open** — check the latest GitHub release on launch, from the Home sidebar, and choose whether to skip a version.
 
@@ -230,6 +232,7 @@ Schnitt has a built-in community in **Home → Community**: share what you make,
 - **Profiles** — username, display name, bio, avatar and a verification badge, with follower and following lists.
 - **Follow people**, search creators, and switch between the For You, Following and Official tabs.
 - **Review before publish** — new posts are checked by moderators before they appear publicly, and authors get a notification when theirs goes live.
+- **Badges and pins** — staff carry a checkmark, admins can award Donator, Content Creator and Partner icon badges (or a custom transparent PNG), and staff can pin posts to the top of the feed.
 - **Report and block** tools, plus an activity feed for replies and mentions.
 
     </td>

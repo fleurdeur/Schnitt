@@ -354,7 +354,7 @@ private fun Page(
                         }
                         SettingsSection.Advanced -> {
                             SwitchRow(stringResource(R.string.update_check_on_open), settings.autoUpdateCheck, enabled = true) { settings.chooseUpdates(it) }
-                            Divider(10.dp)
+                            ScreenRecorderRows(settings)
                             PlaybackAdvancedRows(settings)
                             DemoModeRow(settings, onDemoMode)
                             AiGpuRow()

@@ -183,6 +183,7 @@ async function api(request, env, url) {
 
 const UUID_RE = /^[a-f0-9-]{36}$/i;
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
+const BADGE_KEYS = new Set(["donator", "creator", "partner"]);
 const CATEGORIES = new Set(["", "text", "showcase", "project", "preset", "announcement"]);
 const KV_BLOB_MAX = 20 * 1024 * 1024;
 
@@ -356,12 +357,15 @@ async function publicProfile(env, profile, viewerId = null) {
   if (!profile) return null;
   const follow = (await kvGet(env, `follow:${profile.id}`, { followers: [], following: [] })) || { followers: [], following: [] };
   const blockedList = (await kvGet(env, `block:${profile.id}`, [])) || [];
+  const owner = profile.userId ? await kvGet(env, `user:${profile.userId}`) : null;
   const postIds = (await kvGet(env, "posts:index", [])) || [];
   let posts = 0;
   for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id && (p.status !== "pending" || viewerId === profile.id)) posts++; }
   return {
     id: profile.id, username: profile.username, name: profile.name || "", bio: profile.bio || "",
     avatar: profile.avatar ? publicAsset(await kvGet(env, `asset:${profile.avatar}`)) : null, verification: profile.verification || "",
+    staff: isStaff(env, owner), badges: (profile.badges || []).filter(b => BADGE_KEYS.has(b)),
+    customBadge: profile.customBadge ? publicAsset(await kvGet(env, `asset:${profile.customBadge}`)) : null,
     followers: follow.followers.length, following: follow.following.length, posts,
     followed: viewerId ? follow.followers.includes(viewerId) : false,
     blocked: viewerId ? blockedList.includes(viewerId) : false,
@@ -384,6 +388,7 @@ async function publicPost(env, post, viewerId) {
     category: post.category || "",
     tags: post.tags || [],
     status: post.status === "pending" ? "pending" : "published",
+    pinned: !!post.pinnedAt,
   };
 }
 async function notify(env, profileId, kind, name, postId) {
@@ -619,9 +624,13 @@ async function feedPage(env, viewer, { following = false, userId = null, sort = 
     const allowed = new Set([viewerProfile.id, ...follow.following]);
     posts = posts.filter(p => allowed.has(p.author));
   }
-  posts.sort((a, b) => sort === "popular"
-    ? ((b.likes || []).length - (a.likes || []).length) || (b.createdAt - a.createdAt)
-    : sort === "oldest" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
+  posts.sort((a, b) => {
+    const pin = (b.pinnedAt || 0) - (a.pinnedAt || 0);
+    if (pin) return pin;
+    return sort === "popular"
+      ? ((b.likes || []).length - (a.likes || []).length) || (b.createdAt - a.createdAt)
+      : sort === "oldest" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
+  });
   const start = Math.max(0, Number(cursor) || 0);
   const page = posts.slice(start, start + 30);
   const items = [];
@@ -666,7 +675,7 @@ async function communityApi(request, env, url) {
   }
   if (parts[0] === "assets" && !parts[1] && method === "POST") {
     const kind = clean(url.searchParams.get("kind") || "project", 16).toLowerCase();
-    const max = kind === "avatar" ? 512 * 1024 : kind === "preset" ? 1024 * 1024 : 50 * 1024 * 1024;
+    const max = kind === "badge" ? 256 * 1024 : kind === "avatar" ? 512 * 1024 : kind === "preset" ? 1024 * 1024 : 50 * 1024 * 1024;
     const r = await uploadBlob(request, env, url, kind, max);
     return r.error || json(r.asset);
   }
@@ -957,6 +966,38 @@ async function communityApi(request, env, url) {
     return json({ ok: true }, 201);
   }
 
+  // Admin: profile search + icon badges (staff award preset/custom badges).
+  if (parts[0] === "admin" && parts[1] === "profiles" && method === "GET") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^@/, "");
+    const ids = (await kvGet(env, "profiles:index", [])) || [];
+    const items = [];
+    for (const pid of ids.slice(0, 1000)) {
+      const p = await kvGet(env, `profile:${pid}`);
+      if (!p) continue;
+      if (!q || p.username.includes(q) || String(p.name || "").toLowerCase().includes(q)) items.push(await publicProfile(env, p, null));
+      if (items.length >= 20) break;
+    }
+    return json({ items });
+  }
+  if (parts[0] === "admin" && parts[1] === "badges" && method === "PUT") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const profile = await kvGet(env, `profile:${String(body.profileId || "")}`);
+    if (!profile) return err("not_found", 404);
+    const wanted = Array.isArray(body.badges) ? body.badges.filter(b => BADGE_KEYS.has(b)) : [];
+    profile.badges = [...new Set(wanted)];
+    if (body.customBadge !== undefined) {
+      const cb = body.customBadge || null;
+      if (cb) {
+        const asset = await kvGet(env, `asset:${cb}`);
+        if (!asset || asset.kind !== "badge" || (user && asset.owner !== user.id)) return err("invalid_file");
+      }
+      profile.customBadge = cb;
+    }
+    await kvPut(env, `profile:${profile.id}`, profile);
+    return json({ profile: await publicProfile(env, profile, profile.id) });
+  }
+
   // Admin: reports list + counts (staff session or admin token).
   if (parts[0] === "admin" && parts[1] === "reports" && method === "GET") {
     if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
@@ -1007,6 +1048,14 @@ async function communityApi(request, env, url) {
     await kvPut(env, `post:${parts[2]}`, post);
     await notify(env, post.author, "post_approved", "", post.id);
     return json({ ok: true });
+  }
+  if (parts[0] === "admin" && parts[1] === "posts" && parts[2] && parts[3] === "pin" && method === "PUT") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const post = await kvGet(env, `post:${parts[2]}`);
+    if (!post) return err("not_found", 404);
+    if (body.pinned) post.pinnedAt = Date.now(); else delete post.pinnedAt;
+    await kvPut(env, `post:${parts[2]}`, post);
+    return json({ ok: true, pinned: !!post.pinnedAt });
   }
   if (parts[0] === "admin" && parts[1] === "posts" && parts[2] && method === "DELETE") {
     if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
