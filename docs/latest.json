@@ -10,14 +10,14 @@
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-foss.apk"
     },
     {
-      "name": "Schnitt-5.26.4-compatible.apk",
-      "size": 129080035,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible.apk"
+      "name": "app-arm64-v8a.apk",
+      "size": 145535015,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-arm64-v8a.apk"
     },
     {
-      "name": "Schnitt-5.26.4-compatible-32bit.apk",
-      "size": 124484506,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible-32bit.apk"
+      "name": "app-compatible-armeabi-v7a.apk",
+      "size": 124497942,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-armeabi-v7a.apk"
     }
   ]
 }
