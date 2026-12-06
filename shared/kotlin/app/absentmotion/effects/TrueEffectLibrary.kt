@@ -26,6 +26,10 @@ internal object TrueEffectLibrary {
                 EffectDefinition.parse(json).copy(alsoIn = listOf("external"))
             }.getOrNull()
         }.filterNotNull()
-        if (extra.isEmpty()) catalog else catalog.copy(definitions = catalog.definitions + extra)
+        // The True pack re-uses core effect ids (tile, magnifybackground, ...):
+        // the core/native definition wins, so append only new ids.
+        val known = catalog.definitions.mapTo(HashSet()) { it.id }
+        val fresh = extra.filter { known.add(it.id) }
+        if (fresh.isEmpty()) catalog else catalog.copy(definitions = catalog.definitions + fresh)
     }.getOrDefault(catalog)
 }

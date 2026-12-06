@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.25.0] - 2026-12-06
+
+### Fixes
+
+- Fix the effects-library crash ("Key was already used") after adding/removing effects: overlapping bundled packs defined the same effect id twice. The catalog now keeps one definition per id (core/native wins), and the effects grid uses collision-proof keys.
+
 ## [5.24.10] - 2026-12-06
 
 ### Performance

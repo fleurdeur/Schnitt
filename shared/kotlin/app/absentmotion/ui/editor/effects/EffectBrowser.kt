@@ -497,6 +497,17 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
             }
             val actions = if (app.absentmotion.platform.PlatformFeatures.ai && (searching || category == "ai")) AiAction.entries.filter { it.offered && (!audio || it == AiAction.Noise) && matchesSearch(query, stringResource(it.title)) } else emptyList()
             val resultGrid = grids.getOrPut(if (searching) "search:$query" else creatorPage?.let { CreatorCategoryPrefix + it } ?: category.orEmpty()) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+            // Grid keys must be unique even if the catalog ever carries duplicate
+            // ids or shortcut collisions; suffix repeats deterministically.
+            val keyedResults = remember(results) {
+                val counts = HashMap<String, Int>()
+                results.map { effect ->
+                    val base = effect.shortcut ?: effect.id
+                    val n = counts[base] ?: 0
+                    counts[base] = n + 1
+                    effect to if (n == 0) base else "$base#$n"
+                }
+            }
             LazyVerticalGrid(if (deskLayout || twoPane) GridCells.Adaptive(120.dp) else GridCells.Fixed(3), Modifier.fillMaxSize().then(slide).deskScrollbar(resultGrid), resultGrid, contentPadding = PaddingValues(if (deskLayout) 16.dp else 10.dp)) {
                 if (app.absentmotion.platform.PlatformFeatures.ai && hasSound && (category == "ai" || searching && matchesSearch(query, context.getString(R.string.auto_captions)))) {
                     item(key = "ai-captions") { AudioTile(stringResource(R.string.auto_captions), 5, true) { state.playing = false; captionClip = layer.id } }
@@ -518,7 +529,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                     if (creators.isEmpty()) item(key = "added-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { AddedEffectsEmpty() }
                 }
                 items(actions, key = { "ai-${it.name}" }) { action -> AiTile(action, layer, ai) }
-                items(results, key = { it.shortcut ?: it.id }) { effect ->
+                items(keyedResults, key = { it.second }) { (effect, _) ->
                     EffectTile(catalog, effect, 100f, { if (effect in byPreset) detail = effect else pick(effect) }, { detail = effect }, effect.id in favourites,
                         target = "effect_choice".takeIf { deskLayout && searching && effect.key == "vignette" && effect !in byPreset })
                 }
