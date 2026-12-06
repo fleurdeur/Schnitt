@@ -2680,4 +2680,19 @@ private fun DrawScope.drawPlayhead(originX: Float, timecode: String, measurer: T
 
     val text = measurer.measure(timecode, styles.timecode)
     drawText(text, topLeft = Offset((left + right - text.size.width) / 2, (top + bottom - text.size.height) / 2))
+    if (app.absentmotion.ui.theme.Am.palette.christmas) {
+        val starCentreX = originX + width / 2
+        val starR = 7.dp.toPx()
+        val starCentreY = top + starR * 0.4f
+        outline.rewind()
+        for (i in 0 until 8) {
+            val ang = -kotlin.math.PI / 2.0 + i * kotlin.math.PI / 4.0
+            val rad = if (i % 2 == 0) starR else starR * 0.45f
+            val px = starCentreX + (kotlin.math.cos(ang) * rad).toFloat()
+            val py = starCentreY + (kotlin.math.sin(ang) * rad).toFloat()
+            if (i == 0) outline.moveTo(px, py) else outline.lineTo(px, py)
+        }
+        outline.close()
+        drawPath(outline, androidx.compose.ui.graphics.Color(0xFFE8C979))
+    }
 }

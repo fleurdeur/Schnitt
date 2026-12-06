@@ -131,6 +131,45 @@ private val LogoMark: ImageVector = ImageVector.Builder("SchnittLogo", 108.dp, 1
 
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    if (app.absentmotion.ui.theme.Am.palette.christmas) {
+        androidx.compose.foundation.Canvas(modifier.size(size).clip(RoundedCornerShape(size * 0.22f))) {
+            val w = this.size.width
+            val h = this.size.height
+            drawRect(Color(0xFF12271A))
+            drawRect(Color(0xFF6B4A2F), androidx.compose.ui.geometry.Offset(w * 0.46f, h * 0.78f), androidx.compose.ui.geometry.Size(w * 0.08f, h * 0.14f))
+            fun tier(apexY: Float, halfW: Float, baseY: Float, color: Color) {
+                val p = androidx.compose.ui.graphics.Path()
+                p.moveTo(w / 2f, apexY)
+                p.lineTo(w / 2f + halfW, baseY)
+                p.lineTo(w / 2f - halfW, baseY)
+                p.close()
+                drawPath(p, color)
+            }
+            tier(h * 0.24f, w * 0.13f, h * 0.52f, Color(0xFF57B06A))
+            tier(h * 0.42f, w * 0.19f, h * 0.70f, Color(0xFF3E9B57))
+            tier(h * 0.60f, w * 0.25f, h * 0.88f, Color(0xFF2E7D46))
+            val star = androidx.compose.ui.graphics.Path()
+            val cx = w / 2f
+            val cy = h * 0.20f
+            val r = w * 0.085f
+            for (i in 0 until 8) {
+                val ang = -kotlin.math.PI / 2.0 + i * kotlin.math.PI / 4.0
+                val rad = if (i % 2 == 0) r else r * 0.42f
+                val px = cx + (kotlin.math.cos(ang) * rad).toFloat()
+                val py = cy + (kotlin.math.sin(ang) * rad).toFloat()
+                if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
+            }
+            star.close()
+            drawPath(star, Color(0xFFE8C979))
+            val dots = listOf(
+                Triple(0.42f, 0.48f, Color(0xFFE5735F)), Triple(0.58f, 0.55f, Color(0xFFE8C979)),
+                Triple(0.38f, 0.66f, Color(0xFFFFF3D6)), Triple(0.62f, 0.72f, Color(0xFFE5735F)),
+                Triple(0.50f, 0.80f, Color(0xFFE8C979)),
+            )
+            for ((fx, fy, c) in dots) drawCircle(c, w * 0.035f, androidx.compose.ui.geometry.Offset(w * fx, h * fy))
+        }
+        return
+    }
     Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoBack)) {
         Image(LogoMark, null, Modifier.fillMaxSize())
     }

@@ -96,8 +96,15 @@ class ThemeTest {
         assertTrue("name" !in Palette.Names)
     }
 
+    @Test fun christmasIsBuiltInWithDecorations() {
+        val xmas = Palette.BuiltIn.single { it.first == "Christmas" }.second
+        assertTrue(xmas.christmas)
+        assertTrue(Palette.BuiltIn.filter { it.first != "Christmas" }.all { !it.second.christmas })
+        assertTrue(xmas.HomeBg.luminance() < 0.5f)
+    }
+
     @Test fun builtInPalettesAreListedAndDiffer() {
-        assertEquals(listOf("Schnitt", "Dark", "Daylight", "LightGreen"), Palette.BuiltIn.map { it.first })
+        assertEquals(listOf("Schnitt", "Dark", "Daylight", "LightGreen", "Christmas"), Palette.BuiltIn.map { it.first })
         assertTrue(Palette.Dark.HomeBg.luminance() < 0.5f)
         assertNotEquals(Palette.Schnitt, Palette.Daylight)
         assertTrue(Palette.Daylight.TopBar.luminance() > 0.5f)

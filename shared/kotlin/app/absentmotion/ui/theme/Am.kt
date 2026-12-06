@@ -71,6 +71,8 @@ data class Palette(
     val PressHome: Color,
     val SelectionBorder: Color? = null,
     val SelectionHandle: Color? = null,
+    /** The Christmas edition: enables the decoration overlay (garland, ornaments, snow). */
+    val christmas: Boolean = false,
 ) {
     fun toMap(): Map<String, Color> = linkedMapOf(
         "TopBar" to TopBar,
@@ -480,7 +482,39 @@ data class Palette(
             PressHome = Color(0x12000000),
         )
 
-        val BuiltIn: List<Pair<String, Palette>> = listOf("Schnitt" to Schnitt, "Dark" to Dark, "Daylight" to Daylight, "LightGreen" to LightGreen)
+        /** Eye-comfort Christmas: deep pine greens with warm muted red accents and cream home ink. */
+        val Christmas = Schnitt.copy(
+            TopBar = Color(0xFF0B100C),
+            Panel = Color(0xFF0D130E),
+            PanelInset = Color(0xFF132016),
+            Button = Color(0xFF182419),
+            Field = Color(0xFF1B2A1E),
+            FieldHi = Color(0xFF26392A),
+            Chosen = Color(0xFF3A2A20),
+            Line = Color(0xFF243428),
+            MenuLine = Color(0xFF1E2C22),
+            KeyDigit = Color(0xFF33463A),
+            PressEditor = Color(0x26E08A70),
+            Accent = Color(0xFFE08A70),
+            AccentLit = Color(0xFFF2B8A0),
+            AccentGlow = Color(0xFFF8DCC8),
+            OnAccent = Color(0xFF2A0D08),
+            Cool = Color(0xFF8FD8A8),
+            Favorite = Color(0xFFE08A70),
+            Bookmark = Color(0xFFE68BB5),
+            AudioBar = Color(0xFFB3402F),
+            Navy = Color(0xFFF3E9DC),
+            HomeAccent = Color(0xFFE08A70),
+            OnNavy = Color(0xFF3A2415),
+            OnNavyAccent = Color(0xFF1E6B3A),
+            NavyHi = Color(0xFFE7DCC8),
+            NavyLine = Color(0xFF8A7A63),
+            SwitchOff = Color(0xFF4A3A30),
+            PressHome = Color(0x26E08A70),
+            christmas = true,
+        )
+
+        val BuiltIn: List<Pair<String, Palette>> = listOf("Schnitt" to Schnitt, "Dark" to Dark, "Daylight" to Daylight, "LightGreen" to LightGreen, "Christmas" to Christmas)
     }
 }
 

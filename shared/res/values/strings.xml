@@ -3140,6 +3140,8 @@
 <string name="export_folder_lost">Can\'t reach this folder. Tap to pick it again; until then exports save to %1$s.</string>
 <string name="join_telegram">Join Telegram</string>
 <string name="theme_light_green">Light Green</string>
+<string name="theme_christmas">Christmas</string>
+<string name="theme_snowfall">Snowfall</string>
 <string name="theme_create">Create theme…</string>
 <string name="theme_maker_title">Create theme</string>
 <string name="theme_maker_about">Change any color below. The app changes as you edit, so you can see each color in place. Saving makes it your Custom theme.</string>

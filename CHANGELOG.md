@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.26.0] - 2026-12-06
+
+### Christmas Edition
+
+- New built-in Christmas theme: eye-comfort pine greens with warm muted red accents, cream home header, all at the existing contrast standards.
+- Animated decoration overlay on every screen: twinkling garland lights, swaying baubles and stars, home-screen snowfall (toggleable in Settings while the theme is active), a Christmas tree logo, and a gold star on the timeline playhead.
+- One shared procedural clock drives the motion and speeds up while playing/scrubbing; reduced-motion settings freeze it. Draw-only layer, zero cost with other themes.
+
 ## [5.25.0] - 2026-12-06
 
 ### Fixes

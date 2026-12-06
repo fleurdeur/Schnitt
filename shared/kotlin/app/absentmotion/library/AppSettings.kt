@@ -208,6 +208,12 @@ class AppSettings(private val context: Context) {
         get() = discordStatusState
         set(value) { discordStatusState = value; prefs.edit().putBoolean("discordStatus", value).apply() }
 
+    private var christmasSnowState by mutableStateOf(prefs.getBoolean("christmasSnow", true))
+
+    var christmasSnow: Boolean
+        get() = christmasSnowState
+        set(value) { christmasSnowState = value; prefs.edit().putBoolean("christmasSnow", value).apply() }
+
     private var dragPastEdgeState by mutableStateOf(prefs.getBoolean("dragPastEdge", true))
 
     var dragPastEdge: Boolean
@@ -409,6 +415,7 @@ class AppSettings(private val context: Context) {
         "Daylight" -> txt(R.string.theme_daylight)
         "LightGreen" -> txt(R.string.theme_light_green)
         "Dark" -> txt(R.string.theme_dark)
+        "Christmas" -> txt(R.string.theme_christmas)
         else -> txt(R.string.theme_light)
     }
 

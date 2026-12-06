@@ -389,6 +389,11 @@ class MainActivity : ComponentActivity() {
                         if (open.exportOpen) ExportScreen(open.project, open.exportFrame, engine, settings, fromProjectList = false, outdated) { open.exportOpen = false }
                     }
                 }
+                app.absentmotion.ui.theme.ChristmasOverlay(
+                    snow = settings.christmasSnow && open == null && editingTemplate == null && first == null,
+                    playing = { editor?.playing == true },
+                    timeMs = { editor?.timeMs ?: 0 },
+                )
                 if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->

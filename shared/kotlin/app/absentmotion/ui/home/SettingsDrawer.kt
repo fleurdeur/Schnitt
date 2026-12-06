@@ -772,6 +772,7 @@ private fun ThemeRow(settings: AppSettings) {
             ThemeItem(stringResource(R.string.theme_create), false) { open = false; making = true }
         }
     }
+    if (settings.theme == "Christmas") SwitchRow(stringResource(R.string.theme_snowfall), settings.christmasSnow, enabled = true) { settings.christmasSnow = it }
     if (making) ThemeMaker(settings) { making = false }
 }
 
