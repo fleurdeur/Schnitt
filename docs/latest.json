@@ -1,58 +1,48 @@
 {
-  "tag": "v5.26.4",
-  "name": "Schnitt 5.26.4",
-  "published": "2026-12-06T14:23:12Z",
-  "notes": "# What's new in 5.26.4\n\nScreen recorder reliability, staff post editing, and a new TikTok upload tool.\n\n## Screen recorder\n\n- Fixed a crash when starting a recording on Android 14+ (and some Android 13 devices): the recorder now starts its foreground service before creating the screen projection, exactly as the system requires.\n- Recording is lighter while you edit: sensible 720p / 8 Mbps defaults, an automatic step-down on low-RAM devices, and an encoder fallback if a size is rejected — no more failures mid-start.\n\n## Tools\n\n- New **TikTok upload** tool (Home → Tools): pick a video, hit Optimize — it remuxes losslessly (no re-encode) and moves the moov atom to the front with a live progress bar and ETA — then preview it in TikTok's 9:16 format, edit the caption and privacy, and post through Zernio with your own API key.\n\n## Community\n\n- Staff can now edit any post's text and tags from the post menu (⋯ → Edit post), including posts still waiting for review.\n\n## Fixes\n\n- Recording without microphone permission now continues silently without audio instead of failing.\n- Motion Sketch no longer freezes when playback reaches the end of a sculpted layer.\n- Emoji Style's third option is now Custom: install your own emoji font file and the editor uses it everywhere (a bundled complete set is the fallback).\n- TikTok upload asks only for your Zernio API key — profile and account are found automatically — with live upload progress, ETA, and posting-status polling.\n- Fonts referenced by imported projects download automatically.\n- Opening a project shows how long it has been working; export progress updates are throttled so low-end devices keep more headroom while rendering.\n",
+  "tag": "v5.26.5",
+  "name": "Schnitt 5.26.5",
+  "published": "2026-12-06T22:28:40Z",
+  "notes": "# What's new in 5.26.5\n\nTikTok upload quality overhaul and preview quality restored everywhere.\n\n## TikTok upload\n\n- The optimizer now delivers TikTok-spec files: videos that already meet spec are remuxed losslessly with constant-frame-rate timestamps and a faststart (moov-first) container — no re-encode, no quality loss. Videos that don't meet spec (oversized, HEVC, variable frame rate, over 60 fps) are re-encoded to H.264 inside 1080×1920 at constant frame rate, then faststarted.\n- Uploads show real progress with a measured ETA, and the tool follows your post until TikTok resolves it instead of stopping at \"uploading\".\n- The preview is a TikTok-style 9:16 frame with your caption overlaid and a play/pause button.\n- Setup is just your Zernio API key — profile and TikTok account are discovered automatically, and the key is saved for next time.\n\n## Fixes\n\n- Preview quality is never forced down on low-RAM devices; memory safety comes from cache budgets and cleanup, not from lowering your picture.\n- People search matches display names too and no longer surfaces a generic server error for missing results.\n\n## Editor\n\n- Emoji Style's third option is Custom: install your own emoji font file and text layers use it everywhere (a bundled complete set remains the fallback).\n- Opening a project shows elapsed time so long opens are visible.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 145535015,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-arm64-v8a.apk"
+      "size": 145981740,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 140974010,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-armeabi-v7a.apk"
+      "size": 141420735,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 129093471,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-arm64-v8a.apk"
-    },
-    {
-      "name": "app-armeabi-v7a.apk",
-      "size": 140974010,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-armeabi-v7a.apk"
-    },
-    {
-      "name": "app-compatible-arm64-v8a.apk",
-      "size": 129093471,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-arm64-v8a.apk"
+      "size": 129558340,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 124497942,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-armeabi-v7a.apk"
+      "size": 124962811,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 163888337,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-universal.apk"
+      "size": 164335062,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.26.4-compatible-32bit.apk",
-      "size": 124497942,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible-32bit.apk"
+      "name": "Schnitt-5.26.5-compatible-32bit.apk",
+      "size": 124962811,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/Schnitt-5.26.5-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.26.4-compatible.apk",
-      "size": 129093471,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible.apk"
+      "name": "Schnitt-5.26.5-compatible.apk",
+      "size": 129558340,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/Schnitt-5.26.5-compatible.apk"
     },
     {
-      "name": "Schnitt-5.26.4-foss.apk",
-      "size": 163888337,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-foss.apk"
+      "name": "Schnitt-5.26.5-foss.apk",
+      "size": 164335062,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.5/Schnitt-5.26.5-foss.apk"
     }
   ]
 }
