@@ -1,48 +1,48 @@
 {
-  "tag": "v5.26.3",
-  "name": "Schnitt 5.26.3",
-  "published": "2026-12-06T13:08:36Z",
-  "notes": "# What's new in 5.26.3\n\nCommunity polish, an iOS emoji style, a built-in screen recorder, and account fixes.\n\n## Community\n\n- Staff now get a checkmark badge at the end of their name. Admins can also award Donator, Content Creator and Partner icon badges — plus a custom transparent PNG badge — from the Admin Panel.\n- Staff can pin posts to the top of the feed from the post menu.\n- New posts are reviewed before they appear publicly; authors get a notification when theirs goes live.\n- Comments show the original post at the top, and comments and replies can be liked with a heart.\n- Followers and Following open as a proper themed list screen.\n- Presets submitted by the community appear in the Community Presets tab once approved.\n\n## Accounts\n\n- Continue with Google now works, and sign-in errors show the real reason instead of a generic one.\n- Account actions (sign up, sign in, password reset) retry automatically on a hiccup instead of timing out, and password reset works while signed out.\n\n## Editor\n\n- iOS emoji style: a third emoji style next to System and Android, with the complete emoji set — pick it in Settings > Editor > Emoji Style.\n- Screen recorder in Settings > Advanced: pick the resolution, frame rate and bitrate, optionally record the microphone, and after a 5-second countdown the app records its own screen (no status bar or navigation buttons) to Movies/Schnitt.\n- Auto Scroll is fixed: following the playing layer, the selected layer, or scrolling through layers works during playback again.\n\n## Fixes\n\n- Bundle posts to Community are named after your project instead of a number sequence.\n- Community requests retry automatically on a hiccup instead of failing right away.\n",
+  "tag": "v5.26.4",
+  "name": "Schnitt 5.26.4",
+  "published": "2026-12-06T14:23:12Z",
+  "notes": "# What's new in 5.26.4\n\nScreen recorder reliability, staff post editing, and a new TikTok upload tool.\n\n## Screen recorder\n\n- Fixed a crash when starting a recording on Android 14+ (and some Android 13 devices): the recorder now starts its foreground service before creating the screen projection, exactly as the system requires.\n- Recording is lighter while you edit: sensible 720p / 8 Mbps defaults, an automatic step-down on low-RAM devices, and an encoder fallback if a size is rejected — no more failures mid-start.\n\n## Tools\n\n- New **TikTok upload** tool (Home → Tools): pick a video, hit Optimize — it remuxes losslessly (no re-encode) and moves the moov atom to the front with a live progress bar and ETA — then preview it in TikTok's 9:16 format, edit the caption and privacy, and post through Zernio with your own API key.\n\n## Community\n\n- Staff can now edit any post's text and tags from the post menu (⋯ → Edit post), including posts still waiting for review.\n\n## Fixes\n\n- Recording without microphone permission now continues silently without audio instead of failing.\n- Motion Sketch no longer freezes when playback reaches the end of a sculpted layer.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 145438719,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/app-arm64-v8a.apk"
+      "size": 145520855,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 140877718,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/app-armeabi-v7a.apk"
+      "size": 140959850,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 128994207,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/app-compatible-arm64-v8a.apk"
+      "size": 129080035,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 124398678,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/app-compatible-armeabi-v7a.apk"
+      "size": 124484506,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 163792045,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/app-universal.apk"
+      "size": 163874177,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.26.3-compatible-32bit.apk",
-      "size": 124398678,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/Schnitt-5.26.3-compatible-32bit.apk"
+      "name": "Schnitt-5.26.4-compatible-32bit.apk",
+      "size": 124484506,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.26.3-compatible.apk",
-      "size": 128994207,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/Schnitt-5.26.3-compatible.apk"
+      "name": "Schnitt-5.26.4-compatible.apk",
+      "size": 129080035,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-compatible.apk"
     },
     {
-      "name": "Schnitt-5.26.3-foss.apk",
-      "size": 163792045,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.3/Schnitt-5.26.3-foss.apk"
+      "name": "Schnitt-5.26.4-foss.apk",
+      "size": 163874177,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.4/Schnitt-5.26.4-foss.apk"
     }
   ]
 }
