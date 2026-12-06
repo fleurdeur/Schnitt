@@ -13,5 +13,7 @@ id = "62cf363917e64fa49929f72f414297af"
 # binding = "MEDIA_R2"
 # bucket_name = "schnitt-community-media"
 
-# Secrets (wrangler secret put): ADMIN_TOKEN, GOOGLE_WEB_CLIENT_ID
-# Vars: ADMIN_EMAILS (staff emails), RESET_WEBHOOK (password-reset mailer)
+# Secrets (wrangler secret put): ADMIN_TOKEN, GOOGLE_WEB_CLIENT_ID,
+# RESEND_API_KEY (password-reset emails, free Resend account)
+# Vars: ADMIN_EMAILS (staff emails), MAIL_FROM (reset sender, needs a
+# verified domain in Resend), RESET_WEBHOOK (fallback reset mailer)

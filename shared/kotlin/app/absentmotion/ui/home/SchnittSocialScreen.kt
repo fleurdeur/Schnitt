@@ -126,7 +126,11 @@ private fun toast(context: Context, text: String) {
 }
 
 internal fun socialErrorText(context: Context, e: Throwable): String {
-    val code = (e as? SchnittSocialException)?.code ?: return e.message?.takeIf { it.isNotBlank() } ?: "community_unavailable"
+    val code = (e as? SchnittSocialException)?.code ?: return when (e) {
+        is java.net.SocketTimeoutException -> "The server took too long to respond. Check your connection and try again."
+        is java.net.UnknownHostException, is java.net.ConnectException -> "Couldn't reach the community server. Check your internet connection."
+        else -> e.message?.takeIf { it.isNotBlank() } ?: "community_unavailable"
+    }
     return when (code) {
         "unauthorized", "invalid_login" -> context.getStringSafe(R.string.social_session_expired)
         "profile_required" -> context.getStringSafe(R.string.social_profile_required)
@@ -140,6 +144,10 @@ internal fun socialErrorText(context: Context, e: Throwable): String {
         "invalid_file" -> "That file can't be used here."
         "google_not_configured" -> context.getStringSafe(R.string.social_google_setup)
         "invalid_token", "token_expired" -> "Google sign-in failed. Try again."
+        "token_check_failed", "server_error" -> "Couldn't verify sign-in with the server. Try again in a moment."
+        "mail_unavailable" -> "The reset email couldn't be sent right now. Try again later."
+        "invalid_code" -> "That code is wrong or expired. Request a new code."
+        "confirm_required" -> "Please confirm to continue."
         else -> "Couldn't reach the community server. Try again later."
     }
 }
@@ -457,6 +465,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
                         PostCard(
                             post = post,
                             mine = me?.profile?.id == post.author?.id,
+                            staff = me?.canVerify == true,
                             onLike = { liked ->
                                 scope.launch(Dispatchers.IO) {
                                     runCatching { api().likePost(post.id, liked) }
@@ -524,7 +533,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
                     }.onSuccess { created ->
                         withContext(Dispatchers.Main) {
                             if (feedTab == "foryou" || feedTab == "official" || feedTab == "following") items.add(0, created)
-                            toast(context, "Posted ✓")
+                            toast(context, if (created.status == "pending") "Sent for review — it appears once approved." else "Posted ✓")
                         }
                     }.onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
                 }
@@ -887,6 +896,7 @@ private fun AttachTile(label: String, selected: Boolean, modifier: Modifier = Mo
 private fun PostCard(
     post: SchnittPost,
     mine: Boolean,
+    staff: Boolean = false,
     onLike: (Boolean) -> Unit,
     onComments: () -> Unit,
     onProfile: (String) -> Unit,
@@ -989,6 +999,11 @@ private fun PostCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(post.author?.name?.takeIf { it.isNotBlank() } ?: post.author?.username ?: "Schnitt", color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(enabled = post.author != null) { post.author?.id?.let(onProfile) })
                     post.author?.verification?.let { VerificationBadge(it) }
+                    if (post.status == "pending") {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text(stringResource(R.string.social_post_pending), color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
                 }
                 Text(
                     "@${post.author?.username ?: ""} · ${formatWhen(post.createdAt)}" + if (post.category.isNotBlank()) " · ${post.category}" else "",
@@ -1017,7 +1032,19 @@ private fun PostCard(
                                     .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
                             }
                         },
-                    ) else androidx.compose.material3.DropdownMenuItem(
+                    )
+                    if (staff && !mine) androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_remove_post), color = Color(0xFFE5484D)) },
+                        onClick = {
+                            menuOpen = false
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).deletePost(post.id) }
+                                    .onSuccess { withContext(Dispatchers.Main) { onDeleted() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                            }
+                        },
+                    )
+                    if (!mine) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.social_report)) },
                         onClick = { menuOpen = false; reportOpen = true },
                     )
@@ -1480,6 +1507,7 @@ private fun ProfileDialog(
                     PostCard(
                         post = post,
                         mine = mine,
+                        staff = canVerify,
                         onLike = { liked ->
                             scope.launch(Dispatchers.IO) {
                                 runCatching { SchnittCommunityApi(SchnittSession.token).likePost(post.id, liked) }
@@ -1727,6 +1755,7 @@ private fun NotificationsDialog(onClose: () -> Unit, onOpenPost: (String) -> Uni
                         val label = when (notice.kind) {
                             "reply" -> stringResource(R.string.social_someone_replied, notice.name)
                             "announcement" -> stringResource(R.string.social_announcement_from)
+                            "post_approved" -> stringResource(R.string.social_post_approved)
                             else -> stringResource(R.string.social_someone_commented, notice.name)
                         }
                         Row(
@@ -1975,10 +2004,13 @@ private fun PasswordResetForm(emailState: String, onEmail: (String) -> Unit) {
         Spacer(Modifier.height(8.dp))
         SocialPill("Send reset code", Am.Card, Am.HomeInk, Modifier.fillMaxWidth()) {
             scope.launch(Dispatchers.IO) {
-                val sent = runCatching { SchnittAuthApi.requestPasswordReset(email) }.getOrDefault(false)
-                withContext(Dispatchers.Main) {
-                    note = if (sent) "Code sent. Check your email." else "Reset emails are not configured on the server yet."
-                }
+                runCatching { SchnittAuthApi.requestPasswordReset(email) }
+                    .onSuccess { sent ->
+                        withContext(Dispatchers.Main) {
+                            note = if (sent) "Code sent. Check your email." else "Reset emails aren't available on the server right now."
+                        }
+                    }
+                    .onFailure { e -> withContext(Dispatchers.Main) { note = socialErrorText(context, e) } }
             }
         }
         SocialField(stringResource(R.string.social_reset_code), code) { code = it }

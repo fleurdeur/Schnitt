@@ -43,6 +43,7 @@ data class SchnittPost(
     val liked: Boolean = false,
     val category: String = "",
     val tags: List<String> = emptyList(),
+    val status: String = "published",
 )
 
 data class SchnittComment(
@@ -89,6 +90,7 @@ data class SchnittAdminSummary(
     val posts: Int = 0,
     val reports: Int = 0,
     val pendingPresets: Int = 0,
+    val pendingPosts: Int = 0,
 )
 
 /** One broadcast announcement (Aurea "aviso" shape, Schnitt wording). */
@@ -140,6 +142,7 @@ object SchnittJson {
         liked = json.optBoolean("liked"),
         category = json.optString("category"),
         tags = json.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
+        status = json.optString("status").takeIf { it == "pending" } ?: "published",
     )
 
     fun comment(json: JSONObject): SchnittComment = SchnittComment(
@@ -434,6 +437,15 @@ class SchnittCommunityApi(private val token: String = "") {
         request("POST", "${SchnittServices.WORKER}/api/admin/reject", JSONObject().put("id", id))
     }
 
+    fun pendingPosts(): List<SchnittPost> {
+        val root = request("GET", "${SchnittServices.COMMUNITY_API}/admin/posts?status=pending")
+        return SchnittJson.posts(root).first
+    }
+
+    fun approvePost(id: String) {
+        request("PUT", "${SchnittServices.COMMUNITY_API}/admin/posts/$id/approve", JSONObject())
+    }
+
     fun adminOverview(): Pair<List<SchnittReport>, SchnittAdminSummary> {
         val root = request("GET", "${SchnittServices.COMMUNITY_API}/admin/reports")
         val items = root.optJSONArray("items") ?: JSONArray()
@@ -454,6 +466,7 @@ class SchnittCommunityApi(private val token: String = "") {
             posts = summary?.optInt("posts") ?: 0,
             reports = summary?.optInt("reports") ?: reports.size,
             pendingPresets = summary?.optInt("pendingPresets") ?: 0,
+            pendingPosts = summary?.optInt("pendingPosts") ?: 0,
         )
     }
 
@@ -612,10 +625,27 @@ class SchnittCommunityApi(private val token: String = "") {
 /** Account endpoints (auth routes) — signup/login/Google exchange/session. */
 object SchnittAuthApi {
     private fun call(path: String, body: JSONObject, bearer: String = ""): JSONObject {
+        // Account calls must survive a flaky mobile connection: retry
+        // network failures (timeouts, drops) with backoff before giving up.
+        var lastError: IOException? = null
+        repeat(3) { attempt ->
+            try {
+                return callOnce(path, body, bearer)
+            } catch (e: SchnittSocialException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt < 2) Thread.sleep(if (attempt == 0) 600 else 1400)
+            }
+        }
+        throw lastError ?: SchnittSocialException("community_unavailable")
+    }
+
+    private fun callOnce(path: String, body: JSONObject, bearer: String = ""): JSONObject {
         val connection = (URL("${SchnittServices.AUTH_API}/$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 12_000
-            readTimeout = 20_000
+            connectTimeout = 15_000
+            readTimeout = 25_000
             instanceFollowRedirects = false
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
@@ -639,10 +669,26 @@ object SchnittAuthApi {
     }
 
     private fun sessionCall(path: String, bearer: String): JSONObject {
+        // A single dropped packet shouldn't log the user out: one retry.
+        var lastError: IOException? = null
+        repeat(2) { attempt ->
+            try {
+                return sessionCallOnce(path, bearer)
+            } catch (e: SchnittSocialException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == 0) Thread.sleep(600)
+            }
+        }
+        throw lastError ?: SchnittSocialException("community_unavailable")
+    }
+
+    private fun sessionCallOnce(path: String, bearer: String): JSONObject {
         // GET form for /session
         val connection = (URL("${SchnittServices.AUTH_API}/$path").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000
-            readTimeout = 20_000
+            connectTimeout = 15_000
+            readTimeout = 25_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Schnitt")
@@ -681,7 +727,7 @@ object SchnittAuthApi {
     fun deleteAccount(token: String) { call("delete", JSONObject().put("confirm", true), token) }
 
     fun requestPasswordReset(email: String): Boolean =
-        runCatching { call("password/reset", JSONObject().put("email", email.trim())).optBoolean("sent") }.getOrDefault(false)
+        call("password/reset", JSONObject().put("email", email.trim())).optBoolean("sent")
 
     fun confirmPasswordReset(email: String, code: String, password: String) {
         call("password/confirm", JSONObject().put("email", email.trim()).put("code", code).put("password", password))

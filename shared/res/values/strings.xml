@@ -3400,6 +3400,13 @@
 <string name="admin_dismiss">Dismiss</string>
 <string name="admin_no_pending">Nothing waiting for moderation.</string>
 <string name="admin_no_reports">No reports. All quiet.</string>
+<string name="admin_posts_tab">Posts</string>
+<string name="admin_pending_posts">Posts waiting review</string>
+<string name="admin_no_pending_posts">No posts waiting for review. New posts from the community appear here before they go public.</string>
+<string name="admin_remove">Remove</string>
+<string name="social_remove_post">Remove post</string>
+<string name="social_post_pending">Pending review</string>
+<string name="social_post_approved">Your post was approved and is now public.</string>
 <string name="bundle_posted">Posted to your Community profile</string>
 <string name="bundle_post_failed">Exported, but posting to Community failed</string>
 <string name="sculpt_title">Motion Sketch</string>

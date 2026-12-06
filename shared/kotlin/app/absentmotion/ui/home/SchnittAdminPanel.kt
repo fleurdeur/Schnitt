@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,6 +67,7 @@ import app.absentmotion.R
 import app.absentmotion.social.SchnittAdminSummary
 import app.absentmotion.social.SchnittCommunityApi
 import app.absentmotion.social.SchnittPendingPreset
+import app.absentmotion.social.SchnittPost
 import app.absentmotion.social.SchnittReport
 import app.absentmotion.social.SchnittSession
 import app.absentmotion.ui.theme.Am
@@ -93,6 +95,7 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
     var summary by remember { mutableStateOf(SchnittAdminSummary()) }
     val reports = remember { mutableStateListOf<SchnittReport>() }
     val pending = remember { mutableStateListOf<SchnittPendingPreset>() }
+    val pendingPosts = remember { mutableStateListOf<SchnittPost>() }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf("") }
 
@@ -103,12 +106,15 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
             runCatching {
                 val (rep, sum) = api().adminOverview()
                 val pend = runCatching { api().pendingPresets() }.getOrDefault(emptyList())
-                Triple(rep, sum, pend)
-            }.onSuccess { (rep, sum, pend) ->
+                val postsPend = runCatching { api().pendingPosts() }.getOrDefault(emptyList())
+                Triple(rep, sum, pend) to postsPend
+            }.onSuccess { (triple, postsPend) ->
+                val (rep, sum, pend) = triple
                 withContext(Dispatchers.Main) {
                     summary = sum
                     reports.clear(); reports.addAll(rep)
                     pending.clear(); pending.addAll(pend)
+                    pendingPosts.clear(); pendingPosts.addAll(postsPend)
                     loading = false
                 }
             }.onFailure { e ->
@@ -148,7 +154,7 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_reports)
+                val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_posts_tab, R.string.admin_reports)
                 labels.forEachIndexed { index, res ->
                     val selected = tab == index
                     Box(
@@ -186,6 +192,7 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                             0 -> AdminOverview(summary)
                             1 -> AdminAnnounceCard()
                             2 -> AdminPresets(pending, onChanged = { load() })
+                            3 -> AdminPosts(pendingPosts, onChanged = { load() })
                             else -> AdminReports(reports, onChanged = { load() })
                         }
                         Spacer(Modifier.height(32.dp))
@@ -210,6 +217,7 @@ private fun AdminOverview(summary: SchnittAdminSummary) {
         Triple(summary.profiles, stringResource(R.string.admin_stat_profiles), Icons.Filled.Person),
         Triple(summary.reports, stringResource(R.string.admin_stat_reports), Icons.Filled.Warning),
         Triple(summary.pendingPresets, stringResource(R.string.admin_stat_pending), Icons.Filled.Refresh),
+        Triple(summary.pendingPosts, stringResource(R.string.admin_pending_posts), Icons.Filled.PlayArrow),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         cards.chunked(2).forEachIndexed { rowIndex, row ->
@@ -370,6 +378,68 @@ private fun AdminPresets(pending: List<SchnittPendingPreset>, onChanged: () -> U
                         }.padding(horizontal = 18.dp, vertical = 9.dp),
                         Alignment.Center,
                     ) { Text(stringResource(R.string.admin_reject), color = Color(0xFFE5484D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminPosts(pending: List<SchnittPost>, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (pending.isEmpty()) {
+        Text(stringResource(R.string.admin_no_pending_posts), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        pending.forEachIndexed { index, post ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)
+                    .enterFade(12.dp, delayMs = index.coerceAtMost(6) * 50),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        post.author?.name?.takeIf { it.isNotBlank() } ?: post.author?.username ?: "Schnitt",
+                        color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(formatWhen(post.createdAt), color = Am.HomeMid, fontSize = 11.sp)
+                }
+                Text("@${post.author?.username ?: ""}", color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                if (post.body.isNotBlank()) {
+                    Text(post.body, color = Am.HomeInk, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                }
+                val meta = buildString {
+                    post.media?.let { append(if (it.kind == "video") "Video" else "Photo") }
+                    post.asset?.let { if (isNotEmpty()) append(" · "); append(it.name.ifBlank { "file" }); append(" · "); append("${it.bytes / 1024} KB") }
+                    if (post.tags.isNotEmpty()) { if (isNotEmpty()) append(" · "); append(post.tags.joinToString(" ") { "#$it" }) }
+                    if (post.category.isNotBlank()) { if (isNotEmpty()) append(" · "); append(post.category) }
+                }
+                if (meta.isNotBlank()) {
+                    Text(meta, color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E9E63)).clickable {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).approvePost(post.id) }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved ✓", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                            }
+                        }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_approve), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).border(1.dp, Color(0xFFE5484D).copy(alpha = 0.5f), RoundedCornerShape(50)).clickable {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).deletePost(post.id) }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Post removed", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                            }
+                        }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_remove), color = Color(0xFFE5484D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }

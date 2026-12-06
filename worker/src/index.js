@@ -197,6 +197,11 @@ function b64decode(text) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+function b64urlDecode(text) {
+  let s = String(text || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return b64decode(s);
+}
 async function sha256hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -254,6 +259,19 @@ async function blobDelete(env, id) {
   }
   await env.COMMUNITY_KV.delete(`blob:${id}`);
 }
+async function deletePostEverywhere(env, postId) {
+  const post = await kvGet(env, `post:${postId}`);
+  if (!post) return false;
+  const commentIds = (await kvGet(env, `comments:${postId}`, [])) || [];
+  for (const cid of commentIds) await env.COMMUNITY_KV.delete(`comment:${cid}`);
+  await env.COMMUNITY_KV.delete(`comments:${postId}`);
+  await env.COMMUNITY_KV.delete(`post:${postId}`);
+  if (post.asset) { await env.COMMUNITY_KV.delete(`asset:${post.asset}`); await blobDelete(env, post.asset); }
+  if (post.media) { await env.COMMUNITY_KV.delete(`asset:${post.media}`); await blobDelete(env, post.media); }
+  const index = ((await kvGet(env, "posts:index", [])) || []).filter(id => id !== postId);
+  await kvPut(env, "posts:index", index);
+  return true;
+}
 function blobMax(env) { return 95 * 1024 * 1024; }
 function staffEmails(env) {
   return String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean);
@@ -280,32 +298,46 @@ async function currentUser(env, request) {
   return kvGet(env, `user:${userId}`);
 }
 let googleCertsCache = null;
+async function fetchGoogleCerts() {
+  const res = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+  if (!res.ok) throw new Error("certs_unavailable");
+  googleCertsCache = { at: Date.now(), keys: (await res.json()).keys || [] };
+  return googleCertsCache.keys;
+}
 async function verifyGoogleIdToken(env, idToken) {
   if (!env.GOOGLE_WEB_CLIENT_ID) return { error: "google_not_configured" };
-  const parts = String(idToken || "").split(".");
-  if (parts.length !== 3) return { error: "invalid_token" };
-  const [head, payload] = parts;
-  let header, body;
   try {
-    header = JSON.parse(new TextDecoder().decode(b64decode(head.replace(/-/g, "+").replace(/_/g, "/"))));
-    body = JSON.parse(new TextDecoder().decode(b64decode(payload.replace(/-/g, "+").replace(/_/g, "/"))));
-  } catch { return { error: "invalid_token" }; }
-  if (header.alg !== "RS256" || !header.kid) return { error: "invalid_token" };
-  if (!googleCertsCache || Date.now() - googleCertsCache.at > 3600000) {
-    const res = await fetch("https://www.googleapis.com/oauth2/v3/certs");
-    if (!res.ok) return { error: "token_check_failed" };
-    googleCertsCache = { at: Date.now(), keys: (await res.json()).keys || [] };
+    const parts = String(idToken || "").split(".");
+    if (parts.length !== 3) return { error: "invalid_token" };
+    const [head, payload] = parts;
+    let header, body;
+    try {
+      header = JSON.parse(new TextDecoder().decode(b64urlDecode(head)));
+      body = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
+    } catch { return { error: "invalid_token" }; }
+    if (header.alg !== "RS256" || !header.kid) return { error: "invalid_token" };
+    if (!googleCertsCache || Date.now() - googleCertsCache.at > 3600000) await fetchGoogleCerts();
+    let jwk = googleCertsCache.keys.find(k => k.kid === header.kid);
+    if (!jwk) { // key rotation: refresh the certs once and retry
+      await fetchGoogleCerts();
+      jwk = googleCertsCache.keys.find(k => k.kid === header.kid);
+    }
+    if (!jwk) return { error: "invalid_token" };
+    // WebCrypto calls RS256 "RSASSA-PKCS1-v1_5" — "RS256" is not a valid
+    // algorithm name and throws, which used to surface as a bare HTTP 500.
+    const alg = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+    const key = await crypto.subtle.importKey("jwk", jwk, alg, false, ["verify"]);
+    const ok = await crypto.subtle.verify(alg, key, b64urlDecode(parts[2]), new TextEncoder().encode(`${head}.${payload}`));
+    if (!ok) return { error: "invalid_token" };
+    if (body.iss !== "https://accounts.google.com" && body.iss !== "accounts.google.com") return { error: "invalid_token" };
+    if (!body.aud || ![body.aud].flat().includes(env.GOOGLE_WEB_CLIENT_ID)) return { error: "invalid_token" };
+    if (Date.now() / 1000 > Number(body.exp || 0) + 60) return { error: "token_expired" };
+    if (!body.sub) return { error: "invalid_token" };
+    return { sub: String(body.sub), email: String(body.email || "").toLowerCase(), emailVerified: body.email_verified === true, name: String(body.name || "") };
+  } catch (e) {
+    if (e && e.message === "certs_unavailable") return { error: "token_check_failed" };
+    return { error: "invalid_token" };
   }
-  const jwk = googleCertsCache.keys.find(k => k.kid === header.kid);
-  if (!jwk) return { error: "invalid_token" };
-  const key = await crypto.subtle.importKey("JWK", jwk, { name: "RS256", hash: "SHA-256" }, false, ["verify"]);
-  const sig = b64decode(parts[2].replace(/-/g, "+").replace(/_/g, "/"));
-  const ok = await crypto.subtle.verify("RS256", key, sig, new TextEncoder().encode(`${head}.${payload}`));
-  if (!ok) return { error: "invalid_token" };
-  if (body.iss !== "https://accounts.google.com" && body.iss !== "accounts.google.com") return { error: "invalid_token" };
-  if (!body.aud || ![body.aud].flat().includes(env.GOOGLE_WEB_CLIENT_ID)) return { error: "invalid_token" };
-  if (Date.now() / 1000 > Number(body.exp || 0)) return { error: "token_expired" };
-  return { sub: String(body.sub || ""), email: String(body.email || "").toLowerCase(), name: String(body.name || "") };
 }
 
 async function getProfile(env, profileId) { return profileId ? kvGet(env, `profile:${profileId}`) : null; }
@@ -326,7 +358,7 @@ async function publicProfile(env, profile, viewerId = null) {
   const blockedList = (await kvGet(env, `block:${profile.id}`, [])) || [];
   const postIds = (await kvGet(env, "posts:index", [])) || [];
   let posts = 0;
-  for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id) posts++; }
+  for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id && (p.status !== "pending" || viewerId === profile.id)) posts++; }
   return {
     id: profile.id, username: profile.username, name: profile.name || "", bio: profile.bio || "",
     avatar: profile.avatar ? publicAsset(await kvGet(env, `asset:${profile.avatar}`)) : null, verification: profile.verification || "",
@@ -351,6 +383,7 @@ async function publicPost(env, post, viewerId) {
     liked: viewerId ? (post.likes || []).includes(viewerId) : false,
     category: post.category || "",
     tags: post.tags || [],
+    status: post.status === "pending" ? "pending" : "published",
   };
 }
 async function notify(env, profileId, kind, name, postId) {
@@ -359,13 +392,39 @@ async function notify(env, profileId, kind, name, postId) {
   list.unshift({ id: crypto.randomUUID(), post: postId, kind, name: name || "", createdAt: Date.now(), unread: true });
   await kvPut(env, `notif:${profileId}`, list.slice(0, 200));
 }
-async function hourlyLimited(env, request, keyPrefix, limit = 30) {
+async function hourlyLimited(env, request, keyPrefix, limit = 30, suffix = "") {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const hour = Math.floor(Date.now() / 3600000);
-  const key = `${keyPrefix}:${ip}:${hour}`;
+  // Optional suffix (e.g. hashed email) so users behind shared carrier
+  // NAT addresses don't exhaust one shared per-IP bucket.
+  const key = suffix ? `${keyPrefix}:${ip}:${suffix}:${hour}` : `${keyPrefix}:${ip}:${hour}`;
   const count = Number(await env.COMMUNITY_KV.get(key) || "0");
   if (count >= limit) return true;
   await env.COMMUNITY_KV.put(key, String(count + 1), { expirationTtl: 7200 });
+  return false;
+}
+
+// Password-reset delivery. Uses Resend when RESEND_API_KEY is set
+// (free tier; MAIL_FROM var overrides the sender), otherwise posts to a
+// generic RESET_WEBHOOK mailer. Returns false when neither is configured.
+async function sendResetEmail(env, email, code) {
+  const subject = "Your Schnitt password reset code";
+  const text = `Your Schnitt Community password reset code is: ${code}\n\nIt expires in 15 minutes. If you didn't request this, ignore this email — your password won't change.`;
+  const html = `<p>Your Schnitt Community password reset code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>It expires in 15 minutes. If you didn't request this, ignore this email — your password won't change.</p>`;
+  if (env.RESEND_API_KEY) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM || "Schnitt <onboarding@resend.dev>", to: [email], subject, text, html }),
+    });
+    if (!res.ok) throw new Error("resend_failed");
+    return true;
+  }
+  if (env.RESET_WEBHOOK) {
+    const res = await fetch(env.RESET_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code }) });
+    if (!res.ok) throw new Error("webhook_failed");
+    return true;
+  }
   return false;
 }
 
@@ -373,10 +432,10 @@ async function authApi(request, env, url) {
   const path = url.pathname.replace(/^\/api\/auth\//, "");
   const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
   if (path === "signup" || path === "login") {
-    if (await hourlyLimited(env, request, "authrl", 20)) return err("rate_limited", 429);
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 6) return err("invalid_credentials");
+    if (await hourlyLimited(env, request, "authrl", 20, (await sha256hex(email)).slice(0, 16))) return err("rate_limited", 429);
     if (path === "signup") {
       const existing = await env.COMMUNITY_KV.get(`email:${email}`);
       if (existing) return err("email_taken");
@@ -393,23 +452,53 @@ async function authApi(request, env, url) {
     return json({ token: await issueToken(env, user), email });
   }
   if (path === "firebase") {
-    if (await hourlyLimited(env, request, "authrl", 20)) return err("rate_limited", 429);
+    if (await hourlyLimited(env, request, "authrl", 60, "google")) return err("rate_limited", 429);
     const verified = await verifyGoogleIdToken(env, body.idToken || "");
     if (verified.error) return err(verified.error, verified.error === "google_not_configured" ? 503 : 401);
     let userId = await env.COMMUNITY_KV.get(`gsub:${verified.sub}`);
     let user = userId ? await kvGet(env, `user:${userId}`) : null;
-    if (!user && verified.email) {
+    // Only link to an existing email account when Google verified the email.
+    if (!user && verified.email && verified.emailVerified) {
       userId = await env.COMMUNITY_KV.get(`email:${verified.email}`);
       user = userId ? await kvGet(env, `user:${userId}`) : null;
     }
     if (!user) {
       user = { id: crypto.randomUUID(), email: verified.email || "", pass: null, googleSub: verified.sub, createdAt: Date.now(), sessions: [] };
       await kvPut(env, `user:${user.id}`, user);
-      if (user.email) await env.COMMUNITY_KV.put(`email:${user.email}`, user.id);
+      if (user.email && verified.emailVerified) await env.COMMUNITY_KV.put(`email:${user.email}`, user.id);
     }
     if (!user.googleSub) { user.googleSub = verified.sub; await kvPut(env, `user:${user.id}`, user); }
     await env.COMMUNITY_KV.put(`gsub:${verified.sub}`, user.id);
     return json({ token: await issueToken(env, user), email: user.email });
+  }
+  // Password reset must work while signed out — handle before the auth gate.
+  if (path === "password/reset") {
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("invalid_credentials");
+    if (await hourlyLimited(env, request, "resetrl", 5, (await sha256hex(email)).slice(0, 16))) return err("rate_limited", 429);
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const code = String(100000 + (buf[0] % 900000));
+    await kvPut(env, `reset:${email}`, { hash: await sha256hex(code), exp: Date.now() + 15 * 60000 });
+    try {
+      const sent = await sendResetEmail(env, email, code);
+      return json({ sent });
+    } catch { return err("mail_unavailable", 502); }
+  }
+  if (path === "password/confirm") {
+    const email = String(body.email || "").trim().toLowerCase();
+    const record = await kvGet(env, `reset:${email}`);
+    if (!record || record.exp < Date.now() || record.hash !== await sha256hex(String(body.code || ""))) return err("invalid_code", 401);
+    const password = String(body.password || "");
+    if (password.length < 6) return err("invalid_credentials");
+    const userId = await env.COMMUNITY_KV.get(`email:${email}`);
+    const user = userId ? await kvGet(env, `user:${userId}`) : null;
+    if (!user) return err("invalid_credentials");
+    const salt = b64encode(crypto.getRandomValues(new Uint8Array(16)));
+    user.pass = { salt, hash: await hashPassword(password, salt) };
+    await kvPut(env, `user:${user.id}`, user);
+    await env.COMMUNITY_KV.delete(`reset:${email}`);
+    return json({ ok: true });
   }
   const user = await currentUser(env, request);
   if (path === "session") {
@@ -450,32 +539,6 @@ async function authApi(request, env, url) {
     if (user.email) await env.COMMUNITY_KV.delete(`email:${user.email}`);
     if (user.googleSub) await env.COMMUNITY_KV.delete(`gsub:${user.googleSub}`);
     await env.COMMUNITY_KV.delete(`user:${user.id}`);
-    return json({ ok: true });
-  }
-  if (path === "password/reset") {
-    const email = String(body.email || "").trim().toLowerCase();
-    if (!email) return err("invalid_credentials");
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    await kvPut(env, `reset:${email}`, { hash: await sha256hex(code), exp: Date.now() + 15 * 60000 });
-    if (env.RESET_WEBHOOK) {
-      await fetch(env.RESET_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code }) }).catch(() => {});
-      return json({ sent: true });
-    }
-    return json({ sent: false });
-  }
-  if (path === "password/confirm") {
-    const email = String(body.email || "").trim().toLowerCase();
-    const record = await kvGet(env, `reset:${email}`);
-    if (!record || record.exp < Date.now() || record.hash !== await sha256hex(String(body.code || ""))) return err("invalid_code", 401);
-    const password = String(body.password || "");
-    if (password.length < 6) return err("invalid_credentials");
-    const userId = await env.COMMUNITY_KV.get(`email:${email}`);
-    const user = userId ? await kvGet(env, `user:${userId}`) : null;
-    if (!user) return err("invalid_credentials");
-    const salt = b64encode(crypto.getRandomValues(new Uint8Array(16)));
-    user.pass = { salt, hash: await hashPassword(password, salt) };
-    await kvPut(env, `user:${user.id}`, user);
-    await env.COMMUNITY_KV.delete(`reset:${email}`);
     return json({ ok: true });
   }
   return err("not_found", 404);
@@ -546,6 +609,8 @@ async function feedPage(env, viewer, { following = false, userId = null, sort = 
   let posts = [];
   for (const id of ids) { const p = await kvGet(env, `post:${id}`); if (p) posts.push(p); }
   const viewerProfile = viewer ? await profileByUserId(env, viewer.id) : null;
+  // Pending posts are visible only to their author until staff approve them.
+  posts = posts.filter(p => p.status !== "pending" || p.author === viewerProfile?.id);
   if (userId) posts = posts.filter(p => p.author === userId);
   if (tag) posts = posts.filter(p => (p.tags || []).includes(tag));
   if (category) posts = posts.filter(p => (p.category || "") === category);
@@ -698,7 +763,8 @@ async function communityApi(request, env, url) {
     const tags = Array.isArray(body.tags)
       ? [...new Set(body.tags.map(t => String(t).trim().toLowerCase().replace(/^#/, "")).filter(t => /^[a-z0-9_]{1,24}$/.test(t)))].slice(0, 8)
       : [];
-    const post = { id: crypto.randomUUID(), author: profile.id, body: text, category, media, asset, tags, createdAt: Date.now(), likes: [] };
+    // Regular posts wait for staff approval; staff posts go live at once.
+    const post = { id: crypto.randomUUID(), author: profile.id, body: text, category, media, asset, tags, createdAt: Date.now(), likes: [], status: isStaff(env, user) ? "published" : "pending" };
     await kvPut(env, `post:${post.id}`, post);
     const index = (await kvGet(env, "posts:index", [])) || [];
     index.unshift(post.id);
@@ -713,16 +779,14 @@ async function communityApi(request, env, url) {
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post) return err("not_found", 404);
     const me = await myProfile();
+    if (post.status === "pending" && post.author !== me?.id && !isStaff(env, user)) return err("not_found", 404);
     return json(await publicPost(env, post, me?.id || null));
   }
   if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "DELETE") {
     const profile = await myProfile();
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post || !profile || (post.author !== profile.id && !isStaff(env, user))) return err("not_found", 404);
-    await env.COMMUNITY_KV.delete(`post:${parts[1]}`);
-    await env.COMMUNITY_KV.delete(`comments:${parts[1]}`);
-    const index = ((await kvGet(env, "posts:index", [])) || []).filter(id => id !== parts[1]);
-    await kvPut(env, "posts:index", index);
+    await deletePostEverywhere(env, parts[1]);
     return json({ ok: true });
   }
   if (parts[0] === "posts" && parts[1] && parts[2] === "like" && (method === "PUT" || method === "DELETE")) {
@@ -730,6 +794,7 @@ async function communityApi(request, env, url) {
     if (!profile) return err("profile_required");
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post) return err("not_found", 404);
+    if (post.status === "pending" && post.author !== profile.id && !isStaff(env, user)) return err("not_found", 404);
     post.likes = post.likes || [];
     if (method === "PUT" && !post.likes.includes(profile.id)) post.likes.push(profile.id);
     if (method === "DELETE") post.likes = post.likes.filter(id => id !== profile.id);
@@ -739,9 +804,10 @@ async function communityApi(request, env, url) {
   if (parts[0] === "posts" && parts[1] && parts[2] === "comments" && method === "GET") {
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post) return err("not_found", 404);
+    const me = await myProfile();
+    if (post.status === "pending" && post.author !== me?.id && !isStaff(env, user)) return err("not_found", 404);
     const ids = (await kvGet(env, `comments:${parts[1]}`, [])) || [];
     const start = Math.max(0, Number(url.searchParams.get("cursor") || 0) || 0);
-    const me = await myProfile();
     const items = [];
     for (const id of ids.slice(start, start + 30)) {
       const c = await kvGet(env, `comment:${id}`);
@@ -757,6 +823,7 @@ async function communityApi(request, env, url) {
     if (!profile) return err("profile_required");
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post) return err("not_found", 404);
+    if (post.status === "pending" && post.author !== profile.id && !isStaff(env, user)) return err("not_found", 404);
     const text = String(body.body || "").trim();
     if (!text || text.length > 1000) return err("invalid_body");
     if (await hourlyLimited(env, request, "commentrl", 60)) return err("rate_limited", 429);
@@ -905,14 +972,46 @@ async function communityApi(request, env, url) {
       env.COMMUNITY_KV.list({ prefix: "profile:", limit: 1000 }),
     ]);
     const postIds = (await kvGet(env, "posts:index", [])) || [];
+    let pendingPosts = 0;
+    for (const pid of postIds) { const p = await kvGet(env, `post:${pid}`); if (p && p.status === "pending") pendingPosts++; }
     const shelf = await readIndex(env).catch(() => []);
     return json({
       items, summary: {
         users: userKeys.keys.length, profiles: profileKeys.keys.length,
         posts: postIds.length, reports: items.length,
         pendingPresets: shelf.filter(e => e.status === "pending").length,
+        pendingPosts,
       },
     });
+  }
+
+  // Admin: post review queue — approve pending posts or remove any post.
+  if (parts[0] === "admin" && parts[1] === "posts" && method === "GET") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const wantPending = url.searchParams.get("status") !== "published";
+    const ids = (await kvGet(env, "posts:index", [])) || [];
+    const items = [];
+    for (const id of ids) {
+      const p = await kvGet(env, `post:${id}`);
+      if (!p) continue;
+      if ((p.status === "pending") === wantPending) items.push(await publicPost(env, p, null));
+      if (items.length >= 100) break;
+    }
+    return json({ items });
+  }
+  if (parts[0] === "admin" && parts[1] === "posts" && parts[2] && parts[3] === "approve" && method === "PUT") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const post = await kvGet(env, `post:${parts[2]}`);
+    if (!post) return err("not_found", 404);
+    post.status = "published";
+    await kvPut(env, `post:${parts[2]}`, post);
+    await notify(env, post.author, "post_approved", "", post.id);
+    return json({ ok: true });
+  }
+  if (parts[0] === "admin" && parts[1] === "posts" && parts[2] && method === "DELETE") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    if (!(await deletePostEverywhere(env, parts[2]))) return err("not_found", 404);
+    return json({ ok: true });
   }
 
   // Admin: announcements broadcast (admin token or staff session).
@@ -933,17 +1032,23 @@ async function avisoResponse(env) {
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/aviso" && request.method === "GET") return avisoResponse(env);
-    if (url.pathname.startsWith("/api/auth/")) {
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-      return authApi(request, env, url);
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/aviso" && request.method === "GET") return avisoResponse(env);
+      if (url.pathname.startsWith("/api/auth/")) {
+        if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+        return authApi(request, env, url);
+      }
+      if (url.pathname.startsWith("/api/community")) {
+        if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+        return communityApi(request, env, url);
+      }
+      if (url.pathname.startsWith("/api/")) return api(request, env, url);
+      return json({ name: "Schnitt community", ok: true });
+    } catch (e) {
+      // Never leak an HTML error page to the app — always the JSON contract.
+      console.error("schnitt worker error", e);
+      return err("server_error", 500);
     }
-    if (url.pathname.startsWith("/api/community")) {
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-      return communityApi(request, env, url);
-    }
-    if (url.pathname.startsWith("/api/")) return api(request, env, url);
-    return json({ name: "Schnitt community", ok: true });
   },
 };
