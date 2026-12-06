@@ -46,7 +46,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,8 +115,7 @@ import java.util.Locale
 
 @Composable
 fun SchnittCommunityHub(modifier: Modifier = Modifier, engine: (() -> EngineThread)? = null, onImportFile: (Uri) -> Unit) {
-    // One community screen: the social feed with Presets as a section,
-    // using the clean shelf grid design inside the feed tabs.
+    // One community screen: the social feed (posts, profiles, activity).
     SchnittSocialScreen(modifier, engine) { file -> onImportFile(Uri.fromFile(file)) }
 }
 
@@ -118,7 +126,7 @@ private fun toast(context: Context, text: String) {
 }
 
 internal fun socialErrorText(context: Context, e: Throwable): String {
-    val code = (e as? SchnittSocialException)?.code ?: return e.message ?: "community_unavailable"
+    val code = (e as? SchnittSocialException)?.code ?: return e.message?.takeIf { it.isNotBlank() } ?: "community_unavailable"
     return when (code) {
         "unauthorized", "invalid_login" -> context.getStringSafe(R.string.social_session_expired)
         "profile_required" -> context.getStringSafe(R.string.social_profile_required)
@@ -152,7 +160,7 @@ private fun badgeColor(verification: String): Color? = when (verification) {
 private fun VerificationBadge(verification: String) {
     val color = badgeColor(verification) ?: return
     Box(Modifier.size(16.dp).clip(CircleShape).background(color), Alignment.Center) {
-        Text("✓", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Icon(Icons.Filled.Check, null, Modifier.size(11.dp), tint = Color.White)
     }
 }
 
@@ -221,7 +229,8 @@ private fun Avatar(profile: SchnittProfile?, size: androidx.compose.ui.unit.Dp =
 
 private fun announcementPrefs(context: Context) = context.getSharedPreferences("schnitt.avisos", Context.MODE_PRIVATE)
 
-private suspend fun googleIdToken(activity: Activity): String? = withContext(Dispatchers.Main) {
+/** Returns (idToken, errorDetail); exactly one is non-null. */
+private suspend fun googleIdToken(activity: Activity): Pair<String?, String?> = withContext(Dispatchers.Main) {
     runCatching {
         val manager = androidx.credentials.CredentialManager.create(activity)
         val option = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
@@ -236,7 +245,13 @@ private suspend fun googleIdToken(activity: Activity): String? = withContext(Dis
         if (credential.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data).idToken
         } else null
-    }.getOrNull()
+    }.fold(
+        { token -> token to null },
+        { e ->
+            android.util.Log.w("SchnittSocial", "Google sign-in failed", e)
+            null to ((e.javaClass.simpleName + ": " + (e.message ?: "")).trim().take(220))
+        },
+    )
 }
 
 // ---------------------------------------------------------------- main screen
@@ -312,10 +327,8 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
         }
     }
 
-    LaunchedEffect(Unit) {
-        SchnittSession.load(context)
-        loadMe()
-        withContext(Dispatchers.IO) {
+    fun loadAnnouncements() {
+        scope.launch(Dispatchers.IO) {
             val found = runCatching { SchnittCommunityApi.announcements() }.getOrDefault(emptyList())
             val prefs = announcementPrefs(context)
             val dismissed = prefs.getStringSet("dismissed", emptySet()).orEmpty()
@@ -325,6 +338,11 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
                 popupAnnouncement = found.firstOrNull { it.popup && it.id !in seen && it.id !in dismissed }
             }
         }
+    }
+    LaunchedEffect(Unit) {
+        SchnittSession.load(context)
+        loadMe()
+        loadAnnouncements()
         refreshUnread()
     }
     LaunchedEffect(feedTab, sort, SchnittSession.token, feedTag) { if (feedTab != "presets") loadFeed(true) }
@@ -370,7 +388,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("📣", fontSize = 16.sp)
+                Icon(Icons.Outlined.Notifications, null, Modifier.size(20.dp), tint = Am.Accent)
                 Spacer(Modifier.width(8.dp))
                 Text(banner.text, color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Text("✕", color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.clickable {
@@ -476,7 +494,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
                             } else composerOpen = true
                         },
                     Alignment.Center,
-                ) { Text("+", color = Am.OnAccent, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                ) { Icon(Icons.Filled.Add, null, Modifier.size(30.dp), tint = Am.OnAccent) }
             }
         }
     }
@@ -514,7 +532,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
         )
     }
     if (adminOpen && me?.canVerify == true) {
-        SchnittAdminPanel(onClose = { adminOpen = false; loadMe() })
+        SchnittAdminPanel(onClose = { adminOpen = false; loadMe(); loadAnnouncements() })
     }
     if (notificationsOpen) {
         NotificationsDialog(
@@ -545,6 +563,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> En
             myProfileId = me?.profile?.id,
             onClose = { commentsPost = null; loadFeed(true) },
             onProfile = { profileId = it },
+            onImportFile = onImportFile,
         )
     }
     if (searchOpen) {
@@ -732,7 +751,7 @@ private fun PostComposerDialog(
                 if (picked == null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(56.dp).clip(CircleShape).background(Am.Accent.copy(alpha = 0.16f)), Alignment.Center) {
-                            Text("+", color = Am.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Filled.Add, null, Modifier.size(28.dp), tint = Am.Accent)
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.social_add_media), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -743,7 +762,7 @@ private fun PostComposerDialog(
                     if (mediaKind == "video") Text("▶", color = Color.White, fontSize = 40.sp)
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (mediaKind == "video") "▶" else "▣", color = Am.Accent, fontSize = 34.sp)
+                        Icon(if (mediaKind == "video") HomeIcons.Video else HomeIcons.ImageConvert, null, Modifier.size(36.dp), tint = Am.Accent)
                         Text(picked.name, color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -795,11 +814,13 @@ private fun PostComposerDialog(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AttachTile(
+                    icon = HomeIcons.Folder,
                     label = stringResource(R.string.social_category_project),
                     selected = assetKind == "project" && assetFile != null,
                     modifier = Modifier.weight(1f),
                 ) { projectPicker.launch(arrayOf("*/*")) }
                 AttachTile(
+                    icon = Icons.Filled.Star,
                     label = stringResource(R.string.social_category_preset),
                     selected = assetKind == "preset" && assetFile != null,
                     modifier = Modifier.weight(1f),
@@ -807,7 +828,9 @@ private fun PostComposerDialog(
             }
             assetFile?.let { file ->
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⬇  ${file.name}", color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(HomeIcons.Download, null, Modifier.size(15.dp), tint = Am.HomeMid)
+                    Spacer(Modifier.width(6.dp))
+                    Text(file.name, color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text("✕", color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.clickable { assetFile = null; assetKind = null }.padding(6.dp))
                 }
             }
@@ -847,14 +870,14 @@ private fun PostComposerDialog(
 }
 
 @Composable
-private fun AttachTile(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun AttachTile(label: String, selected: Boolean, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column(
         modifier.height(72.dp).clip(RoundedCornerShape(16.dp)).background(Am.Card)
             .then(if (selected) Modifier.border(2.dp, Am.Accent, RoundedCornerShape(16.dp)) else Modifier.border(1.dp, Am.HomeLine, RoundedCornerShape(16.dp)))
             .clickable { onClick() }.padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Text("⬇", color = if (selected) Am.Accent else Am.HomeMid, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, null, Modifier.size(22.dp), tint = if (selected) Am.Accent else Am.HomeMid)
         Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
     }
 }
@@ -973,7 +996,7 @@ private fun PostCard(
                 )
             }
             Box {
-                Text("•••", color = Am.HomeMid, fontSize = 16.sp, modifier = Modifier.clickable { menuOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp))
+                Icon(HomeIcons.More, null, Modifier.size(20.dp).clickable { menuOpen = true }.padding(horizontal = 4.dp, vertical = 4.dp), tint = Am.HomeMid)
                 androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; share() })
                     if (post.media != null) androidx.compose.material3.DropdownMenuItem(
@@ -1024,10 +1047,10 @@ private fun PostCard(
             ) {
                 if (mediaBitmap != null) {
                     Image(mediaBitmap, null, Modifier.fillMaxWidth().height(240.dp), contentScale = ContentScale.Crop)
-                    if (media.kind == "video") Text("▶", color = Color.White, fontSize = 34.sp)
+                    if (media.kind == "video") Icon(Icons.Filled.PlayArrow, null, Modifier.size(52.dp), tint = Color.White)
                 } else {
                     Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) {
-                        if (media.kind == "video") Text("▶", color = Am.Accent, fontSize = 30.sp)
+                        if (media.kind == "video") Icon(Icons.Filled.PlayArrow, null, Modifier.size(34.dp), tint = Am.Accent)
                         else CircularProgressIndicator(color = Am.Accent, modifier = Modifier.size(26.dp))
                     }
                 }
@@ -1038,7 +1061,7 @@ private fun PostCard(
                 Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).background(Am.HomeBg).clickable { downloadAssetFile() }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("⬇", color = Am.Accent, fontSize = 16.sp)
+                Icon(HomeIcons.Download, null, Modifier.size(20.dp), tint = Am.Accent)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(asset.name.ifBlank { "file" }, color = Am.HomeInk, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1047,23 +1070,38 @@ private fun PostCard(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                (if (liked) "♥ " else "♡ ") + likeCount,
-                color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 14.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                     if (!SchnittSession.signedIn) { toast(context, context.getStringSafe(R.string.social_sign_in_first)); return@clickable }
                     liked = !liked
                     likeCount += if (liked) 1 else -1
                     onLike(!liked)
                 }.padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-            Text(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null, Modifier.size(19.dp), tint = if (liked) Color(0xFFE5484D) else Am.HomeMid)
+                Text("$likeCount", color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 14.sp)
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { onComments() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(HomeIcons.Comment, null, Modifier.size(18.dp), tint = Am.HomeMid)
+                Text("${post.comments}", color = Am.HomeMid, fontSize = 14.sp)
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { share() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Filled.Share, null, Modifier.size(17.dp), tint = Am.HomeMid)
+                Text("Share", color = Am.HomeMid, fontSize = 13.sp)
+            }
+            if (false) Text(
                 "💬 " + post.comments,
                 color = Am.HomeMid, fontSize = 14.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onComments() }.padding(horizontal = 10.dp, vertical = 8.dp),
             )
             Spacer(Modifier.weight(1f))
-            Text("Share", color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.clickable { share() }.padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
 
@@ -1149,7 +1187,7 @@ private fun ReportDialog(kind: String, id: String, onClose: () -> Unit) {
 // ---------------------------------------------------------------- comments
 
 @Composable
-private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -> Unit, onProfile: (String) -> Unit) {
+private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -> Unit, onProfile: (String) -> Unit, onImportFile: (File) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val comments = remember { mutableStateListOf<SchnittComment>() }
@@ -1180,13 +1218,31 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                 Text("✕", color = Am.HomeInk, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
                 Text(stringResource(R.string.social_comment_hint).removeSuffix("…"), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
             }
-            Text(post.body, color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (loading && comments.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(key = "original-post") {
+                        PostCard(
+                            post = post,
+                            mine = myProfileId != null && myProfileId == post.author?.id,
+                            onLike = { liked ->
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching { SchnittCommunityApi(SchnittSession.token).likePost(post.id, liked) }
+                                        .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                                }
+                            },
+                            onComments = {},
+                            onProfile = { onClose(); onProfile(it) },
+                            onImportFile = onImportFile,
+                            onDeleted = { onClose() },
+                            onOpenPost = {},
+                        )
+                    }
                     items(comments, key = { it.id }) { comment ->
                         var menu by remember(comment.id) { mutableStateOf(false) }
+                        var liked by remember(comment.id) { mutableStateOf(comment.liked) }
+                        var likeCount by remember(comment.id) { mutableIntStateOf(comment.likes) }
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(12.dp), verticalAlignment = Alignment.Top) {
                             Avatar(comment.author, 38.dp) { comment.author?.id?.let(onProfile) }
                             Spacer(Modifier.width(10.dp))
@@ -1200,10 +1256,41 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                     Text("Replying to @${comment.replyName}", color = Am.Accent, fontSize = 11.sp)
                                 }
                                 Text(comment.body, color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.padding(top = 3.dp))
-                                Text(
-                                    stringResource(R.string.social_reply), color = Am.HomeMid, fontSize = 12.sp,
-                                    modifier = Modifier.clickable { replyTo = comment }.padding(top = 6.dp, end = 10.dp),
-                                )
+                                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                            if (!SchnittSession.signedIn) {
+                                                toast(context, context.getStringSafe(R.string.social_sign_in_first))
+                                            } else {
+                                                val was = liked
+                                                liked = !was
+                                                likeCount += if (liked) 1 else -1
+                                                scope.launch(Dispatchers.IO) {
+                                                    runCatching { SchnittCommunityApi(SchnittSession.token).likeComment(comment.id, was) }
+                                                        .onFailure { e ->
+                                                            withContext(Dispatchers.Main) {
+                                                                liked = was
+                                                                likeCount += if (was) 1 else -1
+                                                                toast(context, socialErrorText(context, e))
+                                                            }
+                                                        }
+                                                }
+                                            }
+                                        }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null,
+                                            Modifier.size(16.dp),
+                                            tint = if (liked) Color(0xFFE5484D) else Am.HomeMid,
+                                        )
+                                        Text("$likeCount", color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 12.sp)
+                                    }
+                                    Text(
+                                        stringResource(R.string.social_reply), color = Am.HomeMid, fontSize = 12.sp,
+                                        modifier = Modifier.clickable { replyTo = comment }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                             Box {
                                 Text("•••", color = Am.HomeMid, fontSize = 15.sp, modifier = Modifier.clickable { menu = true }.padding(6.dp))
@@ -1413,10 +1500,10 @@ private fun ProfileDialog(
         }
     }
     listKind?.let { kind ->
-        ProfileListDialog(current?.id ?: profileId, kind) { listKind = null; onOpenProfile(it) }
+        ProfileListDialog(current?.id ?: profileId, kind, onClose = { listKind = null }) { listKind = null; onOpenProfile(it) }
     }
     commentsPost?.let { post ->
-        CommentsSheet(post, if (mine) profileId else null, onClose = { commentsPost = null; load() }, onProfile = onOpenProfile)
+        CommentsSheet(post, if (mine) profileId else null, onClose = { commentsPost = null; load() }, onProfile = onOpenProfile, onImportFile = onImportFile)
     }
 }
 
@@ -1429,39 +1516,75 @@ private fun StatItem(count: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileListDialog(profileId: String, kind: String, onOpen: (String) -> Unit) {
+private fun ProfileListDialog(profileId: String, kind: String, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val people = remember { mutableStateListOf<SchnittProfile>() }
     var cursor by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
     fun loadMore() {
         scope.launch(Dispatchers.IO) {
             runCatching { SchnittCommunityApi(SchnittSession.token).profileList(profileId, kind, cursor) }
-                .onSuccess { (list, next) -> withContext(Dispatchers.Main) { people.addAll(list); cursor = next } }
-                .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                .onSuccess { (list, next) ->
+                    withContext(Dispatchers.Main) {
+                        people.addAll(list); cursor = next; loading = false
+                    }
+                }
+                .onFailure { e ->
+                    withContext(Dispatchers.Main) {
+                        loading = false
+                        toast(context, socialErrorText(context, e))
+                    }
+                }
         }
     }
     LaunchedEffect(profileId, kind) { loadMore() }
-    AlertDialog(
-        onDismissRequest = { onOpen("") },
-        title = { Text(stringResource(if (kind == "followers") R.string.social_followers else R.string.social_following_count)) },
-        text = {
-            Column(Modifier.widthIn(max = 420.dp).height(360.dp)) {
-                if (people.isEmpty()) Text("…", color = Am.HomeMid)
-                LazyColumn(Modifier.fillMaxSize()) {
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Am.HomeBg).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clickable { onClose() }, Alignment.Center) {
+                    Icon(HomeIcons.Close, null, Modifier.size(20.dp), tint = Am.HomeInk)
+                }
+                Text(
+                    stringResource(if (kind == "followers") R.string.social_followers else R.string.social_following_count),
+                    color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (loading && people.isEmpty()) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
+            } else {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(people, key = { it.id }) { person ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(person.id) }.padding(8.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
+                                .clickable { onOpen(person.id) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Avatar(person, 38.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
+                            Avatar(person, 44.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(person.name.takeIf { it.isNotBlank() } ?: person.username, color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(person.name.takeIf { it.isNotBlank() } ?: person.username, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     VerificationBadge(person.verification)
                                 }
-                                Text("@" + person.username, color = Am.HomeMid, fontSize = 12.sp)
+                                Text("@" + person.username, color = Am.HomeMid, fontSize = 13.sp, maxLines = 1)
+                            }
+                            SocialPill(
+                                stringResource(if (person.followed) R.string.social_tab_following else R.string.social_follow),
+                                if (person.followed) Am.HomeBg else Am.Accent,
+                                if (person.followed) Am.HomeInk else Am.OnAccent,
+                            ) {
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching { SchnittCommunityApi(SchnittSession.token).follow(person.id, person.followed) }
+                                        .onSuccess { updated ->
+                                            withContext(Dispatchers.Main) {
+                                                val at = people.indexOfFirst { it.id == person.id }
+                                                if (at >= 0) people[at] = updated
+                                            }
+                                        }
+                                        .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                                }
                             }
                         }
                     }
@@ -1470,9 +1593,8 @@ private fun ProfileListDialog(profileId: String, kind: String, onOpen: (String) 
                     }
                 }
             }
-        },
-        confirmButton = {},
-    )
+        }
+    }
 }
 
 @Composable
@@ -1731,10 +1853,10 @@ private fun AccountDialog(me: SchnittMe?, onClose: () -> Unit, onOpenProfile: (S
                         if (activity == null) { toast(context, context.getStringSafe(R.string.social_google_setup)); return@SocialPill }
                         busy = true
                         scope.launch {
-                            val idToken = googleIdToken(activity)
+                            val (idToken, detail) = googleIdToken(activity)
                             if (idToken.isNullOrBlank()) {
                                 busy = false
-                                error = "Google sign-in was cancelled or failed."
+                                error = detail?.takeIf { it.isNotBlank() } ?: "Google sign-in was cancelled."
                                 return@launch
                             }
                             runCatching { withContext(Dispatchers.IO) { SchnittAuthApi.firebase(idToken) } }

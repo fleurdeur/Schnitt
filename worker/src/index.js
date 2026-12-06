@@ -748,7 +748,7 @@ async function communityApi(request, env, url) {
       if (!c) continue;
       let replyName = null;
       if (c.replyTo) { const target = await kvGet(env, `comment:${c.replyTo}`); if (target) { const rp = await getProfile(env, target.author); replyName = rp?.username || null; } }
-      items.push({ id: c.id, body: c.body, createdAt: c.createdAt, author: await publicProfile(env, await getProfile(env, c.author), me?.id || null), replyName });
+      items.push({ id: c.id, body: c.body, createdAt: c.createdAt, author: await publicProfile(env, await getProfile(env, c.author), me?.id || null), replyName, likes: (c.likes || []).length, liked: me ? (c.likes || []).includes(me.id) : false });
     }
     return json({ items, cursor: start + 30 < ids.length ? String(start + 30) : null });
   }
@@ -760,7 +760,7 @@ async function communityApi(request, env, url) {
     const text = String(body.body || "").trim();
     if (!text || text.length > 1000) return err("invalid_body");
     if (await hourlyLimited(env, request, "commentrl", 60)) return err("rate_limited", 429);
-    const comment = { id: crypto.randomUUID(), postId: parts[1], author: profile.id, body: text, replyTo: body.replyTo || null, createdAt: Date.now() };
+    const comment = { id: crypto.randomUUID(), postId: parts[1], author: profile.id, body: text, replyTo: body.replyTo || null, likes: [], createdAt: Date.now() };
     await kvPut(env, `comment:${comment.id}`, comment);
     const ids = (await kvGet(env, `comments:${parts[1]}`, [])) || [];
     ids.push(comment.id);
@@ -772,6 +772,17 @@ async function communityApi(request, env, url) {
       await notify(env, post.author, "comment", profile.username, parts[1]);
     }
     return json({ id: comment.id }, 201);
+  }
+  if (parts[0] === "comments" && parts[1] && parts[2] === "like" && (method === "PUT" || method === "DELETE")) {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    const comment = await kvGet(env, `comment:${parts[1]}`);
+    if (!comment) return err("not_found", 404);
+    comment.likes = comment.likes || [];
+    if (method === "PUT" && !comment.likes.includes(profile.id)) comment.likes.push(profile.id);
+    if (method === "DELETE") comment.likes = comment.likes.filter(id => id !== profile.id);
+    await kvPut(env, `comment:${parts[1]}`, comment);
+    return json({ ok: true, likes: comment.likes.length, liked: comment.likes.includes(profile.id) });
   }
   if (parts[0] === "comments" && parts[1] && method === "DELETE") {
     const profile = await myProfile();

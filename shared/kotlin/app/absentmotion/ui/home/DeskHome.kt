@@ -214,7 +214,7 @@ internal fun DeskHome(
                     when (section) {
                         DeskSection.Templates -> DeskTemplates(version + changes, query, onTemplate, onTemplateProject, engine)
                         DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }, onImportLink = onImportLink, onOpen = { id -> version++; onOpen(id) }, onPreset = onTemplateProject, onImportXml = { onImportFiles(listOf(it)) })
-                        DeskSection.Community -> CommunityTab(Modifier.fillMaxSize(), engine) { onImportFiles(listOf(Uri.fromFile(it))) }
+                        DeskSection.Community -> SchnittCommunityHub(Modifier.fillMaxSize(), engine) { uri -> onImportFiles(listOf(uri)) }
                         else -> Column(Modifier.fillMaxSize()) {
                             if (app.absentmotion.platform.PlatformFeatures.desktop || settings.xmlUpload) HomeImportRow(
                                 assets, importToSection, Modifier.padding(start = GridPad, end = GridPad, top = 8.dp).then(WideCard), onImportLink,

@@ -30,7 +30,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -128,7 +135,9 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(SchnittSession.email, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("✕", color = Color.White, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+                        Box(Modifier.size(34.dp).clickable { onClose() }, Alignment.Center) {
+                            Icon(Icons.Filled.Close, null, Modifier.size(20.dp), tint = Color.White)
+                        }
                     }
                     Text(stringResource(R.string.admin_title), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                     Text(stringResource(R.string.admin_subtitle), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
@@ -197,10 +206,10 @@ private fun CountUp(value: Int) {
 @Composable
 private fun AdminOverview(summary: SchnittAdminSummary) {
     val cards = listOf(
-        Triple(summary.posts, stringResource(R.string.admin_stat_posts), "▣"),
-        Triple(summary.profiles, stringResource(R.string.admin_stat_profiles), "◉"),
-        Triple(summary.reports, stringResource(R.string.admin_stat_reports), "⚑"),
-        Triple(summary.pendingPresets, stringResource(R.string.admin_stat_pending), "✦"),
+        Triple(summary.posts, stringResource(R.string.admin_stat_posts), Icons.AutoMirrored.Filled.List),
+        Triple(summary.profiles, stringResource(R.string.admin_stat_profiles), Icons.Filled.Person),
+        Triple(summary.reports, stringResource(R.string.admin_stat_reports), Icons.Filled.Warning),
+        Triple(summary.pendingPresets, stringResource(R.string.admin_stat_pending), Icons.Filled.Refresh),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         cards.chunked(2).forEachIndexed { rowIndex, row ->
@@ -211,7 +220,7 @@ private fun AdminOverview(summary: SchnittAdminSummary) {
                             .border(1.dp, Am.HomeLine.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                             .padding(16.dp).enterFade(14.dp, delayMs = (rowIndex * 2 + colIndex) * 70),
                     ) {
-                        Text(glyph, color = Am.Accent, fontSize = 18.sp)
+                        Icon(glyph, null, Modifier.size(22.dp), tint = Am.Accent)
                         Spacer(Modifier.height(8.dp))
                         CountUp(value)
                         Text(label, color = Am.HomeMid, fontSize = 12.sp)

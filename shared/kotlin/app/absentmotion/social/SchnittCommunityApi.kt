@@ -51,6 +51,8 @@ data class SchnittComment(
     val createdAt: Long,
     val author: SchnittProfile?,
     val replyName: String? = null,
+    val likes: Int = 0,
+    val liked: Boolean = false,
 )
 
 data class SchnittNotice(val id: String, val postId: String, val kind: String, val name: String, val createdAt: Long, val unread: Boolean)
@@ -146,6 +148,8 @@ object SchnittJson {
         createdAt = json.optLong("createdAt"),
         author = profile(json.optJSONObject("author")),
         replyName = json.optString("replyName").takeIf { it.isNotBlank() && it != "null" },
+        likes = json.optInt("likes"),
+        liked = json.optBoolean("liked"),
     )
 
     fun notice(json: JSONObject): SchnittNotice = SchnittNotice(
@@ -200,6 +204,21 @@ class SchnittCommunityApi(private val token: String = "") {
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun request(method: String, url: String, jsonBody: JSONObject? = null, bearer: String = token): JSONObject {
+        var lastError: IOException? = null
+        repeat(2) { attempt ->
+            try {
+                return requestOnce(method, url, jsonBody, bearer)
+            } catch (e: SchnittSocialException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == 0) Thread.sleep(400)
+            }
+        }
+        throw lastError ?: SchnittSocialException("community_unavailable")
+    }
+
+    private fun requestOnce(method: String, url: String, jsonBody: JSONObject? = null, bearer: String = token): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
@@ -330,6 +349,10 @@ class SchnittCommunityApi(private val token: String = "") {
     }
 
     fun deleteComment(id: String) { request("DELETE", "${SchnittServices.COMMUNITY_API}/comments/$id") }
+
+    fun likeComment(id: String, liked: Boolean) {
+        request(if (liked) "DELETE" else "PUT", "${SchnittServices.COMMUNITY_API}/comments/$id/like")
+    }
 
     fun profile(id: String): SchnittProfile =
         SchnittJson.profile(request("GET", "${SchnittServices.COMMUNITY_API}/profiles/$id"))
