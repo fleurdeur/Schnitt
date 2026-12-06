@@ -869,6 +869,13 @@ When Settings > Editor > Emoji Style is set to Custom and no custom emoji font h
 |---|---|---|---|
 | OpenMoji Color (CBDT) | the OpenMoji contributors | CC BY-SA 4.0 | `assets/emoji/OPENMOJI-LICENSE.txt` |
 
+### Open Quality Method (TikTok upload optimizer)
+
+The TikTok upload tool's container patches (faststart layout, zeroed timestamps, unknown movie duration,
+video edit list +1 tick, hidden decoy audio track, clean encoder metadata, trailing pad) are ported from
+Open Quality Method by naveen-gunawardana, MIT licensed: https://github.com/naveen-gunawardana/open-quality-method
+(`website/src/lib/oqm/patch.ts`, itself a port of `program/oqm/patches.py`).
+
 ### Google Fonts
 
 AbsentMotion contains 50 font families that work without a network connection, and offers 100 more that the

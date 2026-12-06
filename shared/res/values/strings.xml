@@ -175,6 +175,15 @@
     <string name="settings_emoji_custom_bundled">Bundled OpenMoji</string>
     <string name="settings_emoji_custom_installed">Emoji font installed</string>
     <string name="opening_elapsed">%1$ds elapsed</string>
+    <string name="tiktok_check_video">Check a video</string>
+    <string name="tiktok_check_video_about">Paste a TikTok link to see the resolution, frame rate and bitrate TikTok actually serves.</string>
+    <string name="tiktok_check_hint">Paste a TikTok link…</string>
+    <string name="tiktok_check_button">Check</string>
+    <string name="tiktok_check_logs">Console</string>
+    <string name="tiktok_check_resolution">Resolution</string>
+    <string name="tiktok_check_duration">Duration</string>
+    <string name="tiktok_check_served">TikTok serves</string>
+    <string name="tiktok_check_original">Your file</string>
     <string name="settings_recorder_resolution">Recording resolution</string>
     <string name="settings_recorder_1080p">1080p</string>
     <string name="settings_recorder_720p">720p</string>

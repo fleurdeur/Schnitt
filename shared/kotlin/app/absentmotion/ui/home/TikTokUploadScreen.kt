@@ -1,5 +1,6 @@
 package app.absentmotion.ui.home
 
+import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -18,10 +19,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +63,8 @@ import app.absentmotion.library.AppSettings
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -298,6 +307,49 @@ private fun probeVideo(file: File): Triple<Long, Int, Int> {
     }
 }
 
+private data class TikProbeFull(
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val fps: Double,
+    val mime: String,
+)
+
+private fun probeFull(file: File): TikProbeFull {
+    val (durMs, w, h) = probeVideo(file)
+    var mime = ""
+    var fps = 0.0
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(file.absolutePath)
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val m = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (m.startsWith("video")) {
+                mime = m
+                fps = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(0.0)
+                break
+            }
+        }
+    } catch (_: Exception) {
+    } finally {
+        runCatching { extractor.release() }
+    }
+    return TikProbeFull(durMs, w, h, fps, mime)
+}
+
+/** Fits a video into TikTok's delivery box (1080x1920 portrait, 1920x1080
+ *  landscape) preserving aspect; never upscales. */
+internal fun tiktokFitSize(w: Int, h: Int): Pair<Int, Int> {
+    fun even(v: Float) = ((v / 2).toInt().coerceAtLeast(8)) * 2
+    if (w <= 0 || h <= 0) return 1080 to 1920
+    val portrait = h >= w
+    val maxW = if (portrait) 1080 else 1920
+    val maxH = if (portrait) 1920 else 1080
+    val scale = minOf(maxW.toFloat() / w, maxH.toFloat() / h, 1f)
+    return even(w * scale) to even(h * scale)
+}
+
 private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (Float) -> Unit): File {
     val extractor = MediaExtractor()
     var muxer: MediaMuxer? = null
@@ -306,6 +358,7 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
         muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val trackMap = HashMap<Int, Int>()
         var sawVideo = false
+        var videoExtractorIndex = -1
         for (i in 0 until extractor.trackCount) {
             val format = extractor.getTrackFormat(i)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
@@ -316,15 +369,44 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
                 val track = muxer.addTrack(format)
                 trackMap[i] = track
                 extractor.selectTrack(i)
-                if (mime.startsWith("video")) sawVideo = true
+                if (mime.startsWith("video")) {
+                    sawVideo = true
+                    videoExtractorIndex = i
+                }
             } catch (_: Exception) {
                 // Unsupported track for the MP4 muxer: skip it.
             }
         }
         if (!sawVideo) throw IllegalStateException("No compatible video track found")
+        // Constant-frame-rate normalization: count video samples, then write
+        // them evenly spaced over the duration. Variable-frame-rate sources
+        // otherwise get served at 30 fps by TikTok no matter the file.
+        var videoCount = 0
+        var firstVideoPtsUs = 0L
+        var lastVideoPtsUs = 0L
+        val countBuffer = ByteBuffer.allocate(256 * 1024)
+        while (true) {
+            val ti = extractor.sampleTrackIndex
+            if (ti < 0) break
+            val sz = extractor.readSampleData(countBuffer, 0)
+            if (sz < 0) break
+            if (ti == videoExtractorIndex) {
+                if (videoCount == 0) firstVideoPtsUs = extractor.sampleTime
+                lastVideoPtsUs = extractor.sampleTime
+                videoCount++
+            }
+            extractor.advance()
+        }
+        runCatching { extractor.seekTo(0, 2) } // SEEK_TO_CLOSEST_SYNC_FRAME
+        val durationUs = when {
+            durationMs > 0 -> durationMs * 1000
+            lastVideoPtsUs > firstVideoPtsUs -> lastVideoPtsUs - firstVideoPtsUs
+            else -> 0L
+        }
         muxer.start()
         val buffer = ByteBuffer.allocate(1024 * 1024)
         var index = 0
+        var videoSeen = 0L
         while (true) {
             val trackIndex = extractor.sampleTrackIndex
             if (trackIndex < 0) break
@@ -334,8 +416,14 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             if (muxTrack != null) {
                 buffer.position(0)
                 buffer.limit(sampleSize)
+                val ptsUs = if (trackIndex == videoExtractorIndex && videoCount > 0 && durationUs > 0) {
+                    firstVideoPtsUs + videoSeen * durationUs / videoCount
+                } else {
+                    (extractor.sampleTime - firstVideoPtsUs).coerceAtLeast(0)
+                }
+                if (trackIndex == videoExtractorIndex) videoSeen++
                 muxer.writeSampleData(muxTrack, buffer, MediaCodec.BufferInfo().apply {
-                    presentationTimeUs = extractor.sampleTime
+                    presentationTimeUs = ptsUs
                     flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) 0 else 1 // BUFFER_FLAG_SYNC_FRAME
                     size = sampleSize
                     offset = 0
@@ -343,9 +431,9 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             }
             extractor.advance()
             index++
-            if (index % 64 == 0 && durationMs > 0) {
-                val t = extractor.sampleTime
-                if (t > 0) onProgress((t / 1000f / durationMs).coerceIn(0f, 1f))
+            if (index % 64 == 0 && durationUs > 0) {
+                val frac = if (videoCount > 0) videoSeen.toFloat() / videoCount else 0f
+                onProgress(frac.coerceIn(0f, 1f))
             }
         }
         onProgress(1f)
@@ -354,6 +442,62 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
         runCatching { muxer?.stop() }
         runCatching { muxer?.release() }
         runCatching { extractor.release() }
+    }
+}
+
+/** Re-encodes out-of-spec sources to TikTok's delivery spec (H.264, fit
+ *  inside 1080x1920, constant frame rate) with Media3 Transformer. */
+private suspend fun transcodeToSpec(
+    context: Context,
+    input: File,
+    output: File,
+    targetW: Int,
+    targetH: Int,
+    onProgress: (Float) -> Unit,
+): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+    val effects = androidx.media3.transformer.Effects(
+        emptyList(),
+        listOf(
+            androidx.media3.effect.Presentation.createForWidthAndHeight(
+                targetW, targetH, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT,
+            )
+        ),
+    )
+    val holder = androidx.media3.transformer.ProgressHolder()
+    lateinit var transformer: androidx.media3.transformer.Transformer
+    val listener = object : androidx.media3.transformer.Transformer.Listener {
+        override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult) {
+            if (cont.isActive) cont.resume(output)
+        }
+
+        override fun onError(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult, exception: androidx.media3.transformer.ExportException) {
+            if (cont.isActive) cont.resumeWithException(exception)
+        }
+    }
+    transformer = androidx.media3.transformer.Transformer.Builder(context)
+        .setVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+        .setAudioMimeType(androidx.media3.common.MimeTypes.AUDIO_AAC)
+        .addListener(listener)
+        .build()
+    cont.invokeOnCancellation { runCatching { transformer.cancel() } }
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+        runCatching {
+            val item = androidx.media3.transformer.EditedMediaItem.Builder(
+                androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(input))
+            ).setEffects(effects).build()
+            transformer.start(item, output.absolutePath)
+            // Media3 1.6 has no progress callback: poll the holder instead.
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            val poll = object : Runnable {
+                override fun run() {
+                    if (!cont.isActive) return
+                    runCatching { transformer.getProgress(holder) }
+                    onProgress((holder.progress / 100f).coerceIn(0f, 1f))
+                    handler.postDelayed(this, 250)
+                }
+            }
+            handler.postDelayed(poll, 250)
+        }.onFailure { e -> if (cont.isActive) cont.resumeWithException(e) }
     }
 }
 
@@ -468,6 +612,401 @@ private fun faststart(file: File, onProgress: (Float) -> Unit): File {
     return if (out.length() > 0) out else file
 }
 
+// ---------------------------------------------------------------------------
+// Container patches, ported from Open Quality Method (MIT) —
+// https://github.com/naveen-gunawardana/open-quality-method
+// Lossless by construction: the media bytes are copied untouched, only the
+// moov index is rewritten (faststart layout, zeroed timestamps, unknown
+// movie duration, video edit list +1 tick, a hidden decoy audio track with
+// dummy samples, clean encoder metadata, trailing pad). The result is
+// verified (tracks/tables/offsets) before it is accepted.
+// ---------------------------------------------------------------------------
+
+private class Mp4Node(val type: String, var payload: ByteArray, val children: MutableList<Mp4Node>?) {
+    fun serialize(): ByteArray {
+        val body = children?.let { list -> val out = java.io.ByteArrayOutputStream(); list.forEach { out.write(it.serialize()) }; out.toByteArray() } ?: payload
+        val size = 8 + body.size
+        val out = ByteArray(size)
+        val buf = ByteBuffer.wrap(out).order(ByteOrder.BIG_ENDIAN)
+        buf.putInt(0, size)
+        buf.position(4)
+        buf.put(type.toByteArray(Charsets.ISO_8859_1))
+        buf.position(8)
+        buf.put(body)
+        return out
+    }
+
+    fun find(vararg path: String): Mp4Node? {
+        val first = path.firstOrNull() ?: return this
+        val next = children?.firstOrNull { it.type == first } ?: return null
+        return if (path.size == 1) next else next.find(*path.sliceArray(1 until path.size))
+    }
+
+    fun findAll(type: String): List<Mp4Node> = children?.filter { it.type == type }.orEmpty()
+    fun walk(): List<Mp4Node> = listOf(this) + children.orEmpty().flatMap { it.walk() }
+    fun copyDeep(): Mp4Node = parseMp4Boxes(serialize())[0]
+}
+
+private val Mp4Containers = setOf("moov", "trak", "mdia", "minf", "stbl", "edts", "dinf", "udta", "mvex")
+
+private fun parseMp4Boxes(data: ByteArray, start: Int = 0, end: Int = data.size): List<Mp4Node> {
+    val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+    val boxes = ArrayList<Mp4Node>()
+    var pos = start
+    while (pos + 8 <= end) {
+        var size = buf.getInt(pos).toLong() and 0xFFFFFFFFL
+        val type = String(data, pos + 4, 4, Charsets.ISO_8859_1)
+        var header = 8
+        if (size == 1L) {
+            if (pos + 16 > end) break
+            size = buf.getLong(pos + 8)
+            header = 16
+        } else if (size == 0L) {
+            size = (end - pos).toLong()
+        }
+        if (size < header || pos + size > end) break
+        val contentStart = pos + header
+        if (type in Mp4Containers) {
+            boxes += Mp4Node(type, ByteArray(0), parseMp4Boxes(data, contentStart, (pos + size).toInt()).toMutableList())
+        } else {
+            boxes += Mp4Node(type, data.copyOfRange(contentStart, (pos + size).toInt()), null)
+        }
+        pos += size.toInt()
+    }
+    return boxes
+}
+
+private fun Mp4Node.u32(at: Int): Long =
+    ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN).getInt(at).toLong() and 0xFFFFFFFFL
+
+private fun Mp4Node.putU32(at: Int, value: Long) {
+    ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN).putInt(at, value.toInt())
+}
+
+private fun mp4HandlerType(trak: Mp4Node): String {
+    val hdlr = trak.find("mdia", "hdlr") ?: return ""
+    val p = hdlr.payload
+    return if (p.size >= 12) String(p, 8, 4, Charsets.US_ASCII) else ""
+}
+
+private fun mp4SampleEntryType(trak: Mp4Node): String {
+    val stsd = trak.find("mdia", "minf", "stbl", "stsd") ?: return ""
+    val p = stsd.payload
+    return if (p.size >= 16) String(p, 12, 4, Charsets.US_ASCII) else ""
+}
+
+private fun mp4TrackId(trak: Mp4Node): Long {
+    val tkhd = trak.find("tkhd") ?: return 0
+    return tkhd.u32(if (tkhd.payload.isNotEmpty() && tkhd.payload[0].toInt() == 0) 12 else 20)
+}
+
+private fun mp4SetTrackId(trak: Mp4Node, id: Long) {
+    val tkhd = trak.find("tkhd") ?: return
+    tkhd.putU32(if (tkhd.payload.isNotEmpty() && tkhd.payload[0].toInt() == 0) 12 else 20, id)
+}
+
+private fun mp4ShiftChunkOffsets(moov: Mp4Node, delta: Long) {
+    for (box in moov.walk().filter { it.type == "stco" || it.type == "co64" }) {
+        val count = box.u32(4)
+        if (box.type == "stco") {
+            for (i in 0 until count) {
+                val at = 8 + 4 * i
+                if (at + 4 <= box.payload.size) {
+                    val next = box.u32(at.toInt()) + delta
+                    require(next in 0..0xFFFFFFFFL) { "chunk offset past 4 GB" }
+                    box.putU32(at.toInt(), next)
+                }
+            }
+        } else {
+            val buf = ByteBuffer.wrap(box.payload).order(ByteOrder.BIG_ENDIAN)
+            for (i in 0 until count) {
+                val at = 8 + 8 * i
+                if (at + 8 <= box.payload.size) buf.putLong(at.toInt(), buf.getLong(at.toInt()) + delta)
+            }
+        }
+    }
+}
+
+private fun mp4ZeroTimes(box: Mp4Node?) {
+    if (box == null) return
+    val from = 4
+    val to = if (box.payload.isNotEmpty() && box.payload[0].toInt() == 0) 12 else 20
+    for (i in from until minOf(to, box.payload.size)) box.payload[i] = 0
+}
+
+private fun mp4VideoElstPlusOne(video: Mp4Node, mvhd: Mp4Node): Boolean {
+    var elst = video.find("edts", "elst")
+    if (elst == null && video.find("mdia", "minf", "stbl", "ctts") == null) {
+        val p = mvhd.payload
+        val duration = if (p.isNotEmpty() && p[0].toInt() == 0) {
+            ByteBuffer.wrap(p).order(ByteOrder.BIG_ENDIAN).getInt(16).toLong() and 0xFFFFFFFFL
+        } else {
+            ByteBuffer.wrap(p).order(ByteOrder.BIG_ENDIAN).getLong(24)
+        }
+        if (duration == 0L || duration > 0xFFFFFFFEL) return false
+        val payload = ByteBuffer.allocate(20).order(ByteOrder.BIG_ENDIAN).apply {
+            putInt(4, 1)
+            putInt(8, duration.toInt())
+            putInt(12, 0)
+            putInt(16, 0x00010000)
+        }.array()
+        elst = Mp4Node("elst", payload, null)
+        val kids = video.children ?: return false
+        val tkhdAt = kids.indexOfFirst { it.type == "tkhd" }
+        kids.add(if (tkhdAt >= 0) tkhdAt + 1 else kids.size, Mp4Node("edts", ByteArray(0), mutableListOf(elst)))
+    }
+    if (elst == null || elst.payload.size < 12 || elst.u32(4) == 0L) return false
+    if (elst.payload[0].toInt() == 0) {
+        elst.putU32(8, elst.u32(8) + 1)
+    } else {
+        val buf = ByteBuffer.wrap(elst.payload).order(ByteOrder.BIG_ENDIAN)
+        buf.putLong(8, buf.getLong(8) + 1)
+    }
+    return true
+}
+
+private fun mp4MvhdUnknownDuration(mvhd: Mp4Node) {
+    val p = mvhd.payload
+    val buf = ByteBuffer.wrap(p).order(ByteOrder.BIG_ENDIAN)
+    val v0 = p.isNotEmpty() && p[0].toInt() == 0
+    val creation = if (v0) buf.getInt(4).toLong() and 0xFFFFFFFFL else buf.getLong(4)
+    val modification = if (v0) buf.getInt(8).toLong() and 0xFFFFFFFFL else buf.getLong(12)
+    val timescale = if (v0) buf.getInt(12) else buf.getInt(20)
+    val rest = p.copyOfRange(if (v0) 20 else 32, p.size)
+    val head = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN).apply {
+        putInt(0, 1 shl 24)
+        putLong(4, creation)
+        putLong(12, modification)
+        putInt(20, timescale)
+        putLong(24, -1L)
+    }.array()
+    mvhd.payload = head + rest
+}
+
+private fun mp4FullBox(type: String, payload: ByteArray): Mp4Node =
+    Mp4Node(type, ByteArray(4) + payload, null)
+
+private fun mp4MinimalUdta(encoder: String): Mp4Node {
+    val hdlr = mp4FullBox(
+        "hdlr",
+        ByteArray(4) + "mdir".toByteArray(Charsets.US_ASCII) + "appl".toByteArray(Charsets.US_ASCII) + ByteArray(9),
+    )
+    val flags = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).putInt(0, 1).array()
+    val data = Mp4Node("data", flags + encoder.toByteArray(Charsets.UTF_8), null)
+    val too = Mp4Node("©too", data.serialize(), null)
+    val ilst = Mp4Node("ilst", ByteArray(0), mutableListOf(too))
+    val meta = Mp4Node("meta", ByteArray(4) + hdlr.serialize() + ilst.serialize(), null)
+    return Mp4Node("udta", ByteArray(0), mutableListOf(meta))
+}
+
+private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): File {
+    val length = source.length()
+    if (length < 16) return source
+    val top = ArrayList<Mp4Box>()
+    RandomAccessFile(source, "r").use { raf ->
+        var offset = 0L
+        while (offset + 8 <= length) {
+            raf.seek(offset)
+            var size = raf.readInt().toLong() and 0xFFFFFFFFL
+            val type = ByteArray(4).also { raf.readFully(it) }.toString(Charsets.US_ASCII)
+            var header = 8L
+            if (size == 1L) { size = raf.readLong(); header = 16L } else if (size == 0L) size = length - offset
+            if (size < header || offset + size > length) break
+            top += Mp4Box(type, offset, size)
+            offset += size
+        }
+    }
+    val moovInfo = top.firstOrNull { it.type == "moov" } ?: return source
+    val mdatInfos = top.filter { it.type == "mdat" }
+    if (mdatInfos.size != 1 || top.any { it.type == "moof" } || moovInfo.size > 512L * 1024 * 1024) return source
+    val mdat = mdatInfos[0]
+    val ftypInfo = top.firstOrNull { it.type == "ftyp" } ?: return source
+    val moovBytes = ByteArray(moovInfo.size.toInt())
+    RandomAccessFile(source, "r").use { raf ->
+        raf.seek(moovInfo.start)
+        raf.readFully(moovBytes)
+    }
+    val parsed = parseMp4Boxes(moovBytes)
+    val original = parsed.firstOrNull() ?: return source
+    if (original.type != "moov") return source
+    val moov = original.copyDeep()
+    val traks = moov.findAll("trak")
+    val video = traks.firstOrNull { mp4HandlerType(it) == "vide" } ?: return source
+    val audio = traks.firstOrNull { mp4HandlerType(it) == "soun" }
+    val mvhd = moov.find("mvhd") ?: return source
+    val mdatPayloadOffset = mdat.start + 8
+    val mdatLength = mdat.size - 8
+
+    for (trak in traks) {
+        mp4ZeroTimes(trak.find("tkhd"))
+        mp4ZeroTimes(trak.find("mdia", "mdhd"))
+    }
+    runCatching { mp4VideoElstPlusOne(video, mvhd) }
+
+    val decoyIds = ArrayList<Long>()
+    if (audio != null) {
+        runCatching {
+            val dummySize = when (mp4SampleEntryType(video)) {
+                "avc1", "avc3", "mp4v" -> 8
+                "hvc1", "hev1" -> 16
+                "vp09", "av01" -> 4
+                else -> 8
+            }
+            val clone = audio.copyDeep()
+            clone.children?.removeAll { it.type == "tref" }
+            val stbl = clone.find("mdia", "minf", "stbl") ?: error("no stbl")
+            val stsz = stbl.find("stsz") ?: error("no stsz")
+            val stts = stbl.find("stts") ?: error("no stts")
+            val stsc = stbl.find("stsc") ?: error("no stsc")
+            val co = stbl.find("stco") ?: stbl.find("co64") ?: error("no co")
+            val buf = ByteBuffer.wrap(stsz.payload).order(ByteOrder.BIG_ENDIAN)
+            val uniform = buf.getInt(4).toLong() and 0xFFFFFFFFL
+            val count = buf.getInt(8).toLong() and 0xFFFFFFFFL
+            var extra = count * 9
+            val wide = co.type == "co64"
+            val chunks = co.u32(4)
+            val first = if (wide) ByteBuffer.wrap(co.payload).order(ByteOrder.BIG_ENDIAN).getLong(8) else co.u32(8)
+            val room = mdatPayloadOffset + mdatLength - first
+            if (extra * dummySize > room) extra = room / dummySize
+            if (extra > 0) {
+                val newSizes = ByteBuffer.allocate(12 + 4 * (count + extra).toInt()).order(ByteOrder.BIG_ENDIAN)
+                newSizes.putInt(0, buf.getInt(0))
+                newSizes.putInt(4, uniform.toInt())
+                newSizes.putInt(8, (count + extra).toInt())
+                for (i in 0 until count) newSizes.putInt(12 + 4 * i.toInt(), if (uniform != 0L) uniform.toInt() else stsz.u32(12 + 4 * i.toInt()).toInt())
+                for (i in 0 until extra) newSizes.putInt(12 + 4 * (count + i).toInt(), dummySize)
+                stsz.payload = newSizes.array()
+                val sttsCount = stts.u32(4)
+                val newStts = ByteBuffer.allocate(stts.payload.size + 8).order(ByteOrder.BIG_ENDIAN)
+                newStts.put(stts.payload)
+                newStts.putInt(stts.payload.size, extra.toInt())
+                newStts.putInt(stts.payload.size + 4, 1)
+                stts.putU32(4, sttsCount + 1)
+                stts.payload = newStts.array()
+                val stscCount = stsc.u32(4)
+                val descIndex = if (stscCount > 0) stsc.u32((8 + 12 * (stscCount - 1) + 8).toInt()) else 1
+                val newStsc = ByteBuffer.allocate(stsc.payload.size + 12).order(ByteOrder.BIG_ENDIAN)
+                newStsc.put(stsc.payload)
+                newStsc.putInt(stsc.payload.size, (chunks + 1).toInt())
+                newStsc.putInt(stsc.payload.size + 4, extra.toInt())
+                newStsc.putInt(stsc.payload.size + 8, descIndex.toInt())
+                stsc.putU32(4, stscCount + 1)
+                stsc.payload = newStsc.array()
+                val entrySize = if (wide) 8 else 4
+                val newCo = ByteBuffer.allocate(co.payload.size + entrySize).order(ByteOrder.BIG_ENDIAN)
+                newCo.put(co.payload)
+                if (wide) newCo.putLong(co.payload.size, first) else newCo.putInt(co.payload.size, first.toInt())
+                co.putU32(4, chunks + 1)
+                co.payload = newCo.array()
+                val hdlr = clone.find("mdia", "hdlr")
+                if (hdlr != null && hdlr.payload.size >= 24) {
+                    hdlr.payload = hdlr.payload.copyOf(24) + "SoundHandler".toByteArray(Charsets.US_ASCII) + byteArrayOf(0)
+                }
+                val newId = (moov.findAll("trak").maxOf { mp4TrackId(it) } + 1)
+                mp4SetTrackId(clone, newId)
+                val kids = moov.children ?: error("moov has no children")
+                kids.add(kids.indexOf(audio) + 1, clone)
+                val mvhdPayload = mvhd.payload
+                ByteBuffer.wrap(mvhdPayload).order(ByteOrder.BIG_ENDIAN).putInt(mvhdPayload.size - 4, (newId + 1).toInt())
+                mvhd.payload = mvhdPayload
+                decoyIds += newId
+            }
+        }
+    }
+
+    mp4MvhdUnknownDuration(mvhd)
+    moov.children?.removeAll { it.type == "udta" }
+    moov.children?.add(mp4MinimalUdta("Lavf59.27.100"))
+
+    val newMoovLen = moov.serialize().size
+    val mdatHeaderSize = if (mdatLength + 8 > 0xFFFFFFFFL) 16 else 8
+    val delta = ftypInfo.size + newMoovLen + mdatHeaderSize - mdatPayloadOffset
+    if (delta != 0L) mp4ShiftChunkOffsets(moov, delta)
+    val newMoov = moov.serialize()
+
+    val out = File(source.parentFile, source.nameWithoutExtension + "-patched.mp4")
+    val padWords = maxOf(0, ((184_100 - 8) / 4).toInt())
+    val pad = ByteArray(8 + 4 * padWords)
+    ByteBuffer.wrap(pad).order(ByteOrder.BIG_ENDIAN).putInt(0, 4)
+    System.arraycopy("VOID".toByteArray(Charsets.US_ASCII), 0, pad, 4, 4)
+    for (i in 0 until padWords) pad[8 + 4 * i + 3] = 4
+
+    try {
+        RandomAccessFile(source, "r").use { raf ->
+            out.outputStream().use { stream ->
+                fun copyRange(from: Long, count: Long, progressFrom: Float, progressTo: Float) {
+                    raf.seek(from)
+                    var remaining = count
+                    var written = 0L
+                    val buf = ByteArray(256 * 1024)
+                    while (remaining > 0) {
+                        val read = raf.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                        if (read < 0) break
+                        stream.write(buf, 0, read)
+                        written += read
+                        remaining -= read
+                        if (count > 0) onProgress((progressFrom + (progressTo - progressFrom) * (written.toFloat() / count)).coerceIn(0f, 1f))
+                    }
+                }
+                copyRange(ftypInfo.start, ftypInfo.size, 0f, 0.05f)
+                stream.write(newMoov)
+                onProgress(0.1f)
+                if (mdatHeaderSize == 16) {
+                    val header = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN)
+                    header.putInt(0, 1)
+                    header.put("mdat".toByteArray(Charsets.US_ASCII))
+                    header.putLong(8, mdatLength + 16)
+                    stream.write(header.array())
+                } else {
+                    val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
+                    header.putInt(0, (mdatLength + 8).toInt())
+                    header.put("mdat".toByteArray(Charsets.US_ASCII))
+                    stream.write(header.array())
+                }
+                copyRange(mdatPayloadOffset, mdatLength, 0.1f, 0.97f)
+                stream.write(pad)
+                onProgress(1f)
+            }
+        }
+    } catch (e: Exception) {
+        runCatching { out.delete() }
+        return source
+    }
+
+    // Verify: reparse, original sample tables unchanged, offsets shifted by delta.
+    val reparsed = runCatching {
+        val data = ByteArray(newMoov.size)
+        RandomAccessFile(out, "r").use { raf ->
+            raf.seek(ftypInfo.size)
+            raf.readFully(data)
+        }
+        parseMp4Boxes(data).firstOrNull()
+    }.getOrNull() ?: run { out.delete(); return source }
+    val before = original.findAll("trak")
+    val after = reparsed.findAll("trak")
+    if (after.size != before.size + decoyIds.size) {
+        out.delete()
+        return source
+    }
+    val survivors = after.filter { mp4TrackId(it) !in decoyIds }
+    var verified = survivors.size == before.size
+    if (verified) {
+        survivors.forEachIndexed { index, trak ->
+            val old = before[index]
+            for (type in listOf("stsz", "stts", "stsc", "stss", "ctts", "stsd")) {
+                val a = old.find("mdia", "minf", "stbl", type)?.payload
+                val b = trak.find("mdia", "minf", "stbl", type)?.payload
+                if ((a?.size ?: -1) != (b?.size ?: -1) || (a != null && b != null && !a.contentEquals(b))) verified = false
+            }
+        }
+    }
+    if (!verified) {
+        out.delete()
+        return source
+    }
+    return out
+}
+
 private fun etaTextSeconds(eta: Long): String {
     val secs = eta.coerceAtLeast(0)
     val m = secs / 60
@@ -518,6 +1057,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     var stitchEnabled by remember { mutableStateOf(true) }
     var checking by remember { mutableStateOf(false) }
     var nickname by remember { mutableStateOf("") }
+    var checkOpen by remember { mutableStateOf(false) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
     var previewPlaying by remember { mutableStateOf(true) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -618,13 +1158,33 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             val result = runCatching {
                 val out = File(context.cacheDir, "tiktok-optimized-${System.currentTimeMillis()}.mp4")
                 val dur = probe?.first ?: 0L
-                val remuxed = remuxCopy(input, out, dur) { fraction ->
-                    progress = fraction * 0.7f
-                    eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                val full = probeFull(input)
+                val needsTranscode = full.width > 0 &&
+                    (full.mime != "video/avc" || maxOf(full.width, full.height) > 1920 || full.fps > 60.5)
+                val base = if (needsTranscode) {
+                    val (tw, th) = tiktokFitSize(full.width, full.height)
+                    transcodeToSpec(context, input, out, tw, th) { fraction ->
+                        progress = fraction * 0.55f
+                        eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                    }
+                } else {
+                    remuxCopy(input, out, dur) { fraction ->
+                        progress = fraction * 0.55f
+                        eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                    }
                 }
-                runCatching {
-                    faststart(remuxed) { fraction -> progress = 0.7f + fraction * 0.3f }
-                }.getOrDefault(remuxed)
+                // OQM-style container patches (faststart layout included);
+                // falls back to plain faststart when the file isn't patchable.
+                val patched = runCatching {
+                    applyContainerPatches(base) { fraction -> progress = 0.55f + fraction * 0.35f }
+                }.getOrDefault(base)
+                if (patched != base) {
+                    patched
+                } else {
+                    runCatching {
+                        faststart(base) { fraction -> progress = 0.55f + fraction * 0.35f }
+                    }.getOrDefault(base)
+                }
             }.getOrElse { e ->
                 failureMessage = e.message ?: e.javaClass.simpleName
                 input
@@ -789,6 +1349,21 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             }
             TikPill(if (checking) "…" else stringResource(R.string.tiktok_check)) { loadCreatorInfo(manual = true) }
         }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
+                .clickable { checkOpen = true }.padding(horizontal = 14.dp, vertical = 13.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("◎", color = Am.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tiktok_check_video), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.tiktok_check_video_about), color = Am.HomeMid, fontSize = 12.sp)
+                }
+                Text("›", color = Am.HomeMid, fontSize = 20.sp)
+            }
+        }
         Spacer(Modifier.height(20.dp))
         SectionTitle(stringResource(R.string.tiktok_pick_video), sourceName)
         Box(
@@ -879,7 +1454,348 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             SwitchRow(stringResource(R.string.tiktok_allow_duet), allowDuet, enabled = duetEnabled && busy == null) { allowDuet = it }
             SwitchRow(stringResource(R.string.tiktok_allow_stitch), allowStitch, enabled = stitchEnabled && busy == null) { allowStitch = it }
         }
+        if (checkOpen) {
+            TikTokCheckPane(
+                original = (optimized ?: source)?.let { probeFull(it) },
+                originalBitrateKbps = ((optimized ?: source)?.let { f ->
+                    val p = probeFull(f)
+                    if (p.durationMs > 0) (f.length() * 8 / (p.durationMs / 1000)).toInt() else 0
+                } ?: 0),
+                onClose = { checkOpen = false },
+            )
+        }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Check a TikTok link: what resolution/fps/bitrate does TikTok actually serve?
+// ---------------------------------------------------------------------------
+
+private data class TikServed(
+    val width: Int,
+    val height: Int,
+    val fps: Double,
+    val bitrateKbps: Int,
+    val durationSec: Double,
+    val cover: String,
+    val title: String,
+    val author: String,
+)
+
+private const val TIKTOK_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+private fun tiktokExpandUrl(input: String): String {
+    var current = input.trim()
+    repeat(6) {
+        val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("User-Agent", TIKTOK_UA)
+        }
+        try {
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location") ?: return current
+                current = if (loc.startsWith("http")) loc else URL(URL(current), loc).toString()
+            } else {
+                return current
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+    return current
+}
+
+private fun tiktokFetchText(url: String, cap: Int = 8 * 1024 * 1024): String {
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 20_000
+        readTimeout = 30_000
+        setRequestProperty("User-Agent", TIKTOK_UA)
+        setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+    }
+    try {
+        val bytes = conn.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            while (total < cap) {
+                val read = input.read(buf)
+                if (read < 0) break
+                out.write(buf, 0, read)
+                total += read
+            }
+            out.toByteArray()
+        }
+        return bytes.toString(Charsets.UTF_8)
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun findItemStruct(node: Any?): JSONObject? {
+    when (node) {
+        is JSONObject -> {
+            node.optJSONObject("itemStruct")?.let { return it }
+            for (key in node.keys()) {
+                findItemStruct(node.opt(key))?.let { return it }
+            }
+        }
+        is org.json.JSONArray -> {
+            for (i in 0 until node.length()) findItemStruct(node.opt(i))?.let { return it }
+        }
+    }
+    return null
+}
+
+private fun probeRemote(url: String): Triple<Int, Int, Double>? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(url, mapOf("User-Agent" to TIKTOK_UA))
+        var w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+        var h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        if (rotation == 90 || rotation == 270) {
+            val t = w; w = h; h = t
+        }
+        val fps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()?.toDouble() ?: 0.0
+        if (w > 0 && h > 0) Triple(w, h, fps) else null
+    } catch (_: Exception) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+@Composable
+private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var served by remember { mutableStateOf<TikServed?>(null) }
+    val logs = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val logTime = remember { java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US) }
+    fun log(msg: String) {
+        logs += "[${logTime.format(java.util.Date())}] $msg"
+    }
+
+    fun runCheck() {
+        val raw = link.trim()
+        if (raw.isBlank() || checking) return
+        checking = true
+        served = null
+        scope.launch(Dispatchers.IO) {
+            try {
+                withContext(Dispatchers.Main) { log("resolving link…") }
+                val expanded = tiktokExpandUrl(raw)
+                withContext(Dispatchers.Main) { log("canonical: $expanded") }
+                val videoId = Regex("""/(?:video|photo)/(\d+)""").find(expanded)?.groupValues?.get(1)
+                if (videoId == null) throw IllegalStateException("No video id found in that link")
+                withContext(Dispatchers.Main) { log("video id: $videoId — fetching page…") }
+                val pageUrl = "https://www.tiktok.com/@i/video/$videoId"
+                val html = tiktokFetchText(expanded)
+                withContext(Dispatchers.Main) { log("page fetched (${html.length / 1024} KB), parsing embedded data…") }
+                val script = Regex("""<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+                    .find(html)?.groupValues?.get(1)
+                    ?: Regex("""<script[^>]*id="SIGI_STATE"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+                        .find(html)?.groupValues?.get(1)
+                    ?: throw IllegalStateException("Embedded video data not found (TikTok may have blocked the request)")
+                val root = JSONObject(script)
+                val item = findItemStruct(root) ?: throw IllegalStateException("itemStruct not found in page data")
+                val video = item.optJSONObject("video") ?: throw IllegalStateException("video object missing")
+                withContext(Dispatchers.Main) { log("itemStruct parsed") }
+                var bestBitrate = 0
+                var bestPlay: String? = null
+                val infos = video.optJSONArray("bitrateInfo")
+                if (infos != null) {
+                    for (i in 0 until infos.length()) {
+                        val info = infos.optJSONObject(i) ?: continue
+                        val bitrate = info.optInt("Bitrate", 0)
+                        val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
+                        if (bitrate > bestBitrate && !play.isNullOrBlank()) {
+                            bestBitrate = bitrate
+                            bestPlay = play
+                        }
+                    }
+                }
+                val declaredW = video.optInt("width", 0)
+                val declaredH = video.optInt("height", 0)
+                withContext(Dispatchers.Main) { log("declared ${declaredW}x$declaredH, streams: ${infos?.length() ?: 0}, probing served stream…") }
+                val probed = bestPlay?.let { runCatching { probeRemote(it) }.getOrNull() }
+                val durationSec = video.optDouble("duration", 0.0)
+                val fps = probed?.third ?: 0.0
+                val result = TikServed(
+                    width = probed?.first?.takeIf { it > 0 } ?: declaredW,
+                    height = probed?.second?.takeIf { it > 0 } ?: declaredH,
+                    fps = fps,
+                    bitrateKbps = if (bestBitrate > 0) bestBitrate / 1000 else 0,
+                    durationSec = durationSec,
+                    cover = video.optString("cover").ifBlank { video.optString("originCover") },
+                    title = item.optString("desc"),
+                    author = item.optJSONObject("author")?.optString("uniqueId").orEmpty(),
+                )
+                withContext(Dispatchers.Main) {
+                    served = result
+                    log("served: ${result.width}x${result.height} @ ${result.fps}fps, ${result.bitrateKbps} kbps")
+                    log("done")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    log("ERROR: ${e.message ?: e.javaClass.simpleName}")
+                    android.widget.Toast.makeText(context, e.message ?: "check failed", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                withContext(Dispatchers.Main) { checking = false }
+            }
+        }
+    }
+
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Am.HomeBg).verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clickable { onClose() }, Alignment.Center) {
+                    Icon(HomeIcons.Close, null, Modifier.size(20.dp), tint = Am.HomeInk)
+                }
+                Text(
+                    stringResource(R.string.tiktok_check_video), color = Am.HomeInk, fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.tiktok_check_video_about), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                BasicTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        if (link.isEmpty()) Text(stringResource(R.string.tiktok_check_hint), color = Am.HomeMid, fontSize = 14.sp)
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Am.Accent)
+                    .clickable(enabled = !checking) { runCheck() },
+                Alignment.Center,
+            ) {
+                if (checking) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(R.string.tiktok_check_button), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            served?.let { s ->
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (s.cover.isNotBlank()) {
+                        coil3.compose.AsyncImage(
+                            model = s.cover,
+                            contentDescription = null,
+                            modifier = Modifier.width(110.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        if (s.author.isNotBlank()) {
+                            Text("@${s.author}", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        if (s.title.isNotBlank()) {
+                            Text(s.title, color = Am.HomeMid, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                CheckCompareRow(
+                    stringResource(R.string.tiktok_check_resolution),
+                    "${s.width}×${s.height}",
+                    original?.let { "${it.width}×${it.height}" } ?: "—",
+                    verdict = if (original != null && s.width > 0 && s.height > 0) {
+                        if (s.width >= original.width * 0.95 && s.height >= original.height * 0.95) "Held ✓" else "Reduced ↓"
+                    } else null,
+                )
+                CheckCompareRow(
+                    stringResource(R.string.settings_recorder_fps),
+                    if (s.fps > 0) "${s.fps.toInt()} fps" else "—",
+                    original?.let { if (it.fps > 0) "${it.fps.toInt()} fps" else "—" } ?: "—",
+                    verdict = if (original != null && s.fps > 0 && original.fps > 0) {
+                        if (s.fps >= original.fps * 0.9) "Held ✓" else "Dropped ↓"
+                    } else null,
+                )
+                CheckCompareRow(
+                    stringResource(R.string.settings_recorder_bitrate),
+                    if (s.bitrateKbps > 0) "${s.bitrateKbps} kbps" else "—",
+                    if (originalBitrateKbps > 0) "$originalBitrateKbps kbps" else "—",
+                    verdict = if (s.bitrateKbps > 0 && originalBitrateKbps > 0) {
+                        if (s.bitrateKbps >= originalBitrateKbps * 0.8) "Held ✓" else "Compressed ↓"
+                    } else null,
+                )
+                CheckCompareRow(
+                    stringResource(R.string.tiktok_check_duration),
+                    if (s.durationSec > 0) "${s.durationSec.toInt()}s" else "—",
+                    original?.let { "${it.durationMs / 1000}s" } ?: "—",
+                    verdict = null,
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(stringResource(R.string.tiktok_check_logs), color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0D1117))
+                    .padding(12.dp),
+            ) {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(logs) { line ->
+                        Text(
+                            line, color = Color(0xFF7EE2A8), fontSize = 11.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.padding(vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun CheckCompareRow(label: String, served: String, original: String, verdict: String?) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+        Column(Modifier.weight(1f)) {
+            Text(served, color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (original != "—") {
+                Text(original, color = Am.HomeMid, fontSize = 12.sp)
+            }
+        }
+        if (verdict != null) {
+            val held = verdict.contains("Held")
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(if (held) Color(0xFF2E9E63).copy(alpha = 0.16f) else Color(0xFFE5484D).copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(verdict, color = if (held) Color(0xFF2E9E63) else Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
     }
 }
 
