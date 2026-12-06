@@ -18,6 +18,11 @@
       "name": "Schnitt-5.26.2-compatible-32bit.apk",
       "size": 118385574,
       "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible-32bit.apk"
+    },
+    {
+      "name": "Schnitt-5.26.2-compatible.apk",
+      "size": 122981103,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible.apk"
     }
   ]
 }
