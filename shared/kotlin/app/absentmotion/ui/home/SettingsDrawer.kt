@@ -296,6 +296,7 @@ internal fun EditorRows(settings: AppSettings) {
     if (!DESK) SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it }
     if (!DESK) SwitchRow(stringResource(R.string.settings_scrub_snap), settings.scrubSnap, enabled = true) { settings.scrubSnap = it }
     SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it }
+    SwitchRow(stringResource(R.string.settings_show_touches), settings.showTouches, enabled = true) { settings.showTouches = it }
     if (DESK && app.absentmotion.platform.PlatformFeatures.dragPastEdge) SwitchRow(stringResource(R.string.settings_drag_past_edge), settings.dragPastEdge, enabled = true) { settings.dragPastEdge = it }
     if (DESK) SwitchRow(stringResource(R.string.settings_discord_status), settings.discordStatus, enabled = true) { settings.discordStatus = it }
     Divider(10.dp)

@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.26.2] - 2026-12-06
+
+### Community
+
+- New Community social feed (next to the presets shelf): accounts by email (Google sign-in wired), profiles with avatars and verification badges, posts with photos/videos/project files/presets, likes, comments and replies, follow/block/report, and an Activity screen for replies and announcements. Runs on the free Schnitt community worker, extended and deployed in this release.
+
+### Announcements
+
+- Broadcast announcements with banner + optional popup on the Community screen, plus a staff-only Schnitt Official feed tab.
+
+### Editor
+
+- Drag the divider above the timeline to resize it (double-tap resets; remembered).
+- Motion Sculpt from the + button's Tools: record a finger path on the preview into keyframes, with smoothing/intensity/detail, recorded/constant/eased speed, follow-path rotation, part re-recording, and re-editable saved sessions.
+- Show Touches toggle (Settings → Editor / editor sidebar): fading dot at each fingertip, great for recordings.
+
+### MCP
+
+- Permission groups with toggles, always-ask confirmation for deletes (and optional ask-before-every-edit), activity log, Claude Code/Codex connection snippets for Schnitt's own MCP address, and a preview.render tool returning frame images.
+
+### Motion
+
+- Aurea-style animation specs: overshoot menu easing, quicker press-and-release feel, and 300 ms parallax panel slide-overs.
+
 ## [5.26.1] - 2026-12-06
 
 ### Easing and expressions

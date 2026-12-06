@@ -42,6 +42,8 @@ import app.absentmotion.model.replaceMedia
 import app.absentmotion.model.withContent
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.withKeyframes
+import androidx.compose.runtime.mutableStateListOf
+import app.absentmotion.editor.McpAsk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -62,6 +64,7 @@ import java.net.URLDecoder
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
@@ -83,6 +86,21 @@ object McpServer {
     @Volatile private var appContext: Context? = null
     @Volatile private var secure = true
     private val epoch = AtomicLong()
+
+    /** Recent agent activity (last 200 calls), shown in the MCP panel. */
+    data class McpActivity(val at: Long, val agent: String, val tool: String, val ok: Boolean, val ms: Long, val event: String)
+
+    val activity = mutableStateListOf<McpActivity>()
+
+    @Volatile
+    private var lastAgent: String = "agent"
+
+    private fun logActivity(tool: String, okCall: Boolean, ms: Long, event: String) {
+        synchronized(activity) {
+            activity.add(0, McpActivity(System.currentTimeMillis(), lastAgent, tool, okCall, ms, event))
+            while (activity.size > 200) activity.removeAt(activity.lastIndex)
+        }
+    }
 
     val running: Boolean get() = server?.isClosed == false
     val currentPort: Int get() = port
@@ -391,17 +409,62 @@ object McpServer {
         fun fail(code: Int, message: String) = JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", JSONObject().put("code", code).put("message", message))
         return try {
             when (method) {
-                "initialize" -> ok(JSONObject()
-                    .put("protocolVersion", "2025-06-18")
-                    .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
-                    .put("serverInfo", JSONObject().put("name", "schnitt-editor").put("version", "1.0.0")))
+                "initialize" -> {
+                    params.optJSONObject("clientInfo")?.optString("name")?.takeIf { it.isNotBlank() }?.let { lastAgent = it.take(80) }
+                    ok(JSONObject()
+                        .put("protocolVersion", "2025-06-18")
+                        .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
+                        .put("serverInfo", JSONObject().put("name", "schnitt-editor").put("version", "1.0.0")))
+                }
                 "ping" -> ok(JSONObject())
                 "tools/list" -> ok(JSONObject().put("tools", toolDefinitions()))
                 "tools/call" -> {
                     val name = params.optString("name")
                     val args = params.optJSONObject("arguments") ?: JSONObject()
-                    val result = McpTools.call(name, args, appContext)
-                    ok(JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", result))).put("isError", false))
+                    val started = System.nanoTime()
+                    fun elapsed() = (System.nanoTime() - started) / 1_000_000
+                    fun errorText(text: String) = ok(
+                        JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text))).put("isError", true)
+                    )
+                    val group = McpToolGroups.groupOf(name, args)
+                    val settings = McpBridge.stateOrNull()?.settings
+                    when {
+                        settings != null && !settings.mcpGroupAllowed(group) -> {
+                            logActivity(name, false, elapsed(), "blocked: $group tools are off")
+                            errorText("The person turned off \"$group\" tools in Schnitt MCP settings.")
+                        }
+                        settings != null && (group == "delete" || (settings.mcpAskEveryEdit && group != "read")) &&
+                            !McpBridge.askUser(lastAgent, name, McpToolGroups.detailOf(name, args)) -> {
+                            logActivity(name, false, elapsed(), "denied by person")
+                            errorText("The person denied \"$name\" in Schnitt.")
+                        }
+                        name == "preview.render" -> {
+                            val rendered = McpBridge.renderPreview(args)
+                            if (rendered == null) {
+                                logActivity(name, false, elapsed(), "render failed")
+                                errorText("Could not render the frame. Open a project first.")
+                            } else {
+                                val (bytes, info) = rendered
+                                logActivity(name, true, elapsed(), info)
+                                ok(
+                                    JSONObject().put(
+                                        "content",
+                                        JSONArray()
+                                            .put(JSONObject().put("type", "image").put("mimeType", "image/png").put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                                            .put(JSONObject().put("type", "text").put("text", info)),
+                                    ).put("isError", false)
+                                )
+                            }
+                        }
+                        else -> try {
+                            val result = McpTools.call(name, args, appContext)
+                            logActivity(name, true, elapsed(), "")
+                            ok(JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", result))).put("isError", false))
+                        } catch (t: Throwable) {
+                            logActivity(name, false, elapsed(), t.javaClass.simpleName)
+                            throw t
+                        }
+                    }
                 }
                 else -> fail(-32601, "unknown method $method")
             }
@@ -438,6 +501,7 @@ object McpServer {
         put(tool("effect.set", "Set an effect parameter on a layer. Use t 0..1 for an effect keyframe or timeMs for project time. Omit keyframes to change the static value.", """{"id":{"type":"integer"},"index":{"type":"integer"},"name":{"type":"string"},"value":{"type":"string"},"timeMs":{"type":"number"}}""", listOf("id", "index", "name", "value")))
         put(tool("effect.remove", "Remove an effect from a layer by index.", """{"id":{"type":"integer"},"index":{"type":"integer"}}""", listOf("id", "index")))
         put(tool("time.set", "Move the playhead to a time in milliseconds.", """{"timeMs":{"type":"number"},"playing":{"type":"boolean"}}""", listOf("timeMs")))
+        put(tool("preview.render", "Render the frame at timeMs (defaults: playhead) as a PNG image, largest side maxSide (default 960).", """{"timeMs":{"type":"number"},"maxSide":{"type":"integer"}}"""))
         put(tool("edit.undo", "Undo the last edit.", "{}"))
         put(tool("edit.redo", "Redo the last undone edit.", "{}"))
     }
@@ -451,6 +515,28 @@ object McpServer {
     }
 
     internal fun context(): Context? = appContext
+}
+
+/** AureaMCP-style permission groups over Schnitt's tool catalogue. */
+internal object McpToolGroups {
+    val groups = listOf("read", "edit", "media", "device_media", "delete")
+
+    fun groupOf(name: String, args: JSONObject): String = when (name) {
+        "layer.delete", "keyframe.remove", "effect.remove" -> "delete"
+        "media.add" -> if (args.optString("uri").startsWith("http")) "media" else "device_media"
+        "media.replace" -> "media"
+        "scene.info", "scene.xml", "layer.list", "layer.attrs", "property.list", "keyframe.list",
+        "expression.get", "expression.eval", "media.list", "effect.list", "effect.list_on_layer",
+        "time.set", "preview.render" -> "read"
+        else -> "edit"
+    }
+
+    fun detailOf(name: String, args: JSONObject): String = when (name) {
+        "layer.delete" -> "Delete the selected layer"
+        "keyframe.remove" -> "Remove a keyframe at ${args.opt("timeMs") ?: "?"}ms on layer ${args.opt("id") ?: "?"}"
+        "effect.remove" -> "Remove effect ${args.opt("index") ?: "?"} from layer ${args.opt("id") ?: "?"}"
+        else -> args.toString().take(300)
+    }
 }
 
 object McpBridge {
@@ -471,6 +557,35 @@ object McpBridge {
     }
 
     internal fun context(): Context? = appContext
+
+    fun stateOrNull(): EditorState? = current
+
+    /** Asks the person to approve a gated call; denies after 85 s (AureaMCP-style). */
+    fun askUser(agent: String, tool: String, detail: String): Boolean {
+        val state = current ?: return false
+        val ask = McpAsk(agent, tool, detail)
+        main.post { state.mcpAsk = ask }
+        val answered = ask.latch.await(85, TimeUnit.SECONDS)
+        if (state.mcpAsk === ask) state.mcpAsk = null
+        return answered && ask.approved
+    }
+
+    /** Renders one preview frame to PNG bytes (preview.render tool). */
+    fun renderPreview(args: JSONObject): Pair<ByteArray, String>? = onMain { state ->
+        val scene = state.scene
+        val timeMs = args.optInt("timeMs", state.timeMs)
+        val maxSide = args.optInt("maxSide", 960).coerceIn(64, 1920)
+        val scale = minOf(1f, maxSide / maxOf(scene.width, scene.height).coerceAtLeast(1).toFloat())
+        val w = (scene.width * scale).roundToInt().coerceAtLeast(1)
+        val h = (scene.height * scale).roundToInt().coerceAtLeast(1)
+        val file = File.createTempFile("schnitt-mcp-frame", ".png")
+        try {
+            val okRender = runBlocking { state.engine.stillPng(scene, timeMs, w, h, file) }
+            if (okRender && file.length() > 0) file.readBytes() to "Frame at ${timeMs}ms (${w}x${h})" else null
+        } finally {
+            file.delete()
+        }
+    }
 
     fun <T> onMain(block: (EditorState) -> T): T {
         val state = current ?: error("Open a project first: the editor is not attached")
@@ -686,6 +801,7 @@ internal object McpTools {
             if (args.has("playing")) state.playing = args.getBoolean("playing")
             "time ${state.timeMs}"
         }
+        "preview.render" -> McpBridge.renderPreview(args)?.second ?: error("could not render frame")
         "edit.undo" -> McpBridge.onMain { state -> state.undo(); "undone" }
         "edit.redo" -> McpBridge.onMain { state -> state.redo(); "redone" }
         else -> error("unknown tool $name")

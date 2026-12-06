@@ -78,7 +78,8 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             RailEditorBody(state, onExit, addLibrary, (maxHeight - 88.dp - 260.dp).coerceIn(140.dp, 320.dp), null)
             return@BoxWithConstraints
         }
-        val timeline = (maxHeight - 88.dp - 260.dp).coerceIn(140.dp, 320.dp)
+        val timeline = state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: (maxHeight - 88.dp - 260.dp).coerceIn(140.dp, 320.dp)
+        val wideMaxHeight = maxHeight
         val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
         val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
@@ -88,6 +89,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"), reserveEnd = reserve)
                 (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize().padding(end = reserve), reserve) }
+                if (state.sculptOpen && state.sculptSession != null) app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize().padding(end = reserve), reserve)
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
                     Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
@@ -102,6 +104,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
                 LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
             }
+            TimelineResizeHandle(state, timeline, (wideMaxHeight * 0.62f).coerceAtLeast(320.dp))
             Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
                 Timeline(state, Modifier.fillMaxSize())
                 if (!side) LowerPanels(state, addLibrary, transitionHere = false)
@@ -121,6 +124,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
     val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
     val textUi = remember { TextEditUi() }
     val layerSide = textEdit || state.drawing is app.absentmotion.editor.PointMode || MultiSelect.active || (state.selectedId != null && !state.addOpen)
+    val effectiveTimeline = state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: timeline
     SideEffect { if (state.previewPanelOpen) state.previewPanelOpen = false }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(end = if (dock == null) SideWidth + SideRailWidth else SideRailWidth)) {
@@ -135,6 +139,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"))
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
+                    if (state.sculptOpen && state.sculptSession != null) app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize())
                     if (dock == null) MasterMeter(state, 0.dp)
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
@@ -145,7 +150,8 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                     if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
-                Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
+                TimelineResizeHandle(state, effectiveTimeline, 560.dp)
+                Box(Modifier.fillMaxWidth().height(effectiveTimeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
                     CompositionLocalProvider(LocalRail provides true) { Timeline(state, Modifier.fillMaxSize()) }
                 }
             }

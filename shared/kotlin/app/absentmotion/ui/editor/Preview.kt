@@ -328,6 +328,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                 var lastTwoFingerTap = -1_000_000L
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    // Motion Sculpt owns the preview while recording.
+                    if (state.sculptOpen && (state.sculptSession?.stage == app.absentmotion.editor.SculptStage.Ready || state.sculptSession?.stage == app.absentmotion.editor.SculptStage.Recording)) return@awaitEachGesture
                     tapGeneration++
                     if (deskLayout && app.absentmotion.platform.textFieldFocused()) focusManager.clearFocus()
                     val canvasGesture = (state.selectedId == null && MultiSelect.ids.isEmpty()) || state.panZoomMode || state.livePanel == EditorPanel.Crop

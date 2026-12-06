@@ -214,6 +214,19 @@ class AppSettings(private val context: Context) {
         get() = christmasSnowState
         set(value) { christmasSnowState = value; prefs.edit().putBoolean("christmasSnow", value).apply() }
 
+    private var showTouchesState by mutableStateOf(prefs.getBoolean("showTouches", false))
+
+    var showTouches: Boolean
+        get() = showTouchesState
+        set(value) { showTouchesState = value; prefs.edit().putBoolean("showTouches", value).apply() }
+
+    private var timelineHeightState by mutableIntStateOf(prefs.getInt("timelineHeightDp", 0))
+
+    /** Custom timeline height in dp from dragging the divider; 0 means automatic. */
+    var timelineHeightDp: Int
+        get() = timelineHeightState
+        set(value) { timelineHeightState = value.coerceIn(0, 560); prefs.edit().putInt("timelineHeightDp", timelineHeightState).apply() }
+
     private var dragPastEdgeState by mutableStateOf(prefs.getBoolean("dragPastEdge", true))
 
     var dragPastEdge: Boolean
@@ -313,6 +326,34 @@ class AppSettings(private val context: Context) {
     var mcpToken: String
         get() = mcpTokenState
         set(value) { mcpTokenState = value.trim(); prefs.edit().putString("mcpToken", mcpTokenState).apply() }
+
+    // MCP permission groups (AureaMCP-style): groups the agent may use.
+    // Stored as the comma-separated list of *disabled* groups; when the
+    // preference is absent, only device_media starts disabled.
+    private var mcpDisabledGroupsState by mutableStateOf(prefs.getString("mcpDisabledGroups", null))
+
+    var mcpDisabledGroups: String?
+        get() = mcpDisabledGroupsState
+        set(value) { mcpDisabledGroupsState = value; prefs.edit().putString("mcpDisabledGroups", value).apply() }
+
+    fun mcpGroupAllowed(group: String): Boolean {
+        val disabled = mcpDisabledGroupsState?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: listOf("device_media")
+        return group !in disabled
+    }
+
+    fun setMcpGroup(group: String, allowed: Boolean) {
+        val current = mcpDisabledGroupsState?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+            ?: mutableSetOf("device_media")
+        if (allowed) current.remove(group) else current.add(group)
+        mcpDisabledGroups = current.joinToString(",")
+    }
+
+    private var mcpAskEveryEditState by mutableStateOf(prefs.getBoolean("mcpAskEveryEdit", false))
+
+    var mcpAskEveryEdit: Boolean
+        get() = mcpAskEveryEditState
+        set(value) { mcpAskEveryEditState = value; prefs.edit().putBoolean("mcpAskEveryEdit", value).apply() }
 
     /** The key is kept encrypted by Android Keystore, never in this preference file. */
     var geminiKey: String

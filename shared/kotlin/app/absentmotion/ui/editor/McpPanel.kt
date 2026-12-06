@@ -323,6 +323,50 @@ private fun ServerTab(
             "Point an external MCP client at the HTTPS endpoint and send the token as Authorization: Bearer. Trust the copied certificate once in the client. The server is only reachable while this editor is open. The in-app Gemini agent works without this server and never sees this token.",
             Modifier.padding(top = 10.dp, bottom = 8.dp), color = Am.OnDarkDim, fontSize = 10.sp, lineHeight = 14.sp,
         )
+        if (on) {
+            Label("Connect your agent")
+            Value("claude mcp add --transport http schnitt ${McpServer.address()} --header \"Authorization: Bearer $token\"", mono = true) {
+                onCopy("claude mcp add --transport http schnitt ${McpServer.address()} --header \"Authorization: Bearer $token\"")
+            }
+            Spacer(Modifier.height(6.dp))
+            Value("[mcp_servers.schnitt] · url + SCHNITT_MCP_TOKEN (tap to copy Codex config)", mono = true) {
+                onCopy("[mcp_servers.schnitt]\nurl = \"${McpServer.address()}\"\nbearer_token_env_var = \"SCHNITT_MCP_TOKEN\"\n\n# SCHNITT_MCP_TOKEN=$token")
+            }
+        }
+        Label("Permissions")
+        Text(
+            "What external agents may do. Deletes always ask you first; device media (files on this device) starts off.",
+            Modifier.padding(bottom = 4.dp), color = Am.OnDarkDim, fontSize = 10.sp, lineHeight = 14.sp,
+        )
+        for (group in app.absentmotion.ai.McpToolGroups.groups) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(group, color = Am.OnDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                ThinSwitch(state.settings.mcpGroupAllowed(group), onChange = { state.settings.setMcpGroup(group, it) })
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ask before every edit", color = Am.OnDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Confirm each non-read tool call in the editor", color = Am.OnDarkDim, fontSize = 9.sp)
+            }
+            ThinSwitch(state.settings.mcpAskEveryEdit, onChange = { state.settings.mcpAskEveryEdit = it })
+        }
+        Label("Activity")
+        if (McpServer.activity.isEmpty()) {
+            Text("No agent calls yet.", color = Am.OnDarkDim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        val timeFormat = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()) }
+        for (entry in McpServer.activity.take(30)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(timeFormat.format(java.util.Date(entry.at)), color = Am.Caption, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.size(6.dp))
+                Text(entry.tool, color = Am.OnDark, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text((if (entry.ok) "✓" else "✗") + " ${entry.ms}ms", color = if (entry.ok) Am.Accent else Color(0xFFFF8A80), fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+            }
+            if (entry.event.isNotBlank()) {
+                Text(entry.event, color = Am.OnDarkDim, fontSize = 9.sp, modifier = Modifier.padding(start = 62.dp, bottom = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Label("Claude custom connector")
         Text(
             "Claude's mobile and web connectors connect from Anthropic's cloud, not from this phone, so they cannot use the LAN address above. Expose this port through a public HTTPS tunnel on port 443 that can reach this HTTPS origin without certificate verification (for example cloudflared with --no-tls-verify), then add the tunnel's /mcp URL as a custom connector in Claude. This server advertises OAuth discovery, dynamic registration and PKCE; when Claude opens the approval page, paste the bearer token above. Keep the editor open while Claude is connected.",

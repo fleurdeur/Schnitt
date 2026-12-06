@@ -4,7 +4,7 @@ const ALLOWED = new Set(["xml", "absproj", "zip", "json"]);
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type,Authorization",
   "Access-Control-Max-Age": "86400",
 };
@@ -172,9 +172,660 @@ async function api(request, env, url) {
   return json({ error: "Not found" }, 404);
 }
 
+// =====================================================================
+// Schnitt Social — accounts, posts, likes, comments, profiles, media,
+// notifications and announcements (Aurea-style contract, Schnitt data).
+// Storage is the same COMMUNITY_KV namespace as the preset shelf above;
+// bind MEDIA_R2 (see wrangler.toml) to lift the KV 20 MiB blob limit.
+// Errors are always { "error": "<code>" }.
+// =====================================================================
+
+const UUID_RE = /^[a-f0-9-]{36}$/i;
+const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
+const CATEGORIES = new Set(["", "text", "showcase", "project", "preset", "announcement"]);
+const KV_BLOB_MAX = 20 * 1024 * 1024;
+
+function err(code, status = 400) { return json({ error: code }, status); }
+function b64encode(bytes) {
+  let s = ""; const b = new Uint8Array(bytes);
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64decode(text) {
+  const bin = atob(text); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function sha256hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function hashPassword(password, saltB64, iterations = 60000) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64decode(saltB64), iterations, hash: "SHA-256" }, key, 256);
+  return b64encode(bits);
+}
+function randomHex(bytes = 32) {
+  return [...crypto.getRandomValues(new Uint8Array(bytes))].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function kvGet(env, key, fallback = null) {
+  const raw = await env.COMMUNITY_KV.get(key);
+  if (!raw) return fallback;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+async function kvPut(env, key, value) { await env.COMMUNITY_KV.put(key, JSON.stringify(value)); }
+async function blobPut(env, id, buffer) {
+  if (env.MEDIA_R2) await env.MEDIA_R2.put(id, buffer);
+  else await env.COMMUNITY_KV.put(`blob:${id}`, buffer);
+}
+async function blobGet(env, id) {
+  if (env.MEDIA_R2) { const o = await env.MEDIA_R2.get(id); return o ? await o.arrayBuffer() : null; }
+  return env.COMMUNITY_KV.get(`blob:${id}`, "arrayBuffer");
+}
+function blobMax(env) { return env.MEDIA_R2 ? 95 * 1024 * 1024 : KV_BLOB_MAX; }
+function staffEmails(env) {
+  return String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean);
+}
+function isStaff(env, user) { return user && staffEmails(env).includes(String(user.email || "").toLowerCase()); }
+
+async function issueToken(env, user) {
+  const token = randomHex(32);
+  const hash = await sha256hex(token);
+  await env.COMMUNITY_KV.put(`token:${hash}`, user.id);
+  user.sessions = [...(user.sessions || []).filter(s => s !== hash), hash].slice(-8);
+  await kvPut(env, `user:${user.id}`, user);
+  return token;
+}
+async function bearerToken(request) {
+  const header = request.headers.get("Authorization") || "";
+  return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+}
+async function currentUser(env, request) {
+  const token = await bearerToken(request);
+  if (!token) return null;
+  const userId = await env.COMMUNITY_KV.get(`token:${await sha256hex(token)}`);
+  if (!userId) return null;
+  return kvGet(env, `user:${userId}`);
+}
+let googleCertsCache = null;
+async function verifyGoogleIdToken(env, idToken) {
+  if (!env.GOOGLE_WEB_CLIENT_ID) return { error: "google_not_configured" };
+  const parts = String(idToken || "").split(".");
+  if (parts.length !== 3) return { error: "invalid_token" };
+  const [head, payload] = parts;
+  let header, body;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64decode(head.replace(/-/g, "+").replace(/_/g, "/"))));
+    body = JSON.parse(new TextDecoder().decode(b64decode(payload.replace(/-/g, "+").replace(/_/g, "/"))));
+  } catch { return { error: "invalid_token" }; }
+  if (header.alg !== "RS256" || !header.kid) return { error: "invalid_token" };
+  if (!googleCertsCache || Date.now() - googleCertsCache.at > 3600000) {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    if (!res.ok) return { error: "token_check_failed" };
+    googleCertsCache = { at: Date.now(), keys: (await res.json()).keys || [] };
+  }
+  const jwk = googleCertsCache.keys.find(k => k.kid === header.kid);
+  if (!jwk) return { error: "invalid_token" };
+  const key = await crypto.subtle.importKey("JWK", jwk, { name: "RS256", hash: "SHA-256" }, false, ["verify"]);
+  const sig = b64decode(parts[2].replace(/-/g, "+").replace(/_/g, "/"));
+  const ok = await crypto.subtle.verify("RS256", key, sig, new TextEncoder().encode(`${head}.${payload}`));
+  if (!ok) return { error: "invalid_token" };
+  if (body.iss !== "https://accounts.google.com" && body.iss !== "accounts.google.com") return { error: "invalid_token" };
+  if (!body.aud || ![body.aud].flat().includes(env.GOOGLE_WEB_CLIENT_ID)) return { error: "invalid_token" };
+  if (Date.now() / 1000 > Number(body.exp || 0)) return { error: "token_expired" };
+  return { sub: String(body.sub || ""), email: String(body.email || "").toLowerCase(), name: String(body.name || "") };
+}
+
+async function getProfile(env, profileId) { return profileId ? kvGet(env, `profile:${profileId}`) : null; }
+async function profileByUserId(env, userId) {
+  if (!userId) return null;
+  const directId = await env.COMMUNITY_KV.get(`userprofile:${userId}`);
+  if (directId) { const p = await getProfile(env, directId); if (p) return p; }
+  const listed = await env.COMMUNITY_KV.list({ prefix: "profile:", limit: 1000 });
+  for (const k of listed.keys) {
+    const p = await kvGet(env, k.name);
+    if (p && p.userId === userId) return p;
+  }
+  return null;
+}
+async function publicProfile(env, profile, viewerId = null) {
+  if (!profile) return null;
+  const follow = (await kvGet(env, `follow:${profile.id}`, { followers: [], following: [] })) || { followers: [], following: [] };
+  const blockedList = (await kvGet(env, `block:${profile.id}`, [])) || [];
+  const postIds = (await kvGet(env, "posts:index", [])) || [];
+  let posts = 0;
+  for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id) posts++; }
+  return {
+    id: profile.id, username: profile.username, name: profile.name || "", bio: profile.bio || "",
+    avatar: profile.avatar || null, verification: profile.verification || "",
+    followers: follow.followers.length, following: follow.following.length, posts,
+    followed: viewerId ? follow.followers.includes(viewerId) : false,
+    blocked: viewerId ? blockedList.includes(viewerId) : false,
+  };
+}
+async function authorOf(env, post, viewerId) { return publicProfile(env, await getProfile(env, post.author), viewerId); }
+function publicAsset(asset) {
+  if (!asset) return null;
+  return { id: asset.id, kind: asset.kind, name: asset.name, bytes: asset.bytes };
+}
+async function publicPost(env, post, viewerId) {
+  const comments = (await kvGet(env, `comments:${post.id}`, [])) || [];
+  return {
+    id: post.id, body: post.body, createdAt: post.createdAt,
+    author: await authorOf(env, post, viewerId),
+    asset: post.asset ? publicAsset(await kvGet(env, `asset:${post.asset}`)) : null,
+    media: post.media ? publicAsset(await kvGet(env, `asset:${post.media}`)) : null,
+    likes: (post.likes || []).length, comments: comments.length,
+    liked: viewerId ? (post.likes || []).includes(viewerId) : false,
+    category: post.category || "",
+  };
+}
+async function notify(env, profileId, kind, name, postId) {
+  if (!profileId) return;
+  const list = (await kvGet(env, `notif:${profileId}`, [])) || [];
+  list.unshift({ id: crypto.randomUUID(), post: postId, kind, name: name || "", createdAt: Date.now(), unread: true });
+  await kvPut(env, `notif:${profileId}`, list.slice(0, 200));
+}
+async function hourlyLimited(env, request, keyPrefix, limit = 30) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const hour = Math.floor(Date.now() / 3600000);
+  const key = `${keyPrefix}:${ip}:${hour}`;
+  const count = Number(await env.COMMUNITY_KV.get(key) || "0");
+  if (count >= limit) return true;
+  await env.COMMUNITY_KV.put(key, String(count + 1), { expirationTtl: 7200 });
+  return false;
+}
+
+async function authApi(request, env, url) {
+  const path = url.pathname.replace(/^\/api\/auth\//, "");
+  const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+  if (path === "signup" || path === "login") {
+    if (await hourlyLimited(env, request, "authrl", 20)) return err("rate_limited", 429);
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 6) return err("invalid_credentials");
+    if (path === "signup") {
+      const existing = await env.COMMUNITY_KV.get(`email:${email}`);
+      if (existing) return err("email_taken");
+      const salt = b64encode(crypto.getRandomValues(new Uint8Array(16)));
+      const user = { id: crypto.randomUUID(), email, pass: { salt, hash: await hashPassword(password, salt) }, googleSub: null, createdAt: Date.now(), sessions: [] };
+      await kvPut(env, `user:${user.id}`, user);
+      await env.COMMUNITY_KV.put(`email:${email}`, user.id);
+      return json({ token: await issueToken(env, user), email });
+    }
+    const userId = await env.COMMUNITY_KV.get(`email:${email}`);
+    const user = userId ? await kvGet(env, `user:${userId}`) : null;
+    if (!user || !user.pass) return err("invalid_login", 401);
+    if (await hashPassword(password, user.pass.salt) !== user.pass.hash) return err("invalid_login", 401);
+    return json({ token: await issueToken(env, user), email });
+  }
+  if (path === "firebase") {
+    if (await hourlyLimited(env, request, "authrl", 20)) return err("rate_limited", 429);
+    const verified = await verifyGoogleIdToken(env, body.idToken || "");
+    if (verified.error) return err(verified.error, verified.error === "google_not_configured" ? 503 : 401);
+    let userId = await env.COMMUNITY_KV.get(`gsub:${verified.sub}`);
+    let user = userId ? await kvGet(env, `user:${userId}`) : null;
+    if (!user && verified.email) {
+      userId = await env.COMMUNITY_KV.get(`email:${verified.email}`);
+      user = userId ? await kvGet(env, `user:${userId}`) : null;
+    }
+    if (!user) {
+      user = { id: crypto.randomUUID(), email: verified.email || "", pass: null, googleSub: verified.sub, createdAt: Date.now(), sessions: [] };
+      await kvPut(env, `user:${user.id}`, user);
+      if (user.email) await env.COMMUNITY_KV.put(`email:${user.email}`, user.id);
+    }
+    if (!user.googleSub) { user.googleSub = verified.sub; await kvPut(env, `user:${user.id}`, user); }
+    await env.COMMUNITY_KV.put(`gsub:${verified.sub}`, user.id);
+    return json({ token: await issueToken(env, user), email: user.email });
+  }
+  const user = await currentUser(env, request);
+  if (path === "session") {
+    if (!user) return json({ ok: false }, 401);
+    return json({ ok: true, email: user.email });
+  }
+  if (!user) return err("unauthorized", 401);
+  if (path === "logout") {
+    const hash = await sha256hex(await bearerToken(request));
+    await env.COMMUNITY_KV.delete(`token:${hash}`);
+    user.sessions = (user.sessions || []).filter(s => s !== hash);
+    await kvPut(env, `user:${user.id}`, user);
+    return json({ ok: true });
+  }
+  if (path === "delete") {
+    if (body.confirm !== true) return err("confirm_required");
+    const profile = await profileByUserId(env, user.id);
+    const postIds = (await kvGet(env, "posts:index", [])) || [];
+    const kept = [];
+    for (const id of postIds) {
+      const post = await kvGet(env, `post:${id}`);
+      if (post && post.author === profile?.id) {
+        await env.COMMUNITY_KV.delete(`post:${id}`);
+        await env.COMMUNITY_KV.delete(`comments:${id}`);
+        if (post.asset) { await env.COMMUNITY_KV.delete(`asset:${post.asset}`); await env.COMMUNITY_KV.delete(`blob:${post.asset}`); }
+        if (post.media) { await env.COMMUNITY_KV.delete(`asset:${post.media}`); await env.COMMUNITY_KV.delete(`blob:${post.media}`); }
+      } else if (post) kept.push(id);
+    }
+    await kvPut(env, "posts:index", kept);
+    if (profile) {
+      await env.COMMUNITY_KV.delete(`userprofile:${user.id}`);
+      await env.COMMUNITY_KV.delete(`profile:${profile.id}`);
+      await env.COMMUNITY_KV.delete(`uname:${profile.username}`);
+      await env.COMMUNITY_KV.delete(`follow:${profile.id}`);
+      await env.COMMUNITY_KV.delete(`notif:${profile.id}`);
+    }
+    for (const s of user.sessions || []) await env.COMMUNITY_KV.delete(`token:${s}`);
+    if (user.email) await env.COMMUNITY_KV.delete(`email:${user.email}`);
+    if (user.googleSub) await env.COMMUNITY_KV.delete(`gsub:${user.googleSub}`);
+    await env.COMMUNITY_KV.delete(`user:${user.id}`);
+    return json({ ok: true });
+  }
+  if (path === "password/reset") {
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!email) return err("invalid_credentials");
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await kvPut(env, `reset:${email}`, { hash: await sha256hex(code), exp: Date.now() + 15 * 60000 });
+    if (env.RESET_WEBHOOK) {
+      await fetch(env.RESET_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code }) }).catch(() => {});
+      return json({ sent: true });
+    }
+    return json({ sent: false });
+  }
+  if (path === "password/confirm") {
+    const email = String(body.email || "").trim().toLowerCase();
+    const record = await kvGet(env, `reset:${email}`);
+    if (!record || record.exp < Date.now() || record.hash !== await sha256hex(String(body.code || ""))) return err("invalid_code", 401);
+    const password = String(body.password || "");
+    if (password.length < 6) return err("invalid_credentials");
+    const userId = await env.COMMUNITY_KV.get(`email:${email}`);
+    const user = userId ? await kvGet(env, `user:${userId}`) : null;
+    if (!user) return err("invalid_credentials");
+    const salt = b64encode(crypto.getRandomValues(new Uint8Array(16)));
+    user.pass = { salt, hash: await hashPassword(password, salt) };
+    await kvPut(env, `user:${user.id}`, user);
+    await env.COMMUNITY_KV.delete(`reset:${email}`);
+    return json({ ok: true });
+  }
+  return err("not_found", 404);
+}
+
+async function uploadBlob(request, env, url, kind, maxBytes) {
+  const user = await currentUser(env, request);
+  if (!user) return { error: err("unauthorized", 401) };
+  const name = clean(decodeURIComponent(url.searchParams.get("name") || "file"), 120) || "file";
+  const length = Number(request.headers.get("Content-Length") || 0);
+  if (length <= 0 || length > maxBytes) return { error: err("file_too_large") };
+  if (length > blobMax(env) && !env.MEDIA_R2) return { error: err("file_too_large") };
+  const buffer = await request.arrayBuffer();
+  if (buffer.byteLength !== length) return { error: err("invalid_file") };
+  const id = crypto.randomUUID();
+  const asset = { id, kind, name, bytes: buffer.byteLength, mime: request.headers.get("Content-Type") || "application/octet-stream", owner: user.id, createdAt: Date.now() };
+  await blobPut(env, id, buffer);
+  await kvPut(env, `asset:${id}`, asset);
+  return { asset: publicAsset(asset) };
+}
+
+async function feedPage(env, viewer, { following = false, userId = null, sort = "newest", category = "", cursor = 0 }) {
+  let ids = (await kvGet(env, "posts:index", [])) || [];
+  let posts = [];
+  for (const id of ids) { const p = await kvGet(env, `post:${id}`); if (p) posts.push(p); }
+  const viewerProfile = viewer ? await profileByUserId(env, viewer.id) : null;
+  if (userId) posts = posts.filter(p => p.author === userId);
+  if (category) posts = posts.filter(p => (p.category || "") === category);
+  else if (following && viewerProfile) {
+    const follow = (await kvGet(env, `follow:${viewerProfile.id}`, { following: [] })) || { following: [] };
+    const allowed = new Set([viewerProfile.id, ...follow.following]);
+    posts = posts.filter(p => allowed.has(p.author));
+  }
+  posts.sort((a, b) => sort === "popular"
+    ? ((b.likes || []).length - (a.likes || []).length) || (b.createdAt - a.createdAt)
+    : sort === "oldest" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
+  const start = Math.max(0, Number(cursor) || 0);
+  const page = posts.slice(start, start + 30);
+  const items = [];
+  for (const p of page) items.push(await publicPost(env, p, viewerProfile?.id || null));
+  return { items, cursor: start + page.length < posts.length ? String(start + page.length) : null };
+}
+
+async function communityApi(request, env, url) {
+  const rest = url.pathname.replace(/^\/api\/community\/?/, "");
+  const parts = rest.split("/").filter(Boolean);
+  const method = request.method;
+  const user = await currentUser(env, request);
+  const myProfile = async () => (user ? profileByUserId(env, user.id) : null);
+  const isUpload = method === "POST" && parts.length === 1 && (parts[0] === "media" || parts[0] === "assets");
+  const body = !isUpload && (method === "POST" || method === "PUT") ? await request.json().catch(() => ({})) : {};
+
+  if (parts[0] === "media" && parts.length === 1 && method === "POST") {
+    const kind = url.searchParams.get("kind") || "";
+    if (kind === "image") { const r = await uploadBlob(request, env, url, "image", 8 * 1024 * 1024); return r.error || json(r.asset); }
+    if (kind === "video") { const r = await uploadBlob(request, env, url, "video", 90 * 1024 * 1024); return r.error || json(r.asset); }
+    return err("invalid_file");
+  }
+  if (parts[0] === "media" && parts[1] && method === "GET" && UUID_RE.test(parts[1])) {
+    const asset = await kvGet(env, `asset:${parts[1]}`);
+    if (!asset) return err("not_found", 404);
+    return new Response(null, { status: 302, headers: { Location: `/api/community/mediafile/${parts[1]}`, ...cors } });
+  }
+  if (parts[0] === "mediafile" && parts[1] && method === "GET") {
+    const asset = await kvGet(env, `asset:${parts[1]}`);
+    if (!asset) return err("not_found", 404);
+    const data = await blobGet(env, parts[1]);
+    if (!data) return err("not_found", 404);
+    return new Response(data, { headers: { "Content-Type": asset.mime || "application/octet-stream", "Cache-Control": "public, max-age=31536000, immutable", ...cors } });
+  }
+  if (parts[0] === "media" && parts[1] && method === "DELETE") {
+    if (!user) return err("unauthorized", 401);
+    const asset = await kvGet(env, `asset:${parts[1]}`);
+    if (!asset || asset.owner !== user.id) return err("not_found", 404);
+    await env.COMMUNITY_KV.delete(`asset:${parts[1]}`);
+    await env.COMMUNITY_KV.delete(`blob:${parts[1]}`);
+    if (env.MEDIA_R2) await env.MEDIA_R2.delete(parts[1]);
+    return json({ ok: true });
+  }
+  if (parts[0] === "assets" && !parts[1] && method === "POST") {
+    const kind = clean(url.searchParams.get("kind") || "project", 16).toLowerCase();
+    const max = kind === "avatar" ? 512 * 1024 : kind === "preset" ? 1024 * 1024 : 50 * 1024 * 1024;
+    const r = await uploadBlob(request, env, url, kind, max);
+    return r.error || json(r.asset);
+  }
+  if (parts[0] === "assets" && parts[1] && method === "GET") {
+    const asset = await kvGet(env, `asset:${parts[1]}`);
+    if (!asset) return err("not_found", 404);
+    const data = await blobGet(env, parts[1]);
+    if (!data) return err("not_found", 404);
+    return new Response(data, { headers: { "Content-Type": asset.mime || "application/octet-stream", "Cache-Control": "public, max-age=86400", ...cors } });
+  }
+
+  if (parts[0] === "me" && method === "GET") {
+    const profile = await myProfile();
+    const staff = isStaff(env, user);
+    const payload = {
+      profile: profile ? await publicProfile(env, profile, profile.id) : null,
+      canVerify: staff,
+      feedFilters: staff ? ["all", "following", "announcement"] : ["all", "following"],
+      mediaPosts: 0, activity: 0,
+    };
+    if (profile) {
+      const pub = payload.profile;
+      payload.mediaPosts = pub.posts; payload.activity = pub.followers + pub.following;
+    }
+    if (url.searchParams.get("includeFeed") === "1") payload.feed = await feedPage(env, user, {});
+    return json(payload);
+  }
+  if (parts[0] === "me" && method === "PUT") {
+    if (!user) return err("unauthorized", 401);
+    if (await hourlyLimited(env, request, "profilerl", 30)) return err("rate_limited", 429);
+    const username = String(body.username || "").trim().toLowerCase();
+    if (!USERNAME_RE.test(username)) return err("invalid_profile");
+    const holder = await env.COMMUNITY_KV.get(`uname:${username}`);
+    let profile = await myProfile();
+    if (holder && (!profile || holder !== profile.id)) return err("username_taken");
+    const name = clean(body.name, 60);
+    const bio = clean(body.bio, 300);
+    let avatar = null;
+    if (body.avatar !== undefined) {
+      avatar = body.avatar || null;
+      if (avatar) {
+        const asset = await kvGet(env, `asset:${avatar}`);
+        if (!asset || asset.kind !== "avatar" || asset.owner !== user.id) return err("invalid_profile");
+      }
+    }
+    if (!profile) {
+      profile = { id: crypto.randomUUID(), userId: user.id, username, name, bio, avatar, verification: "", createdAt: Date.now() };
+      const index = (await kvGet(env, "profiles:index", [])) || [];
+      index.unshift(profile.id);
+      await kvPut(env, "profiles:index", index.slice(0, 5000));
+      await env.COMMUNITY_KV.put(`userprofile:${user.id}`, profile.id);
+    } else {
+      if (profile.username !== username) await env.COMMUNITY_KV.delete(`uname:${profile.username}`);
+      profile.username = username; profile.name = name; profile.bio = bio;
+      if (body.avatar !== undefined) profile.avatar = avatar;
+    }
+    await env.COMMUNITY_KV.put(`uname:${username}`, profile.id);
+    await kvPut(env, `profile:${profile.id}`, profile);
+    return json({ profile: await publicProfile(env, profile, profile.id) });
+  }
+
+  if (parts[0] === "posts" && parts.length === 1 && method === "GET") {
+    const page = await feedPage(env, user, {
+      following: url.searchParams.get("following") === "1",
+      userId: url.searchParams.get("user") || null,
+      sort: url.searchParams.get("sort") || "newest",
+      category: url.searchParams.get("category") || "",
+      cursor: url.searchParams.get("cursor") || 0,
+    });
+    return json(page);
+  }
+  if (parts[0] === "posts" && parts.length === 1 && method === "POST") {
+    if (!user) return err("unauthorized", 401);
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    if (await hourlyLimited(env, request, "postrl", 30)) return err("rate_limited", 429);
+    const text = String(body.body || "").trim();
+    if (!text || text.length > 1000) return err("invalid_body");
+    const category = String(body.category || "");
+    if (!CATEGORIES.has(category)) return err("invalid_body");
+    if (category === "announcement" && !isStaff(env, user)) return err("unauthorized", 403);
+    let media = null, asset = null;
+    if (body.media) {
+      const m = await kvGet(env, `asset:${body.media}`);
+      if (!m || m.owner !== user.id) return err("invalid_file");
+      media = m.id;
+    }
+    if (body.asset) {
+      const a = await kvGet(env, `asset:${body.asset}`);
+      if (!a || a.owner !== user.id) return err("invalid_file");
+      asset = a.id;
+    }
+    const post = { id: crypto.randomUUID(), author: profile.id, body: text, category, media, asset, createdAt: Date.now(), likes: [] };
+    await kvPut(env, `post:${post.id}`, post);
+    const index = (await kvGet(env, "posts:index", [])) || [];
+    index.unshift(post.id);
+    await kvPut(env, "posts:index", index.slice(0, 3000));
+    if (category === "announcement") {
+      const profiles = (await kvGet(env, "profiles:index", [])) || [];
+      for (const pid of profiles.slice(0, 500)) await notify(env, pid, "announcement", profile.username, post.id);
+    }
+    return json(await publicPost(env, post, profile.id), 201);
+  }
+  if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "GET") {
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post) return err("not_found", 404);
+    const me = await myProfile();
+    return json(await publicPost(env, post, me?.id || null));
+  }
+  if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "DELETE") {
+    const profile = await myProfile();
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post || !profile || post.author !== profile.id) return err("not_found", 404);
+    await env.COMMUNITY_KV.delete(`post:${parts[1]}`);
+    await env.COMMUNITY_KV.delete(`comments:${parts[1]}`);
+    const index = ((await kvGet(env, "posts:index", [])) || []).filter(id => id !== parts[1]);
+    await kvPut(env, "posts:index", index);
+    return json({ ok: true });
+  }
+  if (parts[0] === "posts" && parts[1] && parts[2] === "like" && (method === "PUT" || method === "DELETE")) {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post) return err("not_found", 404);
+    post.likes = post.likes || [];
+    if (method === "PUT" && !post.likes.includes(profile.id)) post.likes.push(profile.id);
+    if (method === "DELETE") post.likes = post.likes.filter(id => id !== profile.id);
+    await kvPut(env, `post:${parts[1]}`, post);
+    return json({ ok: true, likes: post.likes.length, liked: post.likes.includes(profile.id) });
+  }
+  if (parts[0] === "posts" && parts[1] && parts[2] === "comments" && method === "GET") {
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post) return err("not_found", 404);
+    const ids = (await kvGet(env, `comments:${parts[1]}`, [])) || [];
+    const start = Math.max(0, Number(url.searchParams.get("cursor") || 0) || 0);
+    const me = await myProfile();
+    const items = [];
+    for (const id of ids.slice(start, start + 30)) {
+      const c = await kvGet(env, `comment:${id}`);
+      if (!c) continue;
+      let replyName = null;
+      if (c.replyTo) { const target = await kvGet(env, `comment:${c.replyTo}`); if (target) { const rp = await getProfile(env, target.author); replyName = rp?.username || null; } }
+      items.push({ id: c.id, body: c.body, createdAt: c.createdAt, author: await publicProfile(env, await getProfile(env, c.author), me?.id || null), replyName });
+    }
+    return json({ items, cursor: start + 30 < ids.length ? String(start + 30) : null });
+  }
+  if (parts[0] === "posts" && parts[1] && parts[2] === "comments" && method === "POST") {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post) return err("not_found", 404);
+    const text = String(body.body || "").trim();
+    if (!text || text.length > 1000) return err("invalid_body");
+    if (await hourlyLimited(env, request, "commentrl", 60)) return err("rate_limited", 429);
+    const comment = { id: crypto.randomUUID(), postId: parts[1], author: profile.id, body: text, replyTo: body.replyTo || null, createdAt: Date.now() };
+    await kvPut(env, `comment:${comment.id}`, comment);
+    const ids = (await kvGet(env, `comments:${parts[1]}`, [])) || [];
+    ids.push(comment.id);
+    await kvPut(env, `comments:${parts[1]}`, ids);
+    if (comment.replyTo) {
+      const target = await kvGet(env, `comment:${comment.replyTo}`);
+      if (target && target.author !== profile.id) await notify(env, target.author, "reply", profile.username, parts[1]);
+    } else if (post.author !== profile.id) {
+      await notify(env, post.author, "comment", profile.username, parts[1]);
+    }
+    return json({ id: comment.id }, 201);
+  }
+  if (parts[0] === "comments" && parts[1] && method === "DELETE") {
+    const profile = await myProfile();
+    const comment = await kvGet(env, `comment:${parts[1]}`);
+    if (!comment || !profile || comment.author !== profile.id) return err("not_found", 404);
+    await env.COMMUNITY_KV.delete(`comment:${parts[1]}`);
+    const ids = ((await kvGet(env, `comments:${comment.postId}`, [])) || []).filter(id => id !== parts[1]);
+    await kvPut(env, `comments:${comment.postId}`, ids);
+    return json({ ok: true });
+  }
+
+  if (parts[0] === "profiles" && parts.length === 1 && method === "GET") {
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^@/, "");
+    const me = await myProfile();
+    if (!q) return json({ items: [] });
+    const listed = await env.COMMUNITY_KV.list({ prefix: "uname:", limit: 1000 });
+    const items = [];
+    for (const k of listed.keys) {
+      const username = k.name.slice(6);
+      if (!username.includes(q)) continue;
+      const profile = await getProfile(env, await env.COMMUNITY_KV.get(k.name));
+      if (profile) items.push(await publicProfile(env, profile, me?.id || null));
+      if (items.length >= 30) break;
+    }
+    return json({ items });
+  }
+  if (parts[0] === "profiles" && parts[1] && parts.length === 2 && method === "GET") {
+    const me = await myProfile();
+    const profile = await getProfile(env, parts[1]);
+    if (!profile) return err("not_found", 404);
+    return json(await publicProfile(env, profile, me?.id || null));
+  }
+  if (parts[0] === "profiles" && parts[1] && (parts[2] === "followers" || parts[2] === "following") && method === "GET") {
+    const me = await myProfile();
+    const follow = (await kvGet(env, `follow:${parts[1]}`, { followers: [], following: [] })) || { followers: [], following: [] };
+    const ids = parts[2] === "followers" ? follow.followers : follow.following;
+    const start = Math.max(0, Number(url.searchParams.get("cursor") || 0) || 0);
+    const items = [];
+    for (const id of ids.slice(start, start + 30)) items.push(await publicProfile(env, await getProfile(env, id), me?.id || null));
+    return items.length ? json({ items: items.filter(Boolean), cursor: start + 30 < ids.length ? String(start + 30) : null }) : json({ items: [], cursor: null });
+  }
+  if (parts[0] === "profiles" && parts[1] && parts[2] === "follow" && (method === "PUT" || method === "DELETE")) {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    if (profile.id === parts[1]) return err("invalid_profile");
+    const targetFollow = (await kvGet(env, `follow:${parts[1]}`, { followers: [], following: [] })) || { followers: [], following: [] };
+    const mineFollow = (await kvGet(env, `follow:${profile.id}`, { followers: [], following: [] })) || { followers: [], following: [] };
+    if (method === "PUT") {
+      if (!targetFollow.followers.includes(profile.id)) targetFollow.followers.push(profile.id);
+      if (!mineFollow.following.includes(parts[1])) mineFollow.following.push(parts[1]);
+    } else {
+      targetFollow.followers = targetFollow.followers.filter(id => id !== profile.id);
+      mineFollow.following = mineFollow.following.filter(id => id !== parts[1]);
+    }
+    await kvPut(env, `follow:${parts[1]}`, targetFollow);
+    await kvPut(env, `follow:${profile.id}`, mineFollow);
+    return json({ profile: await publicProfile(env, await getProfile(env, parts[1]), profile.id) });
+  }
+  if (parts[0] === "profiles" && parts[1] && parts[2] === "block" && (method === "PUT" || method === "DELETE")) {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    let list = (await kvGet(env, `block:${profile.id}`, [])) || [];
+    if (method === "PUT" && !list.includes(parts[1])) list.push(parts[1]);
+    if (method === "DELETE") list = list.filter(id => id !== parts[1]);
+    await kvPut(env, `block:${profile.id}`, list);
+    return json({ profile: await publicProfile(env, await getProfile(env, parts[1]), profile.id) });
+  }
+  if (parts[0] === "profiles" && parts[1] && parts[2] === "verification" && method === "PUT") {
+    if (!isStaff(env, user)) return err("unauthorized", 403);
+    const target = await getProfile(env, parts[1]);
+    if (!target) return err("not_found", 404);
+    const badge = ["blue", "green", "gold", ""].includes(body.verification) ? body.verification : "";
+    target.verification = badge;
+    await kvPut(env, `profile:${target.id}`, target);
+    return json({ profile: await publicProfile(env, target, target.id) });
+  }
+
+  if (parts[0] === "notifications" && parts.length === 1 && method === "GET") {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    if (url.searchParams.get("summary") === "1") {
+      const list = (await kvGet(env, `notif:${profile.id}`, [])) || [];
+      return json({ unread: list.filter(n => n.unread).length });
+    }
+    const list = (await kvGet(env, `notif:${profile.id}`, [])) || [];
+    const start = Math.max(0, Number(url.searchParams.get("cursor") || 0) || 0);
+    const unread = list.filter(n => n.unread).length;
+    const through = list[0]?.createdAt || 0;
+    return json({ items: list.slice(start, start + 30), cursor: start + 30 < list.length ? String(start + 30) : null, through, unread });
+  }
+  if (parts[0] === "notifications" && parts[1] === "read" && method === "PUT") {
+    const profile = await myProfile();
+    if (!profile) return err("profile_required");
+    const through = Number(body.through || 0);
+    const list = (await kvGet(env, `notif:${profile.id}`, [])) || [];
+    for (const n of list) if (n.createdAt <= through) n.unread = false;
+    await kvPut(env, `notif:${profile.id}`, list);
+    return json({ ok: true });
+  }
+  if (parts[0] === "reports" && method === "POST") {
+    if (!user) return err("unauthorized", 401);
+    const report = { id: crypto.randomUUID(), kind: clean(body.kind, 16), target: String(body.id || ""), reason: clean(body.reason, 32), details: clean(body.details, 500), by: user.id, createdAt: Date.now() };
+    if (!["post", "comment", "user", "store", "mural"].includes(report.kind) || !UUID_RE.test(report.target)) return err("invalid_report");
+    await kvPut(env, `report:${report.id}`, report);
+    return json({ ok: true }, 201);
+  }
+
+  // Admin: announcements broadcast (same admin token as the preset shelf).
+  if (parts[0] === "admin" && parts[1] === "aviso" && method === "POST") {
+    if (!isAdmin(request, env)) return err("unauthorized", 401);
+    const avisos = Array.isArray(body.avisos) ? body.avisos.slice(0, 3) : [];
+    await kvPut(env, "aviso", { avisos });
+    return json({ ok: true });
+  }
+
+  return err("not_found", 404);
+}
+
+async function avisoResponse(env) {
+  const stored = (await kvGet(env, "aviso", { avisos: [] })) || { avisos: [] };
+  return json(stored);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/aviso" && request.method === "GET") return avisoResponse(env);
+    if (url.pathname.startsWith("/api/auth/")) {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+      return authApi(request, env, url);
+    }
+    if (url.pathname.startsWith("/api/community")) {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+      return communityApi(request, env, url);
+    }
     if (url.pathname.startsWith("/api/")) return api(request, env, url);
     return json({ name: "Schnitt community", ok: true });
   },

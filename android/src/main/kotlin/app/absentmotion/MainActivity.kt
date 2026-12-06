@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -214,6 +215,27 @@ class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inAppLanguage())
 
+    /** Feeds the Show Touches overlay before Compose sees the event; never consumes it. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::settings.isInitialized && settings.showTouches) {
+            val touches = app.absentmotion.ui.theme.SchnittTouches
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> touches.down(ev.getPointerId(0), ev.getX(0), ev.getY(0))
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    val index = ev.actionIndex
+                    touches.down(ev.getPointerId(index), ev.getX(index), ev.getY(index))
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    for (i in 0 until ev.pointerCount) touches.move(ev.getPointerId(i), ev.getX(i), ev.getY(i))
+                }
+                MotionEvent.ACTION_UP -> touches.up(ev.getPointerId(0))
+                MotionEvent.ACTION_POINTER_UP -> touches.up(ev.getPointerId(ev.actionIndex))
+                MotionEvent.ACTION_CANCEL -> touches.clear()
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val started = SystemClock.elapsedRealtime()
         SystemBars.screen(this, !app.absentmotion.platform.systemDark(this))
@@ -396,6 +418,7 @@ class MainActivity : ComponentActivity() {
                     playing = { editor?.playing == true },
                     timeMs = { editor?.timeMs ?: 0 },
                 )
+                if (settings.showTouches) app.absentmotion.ui.theme.SchnittTouchesOverlay()
                 if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->

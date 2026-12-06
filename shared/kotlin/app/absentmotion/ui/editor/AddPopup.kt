@@ -230,6 +230,20 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
     val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null).filterNot { it == "plugins" }
     val userTools = app.absentmotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }
     LazyHorizontalGrid(AtLeastTwo(96.dp), modifier.clipToBounds()) {
+        item(key = "sculpt") {
+            val press = remember { MutableInteractionSource() }
+            val hasLayer = state.selectedId != null
+            Column(
+                Modifier.size(80.dp, 96.dp).tutorialGuard().pressScale(press, TilePress).alpha(if (hasLayer) 1f else 0.4f)
+                    .clickable(press, LocalIndication.current) {
+                        if (hasLayer) { state.addOpen = false; state.openMotionSculpt() }
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(PanelIcons.Easing, null, Modifier.size(28.dp), tint = if (hasLayer) Am.OnDark else Am.Caption)
+                Text(stringResource(R.string.sculpt_title), Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 2)
+            }
+        }
         item(key = "mcp") {
             val press = remember { MutableInteractionSource() }
             Column(

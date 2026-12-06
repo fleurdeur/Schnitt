@@ -24,6 +24,7 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.nestedHostTime
 import app.absentmotion.model.nestedTime
 import app.absentmotion.model.withOutlinesFollowing
+import kotlin.math.roundToInt
 
 enum class EditorPanel(@StringRes val title: Int) {
     Tools(0), Speed(R.string.edit_panel_time_remapping), MoveTransform(R.string.edit_panel_transform), ColorFill(R.string.edit_panel_fill_color),
@@ -38,6 +39,12 @@ data class KeyTarget(val ref: PropRef, val default: String, val type: String = "
 data class KeypadField(val label: String, val value: Float, val unit: String = "", val min: Float = -Float.MAX_VALUE, val max: Float = Float.MAX_VALUE)
 
 data class KeypadRequest(val fields: List<KeypadField>, val active: Int, val confirm: Boolean = false, val onDone: (List<Float>) -> Unit)
+
+/** One confirmation an external MCP agent is waiting on (85 s timeout). */
+class McpAsk(val agent: String, val tool: String, val detail: String) {
+    val latch = java.util.concurrent.CountDownLatch(1)
+    @Volatile var approved: Boolean = false
+}
 
 class FullColor(val start: Int, val apply: (Int, drag: Boolean) -> Unit)
 
@@ -321,6 +328,81 @@ class EditorState(
         edit("expression") { it.clearExpression(id, ref) }
         endGesture()
         expressionOpen = false
+    }
+
+    var sculptOpen by mutableStateOf(false)
+    var sculptSession by mutableStateOf<SculptSession?>(null)
+
+    fun openMotionSculpt() {
+        val layer = selected ?: return
+        val session = SculptSession(layer.id)
+        val node = layer.sculptNode()
+        if (node != null) {
+            session.restoreFrom(node)
+            session.stage = SculptStage.Choose
+        }
+        sculptSession = session
+        sculptOpen = true
+    }
+
+    fun closeMotionSculpt() {
+        sculptOpen = false
+        sculptSession = null
+    }
+
+    /** Arms recording: parks the playhead at the segment start and captures the base location. */
+    fun armMotionSculpt(part: Boolean) {
+        val session = sculptSession ?: return
+        val layerId = session.layerId
+        if (playing) playing = false
+        session.partMode = part
+        session.samples.clear()
+        session.previewPoints = emptyList()
+        session.elapsedSec = 0f
+        session.progress = 0f
+        session.recordedDuration = 0f
+        session.startFrame = if (part) {
+            frame + (session.partFrom * scene.fps).roundToInt()
+        } else frame
+        frame = session.startFrame.coerceIn(0, maxOf(scene.lastFrame, 0))
+        session.baseLocation = scene.layerAt(layerId, scene.frameStart(session.startFrame))?.location?.copyOf()
+            ?: scene.layer(layerId)?.location?.copyOf()
+        session.stage = SculptStage.Ready
+    }
+
+    fun finishMotionSculptRecording(): Boolean {
+        val session = sculptSession ?: return false
+        val span = session.samples.lastOrNull()?.t ?: 0f
+        val minSpan = 1f / scene.fps.coerceAtLeast(1)
+        if (session.samples.size < 2 || span < minSpan) {
+            session.stage = if (session.hadExisting) SculptStage.Choose else SculptStage.Setup
+            return false
+        }
+        if (!session.partMode && session.freeDuration) session.recordedDuration = span
+        if (session.partMode) {
+            session.partTo = session.partFrom + span
+        }
+        session.recomputePreview()
+        session.stage = SculptStage.Review
+        frame = session.startFrame
+        return true
+    }
+
+    fun applyMotionSculpt() {
+        val session = sculptSession ?: return
+        edit("motion-sculpt") { it.bakeMotionSculpt(session) }
+        endGesture()
+        closeMotionSculpt()
+    }
+
+    /** Pending external-MCP confirmation (AureaMCP-style ask gate). */
+    var mcpAsk by mutableStateOf<McpAsk?>(null)
+
+    fun answerMcpAsk(approved: Boolean) {
+        val ask = mcpAsk ?: return
+        ask.approved = approved
+        mcpAsk = null
+        ask.latch.countDown()
     }
 
     var fullColor by mutableStateOf<FullColor?>(null)

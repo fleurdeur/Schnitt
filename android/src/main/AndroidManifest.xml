@@ -75,6 +75,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Credential Manager (Google sign-in for community accounts) -->
+        <activity
+            android:name="androidx.credentials.playservices.HiddenActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name="androidx.credentials.playservices.CredentialProviderPlayServicesImpl"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.credentials.action.GET_CREDENTIAL_PROVIDER_METADATA" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".ImportActivity"
             android:exported="true"

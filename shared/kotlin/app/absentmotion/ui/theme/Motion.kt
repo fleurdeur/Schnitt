@@ -66,9 +66,14 @@ object Motion {
     val EaseOut = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     val EaseIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
+    /** Aurea-style menu overshoot: enters slightly past the resting spot and settles. */
+    val Overshoot = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f)
+
     fun <T> enter() = tween<T>(EnterMs, easing = EaseOut)
     fun <T> exit() = tween<T>(ExitMs, easing = EaseIn)
     fun <T> fast() = tween<T>(FastMs, easing = EaseOut)
+    fun <T> menuEnter() = tween<T>(250, easing = Overshoot)
+    fun <T> menuExit() = tween<T>(200, easing = EaseIn)
 }
 
 @Composable
@@ -312,9 +317,14 @@ const val TilePress = 0.96f
 fun Modifier.pressShape(source: InteractionSource, shape: Shape): Modifier = clip(shape).indication(source, LocalIndication.current)
 
 @Composable
-fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.93f): Modifier {
+fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.965f): Modifier {
     val down by source.collectIsPressedAsState()
-    val s = animateFloatAsState(if (down) pressed else 1f, Motion.fast(), label = "press")
+    // Aurea press feel: quick 90 ms dip to 0.965, gentle 220 ms release.
+    val s = animateFloatAsState(
+        if (down) pressed else 1f,
+        tween(if (down) 90 else 220, easing = Motion.EaseOut),
+        label = "press",
+    )
     return graphicsLayer {
         scaleX = s.value
         scaleY = s.value

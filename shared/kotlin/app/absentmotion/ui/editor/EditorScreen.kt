@@ -7,7 +7,14 @@ import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Log
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +78,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import app.absentmotion.ui.home.DialogPill
@@ -182,6 +191,26 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         SlideOver(state.presetsOpen) { PhoneScreen { PresetScreen(state) } }
         SlideOver(state.toolOpen != 0 || state.userTool != null) { PhoneScreen(fillWidth = 720.dp) { EditorTools(state, LocalEditorScope.current) } }
         SlideOver(state.pluginOpen) { PluginSheet(state) { state.pluginOpen = false } }
+        state.mcpAsk?.let { ask ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("${ask.agent} wants to do this") },
+                text = { Text("${ask.tool}\n${ask.detail}") },
+                confirmButton = {
+                    Text(
+                        "Approve", color = Am.Accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier.clickable { state.answerMcpAsk(true) }.padding(10.dp),
+                    )
+                },
+                dismissButton = {
+                    Text(
+                        "Deny", color = Am.OnDarkDim,
+                        modifier = Modifier.clickable { state.answerMcpAsk(false) }.padding(10.dp),
+                    )
+                },
+                containerColor = Am.Panel,
+            )
+        }
         if (state.beatSheetOpen) BeatSheet(state) { state.beatSheetOpen = false }
     }
 }
@@ -228,8 +257,10 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
 private fun SlideOver(open: Boolean, content: @Composable () -> Unit) {
     androidx.compose.animation.AnimatedVisibility(
         open,
-        enter = androidx.compose.animation.slideInHorizontally(tween(320, easing = Motion.EaseOut)) { it },
-        exit = androidx.compose.animation.slideOutHorizontally(tween(260, easing = Motion.EaseIn)) { it },
+        // Aurea inspector-page physics: 300 ms, incoming page slides a full
+        // width while the outgoing one drifts only a third (parallax).
+        enter = androidx.compose.animation.slideInHorizontally(tween(300, easing = Motion.EaseOut)) { it },
+        exit = androidx.compose.animation.slideOutHorizontally(tween(300, easing = Motion.EaseOut)) { -it / 3 },
     ) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { content() }
     }
@@ -246,6 +277,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
+                    if (state.sculptOpen && state.sculptSession != null) app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize())
                     Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
@@ -256,10 +288,12 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
                 val screen = LocalConfiguration.current
-                val wanted = if (isTablet(screen.smallestScreenWidthDp)) maxOf(280, screen.screenHeightDp * 2 / 5).dp else 280.dp
+                val customHeight = state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp
+                val wanted = customHeight ?: if (isTablet(screen.smallestScreenWidthDp)) maxOf(280, screen.screenHeightDp * 2 / 5).dp else 280.dp
                 val lower = lowerPanelHeight(available, wanted)
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 LaunchedEffect(scroll) { androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
+                TimelineResizeHandle(state, lower, (available * 0.62f).coerceAtLeast(320.dp))
                 Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted)) {
                     Box(Modifier.fillMaxWidth().height(wanted)) {
                         Timeline(state, Modifier.fillMaxSize())
@@ -272,6 +306,45 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
 
 internal fun lowerPanelHeight(available: Dp, wanted: Dp): Dp = minOf(wanted, maxOf(available - EditorBars - MinPreview, MinLower))
 
+/**
+ * Divider between the preview and the timeline (Aurea-style): dragging it up
+ * grows the timeline, down shrinks it; the height persists in settings and a
+ * double-tap resets to the automatic height. The height at drag start is the
+ * base, so the resize has no drift while dragging.
+ */
+@Composable
+internal fun TimelineResizeHandle(state: EditorState, current: Dp, max: Dp) {
+    val liveCurrent by rememberUpdatedState(current)
+    val liveMax by rememberUpdatedState(max)
+    var startDp by remember { mutableStateOf(0.dp) }
+    var totalPx by remember { mutableFloatStateOf(0f) }
+    val hint = stringResource(R.string.timeline_resize_hint)
+    Box(
+        Modifier.fillMaxWidth().height(16.dp).background(Am.TimelineBg)
+            .semantics { contentDescription = hint }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { startDp = liveCurrent; totalPx = 0f },
+                    onDragEnd = { totalPx = 0f },
+                    onDragCancel = { totalPx = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalPx += dragAmount
+                        val draggedDp = totalPx / density
+                        val next = (startDp.value - draggedDp).coerceIn(180f, liveMax.value)
+                        state.settings.timelineHeightDp = kotlin.math.round(next).toInt()
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { state.settings.timelineHeightDp = 0 })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(44.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Am.Caption.copy(alpha = 0.55f)))
+    }
+}
+
 private val EditorBars = 88.dp
 private val MinPreview = 120.dp
 private val MinLower = 140.dp
@@ -283,6 +356,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.sourcePick != null -> "pick"
             state.drawing is app.absentmotion.editor.PointMode -> "points"
             state.addOpen -> "add"
+            state.sculptOpen && state.sculptSession != null -> "sculpt"
             state.puppetOpen -> "puppet"
             MultiSelect.active -> "multi"
             state.selectedId == null -> "button"
@@ -302,6 +376,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
             state.puppetOpen -> PuppetPanel(state, lower.height(AddPopupHeight))
+            state.sculptOpen && state.sculptSession != null -> app.absentmotion.ui.editor.panels.MotionSculptPanel(state, lower.height(PanelHeight))
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
             state.selectedId == null -> {
                 if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
