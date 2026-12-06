@@ -170,7 +170,11 @@
     <string name="settings_emoji">Emoji Style</string>
     <string name="settings_emoji_system">System</string>
     <string name="settings_emoji_android">Android</string>
-    <string name="settings_emoji_ios">iOS</string>
+    <string name="settings_emoji_custom">Custom</string>
+    <string name="settings_emoji_custom_choose">Choose emoji font</string>
+    <string name="settings_emoji_custom_bundled">Bundled OpenMoji</string>
+    <string name="settings_emoji_custom_installed">Emoji font installed</string>
+    <string name="opening_elapsed">%1$ds elapsed</string>
     <string name="settings_recorder_resolution">Recording resolution</string>
     <string name="settings_recorder_1080p">1080p</string>
     <string name="settings_recorder_720p">720p</string>
@@ -2863,6 +2867,8 @@
     <string name="tiktok_allow_stitch">Allow stitch</string>
     <string name="tiktok_setup_note">Create a free Zernio account, connect TikTok once, then paste your API key, profile ID and TikTok account ID here.</string>
     <string name="tiktok_need_setup">Add your Zernio API key, profile ID and TikTok account ID first.</string>
+    <string name="tiktok_hero_title">Post in full quality</string>
+    <string name="tiktok_hero_sub">No re-encode. Your clip is remuxed losslessly and faststarted, then posted exactly as filmed.</string>
     <string name="tiktok_search">Search TikTok for Alight Motion effects, CC, transitions, presets</string>
     <string name="tiktok_search_button">Search TikTok</string>
     <string name="tiktok_searching">Searching…</string>

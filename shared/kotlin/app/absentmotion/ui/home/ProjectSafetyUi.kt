@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -91,13 +92,26 @@ import app.absentmotion.i18n.txt
 fun OpeningOverlay(onCancel: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(250); shown = true; delay(4750); slow = true }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        delay(250)
+        shown = true
+        val started = System.currentTimeMillis()
+        while (true) {
+            delay(250)
+            elapsedSec = ((System.currentTimeMillis() - started) / 1000).toInt()
+            if (elapsedSec >= 5) slow = true
+        }
+    }
     Box(
         Modifier.fillMaxSize().background(if (shown) Color.Black.copy(alpha = if (slow) 0.6f else 0.35f) else Color.Transparent).pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
         if (shown) Column(Modifier.size(220.dp, 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(Modifier.size(44.dp), color = Am.Accent)
+            if (elapsedSec >= 1) {
+                Text(stringResource(R.string.opening_elapsed, elapsedSec), Modifier.padding(top = 10.dp), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            }
             if (slow) {
                 Text(stringResource(R.string.still_working), Modifier.padding(top = 16.dp), color = Color.White, fontSize = 15.sp)
                 AccentPill(stringResource(R.string.cancel), Modifier.padding(top = 8.dp), primary = false, onClick = onCancel)

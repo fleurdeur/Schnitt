@@ -1083,6 +1083,10 @@ class MainActivity : ComponentActivity() {
         dropShapeIcons()
         engine.trimMemory()
         app.absentmotion.ai.BackgroundRemoval.release()
+        runCatching { coil3.SingletonImageLoader.get(applicationContext).memoryCache?.clear() }
+        if (level >= 15) { // TRIM_MEMORY_RUNNING_CRITICAL
+            app.absentmotion.editor.PreviewCache.clear()
+        }
     }
 
     override fun onResume() {

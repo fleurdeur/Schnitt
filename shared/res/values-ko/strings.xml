@@ -3410,7 +3410,7 @@
 <string name="timing_change">변화</string>
 <string name="update_ios_body">absentmotion.com에서 새 .ipa를 다운로드하고 이번에 설치한 것과 같은 방법으로 설치하세요. 프로젝트는 그대로 유지됩니다.</string>
 <string name="update_open_website">웹사이트 열기</string>
-    <string name="settings_emoji_ios">iOS</string>
+    <string name="settings_emoji_custom">사용자 정의</string>
     <string name="settings_recorder_1080p">1080p</string>
     <string name="settings_recorder_720p">720p</string>
     <string name="settings_recorder_480p">480p</string>

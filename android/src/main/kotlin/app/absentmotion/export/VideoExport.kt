@@ -246,6 +246,8 @@ private suspend fun encode(
             }
             suspend fun eachFrame(flush: () -> Unit = {}, draw: suspend (k: Int, presentNs: Long) -> Unit) {
                 val started = System.nanoTime()
+                var lastProgressFrac = -1f
+                var lastProgressNs = 0L
                 val count = sample?.size ?: frames
                 for (i in 0 until count) {
                     val k = sample?.get(i) ?: i
@@ -255,8 +257,17 @@ private suspend fun encode(
                     draw(k, (BASE_US + i * 1_000_000L / s.fps) * 1000)
                     spent[0] += System.nanoTime() - drawing
                     if (sample == null && (k == 0 || k == frames / 2)) look(k)
-                    progress((i + 1f) / count * drawnShare)
-                    if (i % 30 == 0) checkStorage()
+                    // Throttle progress state writes: recomposing the export
+                    // sheet every frame competes with the encoder on low-end
+                    // devices. Identical result, much less main-thread work.
+                    val frac = (i + 1f) / count
+                    val nowNs = System.nanoTime()
+                    if (frac - lastProgressFrac >= 0.01f || nowNs - lastProgressNs >= 150_000_000L || i == count - 1) {
+                        progress(frac * drawnShare)
+                        lastProgressFrac = frac
+                        lastProgressNs = nowNs
+                    }
+                    if (i % 120 == 0) checkStorage()
                     pauseMs().takeIf { it > 0 }?.let { delay(it) }
                 }
                 flush()

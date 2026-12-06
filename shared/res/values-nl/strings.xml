@@ -3453,7 +3453,7 @@
 <string name="timing_change">Wijziging</string>
 <string name="update_ios_body">Download de nieuwe .ipa van absentmotion.com en installeer die op dezelfde manier als deze. Je projecten blijven bewaard.</string>
 <string name="update_open_website">Website openen</string>
-    <string name="settings_emoji_ios">iOS</string>
+    <string name="settings_emoji_custom">Aangepast</string>
     <string name="settings_recorder_1080p">1080p</string>
     <string name="settings_recorder_720p">720p</string>
     <string name="settings_recorder_480p">480p</string>

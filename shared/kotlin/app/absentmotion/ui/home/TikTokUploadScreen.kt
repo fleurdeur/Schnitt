@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
@@ -116,6 +117,43 @@ private object ZernioClient {
         }.ifBlank { text.take(300) }
     }.getOrDefault(fallback)
 
+    fun profiles(token: String): List<String> {
+        val (status, text) = request("GET", "$BASE/profiles", token)
+        if (status !in 200..299) throw IllegalStateException(jsonError(text, "profiles failed ($status)"))
+        val root = JSONObject(text)
+        val arr = root.optJSONArray("profiles") ?: root.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            o.optString("id").ifBlank { o.optString("_id") }.takeIf { it.isNotBlank() }
+        }
+    }
+
+    fun tiktokAccountId(token: String, profileId: String): String? {
+        val (status, text) = request("GET", "$BASE/accounts?profileId=${java.net.URLEncoder.encode(profileId, "UTF-8")}", token)
+        if (status !in 200..299) throw IllegalStateException(jsonError(text, "accounts failed ($status)"))
+        val root = JSONObject(text)
+        val arr = root.optJSONArray("accounts") ?: root.optJSONArray("data") ?: return null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val platform = o.optString("platform").ifBlank { o.optString("type") }
+            if (platform.equals("tiktok", ignoreCase = true)) {
+                return o.optString("id").ifBlank { o.optString("_id") }.takeIf { it.isNotBlank() }
+            }
+        }
+        return null
+    }
+
+    fun postStatus(token: String, postId: String): Pair<String, String?> {
+        val (status, text) = request("GET", "$BASE/posts/$postId", token)
+        if (status !in 200..299) throw IllegalStateException(jsonError(text, "status failed ($status)"))
+        val root = JSONObject(text)
+        val post = root.optJSONObject("post") ?: root
+        val first = post.optJSONArray("platforms")?.optJSONObject(0)
+        val st = first?.optString("status").orEmpty().ifBlank { post.optString("status") }
+        val url = first?.optString("platformPostUrl")?.takeIf { it.isNotBlank() }
+        return st to url
+    }
+
     fun connectUrl(token: String, profileId: String): String {
         val (status, text) = request("GET", "$BASE/connect/tiktok?profileId=${java.net.URLEncoder.encode(profileId, "UTF-8")}", token)
         if (status !in 200..299) throw IllegalStateException(jsonError(text, "connect failed ($status)"))
@@ -156,7 +194,7 @@ private object ZernioClient {
         return root.optString("uploadUrl") to root.optString("publicUrl")
     }
 
-    fun putFile(uploadUrl: String, file: File, onProgress: (Float) -> Unit) {
+    fun putFile(uploadUrl: String, file: File, onProgress: (Float, Long?) -> Unit) {
         val conn = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
             connectTimeout = 30_000
@@ -169,12 +207,27 @@ private object ZernioClient {
                 file.inputStream().use { input ->
                     val buf = ByteArray(256 * 1024)
                     var written = 0L
+                    var lastNs = System.nanoTime()
+                    var lastWritten = 0L
+                    var rateBps = 0.0
                     while (true) {
                         val read = input.read(buf)
                         if (read < 0) break
                         out.write(buf, 0, read)
                         written += read
-                        if (file.length() > 0) onProgress((written.toFloat() / file.length()).coerceIn(0f, 1f))
+                        if (file.length() > 0) {
+                            val now = System.nanoTime()
+                            val dt = (now - lastNs) / 1e9
+                            if (dt >= 0.25) {
+                                val inst = (written - lastWritten) / dt
+                                rateBps = if (rateBps == 0.0) inst else rateBps * 0.65 + inst * 0.35
+                                lastNs = now
+                                lastWritten = written
+                            }
+                            val remaining = file.length() - written
+                            val etaSec = if (rateBps > 0) (remaining / rateBps).toLong().coerceAtLeast(0) else null
+                            onProgress((written.toFloat() / file.length()).coerceIn(0f, 1f), etaSec)
+                        }
                     }
                 }
             }
@@ -191,7 +244,7 @@ private object ZernioClient {
     fun createPost(
         token: String, accountId: String, caption: String, publicUrl: String,
         privacy: String, allowComment: Boolean, allowDuet: Boolean, allowStitch: Boolean,
-    ): String {
+    ): Pair<String, String?> {
         val body = JSONObject()
             .put("content", caption)
             .put("mediaItems", org.json.JSONArray().put(JSONObject().put("type", "video").put("url", publicUrl)))
@@ -210,11 +263,14 @@ private object ZernioClient {
         val (status, text) = request("POST", "$BASE/posts", token, body)
         if (status !in 200..299) throw IllegalStateException(jsonError(text, "post failed ($status)"))
         val root = JSONObject(text)
-        val platforms = root.optJSONObject("post")?.optJSONArray("platforms")
+        val post = root.optJSONObject("post") ?: root
+        val platforms = post.optJSONArray("platforms")
         val first = platforms?.optJSONObject(0)
         val url = first?.optString("platformPostUrl").orEmpty()
         val st = first?.optString("status").orEmpty()
-        return if (url.isNotBlank()) url else if (st.isNotBlank()) "TikTok status: $st" else "Posted"
+        val postId = post.optString("_id").ifBlank { post.optString("id") }.takeIf { it.isNotBlank() }
+        val label = if (url.isNotBlank()) url else if (st.isNotBlank()) "TikTok status: $st" else "Posted"
+        return label to postId
     }
 }
 
@@ -412,13 +468,18 @@ private fun faststart(file: File, onProgress: (Float) -> Unit): File {
     return if (out.length() > 0) out else file
 }
 
+private fun etaTextSeconds(eta: Long): String {
+    val secs = eta.coerceAtLeast(0)
+    val m = secs / 60
+    val s = secs % 60
+    return if (m > 0) "${m}m ${s}s" else "${s}s"
+}
+
 private fun etaText(progress: Float, startedAtMs: Long): String {
     if (progress <= 0.001f) return ""
     val elapsed = (System.currentTimeMillis() - startedAtMs) / 1000f
     val eta = (elapsed * (1f - progress) / progress).toInt().coerceAtLeast(0)
-    val m = eta / 60
-    val s = eta % 60
-    return if (m > 0) "${m}m ${s}s" else "${s}s"
+    return etaTextSeconds(eta.toLong())
 }
 
 // ---------------------------------------------------------------------------
@@ -456,6 +517,9 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     var duetEnabled by remember { mutableStateOf(true) }
     var stitchEnabled by remember { mutableStateOf(true) }
     var checking by remember { mutableStateOf(false) }
+    var nickname by remember { mutableStateOf("") }
+    var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var previewPlaying by remember { mutableStateOf(true) }
     var progress by remember { mutableFloatStateOf(0f) }
     var eta by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) } // optimize | upload
@@ -482,12 +546,35 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         allowComment = info.allowCommentEnabled && info.allowCommentDefault
                         allowDuet = info.allowDuetEnabled && info.allowDuetDefault
                         allowStitch = info.allowStitchEnabled && info.allowStitchDefault
+                        nickname = info.nickname
                     }
                 }
                 .onFailure { e -> withContext(Dispatchers.Main) { checking = false; if (manual) error = e.message } }
         }
     }
-    LaunchedEffect(Unit) { loadCreatorInfo() }
+    // API key in, everything else auto-filled: profile + TikTok account are
+    // discovered from the key, then creator info loads privacy/toggles.
+    var autoFilledFor by remember { mutableStateOf("") }
+    LaunchedEffect(apiKey) {
+        val key = apiKey.trim()
+        if (key.length < 10) return@LaunchedEffect
+        if (autoFilledFor == key && accountId.isNotBlank()) {
+            loadCreatorInfo()
+            return@LaunchedEffect
+        }
+        autoFilledFor = key
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val pid = profileId.ifBlank { ZernioClient.profiles(key).firstOrNull().orEmpty() }
+                val aid = accountId.ifBlank { if (pid.isNotBlank()) ZernioClient.tiktokAccountId(key, pid).orEmpty() else "" }
+                withContext(Dispatchers.Main) {
+                    if (pid.isNotBlank()) { profileId = pid; settings.zernioProfileId = pid }
+                    if (aid.isNotBlank()) { accountId = aid; settings.zernioAccountId = aid }
+                }
+            }
+        }
+        loadCreatorInfo()
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -570,14 +657,14 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         val startedAt = System.currentTimeMillis()
         scope.launch(Dispatchers.IO) {
             runCatching {
-                var published: String? = null
+                var published: Pair<String, String?>? = null
                 var lastError: Exception? = null
                 for (attempt in 0..1) {
                     try {
                         val (uploadUrl, publicUrl) = ZernioClient.presign(key, file.name, file.length())
-                        ZernioClient.putFile(uploadUrl, file) { fraction ->
+                        ZernioClient.putFile(uploadUrl, file) { fraction, etaSec ->
                             progress = fraction * 0.85f
-                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                            eta = etaSec?.let { etaTextSeconds(it) } ?: etaText(fraction.coerceAtLeast(0.001f), startedAt)
                         }
                         progress = 0.9f
                         published = ZernioClient.createPost(
@@ -596,7 +683,23 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         }
                     }
                 }
-                published ?: throw (lastError ?: IllegalStateException("upload failed"))
+                val (label, postId) = published ?: throw (lastError ?: IllegalStateException("upload failed"))
+                if (postId == null) {
+                    label
+                } else {
+                    // Zernio publishes asynchronously: "uploading" is not the
+                    // end state. Poll until TikTok resolves the post.
+                    var text = label
+                    withContext(Dispatchers.Main) { done = text }
+                    for (i in 0 until 24) {
+                        kotlinx.coroutines.delay(4_000)
+                        val (st, url) = runCatching { ZernioClient.postStatus(key, postId) }.getOrNull() ?: continue
+                        text = url ?: "TikTok status: $st"
+                        withContext(Dispatchers.Main) { done = text }
+                        if (url != null || st.equals("published", true) || st.equals("failed", true)) break
+                    }
+                    text
+                }
             }.onSuccess { result ->
                 withContext(Dispatchers.Main) {
                     busy = null
@@ -653,19 +756,21 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         }
     }) {
         Spacer(Modifier.height(20.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Am.Accent.copy(alpha = 0.14f))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Column {
+                Text(stringResource(R.string.tiktok_hero_title), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.tiktok_hero_sub), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.tiktok_setup_note), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(12.dp))
         TikField(stringResource(R.string.tiktok_api_key), apiKey, password = true) {
             apiKey = it
             settings.zernioApiKey = it
-        }
-        TikField(stringResource(R.string.tiktok_profile_id), profileId) {
-            profileId = it
-            settings.zernioProfileId = it
-        }
-        TikField(stringResource(R.string.tiktok_account_id), accountId) {
-            accountId = it
-            settings.zernioAccountId = it
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -718,12 +823,49 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     factory = { ctx ->
                         VideoView(ctx).apply {
                             setVideoPath(file.absolutePath)
-                            setOnPreparedListener { it.isLooping = true; it.start() }
+                            setOnPreparedListener {
+                                it.isLooping = true
+                                it.start()
+                                previewPlaying = true
+                            }
                             setOnErrorListener { _, _, _ -> true }
+                            setOnClickListener {
+                                if (isPlaying) { pause(); previewPlaying = false } else { start(); previewPlaying = true }
+                            }
+                            videoView = this
                         }
                     },
                     onRelease = { it.stopPlayback() },
                 )
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 64.dp, bottom = 14.dp)) {
+                    if (nickname.isNotBlank()) {
+                        Text(
+                            "@$nickname", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f)),
+                            maxLines = 1,
+                        )
+                    }
+                    if (caption.isNotBlank()) {
+                        Text(
+                            caption, color = Color.White, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f)),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp).clip(RoundedCornerShape(22.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable {
+                            val view = videoView
+                            if (view != null) {
+                                if (view.isPlaying) { view.pause(); previewPlaying = false } else { view.start(); previewPlaying = true }
+                            }
+                        },
+                    Alignment.Center,
+                ) {
+                    Text(if (previewPlaying) "❚❚" else "▶", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Spacer(Modifier.height(14.dp))
             TikField(stringResource(R.string.tiktok_caption), caption) { caption = it.take(2200) }

@@ -25,6 +25,9 @@ data class FontName(val source: String, val family: String, val weight: Int = 40
         }
         fun parse(value: String): FontName {
             if (value.isEmpty()) return Default
+            // Bare family names from imported projects (e.g. Alight XML) are
+            // Google Fonts families, not a source literally named after them.
+            if (!value.contains('?')) return FontName("googlefonts", value.trim().ifBlank { "Roboto" })
             val query = HashMap<String, String>()
             value.substringAfter('?', "").split(Next).forEach { part -> part.split('=', limit = 2).takeIf { it.size == 2 }?.let { query.putIfAbsent(it[0], unescape(it[1])) } }
             return FontName(value.substringBefore('?'), query["name"] ?: "Roboto",

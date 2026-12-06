@@ -145,7 +145,8 @@ internal fun socialErrorText(context: Context, e: Throwable): String {
         "invalid_file" -> "That file can't be used here."
         "google_not_configured" -> context.getStringSafe(R.string.social_google_setup)
         "invalid_token", "token_expired" -> "Google sign-in failed. Try again."
-        "token_check_failed", "server_error" -> "Couldn't verify sign-in with the server. Try again in a moment."
+        "token_check_failed" -> "Couldn't verify sign-in with the server. Try again in a moment."
+        "server_error" -> "The community server had a problem. Try again in a moment."
         "mail_unavailable" -> "The reset email couldn't be sent right now. Try again later."
         "invalid_code" -> "That code is wrong or expired. Request a new code."
         "confirm_required" -> "Please confirm to continue."

@@ -310,7 +310,48 @@ internal fun EditorRows(settings: AppSettings) {
     if (DESK) SwitchRow(stringResource(R.string.settings_discord_status), settings.discordStatus, enabled = true) { settings.discordStatus = it }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {
-        Choices(listOf(R.string.settings_emoji_system, R.string.settings_emoji_android, R.string.settings_emoji_ios), settings.emojiStyle) { settings.emojiStyle = it }
+        Choices(listOf(R.string.settings_emoji_system, R.string.settings_emoji_android, R.string.settings_emoji_custom), settings.emojiStyle) { settings.emojiStyle = it }
+        if (settings.emojiStyle == 2) {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val library = remember(context) { app.absentmotion.fonts.FontLibrary(context) }
+            var customName by remember { mutableStateOf(library.customEmojiFile()?.name) }
+            val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            val stream = context.contentResolver.openInputStream(uri) ?: error("read failed")
+                            library.installCustomEmojiFont(stream)
+                        }.onSuccess { file ->
+                            withContext(Dispatchers.Main) {
+                                customName = file.name
+                                Toast.makeText(context, context.getString(R.string.settings_emoji_custom_installed), Toast.LENGTH_SHORT).show()
+                            }
+                        }.onFailure { e ->
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, e.message ?: "font install failed", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    customName ?: stringResource(R.string.settings_emoji_custom_bundled),
+                    Modifier.weight(1f), color = Am.HomeMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Accent)
+                        .clickable { fontPicker.launch("*/*") }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.settings_emoji_custom_choose), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

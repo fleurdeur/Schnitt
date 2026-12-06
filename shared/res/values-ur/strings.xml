@@ -3453,7 +3453,7 @@
 <string name="timing_change">تبدیلی</string>
 <string name="update_ios_body">‏absentmotion.com سے نئی .ipa ڈاؤن لوڈ کریں اور اسے اسی طرح انسٹال کریں جیسے آپ نے یہ والی انسٹال کی تھی۔ آپ کے پروجیکٹ برقرار رہتے ہیں۔</string>
 <string name="update_open_website">ویب سائٹ کھولیں</string>
-    <string name="settings_emoji_ios">iOS</string>
+    <string name="settings_emoji_custom">کسٹم</string>
     <string name="settings_recorder_1080p">1080p</string>
     <string name="settings_recorder_720p">720p</string>
     <string name="settings_recorder_480p">480p</string>

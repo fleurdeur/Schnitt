@@ -51,7 +51,7 @@
 - **Reverse export** that preserves the source frame size or scales the whole picture uniformly when the encoder cannot.
 - **3D camera and perspective layers** with editable camera, depth and perspective controls.
 - **Templates and presets** that open straight into an editable project.
-- **Emoji styles** — System, Android or iOS-style emoji for text layers, with the complete emoji set.
+- **Emoji styles** — System, Android, or Custom: install your own emoji font file and text layers use it everywhere (a bundled complete set is the fallback).
 
 #### Effects and shaders
 - **GPU effect browser** for colour, blur, distort, light, retro, text, 3D and beat effects.

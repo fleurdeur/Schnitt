@@ -859,9 +859,9 @@ When Settings > Editor > Emoji Style is set to Android, text layers draw emoji w
 | Noto Color Emoji | Copyright 2022 Google Inc. | SIL Open Font License 1.1 | `assets/emoji/OFL.txt` |
 | Noto Color Emoji Flags | Copyright 2022 Google Inc. | SIL Open Font License 1.1 | `assets/emoji/OFL.txt` |
 
-### OpenMoji (iOS-style emoji)
+### OpenMoji (Custom emoji fallback)
 
-When Settings > Editor > Emoji Style is set to iOS, text layers draw emoji with the OpenMoji Color CBDT font, version
+When Settings > Editor > Emoji Style is set to Custom and no custom emoji font has been installed, text layers draw emoji with the OpenMoji Color CBDT font, version
 17.0.0 (Unicode 17.0), copied unmodified from the release `17.0.0` of https://github.com/hfg-gmuend/openmoji as
 `assets/emoji/OpenMojiColorEmoji.ttf`.
 

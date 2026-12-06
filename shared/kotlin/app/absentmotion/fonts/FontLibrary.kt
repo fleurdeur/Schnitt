@@ -34,6 +34,7 @@ class FontLibrary(context: Context) {
     companion object {
         const val ANDROID_EMOJI = "androidEmoji"
         const val EMOJI_STYLE = "emojiStyle"
+        const val CUSTOM_EMOJI_FONT = "customEmojiFont"
         private val ImportLock = Any()
         private val WindowsDeviceName = Regex("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?: *[.]|$)")
         private const val EMOJI = "NotoColorEmoji.ttf"
@@ -183,8 +184,31 @@ class FontLibrary(context: Context) {
     }
     fun emojiFile(flags: Boolean = false): File? = when (emojiStyle()) {
         1 -> bundledFile(if (flags) EMOJI_FLAGS else EMOJI, "emoji")
-        2 -> bundledFile(IOS_EMOJI, "emoji")
+        2 -> customEmojiFile() ?: bundledFile(IOS_EMOJI, "emoji")
         else -> null
+    }
+    /** The user-installed emoji font for the Custom style, if one was picked. */
+    fun customEmojiFile(): File? {
+        val name = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(CUSTOM_EMOJI_FONT, null)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return File(context.filesDir, "fonts/emoji-custom").resolve(File(name).name).takeIf { it.isFile && it.length() > 0 }
+    }
+    /** Installs a user-picked emoji font (Custom style). Validated like a font import. */
+    suspend fun installCustomEmojiFont(input: java.io.InputStream): File = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "fonts/emoji-custom").apply { mkdirs() }
+        val temp = File.createTempFile("custom-emoji-", ".font", dir)
+        try {
+            temp.outputStream().use { copyLimited(input, it) }
+            checkFont(temp)
+            val destination = File(dir, "custom.ttf")
+            if (destination.exists()) destination.delete()
+            check(temp.renameTo(destination)) { "rename failed" }
+            context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(CUSTOM_EMOJI_FONT, destination.name).apply()
+            fontRevision.update { it + 1 }
+            destination
+        } finally {
+            temp.delete()
+        }
     }
     private val faces = ConcurrentHashMap<String, Pair<String, Typeface>>()
     private val unloaded = ConcurrentHashMap.newKeySet<String>()
@@ -294,13 +318,14 @@ class FontLibrary(context: Context) {
     suspend fun resolve(name: String, download: Boolean = false): File? = withContext(Dispatchers.IO) {
         localFile(name)?.let { return@withContext it }
         val font = FontName.parse(name)
-        if (!download || font.source != "googlefonts") return@withContext null
+        if (!download || font.source == "imported") return@withContext null
+        val googleFont = if (font.source == "googlefonts") font else FontName("googlefonts", font.family, font.weight, font.italic)
         downloadLocks.getOrPut(name) { Mutex() }.withLock {
             localFile(name)?.let { return@withLock it }
             if (System.currentTimeMillis() - (failed[name] ?: 0L) < 60_000) return@withLock null
             runCatching {
-                val css = styleCss(font) ?: renderFile(name)?.let { return@withLock it }
-                    ?: googleFonts().firstOrNull { GoogleFonts.key(it.family) == GoogleFonts.key(font.family) }?.nearest(font.weight, font.italic)?.takeIf { it != font }?.let(::styleCss)
+                val css = styleCss(googleFont) ?: renderFile(name)?.let { return@withLock it }
+                    ?: googleFonts().firstOrNull { GoogleFonts.key(it.family) == GoogleFonts.key(googleFont.family) }?.nearest(googleFont.weight, googleFont.italic)?.takeIf { it != googleFont }?.let(::styleCss)
                     ?: error(AppText.get(R.string.font_err_unavailable))
                 val fontUrl = Regex("url\\((https://fonts\\.gstatic\\.com/[^)]+)\\)").find(css)?.groupValues?.get(1) ?: error(AppText.get(R.string.font_err_unavailable))
                 val temporary = File.createTempFile("download-", ".font", cache)
@@ -320,7 +345,7 @@ class FontLibrary(context: Context) {
         request("https://fonts.googleapis.com/css2?family=${Uri.encode(font.family)}:ital,wght@${if (font.italic) 1 else 0},${font.weight}") { it.reader().readText() }
     }.getOrElse { if (it is app.absentmotion.platform.MobileDataRefused) throw it else null }
     suspend fun fetchMissing(scene: Scene, again: (suspend () -> Boolean)? = null): List<String> {
-        val missing = scene.fontNames().filter { FontName.parse(it).source == "googlefonts" && resolve(it, download = true) == null }
+        val missing = scene.fontNames().filter { FontName.parse(it).source != "imported" && resolve(it, download = true) == null }
         if (missing.isEmpty() || again?.invoke() != true) return missing
         missing.forEach { failed.remove(it) }
         return missing.filter { resolve(it, download = true) == null }
