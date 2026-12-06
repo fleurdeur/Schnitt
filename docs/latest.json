@@ -1,48 +1,48 @@
 {
-  "tag": "v5.26.1",
-  "name": "Schnitt 5.26.1",
-  "published": "2026-12-06T05:37:29Z",
-  "notes": "# What's new in 5.26.1\n\nDecluttered effects, restored multi-select paste, faster lens and motion blur previews — plus AbsentMotion 5.5.1.\n\n## Effects library decluttered\n\n- Hundreds of duplicate tiles are merged away: when packs carry the same effect several times, the library now keeps one best version (native core effects win, then the richest shader), merging in any extra presets and shortcuts from the copies it drops. Genuinely different effects with different settings stay.\n- No more duplicate-key crashes from same-named effects.\n\n## Paste on several layers is back\n\n- Paste Layer and Paste Style work on the whole multi-selection again, on phones (multi-select bar) and in the desktop multi-selection panel, keeping selection order.\n\n## Lens Blur and Motion Blur follow preview quality\n\n- Both blurs now scale their work with your preview quality setting: at Half, Quarter or lower they sample proportionally less during live preview, so scrubbing and playing stay smooth. Full quality and exports are unchanged — best quality where it counts.\n\n## Easing overshoot and expressions\\n\\n- The easing graph now has Overshoot presets (Overshoot, Back In and Back In-Out), a visible Overshoot toggle, and bezier handles you can drag past 0 and 1 to make your own overshoot curves.\\n- Expressions are available from the main panels, not only 3D: tap the fx button on the Position, Rotation, Size, Tilt, Skew and Pivot tabs, next to Opacity, or on an effect's numeric settings. They use time, frame and value in the units you see, bake one keyframe per frame, and can be removed again from the expression editor.\\n\\n## From AbsentMotion 5.5.1\n\n- Drag several layers at once: select a few layers and drag one up or down; they all move together.\n- Alight Motion presets open as our own effects with their settings instead of faded copies: DeepGlow Enhanced, Transform Offset, Drop Shadow+, Smooth Bevel+ and 3D Extrude PointLight.\n- Faster preview, themes that can differ per device kind (phone, tablet, computer), instant tool pages, crash reports that name a likely cause, and fixes for very big projects, Tiles on groups and Group & Mask.\n\n## 2K/4K video preview\n\n- Preview copies (proxies) for large videos now keep being made while you play instead of waiting for a pause, so 2K and 4K previews stop stuttering sooner. Your files themselves are never touched: imports keep the original bytes, and exports always use the originals at full quality.\n",
+  "tag": "v5.26.2",
+  "name": "Schnitt 5.26.2",
+  "published": "2026-12-06T07:32:40Z",
+  "notes": "# What's new in 5.26.2\n\nCommunity with posts, likes and comments, resizable timeline, Motion Sculpt, Show Touches, a stronger MCP server, and Aurea-style animation polish.\n\n## Community\n\n- New Community feed in the Community tab (next to the presets shelf): post photos, videos, project files and presets; like, comment and reply; follow people; block and report.\n- Profiles with usernames, display names, bios, avatars and verification badges. Your activity (replies and announcement posts) shows in the Activity screen with an unread badge.\n- Accounts use email, with Continue with Google ready to enable. Everything runs on free Cloudflare services — the worker for the community is deployed and live.\n\n## Announcements\n\n- Broadcast announcements from Schnitt appear at the top of Community (dismissible), some as a popup once. Staff accounts can also post in the new Schnitt Official tab.\n\n## Editor\n\n- Resize the timeline: drag the divider above it up or down; double-tap resets to automatic. Your height is remembered.\n- Motion Sculpt (from the + button, Tools): drag a path on the preview and it becomes keyframes. Recorded, constant or eased speed, smoothing, intensity and detail controls, follow-path rotation, re-record just one part, and full re-editing later.\n- Show Touches: a dot follows your finger — turn it on in Settings (Editor) or the editor sidebar. Great for screen recordings and tutorials.\n\n## AI agent MCP\n\n- Permission groups (read, edit, media, device media, delete) with toggles in the MCP panel; deletes always ask you first, and \"ask before every edit\" is available.\n- Activity log of every agent call, one-tap Claude Code / Codex connection snippets for Schnitt's own address, and a new preview.render tool that returns the current frame as an image.\n\n## Feel\n\n- Aurea-style motion: overshoot easing for menus, press animations that dip quicker and release gently, and 300 ms parallax slide-overs between editor panels.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 138304253,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/app-arm64-v8a.apk"
+      "size": 138659761,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 133742836,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/app-armeabi-v7a.apk"
+      "size": 134098344,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 121855517,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/app-compatible-arm64-v8a.apk"
+      "size": 122217133,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 117259928,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/app-compatible-armeabi-v7a.apk"
+      "size": 117621544,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 156657459,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/app-universal.apk"
+      "size": 157012967,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.26.1-compatible-32bit.apk",
-      "size": 117259928,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/Schnitt-5.26.1-compatible-32bit.apk"
+      "name": "Schnitt-5.26.2-compatible-32bit.apk",
+      "size": 117621544,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.26.1-compatible.apk",
-      "size": 121855517,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/Schnitt-5.26.1-compatible.apk"
+      "name": "Schnitt-5.26.2-compatible.apk",
+      "size": 122217133,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-compatible.apk"
     },
     {
-      "name": "Schnitt-5.26.1-foss.apk",
-      "size": 156657459,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.1/Schnitt-5.26.1-foss.apk"
+      "name": "Schnitt-5.26.2-foss.apk",
+      "size": 157012967,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.2/Schnitt-5.26.2-foss.apk"
     }
   ]
 }
