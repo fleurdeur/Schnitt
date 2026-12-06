@@ -348,6 +348,10 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val appear = remember(state.selectedId) { Animatable(if (state.selectedId == null) 1f else 0f) }
     LaunchedEffect(appear) { appear.animateTo(1f, Motion.enter()) }
     LaunchedEffect(view, state.playing) { if (state.playing) view.followPlayback() }
+    LaunchedEffect(view, state.playing, state.playheadFrame) {
+        val config = app.absentmotion.extensions.ExtensionRuntime.autoScroll() ?: return@LaunchedEffect
+        if (state.playing || config.mode == "sweep") view.followAutoScroll(config)
+    }
     if (deskLayout) LaunchedEffect(view) {
         snapshotFlow { state.frame to state.playing }.collect { (_, playing) -> if (playing) view.pagePlayback() else view.revealPlayhead() }
     }
@@ -1485,6 +1489,27 @@ private class TimelineView(val state: EditorState, density: Density, private val
         scrubRawMs = null
     }
 
+    private var autoScrollJob: Job? = null
+
+    /** Auto Scroll extension: keeps the followed layer's row centred while playing. */
+    fun followAutoScroll(config: app.absentmotion.extensions.AutoScrollConfig) {
+        val targetId = app.absentmotion.extensions.AutoScroll.targetLayerId(state.scene, state.playheadFrame, fps, config) ?: return
+        val row = layers.indexOfFirst { it.id == targetId }
+        if (row < 0) return
+        val timelineRow = layers.lastIndex - row
+        val target = TimelineMath.centredScroll(timelineRow, rowH, rulerH, rowsBottom).coerceIn(0f, maxScroll)
+        if (config.snap) {
+            autoScrollJob?.cancel()
+            scrollPx = target
+        } else {
+            autoScrollJob?.cancel()
+            val duration = (config.smoothness / config.speed.coerceAtLeast(0.1f)).toInt().coerceIn(60, 2000)
+            autoScrollJob = scope.launch {
+                animate(scrollPx, target, animationSpec = tween(duration)) { value, _ -> scrollPx = value }
+            }
+        }
+    }
+
     fun zoomBy(factor: Float, anchor: Float = timeScale().originX) {
         if (deskLayout) {
             val at = anchor.coerceIn(headerWidth, max(size.width.toFloat(), headerWidth))
@@ -1516,6 +1541,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
     }
 
     private fun scrollBy(dy: Float): Boolean {
+        autoScrollJob?.cancel()
         val wanted = scroll - dy
         scrollPx = wanted
         return scroll == wanted

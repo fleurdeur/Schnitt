@@ -94,6 +94,17 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
     fun gainAt(projectMs: Double): Float =
         gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).gain.coerceIn(0f, MAX_GAIN)
 
+    /** Stereo-mixer gains [ll, lr, rl, rr] at a project time, or null when identity (untouched). */
+    fun stereoAt(projectMs: Double): FloatArray? {
+        val gains = gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).stereoMix.gains()
+        return if (gains[0] == 1f && gains[1] == 0f && gains[2] == 0f && gains[3] == 1f) null else gains
+    }
+
+    private fun stereoPair(aMs: Double, bMs: Double): Pair<FloatArray?, FloatArray?> {
+        val a = stereoAt(aMs); val b = stereoAt(bMs)
+        return if (a == null && b == null) null to null else (a ?: floatArrayOf(1f, 0f, 0f, 1f)) to (b ?: floatArrayOf(1f, 0f, 0f, 1f))
+    }
+
     fun fxAt(projectMs: Double): FxSpec? =
         if (!fxKeyed) fx else effects.specAt((((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat())
 
@@ -130,8 +141,9 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
         val samples = ceil((mark - pos) / step).coerceAtLeast(1.0)
         if (samples < to - from) to = from + samples.toInt()
         val b = t0 + to * dt
+        val (sgA, sgB) = stereoPair(a, b)
         return Span(from, to, pos, step, gainAt(a), gainAt(b), a - startMs, (endMs - startMs).toDouble(),
-            inMedia = pos >= inMs && pos < outMs)
+            inMedia = pos >= inMs && pos < outMs, sg0 = sgA, sg1 = sgB)
     }
 
     private fun nestedSpan(t0: Double, n: Int, dt: Double, after: Int): Span? {
@@ -154,14 +166,16 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
                 abs(media - (pos + step * (to - from))) > maxOf(0.01, abs(step) * 0.05)) break
             to++
         }
+        val (sgA, sgB) = stereoPair(at, t0 + (to - 1) * dt)
         return Span(from, to, pos, step, gainAt(at), gainAt(t0 + (to - 1) * dt),
-            local.ms - gainLayer.startTime, length.toDouble(), inMedia)
+            local.ms - gainLayer.startTime, length.toDouble(), inMedia, sg0 = sgA, sg1 = sgB)
     }
 
     class Span(
         val from: Int, val to: Int, val pos: Double, val step: Double, val g0: Float, val g1: Float,
         val clipMs0: Double, val lengthMs: Double,
         val inMedia: Boolean,
+        val sg0: FloatArray? = null, val sg1: FloatArray? = null,
     )
 
     companion object {

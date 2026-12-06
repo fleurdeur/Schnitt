@@ -93,6 +93,7 @@ import app.absentmotion.social.SchnittServices
 import app.absentmotion.social.SchnittSession
 import app.absentmotion.social.SchnittSocialException
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.theme.enterFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,26 +106,9 @@ import java.util.Locale
 
 @Composable
 fun SchnittCommunityHub(modifier: Modifier = Modifier, engine: (() -> EngineThread)? = null, onImportFile: (Uri) -> Unit) {
-    var social by remember { mutableStateOf(true) }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SocialPill(stringResource(R.string.social_feed), if (social) Am.Accent else Am.Card, if (social) Am.OnAccent else Am.HomeInk, Modifier.weight(1f, fill = false)) { social = true }
-            SocialPill(stringResource(R.string.social_presets), if (!social) Am.Accent else Am.Card, if (!social) Am.OnAccent else Am.HomeInk, Modifier.weight(1f, fill = false)) { social = false }
-        }
-        AnimatedContent(
-            social,
-            transitionSpec = {
-                val forward = targetState
-                (slideInHorizontally(tween(250, easing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f))) { if (forward) it / 2 else -it / 2 } + fadeIn(tween(150))) togetherWith
-                    (slideOutHorizontally(tween(200)) { if (forward) -it / 2 else it / 2 } + fadeOut(tween(200)))
-            },
-            label = "schnittCommunityHub",
-            modifier = Modifier.fillMaxSize(),
-        ) { show ->
-            if (show) SchnittSocialScreen(Modifier.fillMaxSize()) { file -> onImportFile(Uri.fromFile(file)) }
-            else CommunityTab(Modifier.fillMaxSize(), engine) { file -> onImportFile(Uri.fromFile(file)) }
-        }
-    }
+    // One community screen: the social feed with Presets as a section,
+    // using the clean shelf grid design inside the feed tabs.
+    SchnittSocialScreen(modifier, engine) { file -> onImportFile(Uri.fromFile(file)) }
 }
 
 // ---------------------------------------------------------------- helpers
@@ -133,7 +117,7 @@ private fun toast(context: Context, text: String) {
     Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }
 
-private fun socialErrorText(context: Context, e: Throwable): String {
+internal fun socialErrorText(context: Context, e: Throwable): String {
     val code = (e as? SchnittSocialException)?.code ?: return e.message ?: "community_unavailable"
     return when (code) {
         "unauthorized", "invalid_login" -> context.getStringSafe(R.string.social_session_expired)
@@ -154,7 +138,7 @@ private fun socialErrorText(context: Context, e: Throwable): String {
 
 private fun Context.getStringSafe(id: Int): String = runCatching { getString(id) }.getOrDefault("")
 
-private fun formatWhen(ms: Long): String =
+internal fun formatWhen(ms: Long): String =
     runCatching { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.getDefault()).format(Date(ms)) }.getOrDefault("")
 
 private fun badgeColor(verification: String): Color? = when (verification) {
@@ -185,11 +169,11 @@ private fun decodeSampled(file: File, maxSide: Int): android.graphics.Bitmap? {
 }
 
 @Composable
-private fun rememberSocialBitmap(asset: SchnittAsset?, videoThumb: Boolean = false): androidx.compose.ui.graphics.ImageBitmap? {
+private fun rememberSocialBitmap(asset: SchnittAsset?, videoThumb: Boolean = false, maxSide: Int = 1080): androidx.compose.ui.graphics.ImageBitmap? {
     val context = LocalContext.current
     val token = SchnittSession.token
     var state by remember(asset?.id, videoThumb, token) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(asset?.id, videoThumb, token) {
+    LaunchedEffect(asset?.id, videoThumb, token, maxSide) {
         val a = asset ?: return@LaunchedEffect
         state = withContext(Dispatchers.IO) {
             runCatching {
@@ -210,7 +194,7 @@ private fun rememberSocialBitmap(asset: SchnittAsset?, videoThumb: Boolean = fal
                         runCatching { retriever.release() }
                     }
                 } else {
-                    decodeSampled(file, 1080)
+                    decodeSampled(file, maxSide)
                 }
             }.getOrNull()?.asImageBitmap()
         }
@@ -220,7 +204,7 @@ private fun rememberSocialBitmap(asset: SchnittAsset?, videoThumb: Boolean = fal
 
 @Composable
 private fun Avatar(profile: SchnittProfile?, size: androidx.compose.ui.unit.Dp = 44.dp, onClick: (() -> Unit)? = null) {
-    val bitmap = rememberSocialBitmap(profile?.avatar)
+    val bitmap = rememberSocialBitmap(profile?.avatar, maxSide = 256)
     val shown = if (onClick != null) Modifier.clickable { onClick() } else Modifier
     Box(
         shown.size(size).clip(CircleShape).background(Am.Card)
@@ -258,7 +242,7 @@ private suspend fun googleIdToken(activity: Activity): String? = withContext(Dis
 // ---------------------------------------------------------------- main screen
 
 @Composable
-private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (File) -> Unit) {
+private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> EngineThread)? = null, onImportFile: (File) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<SchnittMe?>(null) }
@@ -277,6 +261,9 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
     var searchOpen by remember { mutableStateOf(false) }
     var announcements by remember { mutableStateOf<List<SchnittAnnouncement>>(emptyList()) }
     var popupAnnouncement by remember { mutableStateOf<SchnittAnnouncement?>(null) }
+    var feedTag by remember { mutableStateOf<String?>(null) }
+    var composerOpen by remember { mutableStateOf(false) }
+    var adminOpen by remember { mutableStateOf(false) }
 
     fun api(): SchnittCommunityApi = SchnittCommunityApi(SchnittSession.token)
     fun refreshUnread() {
@@ -306,6 +293,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
                     category = if (feedTab == "official") "announcement" else "",
                     userId = null,
                     cursor = if (reset) null else cursor,
+                    tag = feedTag,
                 )
             }.onSuccess { (posts, next) ->
                 withContext(Dispatchers.Main) {
@@ -339,11 +327,18 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
         }
         refreshUnread()
     }
-    LaunchedEffect(feedTab, sort, SchnittSession.token) { loadFeed(true) }
+    LaunchedEffect(feedTab, sort, SchnittSession.token, feedTag) { if (feedTab != "presets") loadFeed(true) }
 
     Column(modifier.background(Am.HomeBg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.social_feed), color = Am.HomeInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.social_feed), color = Am.HomeInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (me?.canVerify == true) {
+                Text(
+                    "Admin", color = Am.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { adminOpen = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(stringResource(R.string.social_search_people), color = Am.HomeMid, fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { searchOpen = true }.padding(horizontal = 10.dp, vertical = 8.dp))
             Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { notificationsOpen = true }.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -389,16 +384,20 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
 
         // Feed tabs
         val showOfficial = me?.feedFilters?.contains("announcement") == true
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
             SocialTabChip(stringResource(R.string.social_tab_for_you), feedTab == "foryou") { feedTab = "foryou" }
             SocialTabChip(stringResource(R.string.social_tab_following), feedTab == "following") { feedTab = "following" }
             if (showOfficial) SocialTabChip(stringResource(R.string.social_tab_official), feedTab == "official") { feedTab = "official" }
-            Spacer(Modifier.weight(1f))
+            SocialTabChip(stringResource(R.string.social_presets), feedTab == "presets") { feedTab = "presets" }
+            Spacer(Modifier.width(8.dp))
             var sortOpen by remember { mutableStateOf(false) }
             Box {
                 Text(
                     stringResource(when (sort) { "popular" -> R.string.social_sort_popular; "oldest" -> R.string.social_sort_oldest; else -> R.string.social_sort_newest }),
-                    color = Am.HomeMid, fontSize = 13.sp,
+                    color = Am.HomeMid, fontSize = 13.sp, softWrap = false, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortOpen = true }.padding(horizontal = 10.dp, vertical = 8.dp),
                 )
                 androidx.compose.material3.DropdownMenu(sortOpen, { sortOpen = false }) {
@@ -412,35 +411,20 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
             }
         }
 
-        Composer(
-            signedIn = SchnittSession.signedIn,
-            hasProfile = me?.profile != null,
-            canAnnounce = me?.canVerify == true,
-            onSignIn = { accountOpen = true },
-            onPublish = { text, mediaFile, mediaKind, assetFile, assetKind, category ->
-                scope.launch(Dispatchers.IO) {
-                    runCatching {
-                        val client = api()
-                        var mediaId: String? = null
-                        var assetId: String? = null
-                        mediaFile?.let { mediaId = client.uploadMedia(it, mediaKind ?: "image").id }
-                        assetFile?.let { assetId = client.uploadAsset(it, assetKind ?: "project").id }
-                        if (mediaId != null && category.isBlank()) { /* media posts carry no category requirement */ }
-                        val created = client.createPost(text, mediaId, assetId, category)
-                        if (mediaId != null) runCatching { /* keep media on failure-free path */ }
-                        created
-                    }.onSuccess { created ->
-                        withContext(Dispatchers.Main) {
-                            items.add(0, created)
-                            toast(context, "Posted ✓")
-                        }
-                    }.onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
-                }
-            },
-        )
+        if (!feedTag.isNullOrBlank() && feedTab != "presets") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Accent)
+                        .clickable { feedTag = null }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    Alignment.Center,
+                ) { Text("#$feedTag  ✕", color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
-            if (loading) {
+            if (feedTab == "presets") {
+                CommunityTab(Modifier.fillMaxSize(), engine) { onImportFile(it) }
+            } else if (loading) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
             } else if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
@@ -468,6 +452,7 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
                                 items.removeAll { it.id == post.id }
                             },
                             onOpenPost = { commentsPost = post },
+                            onTag = { feedTag = it },
                         )
                         if (post.id == items.lastOrNull()?.id && cursor != null) {
                             LaunchedEffect(post.id) { loadFeed(false) }
@@ -476,7 +461,22 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
                     if (loadingMore) item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = Am.Accent, modifier = Modifier.size(24.dp)) }
                     }
+                    item(key = "feed-end") { Spacer(Modifier.height(88.dp)) }
                 }
+            }
+            if (feedTab != "presets") {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp)
+                        .size(58.dp).clip(CircleShape).background(Am.Accent)
+                        .clickable {
+                            if (!SchnittSession.signedIn) accountOpen = true
+                            else if (me?.profile == null) {
+                                toast(context, context.getStringSafe(R.string.social_profile_required))
+                                accountOpen = true
+                            } else composerOpen = true
+                        },
+                    Alignment.Center,
+                ) { Text("+", color = Am.OnAccent, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -488,6 +488,33 @@ private fun SchnittSocialScreen(modifier: Modifier = Modifier, onImportFile: (Fi
             onOpenProfile = { profileId = it },
             onSignedOut = { me = null; loadFeed(true) },
         )
+    }
+    if (composerOpen) {
+        PostComposerDialog(
+            canAnnounce = me?.canVerify == true,
+            onClose = { composerOpen = false },
+            onPublish = { text, mediaFile, mediaKind, assetFile, assetKind, category, tags ->
+                composerOpen = false
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val client = api()
+                        var mediaId: String? = null
+                        var assetId: String? = null
+                        mediaFile?.let { mediaId = client.uploadMedia(it, mediaKind ?: "image").id }
+                        assetFile?.let { assetId = client.uploadAsset(it, assetKind ?: "project").id }
+                        client.createPost(text, mediaId, assetId, category, tags)
+                    }.onSuccess { created ->
+                        withContext(Dispatchers.Main) {
+                            if (feedTab == "foryou" || feedTab == "official" || feedTab == "following") items.add(0, created)
+                            toast(context, "Posted ✓")
+                        }
+                    }.onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+                }
+            },
+        )
+    }
+    if (adminOpen && me?.canVerify == true) {
+        SchnittAdminPanel(onClose = { adminOpen = false; loadMe() })
     }
     if (notificationsOpen) {
         NotificationsDialog(
@@ -585,22 +612,46 @@ private fun SocialTabChip(label: String, selected: Boolean, onClick: () -> Unit)
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp),
         Alignment.Center,
     ) {
-        Text(label, color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1)
     }
 }
 
 // ---------------------------------------------------------------- composer
 
 @Composable
-private fun Composer(
-    signedIn: Boolean,
-    hasProfile: Boolean,
+private fun rememberLocalPreview(file: File?, video: Boolean): androidx.compose.ui.graphics.ImageBitmap? {
+    var state by remember(file) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(file, video) {
+        val f = file ?: run { state = null; return@LaunchedEffect }
+        state = withContext(Dispatchers.IO) {
+            runCatching {
+                if (video) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(f.absolutePath)
+                        val frame = retriever.getFrameAtTime(0) ?: retriever.getFrameAtTime(1_000_000)
+                        frame?.let { val s = 900f / maxOf(it.width, it.height).coerceAtLeast(1); if (s < 1f) android.graphics.Bitmap.createScaledBitmap(it, (it.width * s).toInt().coerceAtLeast(1), (it.height * s).toInt().coerceAtLeast(1), true) else it }
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                } else {
+                    decodeSampled(f, 1080)
+                }
+            }.getOrNull()?.asImageBitmap()
+        }
+    }
+    return state
+}
+
+@Composable
+private fun PostComposerDialog(
     canAnnounce: Boolean,
-    onSignIn: () -> Unit,
-    onPublish: (text: String, mediaFile: File?, mediaKind: String?, assetFile: File?, assetKind: String?, category: String) -> Unit,
+    onClose: () -> Unit,
+    onPublish: (text: String, mediaFile: File?, mediaKind: String?, assetFile: File?, assetKind: String?, category: String, tags: List<String>) -> Unit,
 ) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
+    var tagsText by remember { mutableStateOf("") }
     var mediaFile by remember { mutableStateOf<File?>(null) }
     var mediaKind by remember { mutableStateOf<String?>(null) }
     var assetFile by remember { mutableStateOf<File?>(null) }
@@ -643,83 +694,170 @@ private fun Composer(
             assetFile = copyPicked(uri, "preset")
         }
     }
+    val preview = rememberLocalPreview(mediaFile, mediaKind == "video")
+    val tags = tagsText.split(Regex("[\\s,]+")).map { it.trim().removePrefix("#").lowercase() }.filter { it.isNotBlank() }.distinct().take(8)
+    val publishEnabled = text.isNotBlank() && !busy
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        if (!signedIn) {
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Am.HomeBg).verticalScroll(rememberScrollState()).padding(20.dp)
+                .enterFade(24.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("✕", color = Am.HomeInk, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+                Text(stringResource(R.string.social_new_post), color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (publishEnabled) Am.Accent else Am.Card.copy(alpha = 0.55f))
+                        .clickable(enabled = publishEnabled) {
+                            busy = true
+                            onPublish(text.trim(), mediaFile, mediaKind, assetFile, assetKind, category, tags)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    Alignment.Center,
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.social_post_button), color = Am.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+
+            // Media zone
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).clickable { onSignIn() }.padding(14.dp),
-                Alignment.Center,
-            ) { Text(stringResource(R.string.social_sign_in_first), color = Am.HomeMid, fontSize = 14.sp) }
-            return@Column
-        }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(12.dp)) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                textStyle = TextStyle(color = Am.HomeInk, fontSize = 15.sp),
-                cursorBrush = SolidColor(Am.Accent),
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                decorationBox = { inner ->
-                    if (text.isEmpty()) Text(stringResource(R.string.social_create_post), color = Am.HomeMid, fontSize = 15.sp)
-                    inner()
-                },
-            )
-        }
-        if (!hasProfile) {
-            Text(stringResource(R.string.social_profile_required), color = Color(0xFFE8A13A), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        val attached = listOfNotNull(
-            mediaFile?.let { "media: " + it.name },
-            assetFile?.let { (assetKind ?: "file") + ": " + it.name },
-        )
-        if (attached.isNotEmpty()) {
-            Text(attached.joinToString("\n"), color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SocialPill(stringResource(R.string.social_pick_media), Am.Card, Am.HomeInk, Modifier.weight(1f, fill = false)) {
-                mediaPicker.launch(arrayOf("image/*", "video/*"))
-            }
-            SocialPill(stringResource(R.string.social_attach_project), Am.Card, Am.HomeInk, Modifier.weight(1f, fill = false)) {
-                projectPicker.launch(arrayOf("*/*"))
-            }
-            SocialPill(stringResource(R.string.social_attach_preset), Am.Card, Am.HomeInk, Modifier.weight(1f, fill = false)) {
-                presetPicker.launch(arrayOf("application/json", "text/*", "*/*"))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val options = buildList {
-                add("" to context.getStringSafe(R.string.social_category_text))
-                add("showcase" to context.getStringSafe(R.string.social_category_showcase))
-                if (assetKind == "project") add("project" to context.getStringSafe(R.string.social_category_project))
-                if (assetKind == "preset") add("preset" to context.getStringSafe(R.string.social_category_preset))
-                if (canAnnounce) add("announcement" to context.getStringSafe(R.string.social_create_announcement))
-            }
-            for ((value, label) in options) {
-                SocialTabChip(label, category == value) { category = value }
-            }
-            Spacer(Modifier.weight(1f))
-            val enabled = hasProfile && text.isNotBlank() && !busy
-            Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (enabled) Am.Accent else Am.Card.copy(alpha = 0.5f))
-                    .clickable(enabled = enabled) {
-                        busy = true
-                        onPublish(text.trim(), mediaFile, mediaKind, assetFile, assetKind, category)
-                        text = ""; mediaFile = null; assetFile = null; assetKind = null; category = ""
-                        busy = false
-                    }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp)).background(Am.Card)
+                    .border(1.5.dp, Am.HomeLine, RoundedCornerShape(18.dp))
+                    .clickable { mediaPicker.launch(arrayOf("image/*", "video/*")) },
                 Alignment.Center,
             ) {
-                Text(stringResource(R.string.social_post_button), color = if (enabled) Am.OnAccent else Am.HomeMid, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                val picked = mediaFile
+                if (picked == null) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(Am.Accent.copy(alpha = 0.16f)), Alignment.Center) {
+                            Text("+", color = Am.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(stringResource(R.string.social_add_media), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.social_media_limits), color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                } else if (preview != null) {
+                    Image(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (mediaKind == "video") Text("▶", color = Color.White, fontSize = 40.sp)
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (mediaKind == "video") "▶" else "▣", color = Am.Accent, fontSize = 34.sp)
+                        Text(picked.name, color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (picked != null) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(10.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                            .clickable { mediaFile = null; mediaKind = null },
+                        Alignment.Center,
+                    ) { Text("✕", color = Color.White, fontSize = 14.sp) }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp, lineHeight = 22.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                    decorationBox = { inner ->
+                        if (text.isEmpty()) Text(stringResource(R.string.social_create_post), color = Am.HomeMid, fontSize = 16.sp)
+                        inner()
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                BasicTextField(
+                    value = tagsText,
+                    onValueChange = { tagsText = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        if (tagsText.isEmpty()) Text(stringResource(R.string.social_tags_hint), color = Am.HomeMid, fontSize = 14.sp)
+                        inner()
+                    },
+                )
+            }
+            if (tags.isNotEmpty()) {
+                Text(tags.joinToString(" ") { "#$it" }, color = Am.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Text(stringResource(R.string.social_attach_file).uppercase(), color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AttachTile(
+                    label = stringResource(R.string.social_category_project),
+                    selected = assetKind == "project" && assetFile != null,
+                    modifier = Modifier.weight(1f),
+                ) { projectPicker.launch(arrayOf("*/*")) }
+                AttachTile(
+                    label = stringResource(R.string.social_category_preset),
+                    selected = assetKind == "preset" && assetFile != null,
+                    modifier = Modifier.weight(1f),
+                ) { presetPicker.launch(arrayOf("application/json", "text/*", "*/*")) }
+            }
+            assetFile?.let { file ->
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("⬇  ${file.name}", color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("✕", color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.clickable { assetFile = null; assetKind = null }.padding(6.dp))
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = buildList {
+                    add("" to context.getStringSafe(R.string.social_category_text))
+                    add("showcase" to context.getStringSafe(R.string.social_category_showcase))
+                    if (assetKind == "project") add("project" to context.getStringSafe(R.string.social_category_project))
+                    if (assetKind == "preset") add("preset" to context.getStringSafe(R.string.social_category_preset))
+                    if (canAnnounce) add("announcement" to context.getStringSafe(R.string.social_create_announcement))
+                }
+                for ((value, label) in options) {
+                    SocialTabChip(label, category == value) { category = value }
+                }
+            }
+            Text(
+                stringResource(R.string.social_file_limits),
+                color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50))
+                    .background(if (publishEnabled) Am.Accent else Am.Card.copy(alpha = 0.55f))
+                    .clickable(enabled = publishEnabled) {
+                        busy = true
+                        onPublish(text.trim(), mediaFile, mediaKind, assetFile, assetKind, category, tags)
+                    },
+                Alignment.Center,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+                else Text(stringResource(R.string.social_post_button), color = Am.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
             }
         }
-        Text(
-            stringResource(R.string.social_media_limits) + " " + stringResource(R.string.social_file_limits),
-            color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
-        )
     }
 }
 
+@Composable
+private fun AttachTile(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(72.dp).clip(RoundedCornerShape(16.dp)).background(Am.Card)
+            .then(if (selected) Modifier.border(2.dp, Am.Accent, RoundedCornerShape(16.dp)) else Modifier.border(1.dp, Am.HomeLine, RoundedCornerShape(16.dp)))
+            .clickable { onClick() }.padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Text("⬇", color = if (selected) Am.Accent else Am.HomeMid, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
+    }
+}
 // ---------------------------------------------------------------- post card
 
 @Composable
@@ -732,6 +870,7 @@ private fun PostCard(
     onImportFile: (File) -> Unit,
     onDeleted: () -> Unit,
     onOpenPost: () -> Unit,
+    onTag: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -864,6 +1003,18 @@ private fun PostCard(
         }
         if (post.body.isNotBlank()) {
             Text(post.body, color = Am.HomeInk, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        if (post.tags.isNotEmpty()) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (tag in post.tags) {
+                    Text(
+                        "#$tag", color = Am.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).clickable { onTag(tag) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
         }
         post.media?.let { media ->
             Box(
@@ -1376,6 +1527,10 @@ private fun ProfileEditForm(current: SchnittProfile, onSaved: () -> Unit) {
                         if (bmp != null) {
                             small.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
                             avatarId = client.uploadAsset(small, "avatar").id
+                        } else {
+                            // Formats BitmapFactory can't decode here (some HEIC/WebP):
+                            // upload the picked file as-is; the server enforces 512 KB.
+                            avatarId = client.uploadAsset(file, "avatar").id
                         }
                     }
                     client.saveProfile(username.trim().lowercase(), name.trim(), bio.trim(), avatarId)

@@ -23,20 +23,15 @@ points there (`SchnittServices.WORKER`).
 
 ## Secrets & variables
 
-```sh
-npx wrangler secret put ADMIN_TOKEN     # preset moderation + aviso broadcasts (already set)
-npx wrangler secret put GOOGLE_WEB_CLIENT_ID   # optional, see below
-npx wrangler vars set ADMIN_EMAILS "you@example.com"   # staff accounts
-```
+Server-side credentials are configured with `wrangler secret put` /
+worker variables (names live in `src/index.js`; they are deliberately not
+documented here):
 
-- `ADMIN_TOKEN` — Bearer token for `/api/admin/*` (preset approve/reject)
-  and `POST /api/community/admin/aviso` (announcements).
-- `ADMIN_EMAILS` — comma-separated emails (the ones used to sign up in the
-  app) that may post Official announcements and set verification badges.
-- `GOOGLE_WEB_CLIENT_ID` — optional. Without it, "Continue with Google"
-  answers `google_not_configured` and email accounts still work fully.
-- `RESET_WEBHOOK` — optional URL that receives `{email, code}` for
-  password resets (wire it to any mail service).
+- an admin token for preset-shelf moderation,
+- the staff account list (emails allowed to use the in-app Admin Panel),
+- the Google sign-in Web client ID (without it, "Continue with Google"
+  answers `google_not_configured` and email accounts still work fully),
+- an optional password-reset mail webhook URL receiving `{email, code}`.
 
 ## Optional: bigger videos (R2, free 10 GB)
 
@@ -53,9 +48,8 @@ through `/api/community/media/<id>` → redirect to the same-host file route.
 ## Google sign-in setup (free, ~5 minutes)
 
 1. Google Cloud console → APIs & Credentials → Create OAuth client ID:
-   - **Web application** → copy the client ID into
-     `SchnittServices.GOOGLE_WEB_CLIENT_ID` (app code) and the
-     `GOOGLE_WEB_CLIENT_ID` worker secret above.
+   - **Web application** → put the client ID in the app config and the
+     matching worker secret (see above).
    - **Android** → package name = Schnitt's applicationId, SHA-1/SHA-256 =
      your release signing certificate fingerprints.
 2. Rebuild the app. The worker verifies Google ID tokens itself
@@ -63,18 +57,11 @@ through `/api/community/media/<id>` → redirect to the same-host file route.
 
 ## Sending an announcement
 
-Broadcast banner/popup shown on the Community tab (and Official posts in
-the feed come from staff accounts, see `ADMIN_EMAILS`):
-
-```sh
-curl -X POST https://schnitt-community.darkest.workers.dev/api/community/admin/aviso \
-  -H "Authorization: Bearer YOUR_ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"avisos":[{"id":"welcome-5262","texto":"Schnitt 5.26.2 is here!","nivel":"info","popup":true}]}'
-```
-
-Fields: `id`, `texto`/`text`, `nivel`/`level` (`info`|`atencao`|`problema`),
-`popup` (bool), `link` (optional https URL), `traducoes` (optional
-locale→text map). Max 3 items; users dismiss them in-app.
+Staff publish broadcasts from the in-app Admin Panel (no CLI needed).
+Official feed posts likewise come from staff accounts in the app.
+Broadcast items carry `id`, text, `nivel`/`level`
+(`info`|`atencao`|`problema`), optional `popup`, `link` and locale
+translations. Max 3 items; users dismiss them in-app.
 
 ## Local test
 

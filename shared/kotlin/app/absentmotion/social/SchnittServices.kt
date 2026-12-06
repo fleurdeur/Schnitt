@@ -32,7 +32,7 @@ object SchnittServices {
      * OAuth clients is free (Google Cloud console) — see worker/README.md.
      * Empty means the Google button explains the setup instead of failing.
      */
-    const val GOOGLE_WEB_CLIENT_ID = ""
+    const val GOOGLE_WEB_CLIENT_ID = "53677464742-02jc65dgb6cp2q55ivfg4qpj3u7srgqa.apps.googleusercontent.com"
 
     const val JSON_MAX_BYTES = 1024L * 1024
     const val AVATAR_MAX_BYTES = 512L * 1024

@@ -42,6 +42,7 @@ data class SchnittPost(
     val comments: Int = 0,
     val liked: Boolean = false,
     val category: String = "",
+    val tags: List<String> = emptyList(),
 )
 
 data class SchnittComment(
@@ -60,6 +61,32 @@ data class SchnittMe(
     val feedFilters: List<String>,
     val feed: List<SchnittPost>,
     val feedCursor: String?,
+)
+
+data class SchnittPendingPreset(
+    val id: String,
+    val title: String,
+    val author: String,
+    val type: String,
+    val size: Long,
+    val created: String,
+)
+
+data class SchnittReport(
+    val id: String,
+    val kind: String,
+    val target: String,
+    val reason: String,
+    val details: String,
+    val createdAt: Long,
+)
+
+data class SchnittAdminSummary(
+    val users: Int = 0,
+    val profiles: Int = 0,
+    val posts: Int = 0,
+    val reports: Int = 0,
+    val pendingPresets: Int = 0,
 )
 
 /** One broadcast announcement (Aurea "aviso" shape, Schnitt wording). */
@@ -88,7 +115,8 @@ object SchnittJson {
             username = json.optString("username"),
             name = json.optString("name"),
             bio = json.optString("bio"),
-            avatar = asset(json.optJSONObject("avatar")),
+            avatar = asset(json.optJSONObject("avatar"))
+                ?: json.optString("avatar").takeIf { it.isNotBlank() && it != "null" }?.let { SchnittAsset(it, "avatar", "", 0) },
             verification = json.optString("verification"),
             followers = json.optInt("followers"),
             following = json.optInt("following"),
@@ -109,6 +137,7 @@ object SchnittJson {
         comments = json.optInt("comments"),
         liked = json.optBoolean("liked"),
         category = json.optString("category"),
+        tags = json.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
     )
 
     fun comment(json: JSONObject): SchnittComment = SchnittComment(
@@ -250,16 +279,19 @@ class SchnittCommunityApi(private val token: String = "") {
     fun saveProfile(username: String, name: String, bio: String, avatarAssetId: String?): SchnittProfile {
         val body = JSONObject()
             .put("username", username).put("name", name).put("bio", bio)
-        if (avatarAssetId != null) body.put("avatar", avatarAssetId) else body.put("avatar", JSONObject.NULL)
+        // Omit the field entirely when no new avatar was picked — sending
+        // null here used to clear the existing avatar on every save.
+        if (avatarAssetId != null) body.put("avatar", avatarAssetId)
         val root = request("PUT", "${SchnittServices.COMMUNITY_API}/me", body)
         return SchnittJson.profile(root.optJSONObject("profile")) ?: throw SchnittSocialException("invalid_response")
     }
 
-    fun feed(tab: String, sort: String, category: String, userId: String?, cursor: String?): Pair<List<SchnittPost>, String?> {
+    fun feed(tab: String, sort: String, category: String, userId: String?, cursor: String?, tag: String? = null): Pair<List<SchnittPost>, String?> {
         val query = mutableListOf<String>()
         if (tab == "following") query += "following=1"
         if (sort != "newest") query += "sort=${encode(sort)}"
         if (category.isNotBlank()) query += "category=${encode(category)}"
+        if (!tag.isNullOrBlank()) query += "tag=${encode(tag.trim().removePrefix("#").lowercase())}"
         if (!userId.isNullOrBlank()) query += "user=${encode(userId)}"
         if (!cursor.isNullOrBlank()) query += "cursor=${encode(cursor)}"
         val root = request("GET", "${SchnittServices.COMMUNITY_API}/posts${query.joinToString("&", "?").takeIf { it != "?" } ?: ""}")
@@ -268,11 +300,13 @@ class SchnittCommunityApi(private val token: String = "") {
 
     fun post(id: String): SchnittPost = SchnittJson.post(request("GET", "${SchnittServices.COMMUNITY_API}/posts/$id"))
 
-    fun createPost(body: String, mediaId: String?, assetId: String?, category: String): SchnittPost {
+    fun createPost(body: String, mediaId: String?, assetId: String?, category: String, tags: List<String> = emptyList()): SchnittPost {
         val json = JSONObject().put("body", body)
         if (!mediaId.isNullOrBlank()) json.put("media", mediaId)
         if (!assetId.isNullOrBlank()) json.put("asset", assetId)
         if (category.isNotBlank()) json.put("category", category)
+        val cleanTags = tags.map { it.trim().removePrefix("#").lowercase() }.filter { it.isNotBlank() }.distinct().take(8)
+        if (cleanTags.isNotEmpty()) json.put("tags", JSONArray(cleanTags))
         return SchnittJson.post(request("POST", "${SchnittServices.COMMUNITY_API}/posts", json))
     }
 
@@ -346,6 +380,58 @@ class SchnittCommunityApi(private val token: String = "") {
 
     fun markNotificationsRead(through: Long) {
         request("PUT", "${SchnittServices.COMMUNITY_API}/notifications/read", JSONObject().put("through", through))
+    }
+
+    // ------------------------------------------------------------- staff admin
+
+    fun publishAviso(avisos: List<JSONObject>) {
+        request("POST", "${SchnittServices.COMMUNITY_API}/admin/aviso", JSONObject().put("avisos", JSONArray(avisos)))
+    }
+
+    fun pendingPresets(): List<SchnittPendingPreset> {
+        val root = request("GET", "${SchnittServices.WORKER}/api/admin/pending")
+        val items = root.optJSONArray("entries") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map { item ->
+            SchnittPendingPreset(
+                id = item.optString("id"),
+                title = item.optString("title"),
+                author = item.optString("author"),
+                type = item.optString("type"),
+                size = item.optLong("size"),
+                created = item.optString("created"),
+            )
+        }
+    }
+
+    fun approvePreset(id: String) {
+        request("POST", "${SchnittServices.WORKER}/api/admin/approve", JSONObject().put("id", id))
+    }
+
+    fun rejectPreset(id: String) {
+        request("POST", "${SchnittServices.WORKER}/api/admin/reject", JSONObject().put("id", id))
+    }
+
+    fun adminOverview(): Pair<List<SchnittReport>, SchnittAdminSummary> {
+        val root = request("GET", "${SchnittServices.COMMUNITY_API}/admin/reports")
+        val items = root.optJSONArray("items") ?: JSONArray()
+        val reports = (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map { item ->
+            SchnittReport(
+                id = item.optString("id"),
+                kind = item.optString("kind"),
+                target = item.optString("target"),
+                reason = item.optString("reason"),
+                details = item.optString("details"),
+                createdAt = item.optLong("createdAt"),
+            )
+        }
+        val summary = root.optJSONObject("summary")
+        return reports to SchnittAdminSummary(
+            users = summary?.optInt("users") ?: 0,
+            profiles = summary?.optInt("profiles") ?: 0,
+            posts = summary?.optInt("posts") ?: 0,
+            reports = summary?.optInt("reports") ?: reports.size,
+            pendingPresets = summary?.optInt("pendingPresets") ?: 0,
+        )
     }
 
     fun uploadMedia(file: File, kind: String): SchnittAsset {

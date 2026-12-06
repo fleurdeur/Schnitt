@@ -100,7 +100,7 @@ class MediaLibrary(context: Context, private val engine: EngineThread) {
     }
 }
 
-internal const val MIN_PICTURE_LIMIT = 4096
+internal const val MIN_PICTURE_LIMIT = 2048
 
 internal fun pictureIdentity(version: String?, generation: Int?, instance: Long): String? = if (version == null || generation == null) null else "$version@$instance.$generation"
 

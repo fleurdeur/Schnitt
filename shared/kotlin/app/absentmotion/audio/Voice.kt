@@ -15,6 +15,7 @@ internal class Voice {
     private var lastEnd = Double.NaN
     private var lastStep = 0.0
     private var lastGain = 0f
+    private var lastSg: FloatArray? = null
     var win = FloatArray(0)
         private set
     private var ghost = FloatArray(0)
@@ -72,6 +73,7 @@ internal class Voice {
     fun render(
         dst: FloatArray, from: Int, count: Int, pos0: Double, step: Double, g0: Float, g1: Float, quality: Int,
         clipMs0: Double, dtMs: Double, clipLenMs: Double,
+        sg0: FloatArray? = null, sg1: FloatArray? = null,
     ) {
         val fade = if (!ready || jump) min(XFADE, count) else 0
         val inv = 1f / count
@@ -87,8 +89,18 @@ internal class Voice {
             var gain = (g0 + (g1 - g0) * k * inv) * (minOf(t, clipLenMs - t) / RAMP_MS).coerceIn(0.0, 1.0).toFloat()
             if (k < fade) gain *= k / fade.toFloat()
             val at = 2 * (from + k)
-            dst[at] += sample[0] * gain
-            dst[at + 1] += sample[1] * gain
+            if (sg0 != null && sg1 != null) {
+                val u = k * inv
+                val ll = sg0[0] + (sg1[0] - sg0[0]) * u
+                val lr = sg0[1] + (sg1[1] - sg0[1]) * u
+                val rl = sg0[2] + (sg1[2] - sg0[2]) * u
+                val rr = sg0[3] + (sg1[3] - sg0[3]) * u
+                dst[at] += (sample[0] * ll + sample[1] * rl) * gain
+                dst[at + 1] += (sample[0] * lr + sample[1] * rr) * gain
+            } else {
+                dst[at] += sample[0] * gain
+                dst[at + 1] += sample[1] * gain
+            }
         }
         if (ghostOk) for (k in 0 until fade) {
             val p = lastEnd + lastStep * k - ghostBase
@@ -96,12 +108,19 @@ internal class Voice {
             Resampler.sample(ghost, j, (p - j).toFloat(), quality, lastStep, sample, sinc)
             val gain = lastGain * (1f - k / fade.toFloat())
             val at = 2 * (from + k)
-            dst[at] += sample[0] * gain
-            dst[at + 1] += sample[1] * gain
+            val sg = lastSg
+            if (sg != null) {
+                dst[at] += (sample[0] * sg[0] + sample[1] * sg[2]) * gain
+                dst[at + 1] += (sample[0] * sg[1] + sample[1] * sg[3]) * gain
+            } else {
+                dst[at] += sample[0] * gain
+                dst[at + 1] += sample[1] * gain
+            }
         }
         lastEnd = pos0 + step * count
         lastStep = step
         lastGain = g1
+        lastSg = sg1
         played += count
         ready = true
     }

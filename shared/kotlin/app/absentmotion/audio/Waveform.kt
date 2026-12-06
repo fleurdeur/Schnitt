@@ -43,6 +43,11 @@ object Waveforms {
         worker.execute {
             val peaks = load(app, uri)
             ready[uri] = peaks
+            while (ready.size > 64) {
+                val eldest = ready.keys.firstOrNull() ?: break
+                if (eldest == uri) break
+                ready.remove(eldest)
+            }
             synchronized(asked) { asked[uri] = if (peaks.data.isNotEmpty()) 0L else System.currentTimeMillis() }
         }
     }

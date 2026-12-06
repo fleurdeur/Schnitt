@@ -246,6 +246,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
     fun mix(
         dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float, quality: Int,
         clipMs0: Double, dtMs: Double, clipLenMs: Double, waitUntil: Long = 0, pitchMs: Double = 0.0,
+        sg0: FloatArray? = null, sg1: FloatArray? = null,
     ): Boolean {
         val r = rate
         val count = to - from
@@ -273,7 +274,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
             true
         }
         if (!ok) { voice.ready = false; return false }
-        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs)
+        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs, sg0, sg1)
         return true
     }
 
@@ -328,7 +329,7 @@ internal fun mixStreams(
             next = span.to
             val source = stream(clip) ?: break
             if (!span.inMedia) { source.restart(); continue }
-            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs, waitUntil, if (clip.keepPitch) 1000.0 / rate else 0.0)) rendered = true
+            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs, waitUntil, if (clip.keepPitch) 1000.0 / rate else 0.0, span.sg0, span.sg1)) rendered = true
         }
         rack.finish(clip, out, frames, rendered, t0)
     }

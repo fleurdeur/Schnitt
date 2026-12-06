@@ -1580,7 +1580,11 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
             return around.isEmpty() ? *window : around;
         }
         wrapped = wrapped || WrapsLayer(layer.effects[k].id);
-        if (wrapped && !pointwiseAfter(k + 1)) {
+        // Once an effect wrapped/expanded the layer (tile, mirror, offset...),
+        // every later pass must keep the wide window: cropping any of them
+        // back to the layer bounds silently clips the expansion away (e.g.
+        // adding a color grade after Tile made the tiling disappear).
+        if (wrapped) {
             const SkRect wide = Budgeted(bounds.makeOutset(reach, reach), bounds, SkMatrix::Scale(tPixel, tPixel), kWrapPixels);
             if (!wide.isEmpty()) return wide;
         }

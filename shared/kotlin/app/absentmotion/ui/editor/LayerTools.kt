@@ -284,6 +284,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             Tile(LayerPlugins) { state.pluginOpen = true },
 
             if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
+            if (still != null && still.kind != "audio" && still.kind != "camera") Tile(SketchTool, active = state.sculptOpen && state.sculptSession?.layerId == still.id) { state.openMotionSculpt() } else null,
         ) + rememberToolButtons(state, still).map { button -> Tile(Tool(0, button.icon, 19.4f, button.label), enabled = !button.busy, onClick = button.press) }
         if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
         else if (more.isEmpty()) TileRows(rows, null)
@@ -425,6 +426,7 @@ private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f
 private val DepthMapTool = Tool(R.string.depth_map, PanelIcons.Brightness, 19.4f)
 private val LayerPlugins = Tool(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins, 19.4f)
 private val PuppetTool = Tool(R.string.puppet, PanelIcons.Pin, 19.4f)
+private val SketchTool = Tool(R.string.sculpt_title, PanelIcons.Easing, 19.4f)
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)

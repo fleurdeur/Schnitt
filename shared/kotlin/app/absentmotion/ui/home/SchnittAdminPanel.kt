@@ -1,0 +1,423 @@
+package app.absentmotion.ui.home
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.absentmotion.R
+import app.absentmotion.social.SchnittAdminSummary
+import app.absentmotion.social.SchnittCommunityApi
+import app.absentmotion.social.SchnittPendingPreset
+import app.absentmotion.social.SchnittReport
+import app.absentmotion.social.SchnittSession
+import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.theme.Motion
+import app.absentmotion.ui.theme.enterFade
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Staff-only community control room: overview counts, announcement
+ * broadcasts, preset moderation and the report queue. Authorisation is
+ * enforced on the server for the signed-in staff account; nothing about
+ * it is exposed in release notes.
+ */
+@Composable
+internal fun SchnittAdminPanel(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(0) }
+    var summary by remember { mutableStateOf(SchnittAdminSummary()) }
+    val reports = remember { mutableStateListOf<SchnittReport>() }
+    val pending = remember { mutableStateListOf<SchnittPendingPreset>() }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf("") }
+
+    fun api() = SchnittCommunityApi(SchnittSession.token)
+    fun load() {
+        loading = true
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val (rep, sum) = api().adminOverview()
+                val pend = runCatching { api().pendingPresets() }.getOrDefault(emptyList())
+                Triple(rep, sum, pend)
+            }.onSuccess { (rep, sum, pend) ->
+                withContext(Dispatchers.Main) {
+                    summary = sum
+                    reports.clear(); reports.addAll(rep)
+                    pending.clear(); pending.addAll(pend)
+                    loading = false
+                }
+            }.onFailure { e ->
+                withContext(Dispatchers.Main) {
+                    loading = false
+                    loadError = socialErrorText(context, e)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Am.HomeBg)) {
+            // Gradient header
+            Box(
+                Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF0B3D2E), Color(0xFF116149), Am.Accent)))
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                Column(Modifier.enterFade(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text("STAFF", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(SchnittSession.email, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("✕", color = Color.White, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+                    }
+                    Text(stringResource(R.string.admin_title), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                    Text(stringResource(R.string.admin_subtitle), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            // Tabs
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_reports)
+                labels.forEachIndexed { index, res ->
+                    val selected = tab == index
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Am.Accent else Am.Card)
+                            .clickable { tab = index }.padding(horizontal = 14.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(stringResource(res), color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+            if (loading) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
+            } else if (loadError.isNotBlank()) {
+                Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(loadError, color = Am.HomeMid, fontSize = 14.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Retry", color = Am.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { loadError = ""; load() }.padding(10.dp))
+                    }
+                }
+            } else {
+                AnimatedContent(
+                    tab,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally(tween(300, easing = Motion.EaseOut)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(300, easing = Motion.EaseOut)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(160)))
+                    },
+                    label = "schnittAdminTabs",
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        when (page) {
+                            0 -> AdminOverview(summary)
+                            1 -> AdminAnnounceCard()
+                            2 -> AdminPresets(pending, onChanged = { load() })
+                            else -> AdminReports(reports, onChanged = { load() })
+                        }
+                        Spacer(Modifier.height(32.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountUp(value: Int) {
+    val anim = remember(value) { Animatable(0f) }
+    LaunchedEffect(value) { anim.animateTo(value.toFloat(), tween(700, easing = Motion.EaseOut)) }
+    Text("${anim.value.toInt()}", color = Am.HomeInk, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun AdminOverview(summary: SchnittAdminSummary) {
+    val cards = listOf(
+        Triple(summary.posts, stringResource(R.string.admin_stat_posts), "▣"),
+        Triple(summary.profiles, stringResource(R.string.admin_stat_profiles), "◉"),
+        Triple(summary.reports, stringResource(R.string.admin_stat_reports), "⚑"),
+        Triple(summary.pendingPresets, stringResource(R.string.admin_stat_pending), "✦"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cards.chunked(2).forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEachIndexed { colIndex, (value, label, glyph) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Am.Card)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .padding(16.dp).enterFade(14.dp, delayMs = (rowIndex * 2 + colIndex) * 70),
+                    ) {
+                        Text(glyph, color = Am.Accent, fontSize = 18.sp)
+                        Spacer(Modifier.height(8.dp))
+                        CountUp(value)
+                        Text(label, color = Am.HomeMid, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Text(stringResource(R.string.admin_overview_note), color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun AdminAnnounceCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf("info") }
+    var popup by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Am.Card).padding(16.dp).enterFade(14.dp),
+    ) {
+        Text(stringResource(R.string.admin_announce_title), color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.HomeBg).padding(12.dp)) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it; sent = false },
+                textStyle = TextStyle(color = Am.HomeInk, fontSize = 15.sp, lineHeight = 21.sp),
+                cursorBrush = SolidColor(Am.Accent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp),
+                decorationBox = { inner ->
+                    if (text.isEmpty()) Text(stringResource(R.string.admin_announce_hint), color = Am.HomeMid, fontSize = 15.sp)
+                    inner()
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((value, res) in listOf("info" to R.string.admin_level_info, "atencao" to R.string.admin_level_attention, "problema" to R.string.admin_level_problem)) {
+                val selected = level == value
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (selected) Am.Accent else Am.HomeBg)
+                        .clickable { level = value }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Alignment.Center,
+                ) { Text(stringResource(res), color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.admin_popup), color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            SwitchRow("", popup, enabled = true) { popup = it }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.HomeBg).padding(horizontal = 12.dp, vertical = 11.dp)) {
+            BasicTextField(
+                value = link,
+                onValueChange = { link = it },
+                textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+                cursorBrush = SolidColor(Am.Accent),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                decorationBox = { inner ->
+                    if (link.isEmpty()) Text(stringResource(R.string.admin_link_hint), color = Am.HomeMid, fontSize = 14.sp)
+                    inner()
+                },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        val enabled = text.isNotBlank() && !busy
+        Box(
+            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
+                .background(if (sent) Color(0xFF2E9E63) else if (enabled) Am.Accent else Am.Card.copy(alpha = 0.55f))
+                .clickable(enabled = enabled) {
+                    busy = true
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            val item = JSONObject()
+                                .put("id", "a${System.currentTimeMillis()}")
+                                .put("texto", text.trim())
+                                .put("nivel", level)
+                                .put("popup", popup)
+                            link.trim().takeIf { it.startsWith("http") }?.let { item.put("link", it) }
+                            SchnittCommunityApi(SchnittSession.token).publishAviso(listOf(item))
+                        }.onSuccess {
+                            withContext(Dispatchers.Main) {
+                                busy = false; sent = true; text = ""; link = ""
+                                Toast.makeText(context, "Announcement sent ✓", Toast.LENGTH_SHORT).show()
+                            }
+                        }.onFailure { e ->
+                            withContext(Dispatchers.Main) {
+                                busy = false
+                                Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                },
+            Alignment.Center,
+        ) {
+            when {
+                busy -> CircularProgressIndicator(Modifier.size(18.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+                sent -> Text("✓ Sent", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                else -> Text(stringResource(R.string.admin_publish), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminPresets(pending: List<SchnittPendingPreset>, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (pending.isEmpty()) {
+        Text(stringResource(R.string.admin_no_pending), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        pending.forEachIndexed { index, item ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)
+                    .enterFade(12.dp, delayMs = index.coerceAtMost(6) * 50),
+            ) {
+                Text(item.title.ifBlank { "Preset" }, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${item.author} · ${item.type} · ${item.size / 1024} KB" + if (item.created.isNotBlank()) " · ${item.created.take(10)}" else "",
+                    color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp),
+                )
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E9E63)).clickable {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).approvePreset(item.id) }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved ✓", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                            }
+                        }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_approve), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).border(1.dp, Color(0xFFE5484D).copy(alpha = 0.5f), RoundedCornerShape(50)).clickable {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { SchnittCommunityApi(SchnittSession.token).rejectPreset(item.id) }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Rejected", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                            }
+                        }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_reject), color = Color(0xFFE5484D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminReports(reports: List<SchnittReport>, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hidden = remember { mutableStateListOf<String>() }
+    val visible = reports.filter { it.id !in hidden }
+    if (visible.isEmpty()) {
+        Text(stringResource(R.string.admin_no_reports), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        visible.forEachIndexed { index, report ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)
+                    .enterFade(12.dp, delayMs = index.coerceAtMost(6) * 50),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(report.reason.replaceFirstChar { it.uppercaseChar() }, color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${report.kind} · ${formatWhen(report.createdAt)}",
+                        color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (report.details.isNotBlank()) {
+                    Text(report.details, color = Am.HomeInk, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+                Text("Target ${report.target.take(13)}…", color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (report.kind == "post" || report.kind == "comment") {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)).clickable {
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        val api = SchnittCommunityApi(SchnittSession.token)
+                                        if (report.kind == "post") api.deletePost(report.target) else api.deleteComment(report.target)
+                                    }.onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Content removed", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                        .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
+                                }
+                            }.padding(horizontal = 16.dp, vertical = 9.dp),
+                            Alignment.Center,
+                        ) { Text(stringResource(R.string.admin_delete_content), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.HomeBg).clickable { hidden.add(report.id) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                        Alignment.Center,
+                    ) { Text(stringResource(R.string.admin_dismiss), color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@
 ### Editor
 
 - Drag the divider above the timeline to resize it (double-tap resets; remembered).
-- Motion Sculpt from the + button's Tools: record a finger path on the preview into keyframes, with smoothing/intensity/detail, recorded/constant/eased speed, follow-path rotation, part re-recording, and re-editable saved sessions.
+- Motion Sketch from the layer tools (next to Puppet, selected layer only): record a finger path on the preview into keyframes, with smoothing/intensity/detail, recorded/constant/eased speed, follow-path rotation, part re-recording, and re-editable saved sessions.
 - Show Touches toggle (Settings → Editor / editor sidebar): fading dot at each fingertip, great for recordings.
 
 ### MCP

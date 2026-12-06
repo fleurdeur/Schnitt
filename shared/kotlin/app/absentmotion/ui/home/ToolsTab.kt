@@ -153,7 +153,7 @@ private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
 internal val DefaultToolOrder = listOf(
-    "twixor", "dfr", "gmAnime", "gmSoul", "presets", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif",
+    "twixor", "dfr", "gmAnime", "gmSoul", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif",
     "merge", "downloader", "enhance", "convert", "importer", "send", "extensions",
 )
 

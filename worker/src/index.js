@@ -141,7 +141,8 @@ async function api(request, env, url) {
   }
 
   if (path.startsWith("/api/admin/")) {
-    if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401);
+    const staffUser = await currentUser(env, request).catch(() => null);
+    if (!isAdmin(request, env) && !isStaff(env, staffUser)) return json({ error: "Unauthorized" }, 401);
     if (path === "/api/admin/pending" && request.method === "GET") {
       const index = await readIndex(env);
       return json({ entries: index.filter(e => e.status === "pending").map(e => publicEntry(e, true)) });
@@ -297,7 +298,7 @@ async function publicProfile(env, profile, viewerId = null) {
   for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id) posts++; }
   return {
     id: profile.id, username: profile.username, name: profile.name || "", bio: profile.bio || "",
-    avatar: profile.avatar || null, verification: profile.verification || "",
+    avatar: profile.avatar ? publicAsset(await kvGet(env, `asset:${profile.avatar}`)) : null, verification: profile.verification || "",
     followers: follow.followers.length, following: follow.following.length, posts,
     followed: viewerId ? follow.followers.includes(viewerId) : false,
     blocked: viewerId ? blockedList.includes(viewerId) : false,
@@ -318,6 +319,7 @@ async function publicPost(env, post, viewerId) {
     likes: (post.likes || []).length, comments: comments.length,
     liked: viewerId ? (post.likes || []).includes(viewerId) : false,
     category: post.category || "",
+    tags: post.tags || [],
   };
 }
 async function notify(env, profileId, kind, name, postId) {
@@ -464,12 +466,13 @@ async function uploadBlob(request, env, url, kind, maxBytes) {
   return { asset: publicAsset(asset) };
 }
 
-async function feedPage(env, viewer, { following = false, userId = null, sort = "newest", category = "", cursor = 0 }) {
+async function feedPage(env, viewer, { following = false, userId = null, sort = "newest", category = "", tag = "", cursor = 0 }) {
   let ids = (await kvGet(env, "posts:index", [])) || [];
   let posts = [];
   for (const id of ids) { const p = await kvGet(env, `post:${id}`); if (p) posts.push(p); }
   const viewerProfile = viewer ? await profileByUserId(env, viewer.id) : null;
   if (userId) posts = posts.filter(p => p.author === userId);
+  if (tag) posts = posts.filter(p => (p.tags || []).includes(tag));
   if (category) posts = posts.filter(p => (p.category || "") === category);
   else if (following && viewerProfile) {
     const follow = (await kvGet(env, `follow:${viewerProfile.id}`, { following: [] })) || { following: [] };
@@ -592,6 +595,7 @@ async function communityApi(request, env, url) {
       userId: url.searchParams.get("user") || null,
       sort: url.searchParams.get("sort") || "newest",
       category: url.searchParams.get("category") || "",
+      tag: String(url.searchParams.get("tag") || "").trim().toLowerCase().replace(/^#/, ""),
       cursor: url.searchParams.get("cursor") || 0,
     });
     return json(page);
@@ -617,7 +621,10 @@ async function communityApi(request, env, url) {
       if (!a || a.owner !== user.id) return err("invalid_file");
       asset = a.id;
     }
-    const post = { id: crypto.randomUUID(), author: profile.id, body: text, category, media, asset, createdAt: Date.now(), likes: [] };
+    const tags = Array.isArray(body.tags)
+      ? [...new Set(body.tags.map(t => String(t).trim().toLowerCase().replace(/^#/, "")).filter(t => /^[a-z0-9_]{1,24}$/.test(t)))].slice(0, 8)
+      : [];
+    const post = { id: crypto.randomUUID(), author: profile.id, body: text, category, media, asset, tags, createdAt: Date.now(), likes: [] };
     await kvPut(env, `post:${post.id}`, post);
     const index = (await kvGet(env, "posts:index", [])) || [];
     index.unshift(post.id);
@@ -637,7 +644,7 @@ async function communityApi(request, env, url) {
   if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "DELETE") {
     const profile = await myProfile();
     const post = await kvGet(env, `post:${parts[1]}`);
-    if (!post || !profile || post.author !== profile.id) return err("not_found", 404);
+    if (!post || !profile || (post.author !== profile.id && !isStaff(env, user))) return err("not_found", 404);
     await env.COMMUNITY_KV.delete(`post:${parts[1]}`);
     await env.COMMUNITY_KV.delete(`comments:${parts[1]}`);
     const index = ((await kvGet(env, "posts:index", [])) || []).filter(id => id !== parts[1]);
@@ -695,7 +702,7 @@ async function communityApi(request, env, url) {
   if (parts[0] === "comments" && parts[1] && method === "DELETE") {
     const profile = await myProfile();
     const comment = await kvGet(env, `comment:${parts[1]}`);
-    if (!comment || !profile || comment.author !== profile.id) return err("not_found", 404);
+    if (!comment || !profile || (comment.author !== profile.id && !isStaff(env, user))) return err("not_found", 404);
     await env.COMMUNITY_KV.delete(`comment:${parts[1]}`);
     const ids = ((await kvGet(env, `comments:${comment.postId}`, [])) || []).filter(id => id !== parts[1]);
     await kvPut(env, `comments:${comment.postId}`, ids);
@@ -798,9 +805,34 @@ async function communityApi(request, env, url) {
     return json({ ok: true }, 201);
   }
 
-  // Admin: announcements broadcast (same admin token as the preset shelf).
+  // Admin: reports list + counts (staff session or admin token).
+  if (parts[0] === "admin" && parts[1] === "reports" && method === "GET") {
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
+    const listed = await env.COMMUNITY_KV.list({ prefix: "report:", limit: 200 });
+    const items = [];
+    for (const k of listed.keys) {
+      const r = await kvGet(env, k.name);
+      if (r) items.push(r);
+    }
+    items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const [userKeys, profileKeys] = await Promise.all([
+      env.COMMUNITY_KV.list({ prefix: "user:", limit: 1000 }),
+      env.COMMUNITY_KV.list({ prefix: "profile:", limit: 1000 }),
+    ]);
+    const postIds = (await kvGet(env, "posts:index", [])) || [];
+    const shelf = await readIndex(env).catch(() => []);
+    return json({
+      items, summary: {
+        users: userKeys.keys.length, profiles: profileKeys.keys.length,
+        posts: postIds.length, reports: items.length,
+        pendingPresets: shelf.filter(e => e.status === "pending").length,
+      },
+    });
+  }
+
+  // Admin: announcements broadcast (admin token or staff session).
   if (parts[0] === "admin" && parts[1] === "aviso" && method === "POST") {
-    if (!isAdmin(request, env)) return err("unauthorized", 401);
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
     const avisos = Array.isArray(body.avisos) ? body.avisos.slice(0, 3) : [];
     await kvPut(env, "aviso", { avisos });
     return json({ ok: true });

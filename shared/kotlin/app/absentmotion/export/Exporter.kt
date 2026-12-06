@@ -46,7 +46,7 @@ import java.util.zip.ZipOutputStream
 class ExportResult(val uris: List<Uri>, val mime: String, val where: String, val verification: Verification? = null)
 
 data class CommunityDetails(val title: String, val description: String = "", val tags: List<String> = emptyList(), val creator: String = "", val thumbMs: Int = 0, val confirmed: Boolean = false,
-                            val squareX: Float = 0.5f, val squareY: Float = 0.5f, val squareSize: Float = 1f, val guidelinesConfirmed: Boolean = false, val preset: Boolean = false)
+                            val squareX: Float = 0.5f, val squareY: Float = 0.5f, val squareSize: Float = 1f, val guidelinesConfirmed: Boolean = false, val preset: Boolean = false, val publishSocial: Boolean = false)
 
 const val CommunityLimitBytes = 20L shl 20
 

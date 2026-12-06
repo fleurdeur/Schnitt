@@ -725,6 +725,35 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                 val ready = staged()
                 ready?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { StagedExports.markChecked(it.file, result.verification) } } }
                 phase = Phase.Done(chosen, result, ready)
+                val publishDetails = community?.takeIf { it.publishSocial }
+                if (chosen == ExportKind.Package && publishDetails != null && result.uris.isNotEmpty()) {
+                    val details = publishDetails
+                    val uri = result.uris.first()
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        runCatching {
+                            val client = app.absentmotion.social.SchnittCommunityApi(app.absentmotion.social.SchnittSession.token)
+                            val temp = java.io.File(context.cacheDir, "bundle-post-${System.currentTimeMillis()}.absproj")
+                            context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                            val asset = client.uploadAsset(temp, if (details.preset) "preset" else "project")
+                            temp.delete()
+                            client.createPost(
+                                details.description.ifBlank { details.title },
+                                null,
+                                asset.id,
+                                if (details.preset) "preset" else "project",
+                                details.tags,
+                            )
+                        }.onSuccess {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(context, context.getString(R.string.bundle_posted), android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }.onFailure {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(context, context.getString(R.string.bundle_post_failed), android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
                 if (ready != null && StagedExports.savesByItself(scope.isActive, ExportRun.visible)) withContext(NonCancellable + Dispatchers.IO) {
                     runCatching {
                         val (uri, target) = savedIn(videos.takeIf { chosen == ExportKind.Video || chosen == ExportKind.Gif }, defaultStore) { StagedExports.save(context.applicationContext, ready, it) }
@@ -1968,6 +1997,11 @@ private fun CommunityFields(scene: Scene, engine: EngineThread, settings: app.ab
         }
     }) { custom = it }
     TextBox(R.string.community_creator, community.creator, 60) { settings.communityCreator = it; onChange(community.copy(creator = it)) }
+    val socialContext = LocalContext.current
+    app.absentmotion.social.SchnittSession.load(socialContext)
+    if (app.absentmotion.social.SchnittSession.signedIn) {
+        SwitchRow(stringResource(R.string.bundle_publish_social), community.publishSocial, true) { onChange(community.copy(publishSocial = it)) }
+    }
     val context = LocalContext.current
     val bytes = remember(scene, includeAddedEffects) {
         scene.communityBytes(app.absentmotion.library.MediaAccess.forApp(context)) +
