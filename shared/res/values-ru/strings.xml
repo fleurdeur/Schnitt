@@ -3579,4 +3579,24 @@
     <string name="social_pin">Закрепить пост</string>
     <string name="social_unpin">Открепить пост</string>
     <string name="social_pinned">Закреплено</string>
+    <string name="tools_tiktok_upload">Загрузка в TikTok</string>
+    <string name="tools_tiktok_upload_about">Оптимизируйте видео без потери качества, посмотрите предпросмотр в стиле TikTok и опубликуйте через Zernio.</string>
+    <string name="tiktok_api_key">Ключ API Zernio</string>
+    <string name="tiktok_profile_id">ID профиля Zernio</string>
+    <string name="tiktok_account_id">ID аккаунта TikTok</string>
+    <string name="tiktok_connect">Подключить TikTok</string>
+    <string name="tiktok_check">Проверить подключение</string>
+    <string name="tiktok_pick_video">Выбрать видео</string>
+    <string name="tiktok_optimize">Оптимизировать (без потери качества)</string>
+    <string name="tiktok_optimizing">Оптимизация…</string>
+    <string name="tiktok_uploading">Загрузка…</string>
+    <string name="tiktok_upload_now">Опубликовать в TikTok</string>
+    <string name="tiktok_preview">Предпросмотр</string>
+    <string name="tiktok_caption">Подпись</string>
+    <string name="tiktok_privacy">Кто может смотреть</string>
+    <string name="tiktok_allow_comments">Разрешить комментарии</string>
+    <string name="tiktok_allow_duet">Разрешить дуэты</string>
+    <string name="tiktok_allow_stitch">Разрешить сшивки</string>
+    <string name="tiktok_setup_note">Создайте бесплатный аккаунт Zernio, один раз подключите TikTok, затем вставьте сюда ключ API, ID профиля и ID аккаунта TikTok.</string>
+    <string name="tiktok_need_setup">Сначала добавьте ключ API Zernio, ID профиля и ID аккаунта TikTok.</string>
 </resources>

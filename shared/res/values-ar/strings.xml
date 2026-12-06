@@ -3665,4 +3665,24 @@
     <string name="social_pin">تثبيت المنشور</string>
     <string name="social_unpin">إلغاء تثبيت المنشور</string>
     <string name="social_pinned">مثبت</string>
+    <string name="tools_tiktok_upload">نشر على TikTok</string>
+    <string name="tools_tiktok_upload_about">حسّن الفيديو دون فقدان الجودة، وعاينه بأسلوب TikTok، ثم انشره عبر Zernio.</string>
+    <string name="tiktok_api_key">مفتاح Zernio API</string>
+    <string name="tiktok_profile_id">معرّف ملف Zernio</string>
+    <string name="tiktok_account_id">معرّف حساب TikTok</string>
+    <string name="tiktok_connect">ربط TikTok</string>
+    <string name="tiktok_check">التحقق من الاتصال</string>
+    <string name="tiktok_pick_video">اختر فيديو</string>
+    <string name="tiktok_optimize">تحسين (دون فقدان الجودة)</string>
+    <string name="tiktok_optimizing">جارٍ التحسين…</string>
+    <string name="tiktok_uploading">جارٍ الرفع…</string>
+    <string name="tiktok_upload_now">النشر على TikTok</string>
+    <string name="tiktok_preview">معاينة</string>
+    <string name="tiktok_caption">التعليق</string>
+    <string name="tiktok_privacy">من يمكنه المشاهدة</string>
+    <string name="tiktok_allow_comments">السماح بالتعليقات</string>
+    <string name="tiktok_allow_duet">السماح بالدويتو</string>
+    <string name="tiktok_allow_stitch">السماح بالغرز</string>
+    <string name="tiktok_setup_note">أنشئ حساب Zernio مجانيًا، واربط TikTok مرة واحدة، ثم الصق مفتاح API ومعرّف الملف ومعرّف حساب TikTok هنا.</string>
+    <string name="tiktok_need_setup">أضف مفتاح Zernio API ومعرّف الملف ومعرّف حساب TikTok أولاً.</string>
 </resources>

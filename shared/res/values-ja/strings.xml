@@ -3450,4 +3450,24 @@
     <string name="social_pin">投稿をピン留め</string>
     <string name="social_unpin">ピン留めを解除</string>
     <string name="social_pinned">ピン留め済み</string>
+    <string name="tools_tiktok_upload">TikTokに投稿</string>
+    <string name="tools_tiktok_upload_about">画質を落とさずに最適化し、TikTok形式でプレビューして、Zernio経由で投稿します。</string>
+    <string name="tiktok_api_key">Zernio APIキー</string>
+    <string name="tiktok_profile_id">ZernioプロフィールID</string>
+    <string name="tiktok_account_id">TikTokアカウントID</string>
+    <string name="tiktok_connect">TikTokを接続</string>
+    <string name="tiktok_check">接続を確認</string>
+    <string name="tiktok_pick_video">動画を選択</string>
+    <string name="tiktok_optimize">最適化（画質そのまま）</string>
+    <string name="tiktok_optimizing">最適化中…</string>
+    <string name="tiktok_uploading">アップロード中…</string>
+    <string name="tiktok_upload_now">TikTokに投稿</string>
+    <string name="tiktok_preview">プレビュー</string>
+    <string name="tiktok_caption">キャプション</string>
+    <string name="tiktok_privacy">視聴できる人</string>
+    <string name="tiktok_allow_comments">コメントを許可</string>
+    <string name="tiktok_allow_duet">デュエットを許可</string>
+    <string name="tiktok_allow_stitch">スティッチを許可</string>
+    <string name="tiktok_setup_note">無料のZernioアカウントを作成し、TikTokを一度接続して、APIキー、プロフィールID、TikTokアカウントIDをここに貼り付けてください。</string>
+    <string name="tiktok_need_setup">まずZernio APIキー、プロフィールID、TikTokアカウントIDを追加してください。</string>
 </resources>

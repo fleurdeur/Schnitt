@@ -153,7 +153,7 @@ private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
 internal val DefaultToolOrder = listOf(
-    "twixor", "dfr", "gmAnime", "gmSoul", "imagetoxml", "tiktok", "compress", "trim", "extract", "gif",
+    "twixor", "dfr", "gmAnime", "gmSoul", "imagetoxml", "tiktok", "tiktokUpload", "compress", "trim", "extract", "gif",
     "merge", "downloader", "enhance", "convert", "importer", "send", "extensions",
 )
 
@@ -191,6 +191,7 @@ internal fun toolInfo(id: String): ToolInfo = when (id) {
     "presets" -> ToolInfo(HomeIcons.Notes, R.string.tools_presets, R.string.tools_presets_about, 14)
     "imagetoxml" -> ToolInfo(HomeIcons.Notes, R.string.tools_imagetoxml, R.string.tools_imagetoxml_about, 15)
     "tiktok" -> ToolInfo(HomeIcons.Notes, R.string.tools_tiktok, R.string.tools_tiktok_about, 16)
+    "tiktokUpload" -> ToolInfo(HomeIcons.Upload, R.string.tools_tiktok_upload, R.string.tools_tiktok_upload_about, 19)
     "extensions" -> ToolInfo(HomeIcons.custom("tools.extensions", HomeIcons.Extensions), R.string.tools_extensions, R.string.tools_extensions_about, 17)
     "plugins" -> ToolInfo(HomeIcons.Plugins, R.string.plugins_title, R.string.tools_plugins_about, 18)
     else -> ToolInfo(HomeIcons.Devices, R.string.tools_send, R.string.tools_send_about, 7)
@@ -325,6 +326,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         16 -> TikTokScreen({ open = 0 }, onImportXml)
         17 -> ExtensionScreen { open = 0 }
         18 -> PluginsTab(Modifier.fillMaxSize())
+        19 -> TikTokUploadScreen(settings) { open = 0 }
     }
     if (customizing) CustomizeToolsSheet(settings) { onCustomizing(false) }
     if (adding) AddToolsSheet(settings) { adding = false }

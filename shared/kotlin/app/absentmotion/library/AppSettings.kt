@@ -250,7 +250,7 @@ class AppSettings(private val context: Context) {
 
     // Screen recorder (Settings > Advanced): 0 = native size, else the
     // short side in pixels (480/720/1080/1440).
-    private var recorderResolutionState by mutableIntStateOf(prefs.getInt("recorderResolution", 1080))
+    private var recorderResolutionState by mutableIntStateOf(prefs.getInt("recorderResolution", 720))
     var recorderResolution: Int
         get() = recorderResolutionState
         set(value) { recorderResolutionState = value; prefs.edit().putInt("recorderResolution", value).apply() }
@@ -258,7 +258,7 @@ class AppSettings(private val context: Context) {
     var recorderFps: Int
         get() = recorderFpsState
         set(value) { recorderFpsState = value; prefs.edit().putInt("recorderFps", value).apply() }
-    private var recorderBitrateState by mutableIntStateOf(prefs.getInt("recorderBitrateMbps", 10))
+    private var recorderBitrateState by mutableIntStateOf(prefs.getInt("recorderBitrateMbps", 8))
     var recorderBitrateMbps: Int
         get() = recorderBitrateState
         set(value) { recorderBitrateState = value.coerceIn(1, 25); prefs.edit().putInt("recorderBitrateMbps", recorderBitrateState).apply() }
@@ -354,6 +354,20 @@ class AppSettings(private val context: Context) {
     var mcpToken: String
         get() = mcpTokenState
         set(value) { mcpTokenState = value.trim(); prefs.edit().putString("mcpToken", mcpTokenState).apply() }
+
+    // Zernio (TikTok upload tool): API key + profile/account ids typed by the user.
+    private var zernioApiKeyState by mutableStateOf(prefs.getString("zernioApiKey", "").orEmpty())
+    var zernioApiKey: String
+        get() = zernioApiKeyState
+        set(value) { zernioApiKeyState = value.trim(); prefs.edit().putString("zernioApiKey", zernioApiKeyState).apply() }
+    private var zernioProfileIdState by mutableStateOf(prefs.getString("zernioProfileId", "").orEmpty())
+    var zernioProfileId: String
+        get() = zernioProfileIdState
+        set(value) { zernioProfileIdState = value.trim(); prefs.edit().putString("zernioProfileId", zernioProfileIdState).apply() }
+    private var zernioAccountIdState by mutableStateOf(prefs.getString("zernioAccountId", "").orEmpty())
+    var zernioAccountId: String
+        get() = zernioAccountIdState
+        set(value) { zernioAccountIdState = value.trim(); prefs.edit().putString("zernioAccountId", zernioAccountIdState).apply() }
 
     // MCP permission groups (AureaMCP-style): groups the agent may use.
     // Stored as the comma-separated list of *disabled* groups; when the

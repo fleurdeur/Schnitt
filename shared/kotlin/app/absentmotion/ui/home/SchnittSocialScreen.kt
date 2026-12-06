@@ -149,6 +149,7 @@ internal fun socialErrorText(context: Context, e: Throwable): String {
         "mail_unavailable" -> "The reset email couldn't be sent right now. Try again later."
         "invalid_code" -> "That code is wrong or expired. Request a new code."
         "confirm_required" -> "Please confirm to continue."
+        "not_found" -> "Couldn't find that. It may have been removed."
         else -> "Couldn't reach the community server. Try again later."
     }
 }
@@ -513,6 +514,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                             onOpenPost = { commentsPost = post },
                             onTag = { feedTag = it },
                             onPinned = { loadFeed(true) },
+                            onEdited = { loadFeed(true) },
                         )
                         if (post.id == items.lastOrNull()?.id && cursor != null) {
                             LaunchedEffect(post.id) { loadFeed(false) }
@@ -938,6 +940,7 @@ private fun PostCard(
     onOpenPost: () -> Unit,
     onTag: (String) -> Unit = {},
     onPinned: () -> Unit = {},
+    onEdited: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -945,6 +948,7 @@ private fun PostCard(
     var likeCount by remember(post.id) { mutableIntStateOf(post.likes) }
     var menuOpen by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(false) }
     var videoOpen by remember { mutableStateOf(false) }
     val mediaBitmap = rememberSocialBitmap(post.media, videoThumb = post.media?.kind == "video")
 
@@ -1063,6 +1067,10 @@ private fun PostCard(
                     if (post.asset != null) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.social_download)) },
                         onClick = { menuOpen = false; downloadAssetFile() },
+                    )
+                    if (staff) androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_edit_post)) },
+                        onClick = { menuOpen = false; editOpen = true },
                     )
                     if (staff && post.status == "published") androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(if (post.pinned) R.string.social_unpin else R.string.social_pin)) },
@@ -1188,6 +1196,9 @@ private fun PostCard(
     if (reportOpen) {
         ReportDialog(kind = "post", id = post.id) { reportOpen = false }
     }
+    if (editOpen) {
+        EditPostDialog(post, onClose = { editOpen = false }) { editOpen = false; onEdited() }
+    }
     if (videoOpen) {
         post.media?.let { media ->
             VideoDialog(media) { videoOpen = false }
@@ -1265,6 +1276,69 @@ private fun ReportDialog(kind: String, id: String, onClose: () -> Unit) {
 }
 
 // ---------------------------------------------------------------- comments
+
+@Composable
+private fun EditPostDialog(post: SchnittPost, onClose: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember(post.id) { mutableStateOf(post.body) }
+    var tagsText by remember(post.id) { mutableStateOf(post.tags.joinToString(" ") { "#" + it }) }
+    var busy by remember { mutableStateOf(false) }
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Am.HomeBg).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clickable { onClose() }, Alignment.Center) {
+                    Icon(HomeIcons.Close, null, Modifier.size(20.dp), tint = Am.HomeInk)
+                }
+                Text(stringResource(R.string.social_edit_post), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp, lineHeight = 22.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                BasicTextField(
+                    value = tagsText,
+                    onValueChange = { tagsText = it },
+                    textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        if (tagsText.isEmpty()) Text(stringResource(R.string.social_tags_hint), color = Am.HomeMid, fontSize = 14.sp)
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SocialPill(stringResource(R.string.social_save_changes), Am.Accent, Am.OnAccent, Modifier.weight(1f), busy = busy) {
+                    if (busy || text.isBlank()) return@SocialPill
+                    busy = true
+                    val tags = tagsText.split(Regex("[\\s,]+")).map { it.trim().removePrefix("#").lowercase() }.filter { it.isNotBlank() }.distinct()
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { SchnittCommunityApi(SchnittSession.token).editPost(post.id, text.trim(), tags) }
+                            .onSuccess { withContext(Dispatchers.Main) { onSaved() } }
+                            .onFailure { e ->
+                                withContext(Dispatchers.Main) {
+                                    busy = false
+                                    toast(context, socialErrorText(context, e))
+                                }
+                            }
+                    }
+                }
+                SocialPill("Cancel", Am.Card, Am.HomeInk, Modifier.weight(1f)) { if (!busy) onClose() }
+            }
+        }
+    }
+}
 
 @Composable
 private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -> Unit, onProfile: (String) -> Unit, onImportFile: (File) -> Unit = {}) {
@@ -1573,6 +1647,7 @@ private fun ProfileDialog(
                         onImportFile = onImportFile,
                         onDeleted = { posts.removeAll { it.id == post.id } },
                         onPinned = { load() },
+                        onEdited = { load() },
                         onOpenPost = { commentsPost = post },
                     )
                     Spacer(Modifier.height(12.dp))

@@ -3493,4 +3493,24 @@
     <string name="social_pin">Beitrag anheften</string>
     <string name="social_unpin">Anheftung lösen</string>
     <string name="social_pinned">Angeheftet</string>
+    <string name="tools_tiktok_upload">TikTok-Upload</string>
+    <string name="tools_tiktok_upload_about">Video ohne Qualitätsverlust optimieren, im TikTok-Format ansehen und über Zernio posten.</string>
+    <string name="tiktok_api_key">Zernio-API-Schlüssel</string>
+    <string name="tiktok_profile_id">Zernio-Profil-ID</string>
+    <string name="tiktok_account_id">TikTok-Konto-ID</string>
+    <string name="tiktok_connect">TikTok verbinden</string>
+    <string name="tiktok_check">Verbindung prüfen</string>
+    <string name="tiktok_pick_video">Video auswählen</string>
+    <string name="tiktok_optimize">Optimieren (ohne Qualitätsverlust)</string>
+    <string name="tiktok_optimizing">Wird optimiert…</string>
+    <string name="tiktok_uploading">Wird hochgeladen…</string>
+    <string name="tiktok_upload_now">Auf TikTok posten</string>
+    <string name="tiktok_preview">Vorschau</string>
+    <string name="tiktok_caption">Beschriftung</string>
+    <string name="tiktok_privacy">Wer kann ansehen</string>
+    <string name="tiktok_allow_comments">Kommentare erlauben</string>
+    <string name="tiktok_allow_duet">Duett erlauben</string>
+    <string name="tiktok_allow_stitch">Stitch erlauben</string>
+    <string name="tiktok_setup_note">Erstellen Sie ein kostenloses Zernio-Konto, verbinden Sie TikTok einmal und fügen Sie hier Ihren API-Schlüssel, Ihre Profil-ID und Ihre TikTok-Konto-ID ein.</string>
+    <string name="tiktok_need_setup">Fügen Sie zuerst Ihren Zernio-API-Schlüssel, Ihre Profil-ID und Ihre TikTok-Konto-ID hinzu.</string>
 </resources>

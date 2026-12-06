@@ -399,9 +399,11 @@ internal fun ScreenRecorderRows(settings: AppSettings) {
             Toast.makeText(context, context.getString(R.string.settings_recorder_cancelled), Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
-        val manager = activity.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as? android.media.projection.MediaProjectionManager ?: return@rememberLauncherForActivityResult
-        val projection = manager.getMediaProjection(result.resultCode, data) ?: return@rememberLauncherForActivityResult
-        ScreenRecorderHolder.projection = projection
+        // The projection itself is created inside the foreground service:
+        // Android 14+ (and some Android 13 OEM builds) crash if
+        // getMediaProjection runs before that service is in the foreground.
+        ScreenRecorderHolder.resultCode = result.resultCode
+        ScreenRecorderHolder.consentData = android.content.Intent(data)
         val frame = android.graphics.Rect()
         activity.window.decorView.getWindowVisibleDisplayFrame(frame)
         ScreenRecorderHolder.contentWidth = frame.width().coerceAtLeast(1)

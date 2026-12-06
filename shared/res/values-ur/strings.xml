@@ -3493,4 +3493,24 @@
     <string name="social_pin">پوسٹ پن کریں</string>
     <string name="social_unpin">پوسٹ ان پن کریں</string>
     <string name="social_pinned">پن کیا گیا</string>
+    <string name="tools_tiktok_upload">TikTok اپ لوڈ</string>
+    <string name="tools_tiktok_upload_about">معیار ضائع کیے بغیر ویڈیو بہتر بنائیں، TikTok انداز میں پیش منظر دیکھیں، پھر Zernio سے پوسٹ کریں۔</string>
+    <string name="tiktok_api_key">Zernio API کلید</string>
+    <string name="tiktok_profile_id">Zernio پروفائل ID</string>
+    <string name="tiktok_account_id">TikTok اکاؤنٹ ID</string>
+    <string name="tiktok_connect">TikTok منسلک کریں</string>
+    <string name="tiktok_check">کنکشن چیک کریں</string>
+    <string name="tiktok_pick_video">ویڈیو منتخب کریں</string>
+    <string name="tiktok_optimize">بہتر بنائیں (معیار کی کمی کے بغیر)</string>
+    <string name="tiktok_optimizing">بہتر بنایا جا رہا ہے…</string>
+    <string name="tiktok_uploading">اپ لوڈ ہو رہا ہے…</string>
+    <string name="tiktok_upload_now">TikTok پر پوسٹ کریں</string>
+    <string name="tiktok_preview">پیش منظر</string>
+    <string name="tiktok_caption">کیپشن</string>
+    <string name="tiktok_privacy">کون دیکھ سکتا ہے</string>
+    <string name="tiktok_allow_comments">تبصرے کی اجازت دیں</string>
+    <string name="tiktok_allow_duet">ڈیوٹ کی اجازت دیں</string>
+    <string name="tiktok_allow_stitch">اسٹچ کی اجازت دیں</string>
+    <string name="tiktok_setup_note">مفت Zernio اکاؤنٹ بنائیں، TikTok ایک بار منسلک کریں، پھر اپنی API کلید، پروفائل ID اور TikTok اکاؤنٹ ID یہاں چسپاں کریں۔</string>
+    <string name="tiktok_need_setup">پہلے اپنا Zernio API کلید، پروفائل ID اور TikTok اکاؤنٹ ID شامل کریں۔</string>
 </resources>

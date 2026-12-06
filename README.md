@@ -86,6 +86,7 @@
 - **Opt-in FFamp media reader** on arm64 for extra containers and codecs, with automatic fallback to the platform reader.
 - **AMOLED green and green Daylight themes**, high-contrast text, and theme-aware preview.
 - **Screen recorder** in Settings → Advanced — resolution, frame rate and bitrate controls, optional microphone, records just the app screen (no status bar or navigation buttons) after a 5-second countdown.
+- **TikTok upload** tool (Home → Tools) — lossless optimize (remux + faststart, no re-encode) with progress and ETA, TikTok-format preview with caption and privacy controls, then post through Zernio with your own API key.
 - **No feature paywalls.** All included presets and effects are free to use.
 - **Updates on open** — check the latest GitHub release on launch, from the Home sidebar, and choose whether to skip a version.
 

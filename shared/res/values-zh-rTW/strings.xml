@@ -3450,4 +3450,24 @@
     <string name="social_pin">釘選貼文</string>
     <string name="social_unpin">取消釘選</string>
     <string name="social_pinned">已釘選</string>
+    <string name="tools_tiktok_upload">TikTok 上傳</string>
+    <string name="tools_tiktok_upload_about">無損最佳化影片，依 TikTok 樣式預覽，然後透過 Zernio 發布。</string>
+    <string name="tiktok_api_key">Zernio API 金鑰</string>
+    <string name="tiktok_profile_id">Zernio 個人檔案 ID</string>
+    <string name="tiktok_account_id">TikTok 帳號 ID</string>
+    <string name="tiktok_connect">連接 TikTok</string>
+    <string name="tiktok_check">檢查連線</string>
+    <string name="tiktok_pick_video">選擇影片</string>
+    <string name="tiktok_optimize">最佳化（無品質損失）</string>
+    <string name="tiktok_optimizing">最佳化中…</string>
+    <string name="tiktok_uploading">上傳中…</string>
+    <string name="tiktok_upload_now">發布到 TikTok</string>
+    <string name="tiktok_preview">預覽</string>
+    <string name="tiktok_caption">說明文字</string>
+    <string name="tiktok_privacy">誰可以觀看</string>
+    <string name="tiktok_allow_comments">允許留言</string>
+    <string name="tiktok_allow_duet">允許合拍</string>
+    <string name="tiktok_allow_stitch">允許拼接</string>
+    <string name="tiktok_setup_note">建立免費的 Zernio 帳號，連接一次 TikTok，然後將 API 金鑰、個人檔案 ID 與 TikTok 帳號 ID 貼到這裡。</string>
+    <string name="tiktok_need_setup">請先新增 Zernio API 金鑰、個人檔案 ID 與 TikTok 帳號 ID。</string>
 </resources>

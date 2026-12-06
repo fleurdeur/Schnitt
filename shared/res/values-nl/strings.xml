@@ -3493,4 +3493,24 @@
     <string name="social_pin">Bericht vastpinnen</string>
     <string name="social_unpin">Bericht losmaken</string>
     <string name="social_pinned">Vastgepind</string>
+    <string name="tools_tiktok_upload">Upload naar TikTok</string>
+    <string name="tools_tiktok_upload_about">Optimaliseer video zonder kwaliteitsverlies, bekijk een TikTok-voorbeeld en post via Zernio.</string>
+    <string name="tiktok_api_key">Zernio API-sleutel</string>
+    <string name="tiktok_profile_id">Zernio profiel-ID</string>
+    <string name="tiktok_account_id">TikTok-account-ID</string>
+    <string name="tiktok_connect">TikTok verbinden</string>
+    <string name="tiktok_check">Verbinding controleren</string>
+    <string name="tiktok_pick_video">Video kiezen</string>
+    <string name="tiktok_optimize">Optimaliseren (zonder kwaliteitsverlies)</string>
+    <string name="tiktok_optimizing">Optimaliseren…</string>
+    <string name="tiktok_uploading">Uploaden…</string>
+    <string name="tiktok_upload_now">Posten naar TikTok</string>
+    <string name="tiktok_preview">Voorbeeld</string>
+    <string name="tiktok_caption">Onderschrift</string>
+    <string name="tiktok_privacy">Wie kan kijken</string>
+    <string name="tiktok_allow_comments">Reacties toestaan</string>
+    <string name="tiktok_allow_duet">Duet toestaan</string>
+    <string name="tiktok_allow_stitch">Stitch toestaan</string>
+    <string name="tiktok_setup_note">Maak een gratis Zernio-account, verbind TikTok eenmalig en plak hier uw API-sleutel, profiel-ID en TikTok-account-ID.</string>
+    <string name="tiktok_need_setup">Voeg eerst uw Zernio API-sleutel, profiel-ID en TikTok-account-ID toe.</string>
 </resources>

@@ -3450,4 +3450,24 @@
     <string name="social_pin">ปักหมุดโพสต์</string>
     <string name="social_unpin">เลิกปักหมุดโพสต์</string>
     <string name="social_pinned">ปักหมุดแล้ว</string>
+    <string name="tools_tiktok_upload">อัปโหลด TikTok</string>
+    <string name="tools_tiktok_upload_about">ปรับวิดีโอให้เหมาะโดยไม่เสียคุณภาพ ดูตัวอย่างสไตล์ TikTok แล้วโพสต์ผ่าน Zernio</string>
+    <string name="tiktok_api_key">คีย์ API Zernio</string>
+    <string name="tiktok_profile_id">ID โปรไฟล์ Zernio</string>
+    <string name="tiktok_account_id">ID บัญชี TikTok</string>
+    <string name="tiktok_connect">เชื่อมต่อ TikTok</string>
+    <string name="tiktok_check">ตรวจสอบการเชื่อมต่อ</string>
+    <string name="tiktok_pick_video">เลือกวิดีโอ</string>
+    <string name="tiktok_optimize">ปรับให้เหมาะ (ไม่เสียคุณภาพ)</string>
+    <string name="tiktok_optimizing">กำลังปรับให้เหมาะ…</string>
+    <string name="tiktok_uploading">กำลังอัปโหลด…</string>
+    <string name="tiktok_upload_now">โพสต์ไปยัง TikTok</string>
+    <string name="tiktok_preview">ตัวอย่าง</string>
+    <string name="tiktok_caption">คำบรรยาย</string>
+    <string name="tiktok_privacy">ใครดูได้บ้าง</string>
+    <string name="tiktok_allow_comments">อนุญาตความคิดเห็น</string>
+    <string name="tiktok_allow_duet">อนุญาตดูเอ็ต</string>
+    <string name="tiktok_allow_stitch">อนุญาตสติทช์</string>
+    <string name="tiktok_setup_note">สร้างบัญชี Zernio ฟรี เชื่อมต่อ TikTok หนึ่งครั้ง แล้ววางคีย์ API, ID โปรไฟล์ และ ID บัญชี TikTok ของคุณที่นี่</string>
+    <string name="tiktok_need_setup">กรุณาเพิ่มคีย์ API Zernio, ID โปรไฟล์ และ ID บัญชี TikTok ก่อน</string>
 </resources>

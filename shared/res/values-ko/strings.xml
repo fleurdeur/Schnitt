@@ -3450,4 +3450,24 @@
     <string name="social_pin">게시물 고정</string>
     <string name="social_unpin">게시물 고정 해제</string>
     <string name="social_pinned">고정됨</string>
+    <string name="tools_tiktok_upload">TikTok 업로드</string>
+    <string name="tools_tiktok_upload_about">품질 손실 없이 최적화하고 TikTok 형식으로 미리 본 뒤 Zernio로 게시합니다.</string>
+    <string name="tiktok_api_key">Zernio API 키</string>
+    <string name="tiktok_profile_id">Zernio 프로필 ID</string>
+    <string name="tiktok_account_id">TikTok 계정 ID</string>
+    <string name="tiktok_connect">TikTok 연결</string>
+    <string name="tiktok_check">연결 확인</string>
+    <string name="tiktok_pick_video">동영상 선택</string>
+    <string name="tiktok_optimize">최적화 (품질 손실 없음)</string>
+    <string name="tiktok_optimizing">최적화 중…</string>
+    <string name="tiktok_uploading">업로드 중…</string>
+    <string name="tiktok_upload_now">TikTok에 게시</string>
+    <string name="tiktok_preview">미리보기</string>
+    <string name="tiktok_caption">캡션</string>
+    <string name="tiktok_privacy">볼 수 있는 사람</string>
+    <string name="tiktok_allow_comments">댓글 허용</string>
+    <string name="tiktok_allow_duet">듀엣 허용</string>
+    <string name="tiktok_allow_stitch">스티치 허용</string>
+    <string name="tiktok_setup_note">무료 Zernio 계정을 만들고 TikTok을 한 번 연결한 뒤 API 키, 프로필 ID, TikTok 계정 ID를 여기에 붙여넣으세요.</string>
+    <string name="tiktok_need_setup">먼저 Zernio API 키, 프로필 ID, TikTok 계정 ID를 추가하세요.</string>
 </resources>

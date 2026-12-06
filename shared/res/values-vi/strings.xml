@@ -3450,4 +3450,24 @@
     <string name="social_pin">Ghim bài đăng</string>
     <string name="social_unpin">Bỏ ghim bài đăng</string>
     <string name="social_pinned">Đã ghim</string>
+    <string name="tools_tiktok_upload">Tải lên TikTok</string>
+    <string name="tools_tiktok_upload_about">Tối ưu video không mất chất lượng, xem trước kiểu TikTok, rồi đăng qua Zernio.</string>
+    <string name="tiktok_api_key">Khóa API Zernio</string>
+    <string name="tiktok_profile_id">ID hồ sơ Zernio</string>
+    <string name="tiktok_account_id">ID tài khoản TikTok</string>
+    <string name="tiktok_connect">Kết nối TikTok</string>
+    <string name="tiktok_check">Kiểm tra kết nối</string>
+    <string name="tiktok_pick_video">Chọn video</string>
+    <string name="tiktok_optimize">Tối ưu (không mất chất lượng)</string>
+    <string name="tiktok_optimizing">Đang tối ưu…</string>
+    <string name="tiktok_uploading">Đang tải lên…</string>
+    <string name="tiktok_upload_now">Đăng lên TikTok</string>
+    <string name="tiktok_preview">Xem trước</string>
+    <string name="tiktok_caption">Chú thích</string>
+    <string name="tiktok_privacy">Ai có thể xem</string>
+    <string name="tiktok_allow_comments">Cho phép bình luận</string>
+    <string name="tiktok_allow_duet">Cho phép song ca</string>
+    <string name="tiktok_allow_stitch">Cho phép ghép nối</string>
+    <string name="tiktok_setup_note">Tạo tài khoản Zernio miễn phí, kết nối TikTok một lần, rồi dán khóa API, ID hồ sơ và ID tài khoản TikTok của bạn vào đây.</string>
+    <string name="tiktok_need_setup">Hãy thêm khóa API Zernio, ID hồ sơ và ID tài khoản TikTok trước.</string>
 </resources>

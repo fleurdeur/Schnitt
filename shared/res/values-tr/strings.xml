@@ -3493,4 +3493,24 @@
     <string name="social_pin">Gönderiyi sabitle</string>
     <string name="social_unpin">Sabiti kaldır</string>
     <string name="social_pinned">Sabitlendi</string>
+    <string name="tools_tiktok_upload">TikTok’a yükle</string>
+    <string name="tools_tiktok_upload_about">Kalite kaybı olmadan videoyu optimize et, TikTok biçiminde önizle ve Zernio ile gönder.</string>
+    <string name="tiktok_api_key">Zernio API anahtarı</string>
+    <string name="tiktok_profile_id">Zernio profil kimliği</string>
+    <string name="tiktok_account_id">TikTok hesap kimliği</string>
+    <string name="tiktok_connect">TikTok’u bağla</string>
+    <string name="tiktok_check">Bağlantıyı denetle</string>
+    <string name="tiktok_pick_video">Video seç</string>
+    <string name="tiktok_optimize">Optimize et (kalite kaybı olmadan)</string>
+    <string name="tiktok_optimizing">Optimize ediliyor…</string>
+    <string name="tiktok_uploading">Yükleniyor…</string>
+    <string name="tiktok_upload_now">TikTok’a gönder</string>
+    <string name="tiktok_preview">Önizleme</string>
+    <string name="tiktok_caption">Açıklama</string>
+    <string name="tiktok_privacy">Kim izleyebilir</string>
+    <string name="tiktok_allow_comments">Yorumlara izin ver</string>
+    <string name="tiktok_allow_duet">Düete izin ver</string>
+    <string name="tiktok_allow_stitch">Dikişe izin ver</string>
+    <string name="tiktok_setup_note">Ücretsiz bir Zernio hesabı oluşturun, TikTok’u bir kez bağlayın ve API anahtarınızı, profil kimliğinizi ve TikTok hesap kimliğinizi buraya yapıştırın.</string>
+    <string name="tiktok_need_setup">Önce Zernio API anahtarınızı, profil kimliğinizi ve TikTok hesap kimliğinizi ekleyin.</string>
 </resources>

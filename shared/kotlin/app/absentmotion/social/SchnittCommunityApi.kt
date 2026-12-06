@@ -370,7 +370,12 @@ class SchnittCommunityApi(private val token: String = "") {
             ?: throw SchnittSocialException("not_found")
 
     fun searchProfiles(query: String): List<SchnittProfile> {
-        val root = request("GET", "${SchnittServices.COMMUNITY_API}/profiles?q=${encode(query.trim().removePrefix("@"))}")
+        val root = runCatching {
+            request("GET", "${SchnittServices.COMMUNITY_API}/profiles?q=${encode(query.trim().removePrefix("@"))}")
+        }.getOrElse { e ->
+            // A missing route/profile must read as "no results", never a server error.
+            if ((e as? SchnittSocialException)?.code == "not_found") JSONObject() else throw e
+        }
         val items = root.optJSONArray("items") ?: JSONArray()
         return (0 until items.length()).mapNotNull { SchnittJson.profile(items.optJSONObject(it)) }
     }
@@ -452,6 +457,10 @@ class SchnittCommunityApi(private val token: String = "") {
 
     fun approvePost(id: String) {
         request("PUT", "${SchnittServices.COMMUNITY_API}/admin/posts/$id/approve", JSONObject())
+    }
+
+    fun editPost(id: String, body: String, tags: List<String>) {
+        request("PUT", "${SchnittServices.COMMUNITY_API}/posts/$id", JSONObject().put("body", body).put("tags", JSONArray(tags)))
     }
 
     fun setPostPinned(id: String, pinned: Boolean) {

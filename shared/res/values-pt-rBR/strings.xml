@@ -3536,4 +3536,24 @@
     <string name="social_pin">Fixar publicação</string>
     <string name="social_unpin">Desafixar publicação</string>
     <string name="social_pinned">Fixado</string>
+    <string name="tools_tiktok_upload">Enviar para o TikTok</string>
+    <string name="tools_tiktok_upload_about">Otimize o vídeo sem perder qualidade, visualize no formato TikTok e publique pelo Zernio.</string>
+    <string name="tiktok_api_key">Chave de API do Zernio</string>
+    <string name="tiktok_profile_id">ID do perfil do Zernio</string>
+    <string name="tiktok_account_id">ID da conta do TikTok</string>
+    <string name="tiktok_connect">Conectar o TikTok</string>
+    <string name="tiktok_check">Verificar conexão</string>
+    <string name="tiktok_pick_video">Escolher vídeo</string>
+    <string name="tiktok_optimize">Otimizar (sem perda de qualidade)</string>
+    <string name="tiktok_optimizing">Otimizando…</string>
+    <string name="tiktok_uploading">Enviando…</string>
+    <string name="tiktok_upload_now">Publicar no TikTok</string>
+    <string name="tiktok_preview">Prévia</string>
+    <string name="tiktok_caption">Legenda</string>
+    <string name="tiktok_privacy">Quem pode assistir</string>
+    <string name="tiktok_allow_comments">Permitir comentários</string>
+    <string name="tiktok_allow_duet">Permitir duetos</string>
+    <string name="tiktok_allow_stitch">Permitir costuras</string>
+    <string name="tiktok_setup_note">Crie uma conta gratuita no Zernio, conecte o TikTok uma vez e cole aqui sua chave de API, o ID do perfil e o ID da sua conta do TikTok.</string>
+    <string name="tiktok_need_setup">Adicione primeiro sua chave de API do Zernio, o ID do perfil e o ID da sua conta do TikTok.</string>
 </resources>

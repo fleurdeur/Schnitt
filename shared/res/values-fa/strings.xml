@@ -3493,4 +3493,24 @@
     <string name="social_pin">پین کردن پست</string>
     <string name="social_unpin">برداشتن پین پست</string>
     <string name="social_pinned">پین‌شده</string>
+    <string name="tools_tiktok_upload">آپلود TikTok</string>
+    <string name="tools_tiktok_upload_about">ویدیو را بدون کاهش کیفیت بهینه کنید، به سبک TikTok پیش‌نمایش بگیرید، سپس با Zernio منتشر کنید.</string>
+    <string name="tiktok_api_key">کلید API زییرنیو</string>
+    <string name="tiktok_profile_id">شناسه پروفایل Zernio</string>
+    <string name="tiktok_account_id">شناسه حساب TikTok</string>
+    <string name="tiktok_connect">اتصال TikTok</string>
+    <string name="tiktok_check">بررسی اتصال</string>
+    <string name="tiktok_pick_video">انتخاب ویدیو</string>
+    <string name="tiktok_optimize">بهینه‌سازی (بدون افت کیفیت)</string>
+    <string name="tiktok_optimizing">در حال بهینه‌سازی…</string>
+    <string name="tiktok_uploading">در حال آپلود…</string>
+    <string name="tiktok_upload_now">انتشار در TikTok</string>
+    <string name="tiktok_preview">پیش‌نمایش</string>
+    <string name="tiktok_caption">کپشن</string>
+    <string name="tiktok_privacy">چه کسی می‌تواند ببیند</string>
+    <string name="tiktok_allow_comments">مجاز کردن نظرها</string>
+    <string name="tiktok_allow_duet">مجاز کردن دوگان</string>
+    <string name="tiktok_allow_stitch">مجاز کردن استیچ</string>
+    <string name="tiktok_setup_note">یک حساب رایگان Zernio بسازید، TikTok را یک بار وصل کنید، سپس کلید API، شناسه پروفایل و شناسه حساب TikTok خود را اینجا بچسبانید.</string>
+    <string name="tiktok_need_setup">ابتدا کلید API زییرنیو، شناسه پروفایل و شناسه حساب TikTok خود را اضافه کنید.</string>
 </resources>

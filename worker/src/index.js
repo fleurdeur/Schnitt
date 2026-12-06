@@ -791,6 +791,21 @@ async function communityApi(request, env, url) {
     if (post.status === "pending" && post.author !== me?.id && !isStaff(env, user)) return err("not_found", 404);
     return json(await publicPost(env, post, me?.id || null));
   }
+  if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "PUT") {
+    // Staff-only post editing (authors keep delete, staff fix the text).
+    if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 403);
+    const post = await kvGet(env, `post:${parts[1]}`);
+    if (!post) return err("not_found", 404);
+    const text = String(body.body || "").trim();
+    if (!text || text.length > 1000) return err("invalid_body");
+    post.body = text;
+    if (Array.isArray(body.tags)) {
+      post.tags = [...new Set(body.tags.map(t => String(t).trim().toLowerCase().replace(/^#/, "")).filter(t => /^[a-z0-9_]{1,24}$/.test(t)))].slice(0, 8);
+    }
+    await kvPut(env, `post:${parts[1]}`, post);
+    const me = await myProfile();
+    return json(await publicPost(env, post, me?.id || null));
+  }
   if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "DELETE") {
     const profile = await myProfile();
     const post = await kvGet(env, `post:${parts[1]}`);
@@ -874,13 +889,13 @@ async function communityApi(request, env, url) {
     const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^@/, "");
     const me = await myProfile();
     if (!q) return json({ items: [] });
-    const listed = await env.COMMUNITY_KV.list({ prefix: "uname:", limit: 1000 });
+    const ids = (await kvGet(env, "profiles:index", [])) || [];
     const items = [];
-    for (const k of listed.keys) {
-      const username = k.name.slice(6);
-      if (!username.includes(q)) continue;
-      const profile = await getProfile(env, await env.COMMUNITY_KV.get(k.name));
-      if (profile) items.push(await publicProfile(env, profile, me?.id || null));
+    for (const pid of ids.slice(0, 1000)) {
+      const profile = await getProfile(env, pid);
+      if (!profile) continue;
+      if (!profile.username.includes(q) && !String(profile.name || "").toLowerCase().includes(q)) continue;
+      items.push(await publicProfile(env, profile, me?.id || null));
       if (items.length >= 30) break;
     }
     return json({ items });

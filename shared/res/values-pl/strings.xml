@@ -3579,4 +3579,24 @@
     <string name="social_pin">Przypnij post</string>
     <string name="social_unpin">Odepnij post</string>
     <string name="social_pinned">Przypięty</string>
+    <string name="tools_tiktok_upload">Prześlij na TikTok</string>
+    <string name="tools_tiktok_upload_about">Optymalizuj wideo bez utraty jakości, podgląd w stylu TikTok, a następnie publikuj przez Zernio.</string>
+    <string name="tiktok_api_key">Klucz API Zernio</string>
+    <string name="tiktok_profile_id">ID profilu Zernio</string>
+    <string name="tiktok_account_id">ID konta TikTok</string>
+    <string name="tiktok_connect">Połącz TikTok</string>
+    <string name="tiktok_check">Sprawdź połączenie</string>
+    <string name="tiktok_pick_video">Wybierz wideo</string>
+    <string name="tiktok_optimize">Optymalizuj (bez utraty jakości)</string>
+    <string name="tiktok_optimizing">Optymalizowanie…</string>
+    <string name="tiktok_uploading">Przesyłanie…</string>
+    <string name="tiktok_upload_now">Opublikuj na TikTok</string>
+    <string name="tiktok_preview">Podgląd</string>
+    <string name="tiktok_caption">Podpis</string>
+    <string name="tiktok_privacy">Kto może oglądać</string>
+    <string name="tiktok_allow_comments">Zezwól na komentarze</string>
+    <string name="tiktok_allow_duet">Zezwól na duety</string>
+    <string name="tiktok_allow_stitch">Zezwól na łączenie</string>
+    <string name="tiktok_setup_note">Załóż darmowe konto Zernio, połącz TikTok raz, a następnie wklej tutaj klucz API, ID profilu i ID konta TikTok.</string>
+    <string name="tiktok_need_setup">Najpierw dodaj klucz API Zernio, ID profilu i ID konta TikTok.</string>
 </resources>

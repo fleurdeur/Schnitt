@@ -3450,4 +3450,24 @@
     <string name="social_pin">Sematkan siaran</string>
     <string name="social_unpin">Nyahsemat siaran</string>
     <string name="social_pinned">Disematkan</string>
+    <string name="tools_tiktok_upload">Muat naik TikTok</string>
+    <string name="tools_tiktok_upload_about">Optimumkan video tanpa kehilangan kualiti, pratonton gaya TikTok, kemudian siarkan melalui Zernio.</string>
+    <string name="tiktok_api_key">Kunci API Zernio</string>
+    <string name="tiktok_profile_id">ID profil Zernio</string>
+    <string name="tiktok_account_id">ID akaun TikTok</string>
+    <string name="tiktok_connect">Sambungkan TikTok</string>
+    <string name="tiktok_check">Semak sambungan</string>
+    <string name="tiktok_pick_video">Pilih video</string>
+    <string name="tiktok_optimize">Optimumkan (tiada kehilangan kualiti)</string>
+    <string name="tiktok_optimizing">Mengoptimumkan…</string>
+    <string name="tiktok_uploading">Memuat naik…</string>
+    <string name="tiktok_upload_now">Siarkan ke TikTok</string>
+    <string name="tiktok_preview">Pratonton</string>
+    <string name="tiktok_caption">Kapsyen</string>
+    <string name="tiktok_privacy">Siapa boleh menonton</string>
+    <string name="tiktok_allow_comments">Benarkan komen</string>
+    <string name="tiktok_allow_duet">Benarkan duet</string>
+    <string name="tiktok_allow_stitch">Benarkan stitch</string>
+    <string name="tiktok_setup_note">Cipta akaun Zernio percuma, sambungkan TikTok sekali, kemudian tampal kunci API, ID profil dan ID akaun TikTok anda di sini.</string>
+    <string name="tiktok_need_setup">Tambahkan kunci API Zernio, ID profil dan ID akaun TikTok dahulu.</string>
 </resources>
