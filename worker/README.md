@@ -6,9 +6,11 @@ One free Cloudflare Worker powers both halves of Schnitt's community:
 - the social community (`/api/auth/*`, `/api/community/*`, `/aviso`)
 
 Data lives in the single `COMMUNITY_KV` namespace (`schnitt-community`).
-Media larger than the KV blob limit (~20 MiB) needs the optional R2
-binding below; with KV only, photos (8 MB) and small videos work today and
-bigger video uploads return `file_too_large`.
+Blobs over the single-value KV limit (~20 MiB) are stored as streamed
+4 MiB chunks and reassembled on download, so videos up to the per-kind
+caps (90 MB) work on the free tier with no subscription. Chunked uploads
+use more KV writes (free tier: 1000 writes/day shared with all other
+community writes) — binding R2 below avoids that when available.
 
 ## Deploy (free)
 

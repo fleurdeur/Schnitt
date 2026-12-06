@@ -215,15 +215,46 @@ async function kvGet(env, key, fallback = null) {
   try { return JSON.parse(raw); } catch { return fallback; }
 }
 async function kvPut(env, key, value) { await env.COMMUNITY_KV.put(key, JSON.stringify(value)); }
+const CHUNK_BYTES = 4 * 1024 * 1024;
+// Blobs over the single-value KV limit are split into CHUNK_BYTES pieces
+// (streamed in/out) so big videos work on the free tier without R2.
 async function blobPut(env, id, buffer) {
-  if (env.MEDIA_R2) await env.MEDIA_R2.put(id, buffer);
-  else await env.COMMUNITY_KV.put(`blob:${id}`, buffer);
+  if (env.MEDIA_R2) { await env.MEDIA_R2.put(id, buffer); return; }
+  const bytes = buffer.byteLength;
+  if (bytes <= KV_BLOB_MAX) { await env.COMMUNITY_KV.put(`blob:${id}`, buffer); return; }
+  const chunks = Math.ceil(bytes / CHUNK_BYTES);
+  for (let i = 0; i < chunks; i++) {
+    await env.COMMUNITY_KV.put(`chunk:${id}:${i}`, buffer.slice(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES));
+  }
+  await kvPut(env, `blobmeta:${id}`, { chunks, bytes });
 }
 async function blobGet(env, id) {
-  if (env.MEDIA_R2) { const o = await env.MEDIA_R2.get(id); return o ? await o.arrayBuffer() : null; }
+  if (env.MEDIA_R2) { const o = await env.MEDIA_R2.get(id); return o ? o.body : null; }
+  const meta = await kvGet(env, `blobmeta:${id}`);
+  if (meta && meta.chunks) {
+    const total = meta.chunks;
+    return new ReadableStream({
+      async start(controller) {
+        for (let i = 0; i < total; i++) {
+          const part = await env.COMMUNITY_KV.get(`chunk:${id}:${i}`, "arrayBuffer");
+          if (part) controller.enqueue(new Uint8Array(part));
+        }
+        controller.close();
+      },
+    });
+  }
   return env.COMMUNITY_KV.get(`blob:${id}`, "arrayBuffer");
 }
-function blobMax(env) { return env.MEDIA_R2 ? 95 * 1024 * 1024 : KV_BLOB_MAX; }
+async function blobDelete(env, id) {
+  if (env.MEDIA_R2) { await env.MEDIA_R2.delete(id).catch(() => {}); return; }
+  const meta = await kvGet(env, `blobmeta:${id}`);
+  if (meta && meta.chunks) {
+    for (let i = 0; i < meta.chunks; i++) await env.COMMUNITY_KV.delete(`chunk:${id}:${i}`);
+    await env.COMMUNITY_KV.delete(`blobmeta:${id}`);
+  }
+  await env.COMMUNITY_KV.delete(`blob:${id}`);
+}
+function blobMax(env) { return 95 * 1024 * 1024; }
 function staffEmails(env) {
   return String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean);
 }
@@ -403,8 +434,8 @@ async function authApi(request, env, url) {
       if (post && post.author === profile?.id) {
         await env.COMMUNITY_KV.delete(`post:${id}`);
         await env.COMMUNITY_KV.delete(`comments:${id}`);
-        if (post.asset) { await env.COMMUNITY_KV.delete(`asset:${post.asset}`); await env.COMMUNITY_KV.delete(`blob:${post.asset}`); }
-        if (post.media) { await env.COMMUNITY_KV.delete(`asset:${post.media}`); await env.COMMUNITY_KV.delete(`blob:${post.media}`); }
+        if (post.asset) { await env.COMMUNITY_KV.delete(`asset:${post.asset}`); await blobDelete(env, post.asset); }
+        if (post.media) { await env.COMMUNITY_KV.delete(`asset:${post.media}`); await blobDelete(env, post.media); }
       } else if (post) kept.push(id);
     }
     await kvPut(env, "posts:index", kept);
@@ -456,7 +487,51 @@ async function uploadBlob(request, env, url, kind, maxBytes) {
   const name = clean(decodeURIComponent(url.searchParams.get("name") || "file"), 120) || "file";
   const length = Number(request.headers.get("Content-Length") || 0);
   if (length <= 0 || length > maxBytes) return { error: err("file_too_large") };
-  if (length > blobMax(env) && !env.MEDIA_R2) return { error: err("file_too_large") };
+  // Large uploads stream straight into KV chunks (no whole-file buffering).
+  if (!env.MEDIA_R2 && length > KV_BLOB_MAX && request.body) {
+    const id = crypto.randomUUID();
+    const reader = request.body.getReader();
+    let total = 0, index = 0;
+    let parts = [], partsBytes = 0;
+    const flush = async (force) => {
+      while (partsBytes >= CHUNK_BYTES || (force && partsBytes > 0)) {
+        const take = Math.min(CHUNK_BYTES, partsBytes);
+        const out = new Uint8Array(take);
+        let filled = 0;
+        while (filled < take) {
+          const head = parts[0];
+          const need = take - filled;
+          if (head.byteLength <= need) {
+            out.set(head, filled);
+            filled += head.byteLength;
+            parts.shift();
+          } else {
+            out.set(head.subarray(0, need), filled);
+            parts[0] = head.subarray(need);
+            filled = take;
+          }
+        }
+        partsBytes -= take;
+        await env.COMMUNITY_KV.put(`chunk:${id}:${index}`, out);
+        index++;
+      }
+    };
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { reader.cancel().catch(() => {}); return { error: err("file_too_large") }; }
+      parts.push(value);
+      partsBytes += value.byteLength;
+      if (partsBytes >= CHUNK_BYTES) await flush(false);
+    }
+    await flush(true);
+    if (total !== length) return { error: err("invalid_file") };
+    await kvPut(env, `blobmeta:${id}`, { chunks: index, bytes: total });
+    const asset = { id, kind, name, bytes: total, mime: request.headers.get("Content-Type") || "application/octet-stream", owner: user.id, createdAt: Date.now() };
+    await kvPut(env, `asset:${id}`, asset);
+    return { asset: publicAsset(asset) };
+  }
   const buffer = await request.arrayBuffer();
   if (buffer.byteLength !== length) return { error: err("invalid_file") };
   const id = crypto.randomUUID();
@@ -521,8 +596,7 @@ async function communityApi(request, env, url) {
     const asset = await kvGet(env, `asset:${parts[1]}`);
     if (!asset || asset.owner !== user.id) return err("not_found", 404);
     await env.COMMUNITY_KV.delete(`asset:${parts[1]}`);
-    await env.COMMUNITY_KV.delete(`blob:${parts[1]}`);
-    if (env.MEDIA_R2) await env.MEDIA_R2.delete(parts[1]);
+    await blobDelete(env, parts[1]);
     return json({ ok: true });
   }
   if (parts[0] === "assets" && !parts[1] && method === "POST") {
