@@ -6,7 +6,9 @@ import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.finiteFloat
+import app.absentmotion.model.keyframes
 import app.absentmotion.model.formatFloats
+import app.absentmotion.model.valueAt
 import app.absentmotion.model.withKeyframes
 import kotlin.math.abs
 import kotlin.math.acos
@@ -20,6 +22,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -89,6 +92,16 @@ internal object Expressions {
                     val freq = at(0).takeIf { abs(it) > 1e-6f } ?: 1f
                     val s = v.time * freq * 6.2831855f
                     (sin(s) * 0.65f + sin(s * 2.31f + 1.7f) * 0.35f) * at(1)
+                }
+                "pingpong" -> {
+                    val lo = at(1); val hi = at(2)
+                    val range = max(1e-9f, hi - lo)
+                    val phase = ((at(0) - lo) / range) % 2f
+                    lo + range * (if (phase < 0f) -phase else if (phase <= 1f) phase else 2f - phase)
+                }
+                "loop" -> {
+                    val period = at(1).takeIf { abs(it) > 1e-9f } ?: 1f
+                    at(0) - floor(at(0) / period) * period
                 }
                 "if" -> if (at(0) != 0f) at(1) else at(2)
                 else -> 0f
@@ -220,28 +233,78 @@ internal object Expressions {
         runCatching { Parser(text).parse().eval(Vars(time, t, frame, fps, width, height, index, value)) }.getOrDefault(0f)
 }
 
+/** Stored (raw) values for a transform property, used when the element does not exist yet. */
+private fun Layer.storedValues(ref: PropRef): FloatArray? = when (ref) {
+    PropRef.Location -> location
+    PropRef.Pivot -> pivot
+    PropRef.Scale -> scale
+    PropRef.Tilt -> tilt
+    PropRef.Rotation -> floatArrayOf(-rotation)
+    PropRef.Skew -> floatArrayOf(Math.toRadians(skew[0].toDouble()).toFloat(), Math.toRadians(skew[1].toDouble()).toFloat())
+    PropRef.Opacity -> floatArrayOf(opacity)
+    else -> null
+}
+
 /** Replaces a property with baked expression keyframes and stores the source text. */
 internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = ""): Scene {
     val layer = layer(layerId) ?: return this
     val source = Expressions.parts(text)
-    val element = layer.element(ref) ?: return this
-    val existing = (element["value"] ?: "0").split(',').mapNotNull { it.trim().finiteFloat() }
+    val fallback = layer.storedValues(ref)
+    val element = layer.element(ref) ?: fallback?.let { XmlNode(ref.name, mapOf("value" to formatFloats(it))) } ?: return this
+    // Expressions work in the units shown in the panels: rotation is stored
+    // negated and skew is stored in radians, so convert at the boundary.
+    fun toUi(v: Float) = when (ref) {
+        PropRef.Rotation -> -v
+        PropRef.Skew -> Math.toDegrees(v.toDouble()).toFloat()
+        else -> v
+    }
+    fun toStored(v: Float) = when (ref) {
+        PropRef.Rotation -> -v
+        PropRef.Skew -> Math.toRadians(v.toDouble()).toFloat()
+        else -> v
+    }
+    val existing = (element["value"] ?: element.valueAt(0f) ?: fallback?.joinToString(",") ?: "0").split(',').mapNotNull { it.trim().finiteFloat() }.map { toUi(it) }.ifEmpty { listOf(0f) }
     val count = max(source.size, existing.size).coerceAtLeast(1)
     val start = layer.startTime
     val end = layer.endTime
     val span = (end - start).coerceAtLeast(1)
-    val keys = ArrayList<Keyframe>()
-    for (frame in start..end) {
-        val t = (frame - start).toFloat() / span
+    // Bake one keyframe per timeline frame (not per millisecond), capped so very
+    // long layers stay light: at most ~12k keys, always including both ends.
+    val frameMs = maxOf(1, (1000f / fps.coerceIn(1, 240)).roundToInt())
+    val step = maxOf(frameMs, span / 12000)
+    val offsets = ArrayList<Int>()
+    var offset = 0
+    while (offset < span) {
+        offsets += offset
+        offset += step
+    }
+    if (offsets.lastOrNull() != span) offsets += span
+    val keys = offsets.map { off ->
+        val t = off.toFloat() / span
+        val frameNumber = ((start + off) * fps.coerceIn(1, 240) / 1000f).roundToInt()
         val values = FloatArray(count) { i ->
             val raw = source.getOrElse(i) { source.last() }
-            Expressions.evaluate(raw, (frame - start) / 1000f, t, frame, fps, width, height, i, existing.getOrElse(i) { 0f })
+            toStored(Expressions.evaluate(raw, off / 1000f, t, frameNumber, fps, width, height, i, existing.getOrElse(i) { 0f }))
         }
-        keys += Keyframe(t, formatFloats(values), gen = "expression")
+        Keyframe(t, formatFloats(values), gen = "expression")
     }
     val expression = XmlNode("expression", linkedMapOf("value" to text).also { if (label.isNotBlank()) it["label"] = label })
     val next = element.copy(children = element.children.filterNot { it.name == "expression" } + expression).withKeyframes(keys)
     return update(layerId) { it.withElement(ref, next) }
+}
+
+/** Removes an expression and its generated keyframes, keeping the current value static. */
+internal fun Scene.clearExpression(layerId: Long, ref: PropRef): Scene {
+    val layer = layer(layerId) ?: return this
+    val element = layer.element(ref) ?: return this
+    if (element.children.none { it.name == "expression" }) return this
+    val keys = element.keyframes.filter { it.gen != "expression" }
+    val still = element.copy(children = element.children.filterNot { it.name == "expression" })
+    val cleaned = if (keys.isEmpty()) {
+        val first = element.keyframes.firstOrNull { it.gen == "expression" }?.v ?: element["value"] ?: "0"
+        still.copy(attrs = still.attrs + ("value" to first), children = still.children.filterNot { it.name == "kf" })
+    } else still.withKeyframes(keys)
+    return update(layerId) { it.withElement(ref, cleaned) }
 }
 
 internal fun Layer.expressionText(ref: PropRef): String? =

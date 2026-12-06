@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +69,7 @@ import app.absentmotion.editor.setPivot
 import app.absentmotion.editor.PIVOT_LIMIT
 import app.absentmotion.editor.map
 import app.absentmotion.model.Pt
+import app.absentmotion.model.PropRef
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.ui.editor.PanelIcons
@@ -96,6 +98,39 @@ internal fun MoveTransformPanel(state: EditorState, layer: Layer, tab: Int, turn
             3 -> TiltTab(state, layer, turn)
             4 -> SkewTab(state, layer)
             else -> PivotTab(state, layer, onFlip)
+        }
+        // Expression entry point for the property shown in this tab.
+        val fxRef = when (tab) {
+            0 -> PropRef.Location
+            1 -> if (turn == null) PropRef.Rotation else null
+            2 -> if (layer.kind == "camera") null else PropRef.Scale
+            3 -> PropRef.Tilt
+            4 -> PropRef.Skew
+            else -> PropRef.Pivot
+        }
+        if (fxRef != null) {
+            val fxValues = when (fxRef) {
+                PropRef.Location -> layer.location
+                PropRef.Rotation -> floatArrayOf(layer.rotation)
+                PropRef.Scale -> layer.scale
+                PropRef.Tilt -> layer.tilt
+                PropRef.Skew -> layer.skew
+                else -> layer.pivot
+            }
+            val fxLabel = stringResource(when (fxRef) {
+                PropRef.Location -> R.string.a11y_tab_move
+                PropRef.Rotation -> R.string.a11y_tab_rotate
+                PropRef.Scale -> R.string.panel_size
+                PropRef.Tilt -> R.string.a11y_tab_tilt
+                PropRef.Skew -> R.string.a11y_tab_skew
+                else -> R.string.a11y_tab_pivot
+            })
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 10.dp).size(34.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Am.Well)
+                    .clickable { state.openExpression(fxRef, fxLabel, fxValues) },
+                Alignment.Center,
+            ) { Text("fx", color = Am.Accent, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         }
     }
 }

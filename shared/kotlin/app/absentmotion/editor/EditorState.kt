@@ -305,8 +305,20 @@ class EditorState(
     fun applyExpression() {
         val ref = expressionRef ?: return
         val id = selectedId ?: return
-        val text = expressionText.trim().ifEmpty { "0" }
-        edit("expression") { it.bakeExpression(id, ref, text, expressionLabel) }
+        val text = expressionText.trim()
+        if (text.isEmpty()) {
+            edit("expression") { it.clearExpression(id, ref) }
+        } else {
+            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel) }
+        }
+        endGesture()
+        expressionOpen = false
+    }
+
+    fun removeExpression() {
+        val ref = expressionRef ?: return
+        val id = selectedId ?: return
+        edit("expression") { it.clearExpression(id, ref) }
         endGesture()
         expressionOpen = false
     }

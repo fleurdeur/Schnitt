@@ -84,12 +84,19 @@ private fun DrawScope.drawThumb(easing: Easing, tint: Color, bounce: FloatArray?
     when (easing.type) {
         "cubicBezier" -> if (easing.p.size >= 4) {
             val p = easing.p
+            // Overshoot curves leave the 0..1 box: rescale vertically so the
+            // handles and the curve peak stay inside the tile.
+            val lo = minOf(0f, p[1], p[3]); val hi = maxOf(1f, p[1], p[3])
+            val span = (hi - lo).takeIf { it > 1f } ?: 1f
+            fun sy(v: Float) = if (span > 1f) 4f + 60f * (1f - (v.coerceIn(lo, hi) - lo) / span) else ty(v)
             drawPath(
-                Path().apply { moveTo(tx(0f), ty(0f)); cubicTo(tx(p[0]), ty(p[1]), tx(p[2]), ty(p[3]), tx(1f), ty(1f)) },
+                Path().apply { moveTo(tx(0f), sy(0f)); cubicTo(tx(p[0]), sy(p[1]), tx(p[2]), sy(p[3]), tx(1f), sy(1f)) },
                 line, style = curve,
             )
-            segment(0f, p[0], 0f, p[1]); dot(p[0], p[1])
-            segment(1f, p[2], 1f, p[3]); dot(p[2], p[3])
+            drawLine(line, Offset(tx(0f), sy(0f)), Offset(tx(p[0]), sy(p[1])), 4.4f, cap = StrokeCap.Round)
+            drawCircle(tint, 5.5f, Offset(tx(p[0]), sy(p[1])))
+            drawLine(line, Offset(tx(1f), sy(1f)), Offset(tx(p[2]), sy(p[3])), 4.4f, cap = StrokeCap.Round)
+            drawCircle(tint, 5.5f, Offset(tx(p[2]), sy(p[3])))
         }
         "bounce" -> if (bounce != null) {
             polyline({ bounce[(it * (bounce.size - 1)).roundToInt()] }, bounce.size)

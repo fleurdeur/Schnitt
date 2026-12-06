@@ -180,6 +180,9 @@ object EasingCatalog {
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0.42f, 0f, 1f, 1f))),
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0f, 0f, 0.58f, 1f))),
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0.42f, 0f, 0.58f, 1f))),
+            EasingPreset(R.string.easing_ease_out_back, Easing("cubicBezier", listOf(0.34f, 1.56f, 0.64f, 1f))),
+            EasingPreset(R.string.easing_ease_in_back, Easing("cubicBezier", listOf(0.36f, 0f, 0.66f, -0.56f))),
+            EasingPreset(R.string.easing_ease_in_out_back, Easing("cubicBezier", listOf(0.68f, -0.55f, 0.265f, 1.55f))),
         ),
         listOf(
             EasingPreset(R.string.keyframe_easing_bounce, Easing("bounce", listOf(0.3f, 0.8f))),

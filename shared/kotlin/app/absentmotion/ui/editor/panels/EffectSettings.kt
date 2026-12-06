@@ -327,6 +327,11 @@ internal fun EffectNumbers(state: EditorState, param: EffectParam, raw: String, 
                 ValueBox(formatFixed(values[0] * factor, decimals) + unit, false, false,
                     Modifier.align(Alignment.CenterEnd).padding(end = 2.dp).width(56.dp).height(45.dp), 8f, enabled, { type(0) }) { type(0) }
             }
+            if (enabled && state.effectIndex >= 0) Box(
+                Modifier.padding(start = 4.dp).size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Am.Well)
+                    .clickable { select(); state.openExpression(PropRef.effect(state.effectIndex, param.id), param.label, values.toFloatArray()) },
+                Alignment.Center,
+            ) { Text("fx", color = Am.Accent, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             return@Row
         }
         key(param.id, component) {
@@ -341,6 +346,11 @@ internal fun EffectNumbers(state: EditorState, param: EffectParam, raw: String, 
                 }
             }
         }
+        if (enabled && state.effectIndex >= 0) Box(
+            Modifier.padding(start = 4.dp).size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Am.Well)
+                .clickable { select(); state.openExpression(PropRef.effect(state.effectIndex, param.id), param.label, values.toFloatArray()) },
+            Alignment.Center,
+        ) { Text("fx", color = Am.Accent, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
     }
 }
 

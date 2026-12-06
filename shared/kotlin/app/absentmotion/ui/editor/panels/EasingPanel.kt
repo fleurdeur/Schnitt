@@ -140,7 +140,13 @@ private fun LeftColumn(state: EditorState, easing: Easing, basic: Boolean, overs
     var menu by remember { mutableStateOf(false) }
     Column(modifier) {
         Cell(modifier = Modifier.tutorialTarget("back".takeIf { deskLayout }), onClick = { state.easingOpen = false }) { PanelIcon(PanelIcons.Back, Am.OnDark, size = 26.dp, description = stringResource(R.string.topbar_back)); HoldName(stringResource(R.string.topbar_back)) }
-        Cell(enabled = false) {}
+        if (basic && state.panel != EditorPanel.Speed) {
+            Cell(onClick = toggleOvershoot) {
+                val label = stringResource(if (overshoot) R.string.easing_disable_overshoot else R.string.easing_enable_overshoot)
+                Text(stringResource(R.string.easing_ease_out_back), color = if (overshoot) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+                HoldName(label)
+            }
+        } else Cell(enabled = false) {}
         val reversed = easing.reversed()
         Cell(enabled = reversed != null, onClick = { reversed?.let { state.setEasing(it) } }) {
             val reverse = stringResource(R.string.a11y_reverse_curve)
@@ -215,7 +221,11 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, modifi
                             val delta = (change.position - down.position) * damping
                             val u = (position.x + delta.x / (491f * now.k)).coerceIn(0f, 1f)
                             val v = (position.y - delta.y / (now.s * now.k)).let {
-                                if (handleOvershoot) it.coerceIn(now.vMin, now.vMax) else it.coerceIn(0f, 1f)
+                                // Bezier handles may overshoot the 0..1 range (the graph shows
+                                // -0.25..1.25 normally, -2..3 with Overshoot on); every easing
+                                // type re-coerces its own parameters inside moved(), so widening
+                                // the drag range here is safe for all of them.
+                                if (handleOvershoot || liveEasing.type == "cubicBezier" || liveEasing.type == "linear") it.coerceIn(now.vMin, now.vMax) else it.coerceIn(0f, 1f)
                             }
                             state.setEasing(live[grabbed].moved(u, v), HANDLE_KEY)
                         }
@@ -319,7 +329,7 @@ private fun Presets(state: EditorState, easing: Easing, family: Int, modifier: M
     }
 }
 
-private val CurveNames = listOf(R.string.easing_linear, R.string.easing_ease_in, R.string.easing_ease_out, R.string.easing_ease_in_out)
+private val CurveNames = listOf(R.string.easing_linear, R.string.easing_ease_in, R.string.easing_ease_out, R.string.easing_ease_in_out, R.string.easing_ease_out_back, R.string.easing_ease_in_back, R.string.easing_ease_in_out_back)
 private val FamilyNames = listOf(R.string.easing_family_curves, R.string.easing_family_bounce, R.string.easing_family_steps)
 
 @Composable

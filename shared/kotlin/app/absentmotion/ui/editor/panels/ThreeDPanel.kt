@@ -131,7 +131,6 @@ internal fun ThreeDPanel(state: EditorState, layer: Layer, modifier: Modifier = 
             Modifier.padding(top = 6.dp), color = Am.Caption, fontSize = 11.sp, maxLines = 2,
         )
     }
-    ExpressionDialog(state)
 }
 
 private fun Layer.vector(ref: PropRef): FloatArray = when (ref) {

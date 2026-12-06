@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.Expressions
+import app.absentmotion.editor.expressionText
 import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.theme.Am
 import kotlin.math.max
@@ -55,14 +56,25 @@ internal fun ExpressionDialog(state: EditorState) {
     val ref = state.expressionRef
     var value by remember { mutableStateOf(TextFieldValue(state.expressionText)) }
     val existing = remember(ref, layer?.id) {
-        ref?.let { layer?.element(it)?.get("value") }?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }.orEmpty()
+        val raw = ref?.let { layer?.element(it)?.get("value") }?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }.orEmpty()
+        // Match baking: rotation is stored negated, skew in radians.
+        raw.map { v -> when (ref) {
+            app.absentmotion.model.PropRef.Rotation -> -v
+            app.absentmotion.model.PropRef.Skew -> Math.toDegrees(v.toDouble()).toFloat()
+            else -> v
+        } }
     }
+    val stored = ref?.let { layer?.expressionText(it) }
     val samples = remember(value.text, ref, layer?.id, state.scene.fps) {
         val parts = Expressions.parts(value.text)
+        val startMs = layer?.startTime ?: 0
+        val spanMs = ((layer?.endTime ?: 1) - startMs).coerceAtLeast(1)
         (0..48).map { i ->
             val t = i / 48f
-            val frame = ((layer?.startTime ?: 0) + ((layer?.endTime ?: 1) - (layer?.startTime ?: 0)) * t).toInt()
-            Expressions.evaluate(parts[0], t * 1000f, t, frame, state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f)
+            // Preview uses the same time (seconds from the layer start) and frame
+            // numbers as baking, so the live curve matches the baked result.
+            val frame = ((startMs + spanMs * t) * state.scene.fps / 1000f).toInt()
+            Expressions.evaluate(parts[0], spanMs * t / 1000f, t, frame, state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f)
         }
     }
     Dialog({ state.expressionOpen = false }, DialogProperties(usePlatformDefaultWidth = true)) {
@@ -117,7 +129,7 @@ internal fun ExpressionDialog(state: EditorState) {
                     Modifier.padding(horizontal = 14.dp, vertical = 3.dp), color = Am.OnDarkDim, fontSize = 10.sp,
                 )
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    for (chip in listOf("t", "time", "frame", "value", "sin()", "cos()", "wiggle(2, 20)", "noise(t, 1)", "clamp(x, 0, 1)", "lerp(0, 1, t)", "smoothstep(0, 1, t)", "random(t)", "if(t > .5, 1, 0)")) {
+                    for (chip in listOf("t", "time", "frame", "value", "sin()", "cos()", "wiggle(2, 20)", "noise(t, 1)", "clamp(x, 0, 1)", "lerp(0, 1, t)", "smoothstep(0, 1, t)", "pingpong(t, 0, 1)", "random(t)", "if(t > .5, 1, 0)")) {
                         Box(
                             Modifier.clip(RoundedCornerShape(6.dp)).background(Am.Button).clickable {
                                 val insert = chip.removeSuffix("()")
@@ -131,10 +143,11 @@ internal fun ExpressionDialog(state: EditorState) {
                     }
                 }
                 Text(
-                    "The expression runs as soon as you add it. Its generated values stay hidden from the timeline so they never mix with your own keyframes.",
+                    "The expression runs as soon as you add it. Its generated values stay hidden from the timeline so they never mix with your own keyframes. Clearing the text and adding removes the expression.",
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp,
                 )
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (stored != null) Text("REMOVE", Modifier.clickable { state.removeExpression() }.padding(horizontal = 12.dp, vertical = 9.dp), color = Am.OnDarkDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     Text("CANCEL", Modifier.clip(RoundedCornerShape(7.dp)).clickable { state.expressionOpen = false }.padding(horizontal = 12.dp, vertical = 9.dp), color = Am.OnDarkDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Box(Modifier.clip(RoundedCornerShape(7.dp)).background(Am.Accent).clickable { state.applyExpression() }.padding(horizontal = 13.dp, vertical = 9.dp)) {

@@ -580,6 +580,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         EditorPanel.ThreeD -> app.absentmotion.ui.editor.panels.ThreeDPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }
+        app.absentmotion.ui.editor.panels.ExpressionDialog(state)
         Box(Modifier.width(2.px).fillMaxHeight().background(PanelDark))
         if (move) Box(Modifier.align(Alignment.CenterEnd).width(2.px).fillMaxHeight().background(PanelDark))
     }

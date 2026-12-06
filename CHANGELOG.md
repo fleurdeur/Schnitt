@@ -2,6 +2,11 @@
 
 ## [5.26.1] - 2026-12-06
 
+### Easing and expressions
+
+- Add Overshoot, Back In and Back In-Out easing presets, a visible Overshoot toggle in the easing panel, and bezier handle dragging beyond 0..1.
+- Expressions are now reachable from the transform tabs, Opacity and numeric effect parameters (fx buttons), with per-frame baking, correct time/frame preview, and removal support.
+
 ### Media
 
 - Preview copies for large videos now progress (throttled) during playback instead of pausing until playback stops, so 2K/4K previews switch to the light copy sooner. Imports and exports always use the original files at full quality.

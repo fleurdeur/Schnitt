@@ -3297,6 +3297,9 @@
 <string name="easing_ease_in">Ease In</string>
 <string name="easing_ease_out">Ease Out</string>
 <string name="easing_ease_in_out">Ease In-Out</string>
+<string name="easing_ease_out_back">Overshoot</string>
+<string name="easing_ease_in_back">Back In</string>
+<string name="easing_ease_in_out_back">Back In-Out</string>
 <string name="easing_family_curves">Ease Curves</string>
 <string name="easing_family_bounce">Bounce, Elastic and More</string>
 <string name="easing_family_steps">Steps</string>

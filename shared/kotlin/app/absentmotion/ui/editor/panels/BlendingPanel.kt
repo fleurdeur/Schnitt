@@ -81,6 +81,11 @@ internal fun BlendingPanel(state: EditorState, layer: Layer, modifier: Modifier 
         PanelIcon(PanelIcons.Opacity, IconGrey, Modifier.offset(19.px, 43.px), size = 56.px)
         OpacitySlider(state, opacity, Modifier.offset(122.px, 14.px).size(560.px, 113.px))
         Box(
+            Modifier.offset(688.px, 52.px).size(40.px, 40.px).clip(PanelShape).background(ValueFill)
+                .clickable { state.openExpression(OpacityRef, "Opacity", floatArrayOf(opacity)) },
+            contentAlignment = Alignment.Center,
+        ) { Text("fx", color = Am.Accent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        Box(
             Modifier.offset(734.px, 14.px).size(158.px, 113.px).clip(PanelShape).background(ValueFill)
                 .typeOnDoubleTap { state.askNumber("", opacity * 100, "%", 0f, 100f) { v -> state.setNumber(OpacityRef, (v / 100f).coerceIn(0f, 1f)) } },
             contentAlignment = Alignment.Center,
