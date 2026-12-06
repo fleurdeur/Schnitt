@@ -1,6 +1,7 @@
 package app.absentmotion.ui.theme
 
 import androidx.compose.runtime.getValue
+import app.absentmotion.globalState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -515,11 +516,18 @@ data class Palette(
         )
 
         val BuiltIn: List<Pair<String, Palette>> = listOf("Schnitt" to Schnitt, "Dark" to Dark, "Daylight" to Daylight, "LightGreen" to LightGreen, "Christmas" to Christmas)
+
+        /** Upstream name for the default palette; kept as an alias so shared base code compiles unchanged. */
+        val AbsentMotion: Palette get() = Schnitt
+
+        val BuiltInDevices: Map<String, Map<String, Map<String, Color>>> = mapOf(
+            "LightGreen" to mapOf("tablet" to mapOf("Panel" to Color(0xFF202332), "PanelInset" to Color(0xFF262A3C))),
+        )
     }
 }
 
 object Am {
-    var palette: Palette by mutableStateOf(Palette.Schnitt)
+    var palette: Palette by globalState { mutableStateOf(Palette.AbsentMotion) }
 
     val editorIsLight: Boolean get() = palette.TopBar.luminance() > 0.5f
     val homeIsLight: Boolean get() = palette.HomeBg.luminance() > 0.5f

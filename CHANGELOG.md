@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.26.1] - 2026-12-06
+
+### Effects library
+
+- Declutter same-effect duplicates from overlapping packs: keep the best version (native core wins), merge dropped copies' presets/shortcuts into it, and keep genuinely different effects separate.
+
+### Fixes
+
+- Restore Paste Layer in the phone multi-select bar and the desktop multi-selection panel (Paste Style already worked on the whole selection).
+- Lens Blur and Motion Blur now follow preview quality in live preview (tap/sample counts scale with the divisor; exports unchanged).
+
+### From AbsentMotion 5.5.1 (phone files only)
+
+- Drag several layers at once.
+- Alight presets DeepGlow Enhanced, Transform Offset, Drop Shadow+, Smooth Bevel+ and 3D Extrude PointLight open as our own effects with their settings.
+- Faster preview, per-device theme sections, instant tool pages, crash reports naming a likely cause, and fixes for very big projects, Tiles on groups and Group & Mask.
+
 ## [5.26.0] - 2026-12-06
 
 ### Christmas Edition

@@ -50,6 +50,8 @@ import app.absentmotion.editor.distributeSelection
 import app.absentmotion.editor.groupLayersCentred
 import app.absentmotion.editor.moveClipEdges
 import app.absentmotion.editor.pasteStyleOnChosen
+import app.absentmotion.editor.pasteLayer
+import app.absentmotion.editor.canPaste
 import app.absentmotion.editor.StyleAll
 import app.absentmotion.editor.removeAudioOfChosen
 import app.absentmotion.editor.selectedCuts
@@ -141,6 +143,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
             state.effectTargets = layers.map { it.id }.toSet()
             state.effectBrowserOpen = true
         },
+        MultiTile(ChromeIcons.Paste, R.string.desk_menu_paste_layer, some && state.canPaste) { state.pasteLayer() },
         MultiTile(PanelIcons.Effects, R.string.effects_paste_all, some && copied, if (copied) null else noEffects) { pasteEffectsOnSelection(state, context) },
         MultiTile(PanelIcons.Animate, R.string.multi_animation, some) {
             state.playing = false

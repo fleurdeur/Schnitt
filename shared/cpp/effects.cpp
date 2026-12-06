@@ -1646,7 +1646,8 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
                     const int n = (int)(u.sizeInBytes() / 4);
                     std::vector<float> v(n);
                     const bool automatic = !(defaults && defaults->count(name));
-                    if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};
+                    if (automatic && name == "amDivisor") v = {(float)PreviewDivisor()};
+                    else if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};
                     else if (automatic && name == "time") v = {e.owner ? (float)((layer.steppedMs(timeMs) - e.ownerStart) / 1000.0) : seconds};
                     else if (automatic && name == "layer") v = {std::max(tiled.width(), 1.0f), std::max(tiled.height(), 1.0f)};
                     else if (automatic && name == "cropped") v = {!backdropTiles && layer.kind != "embedScene" && CroppedBefore(layer, t, at) ? 1.0f : 0.0f};

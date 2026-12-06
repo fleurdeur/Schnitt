@@ -271,6 +271,8 @@ bool DrawingEffect(const std::string& id);
 const Anim* StrokeRecolor(const Layer& layer);
 bool ShutterBlurOf(const Layer& layer, double timeMs, ShutterBlur* blur);
 void SetFastShutterBlur(bool fast);
+void SetPreviewDivisor(int divisor);
+int PreviewDivisor();
 void SetShutterAnyTime(bool on);
 bool ShutterAnyTime();
 sk_sp<SkImageFilter> SmearFilter(SkVector moved);

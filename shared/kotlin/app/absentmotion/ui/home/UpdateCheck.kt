@@ -1,6 +1,7 @@
 package app.absentmotion.ui.home
 
 import app.absentmotion.platform.readAtMost
+import app.absentmotion.globalState
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,9 +74,9 @@ internal sealed interface UpdateAnswer {
 }
 
 internal object Updates {
-    var checking by mutableStateOf(false)
+    var checking by globalState { mutableStateOf(false) }
         private set
-    var answer by mutableStateOf<UpdateAnswer?>(null)
+    var answer by globalState { mutableStateOf<UpdateAnswer?>(null) }
     var installedOverride: String? = null
     var source: UpdateSource = GitHubSource
     private var checkedAtStart = false

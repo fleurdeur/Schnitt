@@ -42,6 +42,58 @@ internal object EffectCache {
     }
 }
 
+/**
+ * Declutters same-effect duplicates from overlapping packs: definitions that
+ * share a normalized name and whose parameters are covered by a better kept
+ * definition are dropped, merging their presets/shortcuts into the keeper.
+ * Definitions with genuinely different parameters stay separate.
+ */
+internal fun declutterDefinitions(definitions: List<EffectDefinition>): List<EffectDefinition> {
+    if (definitions.size < 2) return definitions
+    fun signature(d: EffectDefinition): Set<String> = d.params.mapTo(HashSet()) { it.id + ":" + it.kind }
+    val byScore = compareByDescending<EffectDefinition> { it.native }
+        .thenByDescending { it.sksl != null }
+        .thenByDescending { it.shortcuts.isNotEmpty() }
+        .thenByDescending { it.presets.isNotEmpty() }
+        .thenByDescending { it.params.size }
+        .thenByDescending { it.sksl?.length ?: 0 }
+    val groups = LinkedHashMap<String, MutableList<Int>>()
+    definitions.forEachIndexed { i, d -> groups.getOrPut(AmEffectImporter.effectName(d.name)) { mutableListOf() }.add(i) }
+    val kept = mutableListOf<Int>()
+    val dropped = mutableListOf<Int>()
+    for ((_, idxs) in groups) {
+        if (idxs.size == 1) {
+            kept += idxs[0]
+            continue
+        }
+        val keptSigs = mutableListOf<Set<String>>()
+        for (i in idxs.sortedWith(Comparator { a, b -> byScore.compare(definitions[b], definitions[a]) })) {
+            val sig = signature(definitions[i])
+            if (keptSigs.any { it.containsAll(sig) }) dropped += i else {
+                kept += i
+                keptSigs += sig
+            }
+        }
+    }
+    if (dropped.isEmpty()) return definitions
+    val result = definitions.toMutableList()
+    for (di in dropped) {
+        val d = definitions[di]
+        val hostIdx = kept.firstOrNull {
+            AmEffectImporter.effectName(definitions[it].name) == AmEffectImporter.effectName(d.name) &&
+                signature(definitions[it]).containsAll(signature(d))
+        } ?: continue
+        val host = result[hostIdx]
+        val presets = host.presets + d.presets.filter { p -> host.presets.none { it.name == p.name } }
+        val shortcuts = host.shortcuts + d.shortcuts.filter { s -> host.shortcuts.none { it.key == s.key } }
+        if (presets.size != host.presets.size || shortcuts.size != host.shortcuts.size) {
+            result[hostIdx] = host.copy(presets = presets, shortcuts = shortcuts)
+        }
+    }
+    val keptSet = kept.toSet()
+    return result.filterIndexed { i, _ -> i in keptSet }
+}
+
 /** Order-preserving parallel map for parsing bundled pack files on cold starts. */
 internal fun <T, R> parallelEffectMap(items: List<T>, transform: (T) -> R): List<R> {
     if (items.size < 16) return items.map(transform)
@@ -186,8 +238,9 @@ internal fun isShownInCategory(effect: EffectDefinition) = effect.category != nu
                 .let { if (it.message != null) it.copy(message = context.getString(R.string.effects_not_loaded)) else app.absentmotion.plugins.FfxPreset.append(context, app.absentmotion.plugins.PluginEffectImporter.append(context, AmEffectImporter.append(context, AexImporter.append(context, it)))) }
                 .let { catalog -> app.absentmotion.extensions.ExtensionRuntime.effects().takeIf { it.isNotEmpty() }?.let { catalog.copy(definitions = catalog.definitions + it) } ?: catalog }
                 // Bundled packs overlap (True pack carries core effect ids too):
-                // keep the first definition per id so ids stay unique everywhere.
-                .let { catalog -> catalog.copy(definitions = catalog.definitions.distinctBy { it.id }) }
+                // keep one definition per id, then merge same-effect duplicates
+                // (same name covered by a better definition) into the keeper.
+                .let { catalog -> catalog.copy(definitions = declutterDefinitions(catalog.definitions.distinctBy { it.id })) }
                 .withAdded(AddedEffectStore(context))
         }
 

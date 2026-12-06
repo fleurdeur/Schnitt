@@ -69,6 +69,9 @@ import app.absentmotion.editor.StylePart
 import app.absentmotion.editor.PastedStyle
 import app.absentmotion.editor.copiedLayerForStyle
 import app.absentmotion.editor.pasteStyleOnChosen
+import app.absentmotion.editor.pasteLayer
+import app.absentmotion.editor.canPaste
+import app.absentmotion.editor.pasteCount
 import app.absentmotion.editor.removeAudioOfChosen
 import app.absentmotion.editor.addCamera
 import app.absentmotion.editor.addLight
@@ -340,6 +343,11 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                         state.effectCategory = null
                         state.effectTargets = layers.map { it.id }.toSet()
                         state.effectBrowserOpen = true
+                    }
+                    val pasteN = maxOf(1, state.pasteCount)
+                    MenuRow(pluralStringResource(R.plurals.menu_paste_layers, pasteN, pasteN.toString()), enabled = state.canPaste, icon = ChromeIcons.Paste) {
+                        moreMenu = false
+                        state.pasteLayer()
                     }
                     MenuRow(stringResource(R.string.effects_paste_all), enabled = copied.isNotEmpty(), subText = note) {
                         moreMenu = false
