@@ -1,48 +1,48 @@
 {
-  "tag": "v5.25.0",
-  "name": "Schnitt 5.25.0",
-  "published": "2026-12-06T00:53:19Z",
-  "notes": "# What's new in 5.25.0\n\nA crash fix: adding and removing effects could kill the editor with a duplicate-key error.\n\n## Fixes\n\n- Duplicate effect ids from overlapping bundled packs (for example the same effect in the core pack and the True pack) made the effects grid crash with \"Key was already used\" when it measured both copies. The catalog now keeps one definition per id (the core/native one wins), and the effects grid keys are collision-proof even if a duplicate ever slips through.\n- Audited every other lazy list keyed by id in the editor and home screens; they are unique by construction.\n\n## Everything else\n\nAll 5.24.10 speed work remains: about-a-second project open and exit, staged catalog loading with disk cache, on-demand shader compilation, and updates from any previous version.\n",
+  "tag": "v5.26.0",
+  "name": "Schnitt 5.26.0",
+  "published": "2026-12-06T03:20:52Z",
+  "notes": "# What's new in 5.26.0 — Christmas Edition\n\nA special themed release: the whole app dressed for Christmas, in eye-comfort red and green.\n\n## Christmas theme\n\n- New built-in Christmas theme: deep pine-green surfaces, warm muted red accents, gold highlights and a cream home header. Pick it in Settings → Theme.\n- A garland with twinkling lights runs across the top of every screen, with baubles and stars hanging from it and gently swaying.\n- Snowfall drifts over the home screen. Turn it off any time in Settings (the Snowfall switch appears when the Christmas theme is on).\n- The app logo becomes a Christmas tree with a star and baubles, and the timeline playhead grows a gold star.\n- Everything moves procedurally from one shared clock, and it speeds up while you play or scrub your project — creating motion makes the decorations dance faster. With reduced motion on, they sit still.\n\n## Performance\n\n- Decorations are a single draw-only layer: no layout animation, no extra screens, precomputed snow. When another theme is selected, the layer is not composed at all, so there is zero cost in daily use.\n\n## Everything else\n\nAll 5.25.0 fixes remain, including the duplicate-key crash fix and about-a-second project open/exit.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 138253025,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/app-arm64-v8a.apk"
+      "size": 138261917,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 133691644,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/app-armeabi-v7a.apk"
+      "size": 133700540,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 121802213,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/app-compatible-arm64-v8a.apk"
+      "size": 121809341,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 117206612,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/app-compatible-armeabi-v7a.apk"
+      "size": 117213740,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 156606219,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/app-universal.apk"
+      "size": 156615115,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.25.0-compatible-32bit.apk",
-      "size": 117206612,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/Schnitt-5.25.0-compatible-32bit.apk"
+      "name": "Schnitt-5.26.0-compatible-32bit.apk",
+      "size": 117213740,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/Schnitt-5.26.0-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.25.0-compatible.apk",
-      "size": 121802213,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/Schnitt-5.25.0-compatible.apk"
+      "name": "Schnitt-5.26.0-compatible.apk",
+      "size": 121809341,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/Schnitt-5.26.0-compatible.apk"
     },
     {
-      "name": "Schnitt-5.25.0-foss.apk",
-      "size": 156606219,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.25.0/Schnitt-5.25.0-foss.apk"
+      "name": "Schnitt-5.26.0-foss.apk",
+      "size": 156615115,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.0/Schnitt-5.26.0-foss.apk"
     }
   ]
 }
