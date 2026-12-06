@@ -20,7 +20,7 @@
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**AI**](#ai) · [**Performance**](#performance) · [**Presets**](#presets) · [**Community**](#community) · [**Plugins**](#plugins) · [**Extensions**](#extensions) · [**Build**](#build) · [**Credits**](#credits)
+[**Download**](#download) · [**Features**](#features) · [**Screenshots**](#screenshots) · [**AI**](#ai) · [**Performance**](#performance) · [**Presets**](#presets) · [**Community**](#community) · [**Plugins**](#plugins) · [**Extensions**](#extensions) · [**Build**](#build) · [**Credits**](#credits)
 
 <br/>
 
@@ -90,6 +90,27 @@
     </td>
   </tr>
 </table>
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="screenshots"></a>Screenshots</h1>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" width="260" alt="Schnitt home screen with projects" /><br /><b>Home</b></td>
+    <td align="center"><img src="docs/screenshots/community.png" width="260" alt="Schnitt community feed" /><br /><b>Community</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Schnitt settings" /><br /><b>Settings</b></td>
+    <td align="center"><img src="docs/screenshots/home-wide.png" width="520" alt="Schnitt home on large screens" /><br /><b>Large screens</b></td>
+  </tr>
+</table>
+
+Screens rendered off-device from the real app UI — no device or emulator involved.
 
 </div>
 
@@ -179,7 +200,7 @@ Grab the latest signed APK from **[Releases](https://github.com/fleurdeur/Schnit
 
 <h1><a id="presets"></a>Presets</h1>
 
-A free preset library lives in **Home → Tools → Presets**. Pick a recipe, open it as a project, then edit every layer, keyframe and shader normally.
+A free preset library lives in **Home → Community → Presets**. Pick a recipe, open it as a project, then edit every layer, keyframe and shader normally.
 
 - **Colour** — Warm Clean, Cold Cinema, Film Fade, Amber Night
 - **Shake** — Micro Shake, Beat Shake, Camera Glitch, Handheld
@@ -197,11 +218,34 @@ The presets are built from Schnitt's own free effect shaders. They are not copie
 
 <h1><a id="community"></a>Community</h1>
 
-Community presets and XML live on the **[Schnitt Community page](https://fleurdeur.github.io/Schnitt/community/)**. Chat and support happen on **[Telegram](https://t.me/schnitts)**.
+Schnitt has a built-in community in **Home → Community**: share what you make, follow creators, and pick up projects and presets from people who use the app.
 
-- Upload a preset or XML directly.
-- Every file shows **Pending** or **Approved**.
-- The app reads only approved files and keeps them in one Community section with Presets and XML tabs.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+#### Social feed
+- **Posts** — photos, videos, project files and presets with a description and tags.
+- **Likes and comments** — heart any post, comment or reply; the original post stays pinned at the top of its comments.
+- **Profiles** — username, display name, bio, avatar and a verification badge, with follower and following lists.
+- **Follow people**, search creators, and switch between the For You, Following and Official tabs.
+- **Review before publish** — new posts are checked by moderators before they appear publicly, and authors get a notification when theirs goes live.
+- **Report and block** tools, plus an activity feed for replies and mentions.
+
+    </td>
+    <td width="50%" valign="top">
+
+#### Accounts and presets
+- **Free accounts** with email and password or Continue with Google — everything runs on free Cloudflare services.
+- **Announcements** from the Schnitt team appear at the top of Community.
+- **Presets tab** — approved community presets and XML live in **Community → Presets**; one tap opens them as editable projects.
+- **Admin Panel** — staff review posts and presets, handle reports and broadcast announcements from inside the app.
+
+    </td>
+  </tr>
+</table>
+
+Community files also live on the **[Schnitt Community page](https://fleurdeur.github.io/Schnitt/community/)**. Chat and support happen on **[Telegram](https://t.me/schnitts)**.
 
 </div>
 

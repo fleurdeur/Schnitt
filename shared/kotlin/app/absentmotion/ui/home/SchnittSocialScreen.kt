@@ -265,7 +265,7 @@ private suspend fun googleIdToken(activity: Activity): Pair<String?, String?> = 
 // ---------------------------------------------------------------- main screen
 
 @Composable
-private fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> EngineThread)? = null, onImportFile: (File) -> Unit) {
+internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> EngineThread)? = null, onImportFile: (File) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<SchnittMe?>(null) }
