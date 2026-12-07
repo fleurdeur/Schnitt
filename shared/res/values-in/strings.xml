@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">Izinkan stitch</string>
     <string name="tiktok_setup_note">Buat akun Zernio gratis, hubungkan TikTok sekali, lalu tempel kunci API, ID profil, dan ID akun TikTok Anda di sini.</string>
     <string name="tiktok_need_setup">Tambahkan kunci API Zernio, ID profil, dan ID akun TikTok terlebih dahulu.</string>
-    <string name="social_tab_library">Pustaka</string>
-    <string name="social_library_desc">Paket efek yang Anda impor di perangkat ini. Impor efek XML atau zip paket sekali — Schnitt mengubah shader-nya dan menyimpannya di sini untuk setiap proyek.</string>
-    <string name="social_library_import">Impor paket efek</string>
-    <string name="social_library_empty">Belum ada paket yang diimpor. Impor file efek XML atau zip paket untuk mengisi pustaka ini.</string>
-    <string name="social_library_count">%1$d diimpor</string>
-    <string name="social_library_imported">Paket efek diimpor</string>
-    <string name="social_library_invalid">File itu bukan paket efek yang dapat digunakan</string>
     <string name="tools_upscale_place">Upscale di</string>
     <string name="tools_upscale_local">Di ponsel ini</string>
     <string name="tools_upscale_cloud">Server cloud</string>

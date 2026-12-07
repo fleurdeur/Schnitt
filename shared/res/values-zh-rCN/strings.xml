@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">允许拼接</string>
     <string name="tiktok_setup_note">创建免费的 Zernio 账号，连接一次 TikTok，然后将 API 密钥、个人资料 ID 和 TikTok 账号 ID 粘贴到这里。</string>
     <string name="tiktok_need_setup">请先添加 Zernio API 密钥、个人资料 ID 和 TikTok 账号 ID。</string>
-    <string name="social_tab_library">资料库</string>
-    <string name="social_library_desc">您在此设备上导入的效果包。导入一次 XML 效果或包 zip 后，Schnitt 会转换其着色器并在此为每个项目保存。</string>
-    <string name="social_library_import">导入效果包</string>
-    <string name="social_library_empty">尚未导入任何包。导入 XML 效果文件或包 zip 来填充此资料库。</string>
-    <string name="social_library_count">已导入 %1$d 个</string>
-    <string name="social_library_imported">效果包已导入</string>
-    <string name="social_library_invalid">该文件不是可用的效果包</string>
     <string name="tools_upscale_place">超分地点</string>
     <string name="tools_upscale_local">在本机</string>
     <string name="tools_upscale_cloud">云服务器</string>

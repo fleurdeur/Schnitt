@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">スティッチを許可</string>
     <string name="tiktok_setup_note">無料のZernioアカウントを作成し、TikTokを一度接続して、APIキー、プロフィールID、TikTokアカウントIDをここに貼り付けてください。</string>
     <string name="tiktok_need_setup">まずZernio APIキー、プロフィールID、TikTokアカウントIDを追加してください。</string>
-    <string name="social_tab_library">ライブラリ</string>
-    <string name="social_library_desc">このデバイスにインポートしたエフェクトパック。XMLエフェクトまたはパックzipを一度インポートすると、Schnittがシェーダーを変換し、すべてのプロジェクト用にここに保持します。</string>
-    <string name="social_library_import">エフェクトパックをインポート</string>
-    <string name="social_library_empty">まだインポートしたパックはありません。XMLエフェクトファイルまたはパックzipをインポートしてこのライブラリを埋めましょう。</string>
-    <string name="social_library_count">%1$d件インポート済み</string>
-    <string name="social_library_imported">エフェクトパックをインポートしました</string>
-    <string name="social_library_invalid">そのファイルは使用可能なエフェクトパックではありません</string>
     <string name="tools_upscale_place">アップスケール先</string>
     <string name="tools_upscale_local">この端末</string>
     <string name="tools_upscale_cloud">クラウドサーバー</string>

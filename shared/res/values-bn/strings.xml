@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">স্টিচ অনুমোদন করুন</string>
     <string name="tiktok_setup_note">বিনামূল্যে Zernio অ্যাকাউন্ট খুলুন, একবার TikTok সংযোগ করুন, তারপর আপনার API কী, প্রোফাইল ID এবং TikTok অ্যাকাউন্ট ID এখানে পেস্ট করুন।</string>
     <string name="tiktok_need_setup">প্রথমে আপনার Zernio API কী, প্রোফাইল ID এবং TikTok অ্যাকাউন্ট ID যোগ করুন।</string>
-    <string name="social_tab_library">লাইব্রেরি</string>
-    <string name="social_library_desc">এই ডিভাইসে আমদানি করা ইফেক্ট প্যাক। একটি XML ইফেক্ট বা প্যাক জিপ একবার আমদানি করুন — Schnitt এর শেডার রূপান্তর করে প্রতিটি প্রজেক্টের জন্য এখানে রাখবে।</string>
-    <string name="social_library_import">ইফেক্ট প্যাক আমদানি করুন</string>
-    <string name="social_library_empty">এখনো কোনো প্যাক আমদানি করা হয়নি। এই লাইব্রেরি পূরণ করতে XML ইফেক্ট ফাইল বা প্যাক জিপ আমদানি করুন।</string>
-    <string name="social_library_count">%1$dটি আমদানি করা</string>
-    <string name="social_library_imported">ইফেক্ট প্যাক আমদানি হয়েছে</string>
-    <string name="social_library_invalid">ওই ফাইল ব্যবহারযোগ্য ইফেক্ট প্যাক নয়</string>
     <string name="tools_upscale_place">আপস্কেল কোথায়</string>
     <string name="tools_upscale_local">এই ফোনে</string>
     <string name="tools_upscale_cloud">ক্লাউড সার্ভার</string>

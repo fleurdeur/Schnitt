@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">Stitch erlauben</string>
     <string name="tiktok_setup_note">Erstellen Sie ein kostenloses Zernio-Konto, verbinden Sie TikTok einmal und fügen Sie hier Ihren API-Schlüssel, Ihre Profil-ID und Ihre TikTok-Konto-ID ein.</string>
     <string name="tiktok_need_setup">Fügen Sie zuerst Ihren Zernio-API-Schlüssel, Ihre Profil-ID und Ihre TikTok-Konto-ID hinzu.</string>
-    <string name="social_tab_library">Bibliothek</string>
-    <string name="social_library_desc">Effektpakete, die du auf diesem Gerät importiert hast. Importiere einen XML-Effekt oder eine Paket-ZIP einmal — Schnitt wandelt seine Shader um und behält sie hier für jedes Projekt.</string>
-    <string name="social_library_import">Effektpaket importieren</string>
-    <string name="social_library_empty">Noch keine Pakete importiert. Importiere eine XML-Effektdatei oder eine Paket-ZIP, um diese Bibliothek zu füllen.</string>
-    <string name="social_library_count">%1$d importiert</string>
-    <string name="social_library_imported">Effektpaket importiert</string>
-    <string name="social_library_invalid">Diese Datei ist kein verwendbares Effektpaket</string>
     <string name="tools_upscale_place">Upscale auf</string>
     <string name="tools_upscale_local">Auf diesem Handy</string>
     <string name="tools_upscale_cloud">Cloud-Server</string>

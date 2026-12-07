@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">Stitch toestaan</string>
     <string name="tiktok_setup_note">Maak een gratis Zernio-account, verbind TikTok eenmalig en plak hier uw API-sleutel, profiel-ID en TikTok-account-ID.</string>
     <string name="tiktok_need_setup">Voeg eerst uw Zernio API-sleutel, profiel-ID en TikTok-account-ID toe.</string>
-    <string name="social_tab_library">Bibliotheek</string>
-    <string name="social_library_desc">Effectpakketten die je op dit apparaat hebt geïmporteerd. Importeer eenmaal een XML-effect of een pakket-zip — Schnitt zet de shaders om en bewaart ze hier voor elk project.</string>
-    <string name="social_library_import">Effectpakket importeren</string>
-    <string name="social_library_empty">Nog geen pakketten geïmporteerd. Importeer een XML-effectbestand of een pakket-zip om deze bibliotheek te vullen.</string>
-    <string name="social_library_count">%1$d geïmporteerd</string>
-    <string name="social_library_imported">Effectpakket geïmporteerd</string>
-    <string name="social_library_invalid">Dat bestand is geen bruikbaar effectpakket</string>
     <string name="tools_upscale_place">Opschalen op</string>
     <string name="tools_upscale_local">Op deze telefoon</string>
     <string name="tools_upscale_cloud">Cloudserver</string>

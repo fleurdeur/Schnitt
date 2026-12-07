@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">Payagan ang stitch</string>
     <string name="tiktok_setup_note">Gumawa ng libreng Zernio account, ikonekta ang TikTok nang isang beses, tapos i-paste dito ang API key, profile ID, at TikTok account ID mo.</string>
     <string name="tiktok_need_setup">Idagdag muna ang iyong Zernio API key, profile ID, at TikTok account ID.</string>
-    <string name="social_tab_library">Library</string>
-    <string name="social_library_desc">Mga effect pack na in-import mo sa device na ito. Mag-import ng XML effect o pack zip nang isang beses — kino-convert ng Schnitt ang mga shader nito at iniingatan dito para sa bawat proyekto.</string>
-    <string name="social_library_import">Mag-import ng effect pack</string>
-    <string name="social_library_empty">Wala pang na-import na pack. Mag-import ng XML effect file o pack zip para punuin ang library na ito.</string>
-    <string name="social_library_count">%1$d na-import</string>
-    <string name="social_library_imported">Na-import ang effect pack</string>
-    <string name="social_library_invalid">Hindi magagamit bilang effect pack ang file na iyon</string>
     <string name="tools_upscale_place">I-upscale sa</string>
     <string name="tools_upscale_local">Sa teleponong ito</string>
     <string name="tools_upscale_cloud">Cloud server</string>

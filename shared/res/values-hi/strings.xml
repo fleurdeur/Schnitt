@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">स्टिच अनुमति दें</string>
     <string name="tiktok_setup_note">मुफ़्त Zernio खाता बनाएं, TikTok एक बार कनेक्ट करें, फिर अपनी API कुंजी, प्रोफ़ाइल ID और TikTok खाता ID यहाँ चिपकाएं।</string>
     <string name="tiktok_need_setup">पहले अपना Zernio API कुंजी, प्रोफ़ाइल ID और TikTok खाता ID जोड़ें।</string>
-    <string name="social_tab_library">लाइब्रेरी</string>
-    <string name="social_library_desc">इस डिवाइस पर आयात किए गए इफ़ेक्ट पैक। XML इफ़ेक्ट या पैक zip एक बार आयात करें — Schnitt उनके शेडर बदलकर हर प्रोजेक्ट के लिए यहीं रख देगा।</string>
-    <string name="social_library_import">इफ़ेक्ट पैक आयात करें</string>
-    <string name="social_library_empty">अभी कोई पैक आयात नहीं है। इस लाइब्रेरी को भरने के लिए XML इफ़ेक्ट फ़ाइल या पैक zip आयात करें।</string>
-    <string name="social_library_count">%1$d आयातित</string>
-    <string name="social_library_imported">इफ़ेक्ट पैक आयात हो गया</string>
-    <string name="social_library_invalid">वह फ़ाइल उपयोग योग्य इफ़ेक्ट पैक नहीं है</string>
     <string name="tools_upscale_place">अपस्केल स्थान</string>
     <string name="tools_upscale_local">इस फ़ोन पर</string>
     <string name="tools_upscale_cloud">क्लाउड सर्वर</string>

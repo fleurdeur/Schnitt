@@ -3599,13 +3599,6 @@
     <string name="tiktok_allow_stitch">Дозволити склеювання</string>
     <string name="tiktok_setup_note">Створіть безплатний обліковий запис Zernio, один раз підключіть TikTok, а потім вставте тут ключ API, ID профілю та ID облікового запису TikTok.</string>
     <string name="tiktok_need_setup">Спочатку додайте ключ API Zernio, ID профілю та ID облікового запису TikTok.</string>
-    <string name="social_tab_library">Бібліотека</string>
-    <string name="social_library_desc">Пакети ефектів, імпортовані на цьому пристрої. Імпортуйте XML-ефект або zip пакета один раз — Schnitt перетворює його шейдери та зберігає їх тут для кожного проєкту.</string>
-    <string name="social_library_import">Імпортувати пакет ефектів</string>
-    <string name="social_library_empty">Ще немає імпортованих пакетів. Імпортуйте XML-файл ефекту або zip пакета, щоб заповнити цю бібліотеку.</string>
-    <string name="social_library_count">Імпортовано: %1$d</string>
-    <string name="social_library_imported">Пакет ефектів імпортовано</string>
-    <string name="social_library_invalid">Цей файл не є придатним пакетом ефектів</string>
     <string name="tools_upscale_place">Апскейл на</string>
     <string name="tools_upscale_local">На цьому телефоні</string>
     <string name="tools_upscale_cloud">Хмарний сервер</string>

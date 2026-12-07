@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">อนุญาตสติทช์</string>
     <string name="tiktok_setup_note">สร้างบัญชี Zernio ฟรี เชื่อมต่อ TikTok หนึ่งครั้ง แล้ววางคีย์ API, ID โปรไฟล์ และ ID บัญชี TikTok ของคุณที่นี่</string>
     <string name="tiktok_need_setup">กรุณาเพิ่มคีย์ API Zernio, ID โปรไฟล์ และ ID บัญชี TikTok ก่อน</string>
-    <string name="social_tab_library">คลัง</string>
-    <string name="social_library_desc">แพ็กเอฟเฟกต์ที่คุณนำเข้าไว้ในอุปกรณ์นี้ นำเข้าเอฟเฟกต์ XML หรือไฟล์ zip แพ็กเพียงครั้งเดียว — Schnitt จะแปลง shader ให้และเก็บไว้ที่นี่สำหรับทุกโปรเจกต์</string>
-    <string name="social_library_import">นำเข้าแพ็กเอฟเฟกต์</string>
-    <string name="social_library_empty">ยังไม่มีแพ็กที่นำเข้า นำเข้าไฟล์เอฟเฟกต์ XML หรือ zip แพ็กเพื่อเติมคลังนี้</string>
-    <string name="social_library_count">นำเข้าแล้ว %1$d รายการ</string>
-    <string name="social_library_imported">นำเข้าแพ็กเอฟเฟกต์แล้ว</string>
-    <string name="social_library_invalid">ไฟล์นั้นไม่ใช่แพ็กเอฟเฟกต์ที่ใช้งานได้</string>
     <string name="tools_upscale_place">อัปสเกลบน</string>
     <string name="tools_upscale_local">บนโทรศัพท์เครื่องนี้</string>
     <string name="tools_upscale_cloud">เซิร์ฟเวอร์คลาวด์</string>

@@ -3513,13 +3513,6 @@
     <string name="tiktok_allow_stitch">مجاز کردن استیچ</string>
     <string name="tiktok_setup_note">یک حساب رایگان Zernio بسازید، TikTok را یک بار وصل کنید، سپس کلید API، شناسه پروفایل و شناسه حساب TikTok خود را اینجا بچسبانید.</string>
     <string name="tiktok_need_setup">ابتدا کلید API زییرنیو، شناسه پروفایل و شناسه حساب TikTok خود را اضافه کنید.</string>
-    <string name="social_tab_library">کتابخانه</string>
-    <string name="social_library_desc">بسته‌های جلوه‌ای که روی این دستگاه وارد کرده‌اید. یک جلوهٔ XML یا فایل zip بسته را یک بار وارد کنید؛ Schnitt سایه‌زن‌های آن را تبدیل می‌کند و برای هر پروژه اینجا نگه می‌دارد.</string>
-    <string name="social_library_import">وارد کردن بستهٔ جلوه‌ها</string>
-    <string name="social_library_empty">هنوز بسته‌ای وارد نشده است. برای پر کردن این کتابخانه یک فایل جلوهٔ XML یا zip بسته وارد کنید.</string>
-    <string name="social_library_count">%1$d وارد شده</string>
-    <string name="social_library_imported">بستهٔ جلوه‌ها وارد شد</string>
-    <string name="social_library_invalid">آن فایل بستهٔ جلوهٔ قابل‌استفاده‌ای نیست</string>
     <string name="tools_upscale_place">ارتقا روی</string>
     <string name="tools_upscale_local">روی این گوشی</string>
     <string name="tools_upscale_cloud">سرور ابری</string>

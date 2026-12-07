@@ -901,6 +901,8 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
         mp4ZeroTimes(trak.find("mdia", "mdhd"))
     }
     runCatching { mp4VideoElstPlusOne(video, mvhd) }
+    // Reference outputs also carry an edit list on the audio track.
+    runCatching { audio?.let { mp4VideoElstPlusOne(it, mvhd) } }
 
     val decoyIds = ArrayList<Long>()
     if (audio != null) {
@@ -979,7 +981,19 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
 
     val newMoovLen = moov.serialize().size
     val mdatHeaderSize = if (mdatLength + 8 > 0xFFFFFFFFL) 16 else 8
-    val delta = ftypInfo.size + newMoovLen + mdatHeaderSize - mdatPayloadOffset
+    // Normalized file header (isom family, minor 512) like reference outputs,
+    // instead of keeping the source editor's mp42/mp41 flavour.
+    val newFtyp = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN).apply {
+        putInt(0, 32)
+        put("ftyp".toByteArray(Charsets.US_ASCII))
+        put("isom".toByteArray(Charsets.US_ASCII))
+        putInt(12, 512)
+        put("isom".toByteArray(Charsets.US_ASCII))
+        put("iso2".toByteArray(Charsets.US_ASCII))
+        put("avc1".toByteArray(Charsets.US_ASCII))
+        put("mp41".toByteArray(Charsets.US_ASCII))
+    }.array()
+    val delta = newFtyp.size.toLong() + newMoovLen + mdatHeaderSize - mdatPayloadOffset
     if (delta != 0L) mp4ShiftChunkOffsets(moov, delta)
     val newMoov = moov.serialize()
 
@@ -1007,7 +1021,8 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
                         if (count > 0) onProgress((progressFrom + (progressTo - progressFrom) * (written.toFloat() / count)).coerceIn(0f, 1f))
                     }
                 }
-                copyRange(ftypInfo.start, ftypInfo.size, 0f, 0.05f)
+                stream.write(newFtyp)
+                onProgress(0.05f)
                 stream.write(newMoov)
                 onProgress(0.1f)
                 if (mdatHeaderSize == 16) {
@@ -1036,7 +1051,7 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
     val reparsed = runCatching {
         val data = ByteArray(newMoov.size)
         RandomAccessFile(out, "r").use { raf ->
-            raf.seek(ftypInfo.size)
+            raf.seek(newFtyp.size.toLong())
             raf.readFully(data)
         }
         parseMp4Boxes(data).firstOrNull()
@@ -1240,8 +1255,14 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val out = File(context.cacheDir, "tiktok-optimized-${System.currentTimeMillis()}.mp4")
                 val dur = probe?.first ?: 0L
                 val full = probeFull(input)
+                // Keep native resolution for H.264 sources (reference tools
+                // ship up to 4K untouched): only codec/fps/oversize — or a
+                // portrait taller than the inbox-draft limit — re-encodes.
+                val portraitLimit = if (draftMode) 1920 else 3840
                 val needsTranscode = full.width > 0 &&
-                    (full.mime != "video/avc" || maxOf(full.width, full.height) > 1920 || full.fps > 60.5)
+                    (full.mime != "video/avc" || full.fps > 120.5 ||
+                        (full.height > full.width && full.height > portraitLimit) ||
+                        (full.width >= full.height && full.width > 3840))
                 // Full OQM pipeline: patch the ORIGINAL packets directly when
                 // the file is patch-ready (no remux at all); remux or
                 // transcode first only when the source needs it, then patch.
@@ -2113,35 +2134,43 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 }
             }
             Spacer(Modifier.height(28.dp))
-            if (scrapeVisible) {
-                Text(
-                    "TikTok is asking for verification — solve it here; your video details will load automatically.",
-                    color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            // The browser exists only while a stage-2 scrape runs: composing it
+            // up front put a WebView surface over the pane (black screen), so
+            // it is created on demand, renders in software (no black surface
+            // in dialogs), and is destroyed as soon as the scrape finishes.
+            if (scrapeUrl != null) {
+                if (scrapeVisible) {
+                    Text(
+                        "TikTok is asking for verification — solve it here; your video details will load automatically.",
+                        color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                AndroidView(
+                    factory = { ctx ->
+                        runCatching {
+                            WebView(ctx).apply {
+                                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                                setBackgroundColor(android.graphics.Color.WHITE)
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.userAgentString = TIKTOK_UA
+                                webViewClient = WebViewClient()
+                                webViewRef.view = this
+                            }
+                        }.getOrDefault(android.view.View(ctx))
+                    },
+                    onRelease = { view ->
+                        if (view is WebView) view.destroy()
+                        if (webViewRef.view === view) webViewRef.view = null
+                    },
+                    modifier = if (scrapeVisible) {
+                        Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(16.dp))
+                    } else {
+                        Modifier.size(1.dp)
+                    },
                 )
-                Spacer(Modifier.height(10.dp))
             }
-            // Browser for the stage-2 scrape: invisible while it works alone,
-            // shown as an interactive overlay when TikTok demands verification.
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.userAgentString = TIKTOK_UA
-                        webViewClient = WebViewClient()
-                        webViewRef.view = this
-                    }
-                },
-                onRelease = { view ->
-                    view.destroy()
-                    if (webViewRef.view === view) webViewRef.view = null
-                },
-                modifier = if (scrapeVisible) {
-                    Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(16.dp))
-                } else {
-                    Modifier.size(1.dp)
-                },
-            )
         }
     }
 }

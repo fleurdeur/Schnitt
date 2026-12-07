@@ -3685,13 +3685,6 @@
     <string name="tiktok_allow_stitch">السماح بالغرز</string>
     <string name="tiktok_setup_note">أنشئ حساب Zernio مجانيًا، واربط TikTok مرة واحدة، ثم الصق مفتاح API ومعرّف الملف ومعرّف حساب TikTok هنا.</string>
     <string name="tiktok_need_setup">أضف مفتاح Zernio API ومعرّف الملف ومعرّف حساب TikTok أولاً.</string>
-    <string name="social_tab_library">المكتبة</string>
-    <string name="social_library_desc">حزم التأثيرات التي استوردتها على هذا الجهاز. استورد تأثير XML أو ملف zip للحزمة مرة واحدة — سيحوّل Schnitt تظليلاتها ويحتفظ بها هنا لكل مشروع.</string>
-    <string name="social_library_import">استيراد حزمة تأثيرات</string>
-    <string name="social_library_empty">لا توجد حزم مستوردة بعد. استورد ملف تأثير XML أو ملف zip للحزمة لملء هذه المكتبة.</string>
-    <string name="social_library_count">تم استيراد %1$d</string>
-    <string name="social_library_imported">تم استيراد حزمة التأثيرات</string>
-    <string name="social_library_invalid">ذلك الملف ليس حزمة تأثيرات صالحة للاستخدام</string>
     <string name="tools_upscale_place">الترقية على</string>
     <string name="tools_upscale_local">على هذا الهاتف</string>
     <string name="tools_upscale_cloud">خادم سحابي</string>

@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">스티치 허용</string>
     <string name="tiktok_setup_note">무료 Zernio 계정을 만들고 TikTok을 한 번 연결한 뒤 API 키, 프로필 ID, TikTok 계정 ID를 여기에 붙여넣으세요.</string>
     <string name="tiktok_need_setup">먼저 Zernio API 키, 프로필 ID, TikTok 계정 ID를 추가하세요.</string>
-    <string name="social_tab_library">라이브러리</string>
-    <string name="social_library_desc">이 기기에 가져온 이펙트 팩. XML 이펙트나 팩 zip을 한 번 가져오면 Schnitt가 셰이더를 변환해 모든 프로젝트에서 쓸 수 있도록 여기에 보관합니다.</string>
-    <string name="social_library_import">이펙트 팩 가져오기</string>
-    <string name="social_library_empty">아직 가져온 팩이 없습니다. XML 이펙트 파일이나 팩 zip을 가져와 이 라이브러리를 채우세요.</string>
-    <string name="social_library_count">%1$d개 가져옴</string>
-    <string name="social_library_imported">이펙트 팩을 가져왔습니다</string>
-    <string name="social_library_invalid">그 파일은 사용할 수 있는 이펙트 팩이 아닙니다</string>
     <string name="tools_upscale_place">업스케일 위치</string>
     <string name="tools_upscale_local">이 휴대전화</string>
     <string name="tools_upscale_cloud">클라우드 서버</string>

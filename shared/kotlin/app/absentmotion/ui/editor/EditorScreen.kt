@@ -247,6 +247,21 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
                 7 -> app.absentmotion.ui.home.SendScreen(state.store, state.projectId) { close() }
                 8 -> app.absentmotion.ui.home.ConvertImageScreen { close() }
                 9 -> app.absentmotion.ui.home.MergeScreen { close() }
+                10 -> app.absentmotion.ui.home.AiVideoScreen(app.absentmotion.ui.home.AiVideoMode.Twixtor) { close() }
+                11 -> app.absentmotion.ui.home.AiVideoScreen(app.absentmotion.ui.home.AiVideoMode.DeadFrames) { close() }
+                12 -> app.absentmotion.ui.home.AiVideoScreen(app.absentmotion.ui.home.AiVideoMode.GmAnime) { close() }
+                13 -> app.absentmotion.ui.home.AiVideoScreen(app.absentmotion.ui.home.AiVideoMode.GmSoul) { close() }
+                // Presets open the editor-native browser; the created project
+                // from Image-to-XMLpersists in Home (its onOpen opens it there).
+                14 -> LaunchedEffect(Unit) {
+                    state.presetsOpen = true
+                    close()
+                }
+                15 -> app.absentmotion.ui.home.ImageToXmlScreen(state.store, { close() }) { close() }
+                16 -> app.absentmotion.ui.home.TikTokScreen({ close() }, add)
+                17 -> app.absentmotion.ui.home.ExtensionScreen { close() }
+                18 -> app.absentmotion.ui.home.PluginsTab(Modifier.fillMaxSize())
+                19 -> app.absentmotion.ui.home.TikTokUploadScreen(state.settings) { close() }
             }
         }
     }

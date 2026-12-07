@@ -3470,13 +3470,6 @@
     <string name="tiktok_allow_stitch">Cho phép ghép nối</string>
     <string name="tiktok_setup_note">Tạo tài khoản Zernio miễn phí, kết nối TikTok một lần, rồi dán khóa API, ID hồ sơ và ID tài khoản TikTok của bạn vào đây.</string>
     <string name="tiktok_need_setup">Hãy thêm khóa API Zernio, ID hồ sơ và ID tài khoản TikTok trước.</string>
-    <string name="social_tab_library">Thư viện</string>
-    <string name="social_library_desc">Các gói hiệu ứng bạn đã nhập trên thiết bị này. Nhập một hiệu ứng XML hoặc zip gói một lần — Schnitt chuyển đổi shader của nó và giữ ở đây cho mọi dự án.</string>
-    <string name="social_library_import">Nhập gói hiệu ứng</string>
-    <string name="social_library_empty">Chưa có gói nào được nhập. Nhập tệp hiệu ứng XML hoặc zip gói để lấp đầy thư viện này.</string>
-    <string name="social_library_count">Đã nhập %1$d</string>
-    <string name="social_library_imported">Đã nhập gói hiệu ứng</string>
-    <string name="social_library_invalid">Tệp đó không phải gói hiệu ứng dùng được</string>
     <string name="tools_upscale_place">Nâng cấp trên</string>
     <string name="tools_upscale_local">Trên điện thoại này</string>
     <string name="tools_upscale_cloud">Máy chủ đám mây</string>

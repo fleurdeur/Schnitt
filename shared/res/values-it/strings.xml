@@ -3556,13 +3556,6 @@
     <string name="tiktok_allow_stitch">Consenti stitch</string>
     <string name="tiktok_setup_note">Crea un account Zernio gratuito, collega TikTok una volta, poi incolla qui chiave API, ID profilo e ID account TikTok.</string>
     <string name="tiktok_need_setup">Aggiungi prima chiave API Zernio, ID profilo e ID account TikTok.</string>
-    <string name="social_tab_library">Libreria</string>
-    <string name="social_library_desc">Pacchetti di effetti importati su questo dispositivo. Importa un effetto XML o uno zip di pacchetto una volta sola: Schnitt converte i suoi shader e li conserva qui per ogni progetto.</string>
-    <string name="social_library_import">Importa pacchetto di effetti</string>
-    <string name="social_library_empty">Nessun pacchetto importato ancora. Importa un file di effetto XML o uno zip di pacchetto per riempire questa libreria.</string>
-    <string name="social_library_count">%1$d importati</string>
-    <string name="social_library_imported">Pacchetto di effetti importato</string>
-    <string name="social_library_invalid">Quel file non è un pacchetto di effetti utilizzabile</string>
     <string name="tools_upscale_place">Upscale su</string>
     <string name="tools_upscale_local">Su questo telefono</string>
     <string name="tools_upscale_cloud">Server cloud</string>
