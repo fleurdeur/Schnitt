@@ -2,8 +2,17 @@ package app.absentmotion.ui.home
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -111,6 +123,25 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
         Spacer(Modifier.height(24.dp))
     }) {
         Spacer(Modifier.height(20.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Am.Accent, Color(0xFF0B3D2E))))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Icon(mode.icon, null, Modifier.size(26.dp), tint = Color.White)
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(stringResource(mode.title), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(mode.about), color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, lineHeight = 17.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         PickCard(picked, pick.problem != null, !work.running, R.string.tools_ai_pick, pick.problem ?: R.string.compress_unreadable) { pick.launch() }
         val done = work.step as? ToolStep.Done
         if (done != null) ToolResult(done.result, app.absentmotion.export.ExportKind.Video)

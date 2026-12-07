@@ -236,7 +236,7 @@ private fun AdminOverview(summary: SchnittAdminSummary) {
                         Icon(glyph, null, Modifier.size(22.dp), tint = Am.Accent)
                         Spacer(Modifier.height(8.dp))
                         CountUp(value)
-                        Text(label, color = Am.HomeMid, fontSize = 12.sp)
+                        Text(label, color = Am.HomeMid, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -274,7 +274,10 @@ private fun AdminAnnounceCard() {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             for ((value, res) in listOf("info" to R.string.admin_level_info, "atencao" to R.string.admin_level_attention, "problema" to R.string.admin_level_problem)) {
                 val selected = level == value
                 Box(
@@ -552,7 +555,10 @@ private fun AdminBadges(onChanged: () -> Unit) {
                 stringResource(R.string.admin_badges_tab) + ": @" + person.username,
                 color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 badgeOptions.forEach { (key, labelRes) ->
                     val on = key in chosenKeys
                     Box(

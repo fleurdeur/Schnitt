@@ -12,6 +12,7 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -453,6 +455,7 @@ private suspend fun transcodeToSpec(
     output: File,
     targetW: Int,
     targetH: Int,
+    sourceFps: Double,
     onProgress: (Float) -> Unit,
 ): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     val effects = androidx.media3.transformer.Effects(
@@ -482,9 +485,11 @@ private suspend fun transcodeToSpec(
     cont.invokeOnCancellation { runCatching { transformer.cancel() } }
     android.os.Handler(android.os.Looper.getMainLooper()).post {
         runCatching {
-            val item = androidx.media3.transformer.EditedMediaItem.Builder(
+            val builder = androidx.media3.transformer.EditedMediaItem.Builder(
                 androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(input))
-            ).setEffects(effects).build()
+            ).setEffects(effects)
+            if (sourceFps > 60.5) builder.setFrameRate(60)
+            val item = builder.build()
             transformer.start(item, output.absolutePath)
             // Media3 1.6 has no progress callback: poll the holder instead.
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -799,6 +804,52 @@ private fun mp4MinimalUdta(encoder: String): Mp4Node {
     return Mp4Node("udta", ByteArray(0), mutableListOf(meta))
 }
 
+private fun mp4ChunkOffsets(trak: Mp4Node): List<Long> {
+    val stbl = trak.find("mdia", "minf", "stbl") ?: return emptyList()
+    val co = stbl.find("stco") ?: stbl.find("co64") ?: return emptyList()
+    val count = co.u32(4).toInt()
+    val out = ArrayList<Long>(count)
+    if (co.type == "stco") {
+        for (i in 0 until count) {
+            val at = 8 + 4 * i
+            if (at + 4 > co.payload.size) break
+            out += co.u32(at)
+        }
+    } else {
+        val buf = ByteBuffer.wrap(co.payload).order(ByteOrder.BIG_ENDIAN)
+        for (i in 0 until count) {
+            val at = 8 + 8 * i
+            if (at + 8 > co.payload.size) break
+            out += buf.getLong(at)
+        }
+    }
+    return out
+}
+
+/** Decode smoke test: a real demuxer must find the video track and read a sample. */
+private fun mp4DecodeSmoke(file: File): Boolean {
+    val extractor = android.media.MediaExtractor()
+    return try {
+        extractor.setDataSource(file.absolutePath)
+        var videoTrack = -1
+        for (i in 0 until extractor.trackCount) {
+            val mime = extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("video/")) {
+                videoTrack = i
+                break
+            }
+        }
+        if (videoTrack < 0) return false
+        extractor.selectTrack(videoTrack)
+        val buffer = ByteBuffer.allocate(512 * 1024)
+        extractor.readSampleData(buffer, 0) > 0
+    } catch (e: Exception) {
+        false
+    } finally {
+        runCatching { extractor.release() }
+    }
+}
+
 private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): File {
     val length = source.length()
     if (length < 16) return source
@@ -998,8 +1049,23 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
                 val b = trak.find("mdia", "minf", "stbl", type)?.payload
                 if ((a?.size ?: -1) != (b?.size ?: -1) || (a != null && b != null && !a.contentEquals(b))) verified = false
             }
+            // Chunk offsets must be the originals shifted by exactly delta
+            // (the faststart layout move), and still inside the output file.
+            val oldOffsets = mp4ChunkOffsets(old)
+            val newOffsets = mp4ChunkOffsets(trak)
+            if (oldOffsets.size != newOffsets.size) {
+                verified = false
+            } else {
+                for (i in oldOffsets.indices) {
+                    if (newOffsets[i] != oldOffsets[i] + delta || newOffsets[i] < 0 || newOffsets[i] >= out.length()) {
+                        verified = false
+                        break
+                    }
+                }
+            }
         }
     }
+    if (verified && !mp4DecodeSmoke(out)) verified = false
     if (!verified) {
         out.delete()
         return source
@@ -1161,29 +1227,44 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val full = probeFull(input)
                 val needsTranscode = full.width > 0 &&
                     (full.mime != "video/avc" || maxOf(full.width, full.height) > 1920 || full.fps > 60.5)
-                val base = if (needsTranscode) {
-                    val (tw, th) = tiktokFitSize(full.width, full.height)
-                    transcodeToSpec(context, input, out, tw, th) { fraction ->
-                        progress = fraction * 0.55f
-                        eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
-                    }
-                } else {
-                    remuxCopy(input, out, dur) { fraction ->
-                        progress = fraction * 0.55f
-                        eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
-                    }
-                }
-                // OQM-style container patches (faststart layout included);
-                // falls back to plain faststart when the file isn't patchable.
-                val patched = runCatching {
-                    applyContainerPatches(base) { fraction -> progress = 0.55f + fraction * 0.35f }
-                }.getOrDefault(base)
-                if (patched != base) {
-                    patched
-                } else {
+                // Full OQM pipeline: patch the ORIGINAL packets directly when
+                // the file is patch-ready (no remux at all); remux or
+                // transcode first only when the source needs it, then patch.
+                val direct = if (!needsTranscode) {
                     runCatching {
-                        faststart(base) { fraction -> progress = 0.55f + fraction * 0.35f }
+                        applyContainerPatches(input) { fraction ->
+                            progress = fraction * 0.9f
+                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                        }
+                    }.getOrDefault(input)
+                } else {
+                    input
+                }
+                if (direct.absolutePath != input.absolutePath) {
+                    direct
+                } else {
+                    val base = if (needsTranscode) {
+                        val (tw, th) = tiktokFitSize(full.width, full.height)
+                        transcodeToSpec(context, input, out, tw, th, full.fps) { fraction ->
+                            progress = fraction * 0.55f
+                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                        }
+                    } else {
+                        remuxCopy(input, out, dur) { fraction ->
+                            progress = fraction * 0.55f
+                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                        }
+                    }
+                    val patched = runCatching {
+                        applyContainerPatches(base) { fraction -> progress = 0.55f + fraction * 0.35f }
                     }.getOrDefault(base)
+                    if (patched.absolutePath != base.absolutePath) {
+                        patched
+                    } else {
+                        runCatching {
+                            faststart(base) { fraction -> progress = 0.55f + fraction * 0.35f }
+                        }.getOrDefault(base)
+                    }
                 }
             }.getOrElse { e ->
                 failureMessage = e.message ?: e.javaClass.simpleName
@@ -1317,12 +1398,26 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     }) {
         Spacer(Modifier.height(20.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Am.Accent.copy(alpha = 0.14f))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Am.Accent, Color(0xFF0B3D2E))))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
             Column {
-                Text(stringResource(R.string.tiktok_hero_title), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.tiktok_hero_sub), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                Text(stringResource(R.string.tiktok_hero_title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.tiktok_hero_sub), color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (chip in listOf("Lossless", "CFR 60", "Faststart")) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(chip, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -1390,9 +1485,23 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             SectionTitle(stringResource(R.string.tiktok_preview), "")
             Box(
-                Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Am.Card)
+                    .border(1.dp, Am.HomeLine, RoundedCornerShape(28.dp)).padding(6.dp),
+            ) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(22.dp)).background(Color.Black),
                 Alignment.Center,
             ) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text("9:16", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)))),
+                )
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f),
                     factory = { ctx ->
@@ -1441,6 +1550,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 ) {
                     Text(if (previewPlaying) "❚❚" else "▶", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
+            }
             }
             Spacer(Modifier.height(14.dp))
             TikField(stringResource(R.string.tiktok_caption), caption) { caption = it.take(2200) }
@@ -1515,7 +1625,9 @@ private fun tiktokFetchText(url: String, cap: Int = 8 * 1024 * 1024): String {
         connectTimeout = 20_000
         readTimeout = 30_000
         setRequestProperty("User-Agent", TIKTOK_UA)
+        setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        setRequestProperty("Referer", "https://www.tiktok.com/")
     }
     try {
         val bytes = conn.inputStream.use { input ->
@@ -1535,6 +1647,12 @@ private fun tiktokFetchText(url: String, cap: Int = 8 * 1024 * 1024): String {
         conn.disconnect()
     }
 }
+
+private fun extractRehydrationScript(html: String): String? =
+    Regex("""<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+        .find(html)?.groupValues?.get(1)
+        ?: Regex("""<script[^>]*id="SIGI_STATE"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1)
 
 private fun findItemStruct(node: Any?): JSONObject? {
     when (node) {
@@ -1583,9 +1701,17 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
         logs += "[${logTime.format(java.util.Date())}] $msg"
     }
 
+    var lastCheckAt by remember { mutableStateOf(0L) }
+
     fun runCheck() {
         val raw = link.trim()
         if (raw.isBlank() || checking) return
+        val now = System.currentTimeMillis()
+        if (now - lastCheckAt < 3_000) {
+            log("rate-limit guard: wait a moment between checks")
+            return
+        }
+        lastCheckAt = now
         checking = true
         served = null
         scope.launch(Dispatchers.IO) {
@@ -1595,15 +1721,42 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 withContext(Dispatchers.Main) { log("canonical: $expanded") }
                 val videoId = Regex("""/(?:video|photo)/(\d+)""").find(expanded)?.groupValues?.get(1)
                 if (videoId == null) throw IllegalStateException("No video id found in that link")
-                withContext(Dispatchers.Main) { log("video id: $videoId — fetching page…") }
-                val pageUrl = "https://www.tiktok.com/@i/video/$videoId"
-                val html = tiktokFetchText(expanded)
+                withContext(Dispatchers.Main) { log("video id: $videoId — fetching oembed…") }
+                var oembedTitle = ""
+                var oembedAuthor = ""
+                var oembedCover = ""
+                runCatching {
+                    val text = tiktokFetchText(
+                        "https://www.tiktok.com/oembed?url=${java.net.URLEncoder.encode(expanded, "UTF-8")}",
+                        256 * 1024,
+                    )
+                    val o = JSONObject(text)
+                    oembedTitle = o.optString("title")
+                    oembedAuthor = o.optString("author_name")
+                    oembedCover = o.optString("thumbnail_url")
+                }
+                if (oembedTitle.isNotBlank()) {
+                    withContext(Dispatchers.Main) { log("oembed: @$oembedAuthor — fetching page for stream info…") }
+                }
+                var html = tiktokFetchText(expanded)
                 withContext(Dispatchers.Main) { log("page fetched (${html.length / 1024} KB), parsing embedded data…") }
-                val script = Regex("""<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
-                    .find(html)?.groupValues?.get(1)
-                    ?: Regex("""<script[^>]*id="SIGI_STATE"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
-                        .find(html)?.groupValues?.get(1)
-                    ?: throw IllegalStateException("Embedded video data not found (TikTok may have blocked the request)")
+                var script = extractRehydrationScript(html)
+                if (script == null) {
+                    withContext(Dispatchers.Main) { log("no embedded data (verification page?) — retrying once…") }
+                    kotlinx.coroutines.delay(2_000)
+                    html = tiktokFetchText(expanded)
+                    script = extractRehydrationScript(html)
+                }
+                if (script == null) {
+                    if (oembedTitle.isNotBlank()) {
+                        withContext(Dispatchers.Main) {
+                            served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor)
+                            log("TikTok served no stream data — showing oEmbed info only")
+                        }
+                        return@launch
+                    }
+                    throw IllegalStateException("Embedded video data not found (TikTok may have blocked the request)")
+                }
                 val root = JSONObject(script)
                 val item = findItemStruct(root) ?: throw IllegalStateException("itemStruct not found in page data")
                 val video = item.optJSONObject("video") ?: throw IllegalStateException("video object missing")
