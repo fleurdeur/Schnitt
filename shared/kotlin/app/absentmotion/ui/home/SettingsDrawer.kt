@@ -329,7 +329,14 @@ internal fun EditorRows(settings: AppSettings) {
                             }
                         }.onFailure { e ->
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, e.message ?: "font install failed", Toast.LENGTH_LONG).show()
+                                val message = when {
+                                    e is app.absentmotion.fonts.FontImportError && e.problem == app.absentmotion.fonts.FontProblem.TooLarge ->
+                                        context.getString(R.string.settings_emoji_custom_too_large)
+                                    e is app.absentmotion.fonts.FontImportError ->
+                                        context.getString(R.string.settings_emoji_custom_invalid)
+                                    else -> e.message ?: "font install failed"
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             }
                         }
                     }

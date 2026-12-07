@@ -10,6 +10,7 @@ class FontImportError(val problem: FontProblem) : Exception(problem.name)
 enum class FontKind(val extension: String) { Ttf("ttf"), Otf("otf"), Ttc("ttc"), Woff(""), Woff2("") }
 
 const val MAX_FONT_BYTES = 32 * 1024 * 1024
+const val MAX_EMOJI_FONT_BYTES = 100 * 1024 * 1024
 const val MAX_ZIP_BYTES = 50 * 1024 * 1024
 const val MAX_ZIP_FONTS = 50
 

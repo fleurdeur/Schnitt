@@ -193,14 +193,75 @@ class FontLibrary(context: Context) {
             ?.takeIf { it.isNotBlank() } ?: return null
         return File(context.filesDir, "fonts/emoji-custom").resolve(File(name).name).takeIf { it.isFile && it.length() > 0 }
     }
-    /** Installs a user-picked emoji font (Custom style). Validated like a font import. */
+    /**
+     * Installs a user-picked emoji font (Custom style). Streams up to
+     * [MAX_EMOJI_FONT_BYTES] (100 MB) straight to disk — the file is never
+     * held in memory and its bytes are stored exactly as picked (web fonts
+     * are unwrapped to SFNT, zip archives contribute their first font).
+     */
     suspend fun installCustomEmojiFont(input: java.io.InputStream): File = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "fonts/emoji-custom").apply { mkdirs() }
         val temp = File.createTempFile("custom-emoji-", ".font", dir)
         try {
-            temp.outputStream().use { copyLimited(input, it) }
+            val buffered = java.io.BufferedInputStream(input)
+            buffered.mark(8192)
+            val magic = ByteArray(4)
+            var read = 0
+            while (read < magic.size) {
+                val count = buffered.read(magic, read, magic.size - read)
+                if (count < 0) break
+                read += count
+            }
+            buffered.reset()
+            val zipped = read == magic.size && magic[0] == 0x50.toByte() && magic[1] == 0x4B.toByte() &&
+                magic[2] == 3.toByte() && magic[3] == 4.toByte()
+            if (zipped) {
+                var found = false
+                java.util.zip.ZipInputStream(buffered).use { zip ->
+                    while (!found) {
+                        val entry = zip.nextEntry ?: break
+                        if (entry.isDirectory) continue
+                        val ext = entry.name.substringAfterLast('.', "").lowercase()
+                        if (ext in setOf("ttf", "otf", "ttc", "woff", "woff2")) {
+                            temp.outputStream().use { copyLimited(zip, it, MAX_EMOJI_FONT_BYTES) }
+                            found = true
+                        }
+                    }
+                }
+                if (!found) throw FontImportError(FontProblem.NoFonts)
+            } else {
+                temp.outputStream().use { copyLimited(buffered, it, MAX_EMOJI_FONT_BYTES) }
+            }
+            if (temp.length() <= 0L) throw FontImportError(FontProblem.NotFont)
+            val header = ByteArray(4)
+            temp.inputStream().use { stream ->
+                var at = 0
+                while (at < header.size) {
+                    val count = stream.read(header, at, header.size - at)
+                    if (count < 0) break
+                    at += count
+                }
+            }
+            var extension = when (fontKind(header)) {
+                FontKind.Otf -> "otf"
+                FontKind.Ttc -> "ttc"
+                else -> "ttf"
+            }
+            when (fontKind(header)) {
+                FontKind.Woff, FontKind.Woff2 -> {
+                    val bytes = temp.readBytes()
+                    val sfnt = if (fontKind(header) == FontKind.Woff) woffToSfnt(bytes) else woff2ToSfnt(bytes)
+                    temp.writeBytes(sfnt)
+                    extension = if (fontKind(sfnt) == FontKind.Otf) "otf" else "ttf"
+                }
+                null -> throw FontImportError(FontProblem.NotFont)
+                else -> Unit
+            }
             checkFont(temp)
-            val destination = File(dir, "custom.ttf")
+            val destination = File(dir, "custom.$extension")
+            dir.listFiles().orEmpty().filter {
+                it.isFile && it.nameWithoutExtension == "custom" && it.absolutePath != destination.absolutePath
+            }.forEach { it.delete() }
             if (destination.exists()) destination.delete()
             check(temp.renameTo(destination)) { "rename failed" }
             context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(CUSTOM_EMOJI_FONT, destination.name).apply()
