@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.2",
-  "name": "Schnitt 5.27.2",
-  "published": "2026-12-07T15:26:30Z",
-  "notes": "# What's new in 5.27.2\n\nTikTok upload and Check-a-video fixes.\n\n## TikTok upload\n\n- The default upload mode is now **Private** (Only me): posts straight to your account and shows immediately under your profile's private videos — no hunting for an inbox draft. Direct post keeps your chosen privacy, and Inbox draft stays available when you want TikTok's own editor to finish the post.\n- The optimizer keeps native resolution up to 4K for H.264 files (inbox drafts still cap portrait at 1080x1920), with normalized file brands and audio edit lists.\n\n## TikTok tool\n\n- Search now reads TikTok's own results into a 9:16 preview grid (cover, description and author on every card), with the in-app browser verification overlay when TikTok asks.\n- Descriptions and comments are scanned for project links: Drive links get a Drive button and Alight links get an Alight button, de-duplicated across both.\n\n## Check a video\n\n- Frame rate and video bitrate now fill in even when TikTok's page carries no stream table: the served stream itself is probed for fps, and bitrate is measured from the served file when TikTok reports none.\n- If TikTok asks for verification, the in-app browser appears in the pane — solve it there and the details load automatically. Failures degrade gracefully instead of throwing errors.\n\n## Fixes\n\n- Editor Tools buttons (AI video, TikTok upload, presets, plugins and more) open their screens instead of a black sheet.\n- The recorder countdown no longer blocks touches behind it, and system bars hide while recording so they stay out of the video.\n- Spin Blur, Spin Streaks, Directional/Mask/Vortex/Chromatic/Warp/Beat blurs, Wave Warp, Circular Ripple and Turbulent Displace run lighter in preview by following preview quality; exports render at full quality as before.\n- Removed the Library tab from Community.\n",
+  "tag": "v5.27.3",
+  "name": "Schnitt 5.27.3",
+  "published": "2026-12-07T15:52:53Z",
+  "notes": "# What's new in 5.27.3\n\nTikTok upload reliability fix.\n\n## TikTok upload\n\n- Accounts connected through TikTok's Business lane can only direct-post publicly — a private (Only me) direct post is rejected by TikTok. Private mode now detects that rejection and automatically sends the video as an inbox draft instead, where you set Only me and post it in TikTok. Direct posts with a non-public audience on such accounts now explain this instead of showing the raw API error.\n- Failed platform responses (HTTP 207 with a failed entry) are now surfaced as real errors instead of looking like a successful post.\n\n## Check a video\n\n- Frame rate and video bitrate now fill in even when TikTok's page carries no stream table: the served stream is probed for fps, and bitrate is measured from the served file when TikTok reports none.\n\n## TikTok tool\n\n- Search reads TikTok's own results into a 9:16 preview grid, and descriptions plus comments are scanned (de-duplicated) for Drive and Alight project links with one-tap buttons.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 146057852,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/app-arm64-v8a.apk"
+      "size": 146060816,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 141496847,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/app-armeabi-v7a.apk"
+      "size": 141499815,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 129628244,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/app-compatible-arm64-v8a.apk"
+      "size": 129630704,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 125032715,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/app-compatible-armeabi-v7a.apk"
+      "size": 125035171,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 164411174,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/app-universal.apk"
+      "size": 164414142,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.2-compatible-32bit.apk",
-      "size": 125032715,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/Schnitt-5.27.2-compatible-32bit.apk"
+      "name": "Schnitt-5.27.3-compatible-32bit.apk",
+      "size": 125035171,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/Schnitt-5.27.3-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.2-compatible.apk",
-      "size": 129628244,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/Schnitt-5.27.2-compatible.apk"
+      "name": "Schnitt-5.27.3-compatible.apk",
+      "size": 129630704,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/Schnitt-5.27.3-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.2-foss.apk",
-      "size": 164411174,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.2/Schnitt-5.27.2-foss.apk"
+      "name": "Schnitt-5.27.3-foss.apk",
+      "size": 164414142,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.3/Schnitt-5.27.3-foss.apk"
     }
   ]
 }
