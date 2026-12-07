@@ -29,6 +29,8 @@ import android.os.ParcelFileDescriptor
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.MediaStore
+import android.view.Gravity
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -372,6 +376,18 @@ class RecorderCountdownActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Touch-through countdown: the window wraps its content at the top of
+        // the screen and never consumes touches, so the editor behind stays
+        // fully clickable while the five seconds run out. Back still cancels
+        // (onDestroy stops the prepared service before recording starts).
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        window.attributes = window.attributes.apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = (56 * resources.displayMetrics.density).toInt()
+            width = WindowManager.LayoutParams.WRAP_CONTENT
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
         ScreenRecorderService.prepare(this)
         setContent {
             var left by remember { mutableIntStateOf(5) }
@@ -399,18 +415,16 @@ class RecorderCountdownActivity : ComponentActivity() {
                 ScreenRecorderService.begin(this@RecorderCountdownActivity)
                 finish()
             }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) {
+            Box(
+                Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 30.dp, vertical = 16.dp),
+                Alignment.Center,
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$left", color = Color.White, fontSize = 120.sp, fontWeight = FontWeight.Bold)
-                    Text("Recording starts…", color = Color.White, fontSize = 18.sp)
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        "Cancel", color = Color.White, fontSize = 16.sp,
-                        modifier = Modifier.clickable {
-                            ScreenRecorderService.stop(this@RecorderCountdownActivity)
-                            finish()
-                        }.padding(16.dp),
-                    )
+                    Text("$left", color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Bold)
+                    Text("Recording starts…", color = Color.White, fontSize = 17.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Press Back to cancel", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
                 }
             }
         }

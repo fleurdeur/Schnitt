@@ -8,6 +8,8 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,11 +66,15 @@ import app.absentmotion.R
 import app.absentmotion.library.AppSettings
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -1654,6 +1660,22 @@ private fun extractRehydrationScript(html: String): String? =
         ?: Regex("""<script[^>]*id="SIGI_STATE"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
             .find(html)?.groupValues?.get(1)
 
+/**
+ * In-page extractor run inside the check pane's browser: walks the embedded
+ * rehydration JSON exactly like the direct parser, but returns only the
+ * compact summary the pane needs, so nothing huge crosses the JS bridge.
+ */
+internal const val TIKTOK_SCRAPE_JS =
+    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',streams:streams});}catch(e){return '';}})()"""
+
+/** evaluateJavascript hands back a JSON-encoded string; unwrap it defensively. */
+internal fun parseWebSummary(raw: String?): JSONObject? {
+    if (raw.isNullOrBlank() || raw == "null") return null
+    val text = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return null
+    if (text.isBlank()) return null
+    return runCatching { JSONObject(text) }.getOrNull()
+}
+
 private fun findItemStruct(node: Any?): JSONObject? {
     when (node) {
         is JSONObject -> {
@@ -1703,6 +1725,61 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
 
     var lastCheckAt by remember { mutableStateOf(0L) }
 
+    // Browser fallback: TikTok turns away non-browser TLS fingerprints with a
+    // "Please wait" wall, so when the direct fetch comes back empty the page
+    // is loaded in a real (invisible) WebView and the embedded video JSON is
+    // read there — the same data the Haze/TikInsights server-side checkers
+    // fetch from their servers, without depending on anyone's server.
+    val webViewRef = remember { object { @Volatile var view: WebView? = null } }
+    var scrapeUrl by remember { mutableStateOf<String?>(null) }
+    var scrapeCallback by remember { mutableStateOf<((JSONObject?) -> Unit)?>(null) }
+    var scrapeVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrapeUrl) {
+        val url = scrapeUrl ?: return@LaunchedEffect
+        var view = webViewRef.view
+        var waits = 0
+        while (view == null && waits < 25) {
+            delay(200)
+            view = webViewRef.view
+            waits++
+        }
+        if (view == null) {
+            runCatching { scrapeCallback?.invoke(null) }
+            return@LaunchedEffect
+        }
+        runCatching { view.loadUrl(url) }
+        var found: JSONObject? = null
+        var attempts = 0
+        while (found == null && attempts < 14) {
+            delay(2_500)
+            val raw = runCatching {
+                suspendCancellableCoroutine<String?> { cont ->
+                    view.evaluateJavascript(TIKTOK_SCRAPE_JS) { value -> cont.resume(value) }
+                }
+            }.getOrNull()
+            found = parseWebSummary(raw)
+            attempts++
+        }
+        runCatching { scrapeCallback?.invoke(found) }
+    }
+
+    suspend fun fetchServedViaBrowser(url: String, visible: Boolean): JSONObject? {
+        withContext(Dispatchers.Main) { scrapeVisible = visible }
+        val summary = withTimeoutOrNull(45_000) {
+            suspendCancellableCoroutine<JSONObject?> { cont ->
+                scrapeCallback = { result -> cont.resume(result) }
+                scrapeUrl = url
+            }
+        }
+        withContext(Dispatchers.Main) {
+            scrapeUrl = null
+            scrapeCallback = null
+            scrapeVisible = false
+        }
+        return summary
+    }
+
     fun runCheck() {
         val raw = link.trim()
         if (raw.isBlank() || checking) return
@@ -1715,16 +1792,19 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
         checking = true
         served = null
         scope.launch(Dispatchers.IO) {
+            var oembedTitle = ""
+            var oembedAuthor = ""
+            var oembedCover = ""
             try {
                 withContext(Dispatchers.Main) { log("resolving link…") }
                 val expanded = tiktokExpandUrl(raw)
                 withContext(Dispatchers.Main) { log("canonical: $expanded") }
                 val videoId = Regex("""/(?:video|photo)/(\d+)""").find(expanded)?.groupValues?.get(1)
-                if (videoId == null) throw IllegalStateException("No video id found in that link")
+                if (videoId == null) {
+                    withContext(Dispatchers.Main) { log("no video id in that link — paste a TikTok video link and try again") }
+                    return@launch
+                }
                 withContext(Dispatchers.Main) { log("video id: $videoId — fetching oembed…") }
-                var oembedTitle = ""
-                var oembedAuthor = ""
-                var oembedCover = ""
                 runCatching {
                     val text = tiktokFetchText(
                         "https://www.tiktok.com/oembed?url=${java.net.URLEncoder.encode(expanded, "UTF-8")}",
@@ -1738,58 +1818,118 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 if (oembedTitle.isNotBlank()) {
                     withContext(Dispatchers.Main) { log("oembed: @$oembedAuthor — fetching page for stream info…") }
                 }
-                var html = tiktokFetchText(expanded)
-                withContext(Dispatchers.Main) { log("page fetched (${html.length / 1024} KB), parsing embedded data…") }
-                var script = extractRehydrationScript(html)
-                if (script == null) {
-                    withContext(Dispatchers.Main) { log("no embedded data (verification page?) — retrying once…") }
-                    kotlinx.coroutines.delay(2_000)
-                    html = tiktokFetchText(expanded)
+                // Stage 1: direct fetch. TikTok often answers non-browser
+                // clients with a tiny "Please wait" wall page instead of the
+                // video page, which is detected by size/content below.
+                var html = runCatching { tiktokFetchText(expanded) }.getOrDefault("")
+                val walled = html.length < 10_000 || "Please wait" in html
+                if (walled) {
+                    withContext(Dispatchers.Main) { log("direct fetch was turned away — opening the page in the in-app browser…") }
+                } else {
+                    withContext(Dispatchers.Main) { log("page fetched (${html.length / 1024} KB), parsing embedded data…") }
+                }
+                var script = if (walled) null else extractRehydrationScript(html)
+                if (script == null && !walled) {
+                    withContext(Dispatchers.Main) { log("no embedded data on first fetch — retrying once…") }
+                    delay(2_000)
+                    html = runCatching { tiktokFetchText(expanded) }.getOrDefault("")
                     script = extractRehydrationScript(html)
                 }
+                var declaredW = 0
+                var declaredH = 0
+                var durationSec = 0.0
+                var cover = ""
+                var title = ""
+                var author = ""
+                var bestBitrate = 0
+                var bestPlay: String? = null
+                if (script != null) {
+                    val item = runCatching { findItemStruct(JSONObject(script)) }.getOrNull()
+                    val video = item?.optJSONObject("video")
+                    if (item != null && video != null) {
+                        declaredW = video.optInt("width", 0)
+                        declaredH = video.optInt("height", 0)
+                        durationSec = video.optDouble("duration", 0.0)
+                        cover = video.optString("cover").ifBlank { video.optString("originCover") }
+                        title = item.optString("desc")
+                        author = item.optJSONObject("author")?.optString("uniqueId").orEmpty()
+                        val infos = video.optJSONArray("bitrateInfo")
+                        if (infos != null) {
+                            for (i in 0 until infos.length()) {
+                                val info = infos.optJSONObject(i) ?: continue
+                                val bitrate = info.optInt("Bitrate", 0)
+                                val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
+                                if (bitrate > bestBitrate && !play.isNullOrBlank()) {
+                                    bestBitrate = bitrate
+                                    bestPlay = play
+                                }
+                            }
+                        }
+                        withContext(Dispatchers.Main) { log("video data read from the page (${infos?.length() ?: 0} streams)") }
+                    } else {
+                        withContext(Dispatchers.Main) { log("page data had no video entry — trying the in-app browser…") }
+                        script = null
+                    }
+                }
+                // Stage 2: load the page in a real browser (WebView) and read
+                // the same embedded JSON there. This passes the bot wall that
+                // stops plain HTTP clients, like the server-side checkers do.
                 if (script == null) {
+                    if (walled) {
+                        withContext(Dispatchers.Main) { log("TikTok is asking for verification — solve it in the browser below; your video details will load automatically") }
+                    }
+                    val summary = fetchServedViaBrowser(expanded, visible = walled)
+                    if (summary != null) {
+                        declaredW = summary.optInt("width", 0)
+                        declaredH = summary.optInt("height", 0)
+                        durationSec = summary.optDouble("duration", 0.0)
+                        cover = summary.optString("cover")
+                        title = summary.optString("desc")
+                        author = summary.optString("author")
+                        val streams = summary.optJSONArray("streams")
+                        if (streams != null) {
+                            for (i in 0 until streams.length()) {
+                                val stream = streams.optJSONObject(i) ?: continue
+                                val bitrate = stream.optInt("bitrate", 0)
+                                val play = stream.optString("play")
+                                if (bitrate > bestBitrate && play.isNotBlank()) {
+                                    bestBitrate = bitrate
+                                    bestPlay = play
+                                    val sw = stream.optInt("w", 0)
+                                    val sh = stream.optInt("h", 0)
+                                    if (sw > declaredW) declaredW = sw
+                                    if (sh > declaredH) declaredH = sh
+                                }
+                            }
+                        }
+                        withContext(Dispatchers.Main) { log("video data read in the browser (${streams?.length() ?: 0} streams)") }
+                    } else {
+                        withContext(Dispatchers.Main) { log("browser view returned no video data either") }
+                    }
+                }
+                if (bestPlay == null && declaredW == 0) {
+                    // Stage 3: never fail hard — show whatever oEmbed gave us.
                     if (oembedTitle.isNotBlank()) {
                         withContext(Dispatchers.Main) {
                             served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor)
-                            log("TikTok served no stream data — showing oEmbed info only")
+                            log("showing the oEmbed info — stream details are unavailable right now")
                         }
-                        return@launch
+                    } else {
+                        withContext(Dispatchers.Main) { log("TikTok didn't return video data this time — make sure the link is public, then try again in a moment") }
                     }
-                    throw IllegalStateException("Embedded video data not found (TikTok may have blocked the request)")
+                    return@launch
                 }
-                val root = JSONObject(script)
-                val item = findItemStruct(root) ?: throw IllegalStateException("itemStruct not found in page data")
-                val video = item.optJSONObject("video") ?: throw IllegalStateException("video object missing")
-                withContext(Dispatchers.Main) { log("itemStruct parsed") }
-                var bestBitrate = 0
-                var bestPlay: String? = null
-                val infos = video.optJSONArray("bitrateInfo")
-                if (infos != null) {
-                    for (i in 0 until infos.length()) {
-                        val info = infos.optJSONObject(i) ?: continue
-                        val bitrate = info.optInt("Bitrate", 0)
-                        val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
-                        if (bitrate > bestBitrate && !play.isNullOrBlank()) {
-                            bestBitrate = bitrate
-                            bestPlay = play
-                        }
-                    }
-                }
-                val declaredW = video.optInt("width", 0)
-                val declaredH = video.optInt("height", 0)
-                withContext(Dispatchers.Main) { log("declared ${declaredW}x$declaredH, streams: ${infos?.length() ?: 0}, probing served stream…") }
+                withContext(Dispatchers.Main) { log("probing the served stream (${declaredW}x$declaredH)…") }
                 val probed = bestPlay?.let { runCatching { probeRemote(it) }.getOrNull() }
-                val durationSec = video.optDouble("duration", 0.0)
-                val fps = probed?.third ?: 0.0
                 val result = TikServed(
                     width = probed?.first?.takeIf { it > 0 } ?: declaredW,
                     height = probed?.second?.takeIf { it > 0 } ?: declaredH,
-                    fps = fps,
+                    fps = probed?.third ?: 0.0,
                     bitrateKbps = if (bestBitrate > 0) bestBitrate / 1000 else 0,
                     durationSec = durationSec,
-                    cover = video.optString("cover").ifBlank { video.optString("originCover") },
-                    title = item.optString("desc"),
-                    author = item.optJSONObject("author")?.optString("uniqueId").orEmpty(),
+                    cover = cover.ifBlank { oembedCover },
+                    title = title.ifBlank { oembedTitle },
+                    author = author.ifBlank { oembedAuthor },
                 )
                 withContext(Dispatchers.Main) {
                     served = result
@@ -1797,9 +1937,15 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     log("done")
                 }
             } catch (e: Exception) {
+                // The console never surfaces raw failures: degrade to oEmbed
+                // info when we have it, and a plain status line otherwise.
                 withContext(Dispatchers.Main) {
-                    log("ERROR: ${e.message ?: e.javaClass.simpleName}")
-                    android.widget.Toast.makeText(context, e.message ?: "check failed", android.widget.Toast.LENGTH_LONG).show()
+                    if (oembedTitle.isNotBlank() && served == null) {
+                        served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor)
+                        log("showing the oEmbed info — stream details are unavailable right now")
+                    } else {
+                        log("check didn't finish — TikTok didn't return video data. Make sure the link is public and try again in a moment.")
+                    }
                 }
             } finally {
                 withContext(Dispatchers.Main) { checking = false }
@@ -1923,6 +2069,35 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 }
             }
             Spacer(Modifier.height(28.dp))
+            if (scrapeVisible) {
+                Text(
+                    "TikTok is asking for verification — solve it here; your video details will load automatically.",
+                    color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            // Browser for the stage-2 scrape: invisible while it works alone,
+            // shown as an interactive overlay when TikTok demands verification.
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.userAgentString = TIKTOK_UA
+                        webViewClient = WebViewClient()
+                        webViewRef.view = this
+                    }
+                },
+                onRelease = { view ->
+                    view.destroy()
+                    if (webViewRef.view === view) webViewRef.view = null
+                },
+                modifier = if (scrapeVisible) {
+                    Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(16.dp))
+                } else {
+                    Modifier.size(1.dp)
+                },
+            )
         }
     }
 }
