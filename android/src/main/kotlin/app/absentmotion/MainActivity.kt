@@ -236,6 +236,24 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /**
+     * While the screen recorder runs, the system bars hide (transient by
+     * swipe): the recorder mirrors the whole display, so hidden bars never
+     * enter the recording even on devices that ignore OWN_CONTENT_ONLY.
+     */
+    private fun setSystemBarsHidden(hidden: Boolean) {
+        runCatching {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            if (hidden) {
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val started = SystemClock.elapsedRealtime()
         SystemBars.screen(this, !app.absentmotion.platform.systemDark(this))
@@ -255,6 +273,14 @@ class MainActivity : ComponentActivity() {
         store = ProjectStore(this)
         app.absentmotion.ui.theme.Themes.device = app.absentmotion.ui.theme.Themes.deviceFor(false, resources.configuration.smallestScreenWidthDp)
         settings = AppSettings(this)
+        lifecycleScope.launch {
+            app.absentmotion.recorder.ScreenRecorderState.recording.collect { setSystemBarsHidden(it) }
+        }
+        lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                setSystemBarsHidden(app.absentmotion.recorder.ScreenRecorderState.recording.value)
+            }
+        })
         if (BuildConfig.DEBUG) app.absentmotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
         app.absentmotion.platform.DeskDetect.refresh(this)
         templates = TemplateStore(this)

@@ -380,6 +380,14 @@ class RecorderCountdownActivity : ComponentActivity() {
         // the screen and never consumes touches, so the editor behind stays
         // fully clickable while the five seconds run out. Back still cancels
         // (onDestroy stops the prepared service before recording starts).
+        // Bars hidden from the countdown window onward, so the mirror never
+        // picks them up when the encoder starts (see MainActivity).
+        runCatching {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
         window.attributes = window.attributes.apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
