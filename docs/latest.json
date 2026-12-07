@@ -1,48 +1,48 @@
 {
-  "tag": "v5.26.6",
-  "name": "Schnitt 5.26.6",
-  "published": "2026-12-07T11:32:49Z",
-  "notes": "# What's new in 5.26.6\n\nTikTok optimizer rebuilt on the full Open Quality Method pipeline, and a Check-a-video tool.\n\n## TikTok upload\n\n- The optimizer now patches your original file directly when it's patch-ready (container patches, decoy silent audio tail, clean metadata, faststart — frames untouched), only remuxing or re-encoding to TikTok's spec when the source needs it.\n- Uploads show measured progress and ETA, follow through until TikTok resolves your post, and retry once on a fresh upload URL.\n- New **Check a video**: paste any TikTok link to see the resolution, frame rate and bitrate TikTok actually serves, compared against your file — with a live console log of every step.\n- Setup is just your Zernio API key (saved automatically); profile and account are found for you.\n\n## Emoji\n\n- The Custom emoji style now accepts emoji font files up to 100 MB, stored exactly as picked — including fonts delivered inside a zip or as web fonts.\n\n## Fixes\n\n- Preview quality is never forced down on low-RAM devices.\n- People search matches display names and no longer shows a generic server error.\n- Motion Sketch no longer freezes at the end of a sculpted layer.\n",
+  "tag": "v5.27.0",
+  "name": "Schnitt 5.27.0",
+  "published": "2026-12-07T13:04:18Z",
+  "notes": "# What's new in 5.27.0\n\nImporter, tracking and beat tools get more robust, and Community gains a Library tab.\n\n## Effect library\n\n- New **Library** tab in Community: effect packs you imported live on your device, in one place. Import an XML effect or a whole pack zip once — shaders are converted automatically and the pack is kept for every project. Re-importing the same pack updates it in place instead of duplicating.\n- The XML effect importer now understands more dialects: options=\"…\" selectors, defaultX/Y/Z points, English label variants, GLSL ES 3.00 texture()/fragColor shaders, and extra built-ins (acProgress, acAspect, pixel-scale, draft and per-letter values) — converted safely to Schnitt shaders, with graceful fallbacks instead of failures.\n\n## AI upscale\n\n- The GM Anime/GM Soul tools can now run **on your own cloud upscale server** instead of on the phone: pick Cloud, add your server URL (and token), and the job uploads, processes with a neural model on the server's GPU, and downloads back into your project. On-device upscale stays the default. A ready-to-deploy server is included in the repo under server/upscale.\n\n## Camera tracking\n\n- The 3D camera solve now rejects a single slipped tracking point (leave-one-out re-solve): one bad point no longer bends the whole camera move.\n\n## Beats\n\n- Reported tempo folds out of double/half time into the musical range, so beat sheets show the tempo you actually cut to.\n\n## Fixes\n\n- Check a video no longer gets stuck when TikTok turns away direct fetches: it now reads the video page through the in-app browser and always finishes gracefully with whatever TikTok returns.\n\n- Hardened effect-pack import against duplicate ids and filename collisions.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 145990976,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/app-arm64-v8a.apk"
+      "size": 146056932,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 141429975,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/app-armeabi-v7a.apk"
+      "size": 141495927,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 129566556,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/app-compatible-arm64-v8a.apk"
+      "size": 129627724,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 124971027,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/app-compatible-armeabi-v7a.apk"
+      "size": 125032195,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 164344302,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/app-universal.apk"
+      "size": 164410254,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.26.6-compatible-32bit.apk",
-      "size": 124971027,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/Schnitt-5.26.6-compatible-32bit.apk"
+      "name": "Schnitt-5.27.0-compatible-32bit.apk",
+      "size": 125032195,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.26.6-compatible.apk",
-      "size": 129566556,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/Schnitt-5.26.6-compatible.apk"
+      "name": "Schnitt-5.27.0-compatible.apk",
+      "size": 129627724,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-compatible.apk"
     },
     {
-      "name": "Schnitt-5.26.6-foss.apk",
-      "size": 164344302,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.26.6/Schnitt-5.26.6-foss.apk"
+      "name": "Schnitt-5.27.0-foss.apk",
+      "size": 164410254,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-foss.apk"
     }
   ]
 }
