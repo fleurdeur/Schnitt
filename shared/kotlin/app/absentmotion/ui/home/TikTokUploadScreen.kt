@@ -208,7 +208,10 @@ private object ZernioClient {
         val (status, text) = request("POST", "$BASE/media/presign", token, body)
         if (status !in 200..299) throw IllegalStateException(jsonError(text, "presign failed ($status)"))
         val root = JSONObject(text)
-        return root.optString("uploadUrl") to root.optString("publicUrl")
+        val uploadUrl = root.optString("uploadUrl")
+        val publicUrl = root.optString("publicUrl")
+        check(uploadUrl.isNotBlank() && publicUrl.isNotBlank()) { "presign failed (empty upload url)" }
+        return uploadUrl to publicUrl
     }
 
     fun putFile(uploadUrl: String, file: File, onProgress: (Float, Long?) -> Unit) {
@@ -285,6 +288,12 @@ private object ZernioClient {
         val post = root.optJSONObject("post") ?: root
         val platforms = post.optJSONArray("platforms")
         val first = platforms?.optJSONObject(0)
+        // A 207 can carry a failed platform entry instead of an HTTP error.
+        if (first?.optString("status") == "failed") {
+            throw IllegalStateException(
+                first.optString("errorMessage").ifBlank { "TikTok rejected this post" }
+            )
+        }
         val url = first?.optString("platformPostUrl").orEmpty()
         val st = first?.optString("status").orEmpty()
         val postId = post.optString("_id").ifBlank { post.optString("id") }.takeIf { it.isNotBlank() }
@@ -1138,10 +1147,11 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         )
     }
     var privacyIndex by remember { mutableIntStateOf(0) }
-    // Inbox draft (Creator Inbox) is the default: TikTok ladders direct API
-    // posts down (often 540p), while a draft finished inside TikTok keeps
-    // the full quality ladder like a manual upload.
-    var draftMode by remember { mutableStateOf(true) }
+    // Post mode: 0 = direct (chosen privacy), 1 = private direct post
+    // (SELF_ONLY — the problem-free default: visible in your profile's
+    // private videos right after posting), 2 = Creator Inbox draft (best
+    // quality ladder, but you finish posting inside TikTok).
+    var postMode by remember { mutableIntStateOf(1) }
     var optimizeNote by remember { mutableStateOf("") }
     var allowComment by remember { mutableStateOf(true) }
     var allowDuet by remember { mutableStateOf(true) }
@@ -1258,7 +1268,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 // Keep native resolution for H.264 sources (reference tools
                 // ship up to 4K untouched): only codec/fps/oversize — or a
                 // portrait taller than the inbox-draft limit — re-encodes.
-                val portraitLimit = if (draftMode) 1920 else 3840
+                val portraitLimit = if (postMode == 2) 1920 else 3840
                 val needsTranscode = full.width > 0 &&
                     (full.mime != "video/avc" || full.fps > 120.5 ||
                         (full.height > full.width && full.height > portraitLimit) ||
@@ -1344,7 +1354,13 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         progress = 0f
         eta = ""
         val startedAt = System.currentTimeMillis()
+        // Business-lane connections only allow public direct posts (their
+        // creator info lists no SELF_ONLY level): route Private straight to
+        // the inbox draft there, and only you pick "Only me" in TikTok.
+        val canPrivateDirect = privacyOptions.any { it.first == "SELF_ONLY" }
+        val effectiveDraft = postMode == 2 || (postMode == 1 && !canPrivateDirect)
         scope.launch(Dispatchers.IO) {
+            var draftFallback = effectiveDraft && postMode == 1
             runCatching {
                 var published: Pair<String, String?>? = null
                 var lastError: Exception? = null
@@ -1356,12 +1372,32 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                             eta = etaSec?.let { etaTextSeconds(it) } ?: etaText(fraction.coerceAtLeast(0.001f), startedAt)
                         }
                         progress = 0.9f
-                        published = ZernioClient.createPost(
-                            key, account, caption.trim(), publicUrl,
-                            privacyOptions.getOrNull(privacyIndex)?.first ?: "PUBLIC_TO_EVERYONE",
-                            allowComment, allowDuet, allowStitch,
-                            draft = draftMode,
-                        )
+                        published = try {
+                            ZernioClient.createPost(
+                                key, account, caption.trim(), publicUrl,
+                                if (postMode == 1 && canPrivateDirect) "SELF_ONLY" else privacyOptions.getOrNull(privacyIndex)?.first ?: "PUBLIC_TO_EVERYONE",
+                                allowComment, allowDuet, allowStitch,
+                                draft = effectiveDraft,
+                            )
+                        } catch (e: Exception) {
+                            // Accounts connected through TikTok's Business lane
+                            // may only direct-post publicly. A private post is
+                            // still reachable there as an inbox draft (the
+                            // audience is picked when posting it in TikTok),
+                            // so retry once as a draft instead of failing.
+                            val publicOnly = e.message?.contains("public only", true) == true
+                            if (postMode == 1 && publicOnly) {
+                                draftFallback = true
+                                ZernioClient.createPost(
+                                    key, account, caption.trim(), publicUrl,
+                                    "PUBLIC_TO_EVERYONE",
+                                    allowComment, allowDuet, allowStitch,
+                                    draft = true,
+                                )
+                            } else {
+                                throw e
+                            }
+                        }
                         break
                     } catch (e: Exception) {
                         lastError = e
@@ -1389,7 +1425,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         if (url != null || st.equals("published", true) || st.equals("failed", true)) break
                         // A draft is handed to the TikTok inbox at "published";
                         // there is no public URL until the creator posts it.
-                        if (draftMode && st.equals("published", true)) break
+                        if (effectiveDraft && st.equals("published", true)) break
                     }
                     text
                 }
@@ -1398,12 +1434,23 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     busy = null
                     progress = 1f
                     eta = ""
-                    done = if (draftMode) "$result\n${context.getString(R.string.tiktok_draft_done)}" else result
+                    done = when {
+                        draftFallback -> "$result\n${context.getString(R.string.tiktok_private_draft_done)}"
+                        postMode == 2 -> "$result\n${context.getString(R.string.tiktok_draft_done)}"
+                        postMode == 1 -> "$result\n${context.getString(R.string.tiktok_private_done)}"
+                        else -> result
+                    }
                 }
             }.onFailure { e ->
                 withContext(Dispatchers.Main) {
                     busy = null
-                    error = e.message ?: e.javaClass.simpleName
+                    val message = e.message ?: e.javaClass.simpleName
+                    error = if (message.contains("public only", true)) {
+                        "This account is connected through TikTok's Business lane, which only allows public direct posts. " +
+                            "Use PUBLIC_TO_EVERYONE above, or pick Inbox draft and choose your audience when posting it in TikTok."
+                    } else {
+                        message
+                    }
                 }
             }
         }
@@ -1621,11 +1668,19 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             Text(stringResource(R.string.tiktok_post_mode), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Chips(
-                listOf(stringResource(R.string.tiktok_direct_post), stringResource(R.string.tiktok_inbox_draft)),
-                if (draftMode) 1 else 0, busy == null,
-            ) { draftMode = it == 1 }
-            if (draftMode) {
-                Text(
+                listOf(
+                    stringResource(R.string.tiktok_direct_post),
+                    stringResource(R.string.tiktok_private_post),
+                    stringResource(R.string.tiktok_inbox_draft),
+                ),
+                postMode, busy == null,
+            ) { postMode = it }
+            when (postMode) {
+                1 -> Text(
+                    stringResource(R.string.tiktok_private_note), color = Am.HomeMid, fontSize = 12.sp,
+                    lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+                2 -> Text(
                     stringResource(R.string.tiktok_draft_note), color = Am.HomeMid, fontSize = 12.sp,
                     lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
                 )
@@ -1731,7 +1786,7 @@ private fun extractRehydrationScript(html: String): String? =
  * compact summary the pane needs, so nothing huge crosses the JS bridge.
  */
 internal const val TIKTOK_SCRAPE_JS =
-    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',streams:streams});}catch(e){return '';}})()"""
+    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}if(!streams.length){var fp=(typeof v.playAddr==='string'?v.playAddr:((v.playAddr&&v.playAddr.UrlList&&v.playAddr.UrlList[0])||(v.PlayAddr&&v.PlayAddr.UrlList&&v.PlayAddr.UrlList[0])||''));if(fp)streams.push({bitrate:v.bitrate||0,play:fp,w:v.width||0,h:v.height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',streams:streams});}catch(e){return '';}})()"""
 
 /** evaluateJavascript hands back a JSON-encoded string; unwrap it defensively. */
 internal fun parseWebSummary(raw: String?): JSONObject? {
@@ -1757,6 +1812,29 @@ private fun findItemStruct(node: Any?): JSONObject? {
 }
 
 private fun probeRemote(url: String): Triple<Int, Int, Double>? {
+    // Extractor first: its track format carries the stream's frame rate,
+    // which the retriever's capture-framerate key often omits for served
+    // streams (that is why fps used to come back empty).
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(url, mapOf("User-Agent" to TIKTOK_UA))
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (!mime.startsWith("video")) continue
+            var w = runCatching { format.getInteger(MediaFormat.KEY_WIDTH) }.getOrDefault(0)
+            var h = runCatching { format.getInteger(MediaFormat.KEY_HEIGHT) }.getOrDefault(0)
+            val rotation = runCatching { format.getInteger(MediaFormat.KEY_ROTATION) }.getOrDefault(0)
+            if (rotation == 90 || rotation == 270) {
+                val t = w; w = h; h = t
+            }
+            val fps = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(0.0)
+            if (w > 0 && h > 0) return Triple(w, h, fps)
+        }
+    } catch (_: Exception) {
+    } finally {
+        runCatching { extractor.release() }
+    }
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(url, mapOf("User-Agent" to TIKTOK_UA))
@@ -1772,6 +1850,25 @@ private fun probeRemote(url: String): Triple<Int, Int, Double>? {
         null
     } finally {
         runCatching { retriever.release() }
+    }
+}
+
+/** Bitrate estimate from the served file's size when TikTok reports none. */
+private fun estimateBitrateKbps(url: String, durationSec: Double): Int {
+    if (durationSec <= 0) return 0
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = "HEAD"
+        connectTimeout = 15_000
+        readTimeout = 20_000
+        setRequestProperty("User-Agent", TIKTOK_UA)
+    }
+    return try {
+        val length = conn.contentLengthLong
+        if (length > 0) ((length * 8) / durationSec / 1000).toInt() else 0
+    } catch (_: Exception) {
+        0
+    } finally {
+        conn.disconnect()
     }
 }
 
@@ -1924,10 +2021,22 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 val info = infos.optJSONObject(i) ?: continue
                                 val bitrate = info.optInt("Bitrate", 0)
                                 val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
-                                if (bitrate > bestBitrate && !play.isNullOrBlank()) {
+                                if (!play.isNullOrBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
                                 }
+                            }
+                        }
+                        if (bestPlay == null) {
+                            // Newer pages drop bitrateInfo and carry a single
+                            // play address on the video object instead.
+                            val rawPlay = video.opt("playAddr")
+                            val play = ((rawPlay as? String)
+                                ?: (rawPlay as? JSONObject)?.optJSONArray("UrlList")?.optString(0)
+                                ?: video.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)).orEmpty()
+                            if (play.isNotBlank()) {
+                                bestPlay = play
+                                bestBitrate = video.optInt("bitrate", 0)
                             }
                         }
                         withContext(Dispatchers.Main) { log("video data read from the page (${infos?.length() ?: 0} streams)") }
@@ -1957,7 +2066,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 val stream = streams.optJSONObject(i) ?: continue
                                 val bitrate = stream.optInt("bitrate", 0)
                                 val play = stream.optString("play")
-                                if (bitrate > bestBitrate && play.isNotBlank()) {
+                                if (play.isNotBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
                                     val sw = stream.optInt("w", 0)
@@ -1986,11 +2095,16 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 }
                 withContext(Dispatchers.Main) { log("probing the served stream (${declaredW}x$declaredH)…") }
                 val probed = bestPlay?.let { runCatching { probeRemote(it) }.getOrNull() }
+                val servedBitrate = when {
+                    bestBitrate > 0 -> bestBitrate / 1000
+                    bestPlay != null && durationSec > 0 -> runCatching { estimateBitrateKbps(bestPlay, durationSec) }.getOrDefault(0)
+                    else -> 0
+                }
                 val result = TikServed(
                     width = probed?.first?.takeIf { it > 0 } ?: declaredW,
                     height = probed?.second?.takeIf { it > 0 } ?: declaredH,
                     fps = probed?.third ?: 0.0,
-                    bitrateKbps = if (bestBitrate > 0) bestBitrate / 1000 else 0,
+                    bitrateKbps = servedBitrate,
                     durationSec = durationSec,
                     cover = cover.ifBlank { oembedCover },
                     title = title.ifBlank { oembedTitle },

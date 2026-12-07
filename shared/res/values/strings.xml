@@ -2882,8 +2882,12 @@
     <string name="tiktok_post_mode">Post as</string>
     <string name="tiktok_direct_post">Direct post</string>
     <string name="tiktok_inbox_draft">Inbox draft · best quality</string>
-    <string name="tiktok_draft_note">Sends the video to your TikTok inbox instead of posting through the API. Open the draft in TikTok and tap Post there — TikTok keeps the full quality ladder instead of the lower API ladder.</string>
-    <string name="tiktok_draft_done">Draft sent to your TikTok inbox. Open TikTok, open the draft and tap Post to publish in full quality.</string>
+    <string name="tiktok_private_post">Private</string>
+    <string name="tiktok_private_note">Posts straight to your account as Only me. Find it right away under your profile’s private videos, then make it public in TikTok whenever you want. Accounts connected for public-only API posting automatically get an inbox draft instead — set Only me when you post it there.</string>
+    <string name="tiktok_private_done">Posted privately — only you can see it, under your profile’s private videos.</string>
+    <string name="tiktok_private_draft_done">This account only allows public posts through the API, so your video was sent as a TikTok inbox draft instead. Open the Inbox tab in TikTok, open the draft, set Only me and tap Post.</string>
+    <string name="tiktok_draft_note">Sends the video to your TikTok inbox instead of posting through the API. It arrives as an Inbox notification in the TikTok app — open it there and tap Post. TikTok keeps the full quality ladder instead of the lower API ladder.</string>
+    <string name="tiktok_draft_done">Draft sent to your TikTok inbox. Open the Inbox tab in TikTok, open the draft notification, set your audience and tap Post to publish in full quality.</string>
     <string name="tiktok_low_bitrate_note">Optimized file is only %1$d kbps — TikTok may serve it below 1080p. Re-export at a higher bitrate (10 Mbps or more) for the top rung.</string>
     <string name="tiktok_allow_comments">Allow comments</string>
     <string name="tiktok_allow_duet">Allow duet</string>
