@@ -58,6 +58,7 @@
 - **Beat detection** with Bass/Vocal/Full bands, sensitivity, BPM range and exact beat keyframes.
 - **Real Depth Anything V2** depth maps for video layers with on-device ONNX inference.
 - **Effect JSON import** and an AEX metadata/porting path.
+- **XML shader pack import** — Alight-style and GLSL ES 3.00 effect packs (selector/point dialects, `texture()`/`fragColor` shaders) convert to Schnitt shaders automatically, de-duplicated by effect id so re-importing a pack updates in place.
 - **Global shader effects** shared by preview, timeline and export.
 - **600+ native and ported effect shaders**, including lens blur, zoom blur, motion blur, particles, 3D shapes, text effects, RGB split, glow and hundreds of Alight-compatible effects.
 - **202 Gold effects** ported with their original XML controls and fragment shaders, including GM Beauty, GM Color Link, GM Circle Mosaic and the GM 3D packs.
@@ -85,8 +86,10 @@
 - **Vulkan, Ganesh and OpenGL fallback** instead of device blacklists.
 - **Opt-in FFamp media reader** on arm64 for extra containers and codecs, with automatic fallback to the platform reader.
 - **AMOLED green and green Daylight themes**, high-contrast text, and theme-aware preview.
-- **Screen recorder** in Settings → Advanced — resolution, frame rate and bitrate controls, optional microphone, records just the app screen (no status bar or navigation buttons) after a 5-second countdown.
-- **TikTok upload** tool (Home → Tools) — lossless optimize (remux + faststart, no re-encode) with progress and ETA, TikTok-format preview with caption and privacy controls, then post through Zernio with your own API key.
+- **Screen recorder** in Settings → Advanced — resolution, frame rate and bitrate controls, optional microphone, a touch-through 5-second countdown (the editor stays clickable; Back cancels), and system bars hidden while recording so neither the status bar nor navigation buttons enter the video.
+- **TikTok upload** tool (Home → Tools) — a full optimizer (direct container patching of your original file when in spec, lossless remux, or re-encode to spec only when needed) with measured progress and ETA, a 9:16 TikTok-format preview with caption and privacy controls, and three post modes through Zernio with your own API key: Direct, Private (Only me), and Inbox draft. Accounts connected for public-only API posting automatically use the draft route for private posts.
+- **TikTok tool** (Home → Tools) — search TikTok's own results into a 9:16 preview grid, then import XML or audio from any result. Descriptions and comments are scanned for project links: Drive links get a Drive button and Alight links an Alight button, de-duplicated.
+- **Check a video** (inside TikTok upload) — paste any TikTok link to see the resolution, frame rate and bitrate TikTok actually serves versus your file, with a live console log. If TikTok demands verification, the in-app browser overlay lets you solve it and the details load automatically.
 - **No feature paywalls.** All included presets and effects are free to use.
 - **Updates on open** — check the latest GitHub release on launch, from the Home sidebar, and choose whether to skip a version.
 
@@ -151,6 +154,7 @@ Schnitt runs its editing AI on the phone. A project, its media and its keyframes
 - **GM Anime X4** and **GM Soul X4** neural upscales using the bundled GM models.
 - **Dead-frame removal** that keeps timing and sound while skipping repeated frames.
 - **Home → Tools → AI video** puts Twixtor, Dead frame remover, GM Anime and GM Soul on their own cards with a full picker, options, progress, cancel, preview, save and share screen.
+- **Cloud upscale (optional)** — GM Anime and GM Soul can run on your own GPU server instead of the phone (Local/Cloud choice with server URL and token). A ready-to-deploy server with tiled neural inference lives in [`server/upscale`](server/upscale); on-device upscale stays the default.
 
     </td>
   </tr>
@@ -171,6 +175,7 @@ The agent is optional. Schnitt works fully offline with no account; the agent on
 - **One preview divisor per playback run** so the picture never changes resolution or jumps mid-play.
 - **Paused preview and stills stay at full resolution.**
 - **Motion blur, lens blur and zoom blur reduce sample counts only during playback**; export and stills keep the full sample count.
+- **Blur, warp and displace effects follow preview quality** — Spin Blur, Spin Streaks, Directional/Mask/Vortex/Chromatic/Warp/Beat blurs, Wave Warp and Turbulent Displace scale their taps (and noise octaves) with the preview divisor and use rotation recurrences instead of per-tap trig, while exports render every sample exactly as before.
 - **Frame pacing** drops display frames only when measured draw time cannot keep up.
 - **Smoothed render timing** and nested-group cost accounting drive preview quality without guessing from layer count.
 - **Fast project open** through a cheap migration check, so native projects skip effect migration entirely.
@@ -384,6 +389,7 @@ shared/cpp/         Native drawing, media and export engine
 shared/res/         Translations and Android resources
 shared/assets/      Effects, Gold effect packs, GM models, shapes, preset metadata, fonts
 tools/              Build, verification and quality checks
+server/upscale/     Optional self-hosted GPU upscale server for cloud AI upscale
 experimental/       Opt-in experiments kept out of the main build
 testdata/           Test scenes and media samples
 docs/               Repository artwork and the public site
