@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.0",
-  "name": "Schnitt 5.27.0",
-  "published": "2026-12-07T13:04:18Z",
-  "notes": "# What's new in 5.27.0\n\nImporter, tracking and beat tools get more robust, and Community gains a Library tab.\n\n## Effect library\n\n- New **Library** tab in Community: effect packs you imported live on your device, in one place. Import an XML effect or a whole pack zip once — shaders are converted automatically and the pack is kept for every project. Re-importing the same pack updates it in place instead of duplicating.\n- The XML effect importer now understands more dialects: options=\"…\" selectors, defaultX/Y/Z points, English label variants, GLSL ES 3.00 texture()/fragColor shaders, and extra built-ins (acProgress, acAspect, pixel-scale, draft and per-letter values) — converted safely to Schnitt shaders, with graceful fallbacks instead of failures.\n\n## AI upscale\n\n- The GM Anime/GM Soul tools can now run **on your own cloud upscale server** instead of on the phone: pick Cloud, add your server URL (and token), and the job uploads, processes with a neural model on the server's GPU, and downloads back into your project. On-device upscale stays the default. A ready-to-deploy server is included in the repo under server/upscale.\n\n## Camera tracking\n\n- The 3D camera solve now rejects a single slipped tracking point (leave-one-out re-solve): one bad point no longer bends the whole camera move.\n\n## Beats\n\n- Reported tempo folds out of double/half time into the musical range, so beat sheets show the tempo you actually cut to.\n\n## Fixes\n\n- Check a video no longer gets stuck when TikTok turns away direct fetches: it now reads the video page through the in-app browser and always finishes gracefully with whatever TikTok returns.\n\n- Hardened effect-pack import against duplicate ids and filename collisions.\n",
+  "tag": "v5.27.1",
+  "name": "Schnitt 5.27.1",
+  "published": "2026-12-07T14:08:23Z",
+  "notes": "# What's new in 5.27.1\n\nTikTok upload quality fix.\n\n## TikTok upload\n\n- Videos posted directly through the TikTok API are served back at a reduced quality ladder (often 540p), no matter how well the file itself is optimized. The uploader now defaults to **Inbox draft**: the optimized video goes to your TikTok inbox drafts, and you open it in TikTok and tap Post there — TikTok then treats it like a normal app upload and keeps the full quality.\n- Direct post is still there if you want one-tap publishing without opening TikTok.\n- After optimizing, a low-bitrate file (under 6 Mbps at HD sizes) now shows a warning: TikTok cannot invent quality that is not in the file, so re-export at 10 Mbps or more for the top rung.\n- The optimizer no longer downscales H.264 videos just for being wider than 1920: native resolution up to 4K is packaged untouched (inbox drafts still cap portrait at 1080x1920, as TikTok requires there), with normalized file-header brands and edit lists on the audio track too.\n\n## Fixes\n\n- Removed the Library tab from Community.\n- Editor Tools buttons (AI video, TikTok upload, presets, plugins and more) now open their screens instead of a black sheet; the recorder countdown no longer blocks touches behind it, and system bars hide while recording so they stay out of the video.\n\n- Check a video no longer gets stuck when TikTok turns away direct fetches: it reads the page through the in-app browser, shows TikTok's verification when one appears, and always finishes gracefully.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 146056932,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-arm64-v8a.apk"
+      "size": 146039216,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 141495927,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-armeabi-v7a.apk"
+      "size": 141478211,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 129627724,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-compatible-arm64-v8a.apk"
+      "size": 129612524,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 125032195,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-compatible-armeabi-v7a.apk"
+      "size": 125016991,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 164410254,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/app-universal.apk"
+      "size": 164392538,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.0-compatible-32bit.apk",
-      "size": 125032195,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-compatible-32bit.apk"
+      "name": "Schnitt-5.27.1-compatible-32bit.apk",
+      "size": 125016991,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/Schnitt-5.27.1-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.0-compatible.apk",
-      "size": 129627724,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-compatible.apk"
+      "name": "Schnitt-5.27.1-compatible.apk",
+      "size": 129612524,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/Schnitt-5.27.1-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.0-foss.apk",
-      "size": 164410254,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.0/Schnitt-5.27.0-foss.apk"
+      "name": "Schnitt-5.27.1-foss.apk",
+      "size": 164392538,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.1/Schnitt-5.27.1-foss.apk"
     }
   ]
 }
