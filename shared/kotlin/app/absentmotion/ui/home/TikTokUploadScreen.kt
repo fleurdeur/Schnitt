@@ -261,6 +261,7 @@ private object ZernioClient {
     fun createPost(
         token: String, accountId: String, caption: String, publicUrl: String,
         privacy: String, allowComment: Boolean, allowDuet: Boolean, allowStitch: Boolean,
+        draft: Boolean = false,
     ): Pair<String, String?> {
         val body = JSONObject()
             .put("content", caption)
@@ -274,7 +275,8 @@ private object ZernioClient {
                     .put("allow_duet", allowDuet)
                     .put("allow_stitch", allowStitch)
                     .put("content_preview_confirmed", true)
-                    .put("express_consent_given", true),
+                    .put("express_consent_given", true)
+                    .apply { if (draft) put("draft", true) },
             )
             .put("publishNow", true)
         val (status, text) = request("POST", "$BASE/posts", token, body)
@@ -1121,6 +1123,11 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         )
     }
     var privacyIndex by remember { mutableIntStateOf(0) }
+    // Inbox draft (Creator Inbox) is the default: TikTok ladders direct API
+    // posts down (often 540p), while a draft finished inside TikTok keeps
+    // the full quality ladder like a manual upload.
+    var draftMode by remember { mutableStateOf(true) }
+    var optimizeNote by remember { mutableStateOf("") }
     var allowComment by remember { mutableStateOf(true) }
     var allowDuet by remember { mutableStateOf(true) }
     var allowStitch by remember { mutableStateOf(true) }
@@ -1210,6 +1217,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     sourceName = name
                     probe = p
                     optimized = null
+                    optimizeNote = ""
                     done = null
                     error = null
                 }
@@ -1221,6 +1229,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         val input = source ?: return
         busy = "optimize"
         error = null
+        optimizeNote = ""
         done = null
         progress = 0f
         eta = ""
@@ -1276,8 +1285,20 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 failureMessage = e.message ?: e.javaClass.simpleName
                 input
             }
+            // A low-bitrate file cannot reach TikTok's top rung no matter how
+            // it is packaged; warn instead of letting the upload surprise.
+            val note = runCatching {
+                val p = probeFull(result)
+                val kbps = if (p.durationMs > 0) (result.length() * 8 / (p.durationMs / 1000) / 1000).toInt() else 0
+                if (kbps in 1..5999 && maxOf(p.width, p.height) >= 1080) {
+                    context.getString(R.string.tiktok_low_bitrate_note, kbps)
+                } else {
+                    ""
+                }
+            }.getOrDefault("")
             withContext(Dispatchers.Main) {
                 optimized = result
+                optimizeNote = note
                 busy = null
                 progress = 1f
                 eta = ""
@@ -1318,6 +1339,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                             key, account, caption.trim(), publicUrl,
                             privacyOptions.getOrNull(privacyIndex)?.first ?: "PUBLIC_TO_EVERYONE",
                             allowComment, allowDuet, allowStitch,
+                            draft = draftMode,
                         )
                         break
                     } catch (e: Exception) {
@@ -1344,6 +1366,9 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         text = url ?: "TikTok status: $st"
                         withContext(Dispatchers.Main) { done = text }
                         if (url != null || st.equals("published", true) || st.equals("failed", true)) break
+                        // A draft is handed to the TikTok inbox at "published";
+                        // there is no public URL until the creator posts it.
+                        if (draftMode && st.equals("published", true)) break
                     }
                     text
                 }
@@ -1352,7 +1377,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     busy = null
                     progress = 1f
                     eta = ""
-                    done = result
+                    done = if (draftMode) "$result\n${context.getString(R.string.tiktok_draft_done)}" else result
                 }
             }.onFailure { e ->
                 withContext(Dispatchers.Main) {
@@ -1484,6 +1509,12 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
+                    if (optimizeNote.isNotBlank()) {
+                        Text(
+                            optimizeNote, color = Color(0xFFE5484D), fontSize = 12.sp, lineHeight = 16.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1565,6 +1596,19 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             Text(stringResource(R.string.tiktok_privacy), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Chips(privacyOptions.map { it.second }, privacyIndex, true) { privacyIndex = it }
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.tiktok_post_mode), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Chips(
+                listOf(stringResource(R.string.tiktok_direct_post), stringResource(R.string.tiktok_inbox_draft)),
+                if (draftMode) 1 else 0, busy == null,
+            ) { draftMode = it == 1 }
+            if (draftMode) {
+                Text(
+                    stringResource(R.string.tiktok_draft_note), color = Am.HomeMid, fontSize = 12.sp,
+                    lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(8.dp))
             SwitchRow(stringResource(R.string.tiktok_allow_comments), allowComment, enabled = commentEnabled && busy == null) { allowComment = it }
             SwitchRow(stringResource(R.string.tiktok_allow_duet), allowDuet, enabled = duetEnabled && busy == null) { allowDuet = it }

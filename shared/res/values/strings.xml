@@ -2879,6 +2879,12 @@
     <string name="tiktok_preview">Preview</string>
     <string name="tiktok_caption">Caption</string>
     <string name="tiktok_privacy">Who can watch</string>
+    <string name="tiktok_post_mode">Post as</string>
+    <string name="tiktok_direct_post">Direct post</string>
+    <string name="tiktok_inbox_draft">Inbox draft · best quality</string>
+    <string name="tiktok_draft_note">Sends the video to your TikTok inbox instead of posting through the API. Open the draft in TikTok and tap Post there — TikTok keeps the full quality ladder instead of the lower API ladder.</string>
+    <string name="tiktok_draft_done">Draft sent to your TikTok inbox. Open TikTok, open the draft and tap Post to publish in full quality.</string>
+    <string name="tiktok_low_bitrate_note">Optimized file is only %1$d kbps — TikTok may serve it below 1080p. Re-export at a higher bitrate (10 Mbps or more) for the top rung.</string>
     <string name="tiktok_allow_comments">Allow comments</string>
     <string name="tiktok_allow_duet">Allow duet</string>
     <string name="tiktok_allow_stitch">Allow stitch</string>
