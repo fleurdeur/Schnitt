@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">스티치 허용</string>
     <string name="tiktok_setup_note">무료 Zernio 계정을 만들고 TikTok을 한 번 연결한 뒤 API 키, 프로필 ID, TikTok 계정 ID를 여기에 붙여넣으세요.</string>
     <string name="tiktok_need_setup">먼저 Zernio API 키, 프로필 ID, TikTok 계정 ID를 추가하세요.</string>
+    <string name="social_tab_library">라이브러리</string>
+    <string name="social_library_desc">이 기기에 가져온 이펙트 팩. XML 이펙트나 팩 zip을 한 번 가져오면 Schnitt가 셰이더를 변환해 모든 프로젝트에서 쓸 수 있도록 여기에 보관합니다.</string>
+    <string name="social_library_import">이펙트 팩 가져오기</string>
+    <string name="social_library_empty">아직 가져온 팩이 없습니다. XML 이펙트 파일이나 팩 zip을 가져와 이 라이브러리를 채우세요.</string>
+    <string name="social_library_count">%1$d개 가져옴</string>
+    <string name="social_library_imported">이펙트 팩을 가져왔습니다</string>
+    <string name="social_library_invalid">그 파일은 사용할 수 있는 이펙트 팩이 아닙니다</string>
+    <string name="tools_upscale_place">업스케일 위치</string>
+    <string name="tools_upscale_local">이 휴대전화</string>
+    <string name="tools_upscale_cloud">클라우드 서버</string>
+    <string name="tools_upscale_server_url">서버 URL</string>
+    <string name="tools_upscale_server_token">서버 토큰</string>
+    <string name="tools_upscale_need_server">먼저 업스케일 서버 URL을 추가하세요</string>
+    <string name="tiktok_check_video">영상 확인</string>
+    <string name="tiktok_check_video_about">TikTok 링크를 붙여 넣으면 TikTok이 실제로 제공하는 해상도, 프레임 속도, 비트레이트를 볼 수 있습니다.</string>
+    <string name="tiktok_check_hint">TikTok 링크 붙여넣기…</string>
+    <string name="tiktok_check_button">확인</string>
+    <string name="tiktok_check_logs">콘솔</string>
+    <string name="tiktok_check_resolution">해상도</string>
+    <string name="tiktok_check_duration">길이</string>
+    <string name="tiktok_check_served">TikTok 제공</string>
+    <string name="tiktok_check_original">내 파일</string>
 </resources>

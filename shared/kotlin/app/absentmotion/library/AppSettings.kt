@@ -369,6 +369,16 @@ class AppSettings(private val context: Context) {
         get() = zernioAccountIdState
         set(value) { zernioAccountIdState = value.trim(); prefs.edit().putString("zernioAccountId", zernioAccountIdState).apply() }
 
+    // Self-hosted upscale server (Tools → AI upscale → Cloud): base URL + token.
+    private var upscaleServerUrlState by mutableStateOf(prefs.getString("upscaleServerUrl", "").orEmpty())
+    var upscaleServerUrl: String
+        get() = upscaleServerUrlState
+        set(value) { upscaleServerUrlState = value.trim(); prefs.edit().putString("upscaleServerUrl", upscaleServerUrlState).apply() }
+    private var upscaleServerTokenState by mutableStateOf(prefs.getString("upscaleServerToken", "").orEmpty())
+    var upscaleServerToken: String
+        get() = upscaleServerTokenState
+        set(value) { upscaleServerTokenState = value.trim(); prefs.edit().putString("upscaleServerToken", upscaleServerTokenState).apply() }
+
     // MCP permission groups (AureaMCP-style): groups the agent may use.
     // Stored as the comma-separated list of *disabled* groups; when the
     // preference is absent, only device_media starts disabled.

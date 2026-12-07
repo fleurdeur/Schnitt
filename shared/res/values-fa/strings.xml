@@ -3513,4 +3513,26 @@
     <string name="tiktok_allow_stitch">مجاز کردن استیچ</string>
     <string name="tiktok_setup_note">یک حساب رایگان Zernio بسازید، TikTok را یک بار وصل کنید، سپس کلید API، شناسه پروفایل و شناسه حساب TikTok خود را اینجا بچسبانید.</string>
     <string name="tiktok_need_setup">ابتدا کلید API زییرنیو، شناسه پروفایل و شناسه حساب TikTok خود را اضافه کنید.</string>
+    <string name="social_tab_library">کتابخانه</string>
+    <string name="social_library_desc">بسته‌های جلوه‌ای که روی این دستگاه وارد کرده‌اید. یک جلوهٔ XML یا فایل zip بسته را یک بار وارد کنید؛ Schnitt سایه‌زن‌های آن را تبدیل می‌کند و برای هر پروژه اینجا نگه می‌دارد.</string>
+    <string name="social_library_import">وارد کردن بستهٔ جلوه‌ها</string>
+    <string name="social_library_empty">هنوز بسته‌ای وارد نشده است. برای پر کردن این کتابخانه یک فایل جلوهٔ XML یا zip بسته وارد کنید.</string>
+    <string name="social_library_count">%1$d وارد شده</string>
+    <string name="social_library_imported">بستهٔ جلوه‌ها وارد شد</string>
+    <string name="social_library_invalid">آن فایل بستهٔ جلوهٔ قابل‌استفاده‌ای نیست</string>
+    <string name="tools_upscale_place">ارتقا روی</string>
+    <string name="tools_upscale_local">روی این گوشی</string>
+    <string name="tools_upscale_cloud">سرور ابری</string>
+    <string name="tools_upscale_server_url">نشانی سرور</string>
+    <string name="tools_upscale_server_token">توکن سرور</string>
+    <string name="tools_upscale_need_server">ابتدا نشانی سرور ارتقای خود را اضافه کنید</string>
+    <string name="tiktok_check_video">بررسی ویدیو</string>
+    <string name="tiktok_check_video_about">پیوند TikTok را بچسبانید تا وضوح، نرخ فریم و نرخ بیت واقعی TikTok را ببینید.</string>
+    <string name="tiktok_check_hint">پیوند TikTok را بچسبانید…</string>
+    <string name="tiktok_check_button">بررسی</string>
+    <string name="tiktok_check_logs">کنسول</string>
+    <string name="tiktok_check_resolution">وضوح</string>
+    <string name="tiktok_check_duration">مدت</string>
+    <string name="tiktok_check_served">TikTok ارائه می‌دهد</string>
+    <string name="tiktok_check_original">فایل شما</string>
 </resources>

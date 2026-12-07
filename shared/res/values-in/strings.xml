@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">Izinkan stitch</string>
     <string name="tiktok_setup_note">Buat akun Zernio gratis, hubungkan TikTok sekali, lalu tempel kunci API, ID profil, dan ID akun TikTok Anda di sini.</string>
     <string name="tiktok_need_setup">Tambahkan kunci API Zernio, ID profil, dan ID akun TikTok terlebih dahulu.</string>
+    <string name="social_tab_library">Pustaka</string>
+    <string name="social_library_desc">Paket efek yang Anda impor di perangkat ini. Impor efek XML atau zip paket sekali — Schnitt mengubah shader-nya dan menyimpannya di sini untuk setiap proyek.</string>
+    <string name="social_library_import">Impor paket efek</string>
+    <string name="social_library_empty">Belum ada paket yang diimpor. Impor file efek XML atau zip paket untuk mengisi pustaka ini.</string>
+    <string name="social_library_count">%1$d diimpor</string>
+    <string name="social_library_imported">Paket efek diimpor</string>
+    <string name="social_library_invalid">File itu bukan paket efek yang dapat digunakan</string>
+    <string name="tools_upscale_place">Upscale di</string>
+    <string name="tools_upscale_local">Di ponsel ini</string>
+    <string name="tools_upscale_cloud">Server cloud</string>
+    <string name="tools_upscale_server_url">URL server</string>
+    <string name="tools_upscale_server_token">Token server</string>
+    <string name="tools_upscale_need_server">Tambahkan URL server upscale Anda dulu</string>
+    <string name="tiktok_check_video">Periksa video</string>
+    <string name="tiktok_check_video_about">Tempel tautan TikTok untuk melihat resolusi, frame rate, dan bitrate yang benar-benar disajikan TikTok.</string>
+    <string name="tiktok_check_hint">Tempel tautan TikTok…</string>
+    <string name="tiktok_check_button">Periksa</string>
+    <string name="tiktok_check_logs">Konsol</string>
+    <string name="tiktok_check_resolution">Resolusi</string>
+    <string name="tiktok_check_duration">Durasi</string>
+    <string name="tiktok_check_served">Yang disajikan TikTok</string>
+    <string name="tiktok_check_original">File Anda</string>
 </resources>

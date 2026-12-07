@@ -120,4 +120,28 @@ class BeatsTest {
         }
         assertEquals(Beats.detect(pcm, rate), stream.beats())
     }
+
+    @Test
+    fun reportedBpmFoldsOutOfDoubleTime() {
+        // Clicks every 250 ms are 240 bpm played at double time; the tracker
+        // may report that literally, but the musical tempo folds to ~120.
+        val seconds = 16
+        val pcm = FloatArray(seconds * rate)
+        val random = Random(11)
+        for (i in pcm.indices) pcm[i] = (random.nextGaussian() * 0.02).toFloat()
+        var at = 250.0
+        while (at < seconds * 1000 - 300) {
+            val start = (at * rate / 1000).toInt()
+            for (k in 0 until (40 * 5 * rate / 1000)) {
+                val t = k.toDouble() / rate
+                pcm[start + k] += (0.7 * sin(2 * PI * 200.0 * t) * exp(-t * 1000 / 40.0)).toFloat()
+            }
+            at += 250.0
+        }
+        val stream = Beats.Stream(rate).also { it.add(pcm, pcm.size) }
+        val analysis = stream.analysis()
+        assertTrue("expected beats, got ${analysis.beats.size}", analysis.beats.size >= 8)
+        assertTrue("bpm ${analysis.bpm} should fold into 60..180", analysis.bpm in 60f..180f)
+        assertTrue("bpm ${analysis.bpm} should be near 120 after folding", abs(analysis.bpm - 120f) < 25f)
+    }
 }

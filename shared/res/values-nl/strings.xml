@@ -3513,4 +3513,26 @@
     <string name="tiktok_allow_stitch">Stitch toestaan</string>
     <string name="tiktok_setup_note">Maak een gratis Zernio-account, verbind TikTok eenmalig en plak hier uw API-sleutel, profiel-ID en TikTok-account-ID.</string>
     <string name="tiktok_need_setup">Voeg eerst uw Zernio API-sleutel, profiel-ID en TikTok-account-ID toe.</string>
+    <string name="social_tab_library">Bibliotheek</string>
+    <string name="social_library_desc">Effectpakketten die je op dit apparaat hebt geïmporteerd. Importeer eenmaal een XML-effect of een pakket-zip — Schnitt zet de shaders om en bewaart ze hier voor elk project.</string>
+    <string name="social_library_import">Effectpakket importeren</string>
+    <string name="social_library_empty">Nog geen pakketten geïmporteerd. Importeer een XML-effectbestand of een pakket-zip om deze bibliotheek te vullen.</string>
+    <string name="social_library_count">%1$d geïmporteerd</string>
+    <string name="social_library_imported">Effectpakket geïmporteerd</string>
+    <string name="social_library_invalid">Dat bestand is geen bruikbaar effectpakket</string>
+    <string name="tools_upscale_place">Opschalen op</string>
+    <string name="tools_upscale_local">Op deze telefoon</string>
+    <string name="tools_upscale_cloud">Cloudserver</string>
+    <string name="tools_upscale_server_url">Server-URL</string>
+    <string name="tools_upscale_server_token">Servertoken</string>
+    <string name="tools_upscale_need_server">Voeg eerst de URL van je upscale-server toe</string>
+    <string name="tiktok_check_video">Video controleren</string>
+    <string name="tiktok_check_video_about">Plak een TikTok-link om de resolutie, framerate en bitrate te zien die TikTok echt levert.</string>
+    <string name="tiktok_check_hint">Plak een TikTok-link…</string>
+    <string name="tiktok_check_button">Controleren</string>
+    <string name="tiktok_check_logs">Console</string>
+    <string name="tiktok_check_resolution">Resolutie</string>
+    <string name="tiktok_check_duration">Duur</string>
+    <string name="tiktok_check_served">TikTok levert</string>
+    <string name="tiktok_check_original">Je bestand</string>
 </resources>

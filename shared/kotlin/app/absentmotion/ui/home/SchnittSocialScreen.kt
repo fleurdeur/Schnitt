@@ -387,7 +387,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
         loadAnnouncements()
         refreshUnread()
     }
-    LaunchedEffect(feedTab, sort, SchnittSession.token, feedTag) { if (feedTab != "presets") loadFeed(true) }
+    LaunchedEffect(feedTab, sort, SchnittSession.token, feedTag) { if (feedTab != "presets" && feedTab != "library") loadFeed(true) }
 
     Column(modifier.background(Am.HomeBg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -452,6 +452,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
             SocialTabChip(stringResource(R.string.social_tab_following), feedTab == "following") { feedTab = "following" }
             if (showOfficial) SocialTabChip(stringResource(R.string.social_tab_official), feedTab == "official") { feedTab = "official" }
             SocialTabChip(stringResource(R.string.social_presets), feedTab == "presets") { feedTab = "presets" }
+            SocialTabChip(stringResource(R.string.social_tab_library), feedTab == "library") { feedTab = "library" }
             Spacer(Modifier.width(8.dp))
             var sortOpen by remember { mutableStateOf(false) }
             Box {
@@ -484,6 +485,8 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
         Box(Modifier.fillMaxSize()) {
             if (feedTab == "presets") {
                 CommunityTab(Modifier.fillMaxSize(), engine) { onImportFile(it) }
+            } else if (feedTab == "library") {
+                LibraryPane(Modifier.fillMaxSize())
             } else if (loading) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
             } else if (items.isEmpty()) {
@@ -677,6 +680,73 @@ private fun SocialTabChip(label: String, selected: Boolean, onClick: () -> Unit)
         Alignment.Center,
     ) {
         Text(label, color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1)
+    }
+}
+
+/**
+ * On-device effect library: XML shader packs the user imported (single files
+ * or whole packs). Importing is deduplicated by effect id in the importer, so
+ * bringing the same pack in twice updates in place instead of doubling up.
+ */
+@Composable
+private fun LibraryPane(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    val files = remember(refresh) {
+        runCatching {
+            File(context.filesDir, "am-effects").listFiles { f -> f.extension.equals("xml", true) }
+                ?.sortedBy { it.name.lowercase() }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            scope.launch(Dispatchers.IO) {
+                val result = runCatching { app.absentmotion.effects.AmEffectImporter.import(context, uri) }
+                withContext(Dispatchers.Main) {
+                    busy = false
+                    val message = when {
+                        result.isFailure -> context.getString(R.string.social_library_invalid)
+                        result.getOrNull() == null -> context.getString(R.string.social_library_invalid)
+                        else -> context.getString(R.string.social_library_imported)
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    if (result.getOrNull() != null) refresh++
+                }
+            }
+        }
+    }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.social_library_desc), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable(enabled = !busy) { picker.launch("*/*") }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+            } else {
+                Text(stringResource(R.string.social_library_import), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (files.isEmpty()) {
+            Text(stringResource(R.string.social_library_empty), color = Am.HomeMid, fontSize = 13.sp)
+        } else {
+            Text(stringResource(R.string.social_library_count, files.size), color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            for (file in files) {
+                Box(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Am.Card)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(file.nameWithoutExtension, color = Am.HomeInk, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 

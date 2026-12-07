@@ -3599,4 +3599,26 @@
     <string name="tiktok_allow_stitch">Разрешить сшивки</string>
     <string name="tiktok_setup_note">Создайте бесплатный аккаунт Zernio, один раз подключите TikTok, затем вставьте сюда ключ API, ID профиля и ID аккаунта TikTok.</string>
     <string name="tiktok_need_setup">Сначала добавьте ключ API Zernio, ID профиля и ID аккаунта TikTok.</string>
+    <string name="social_tab_library">Библиотека</string>
+    <string name="social_library_desc">Пакеты эффектов, импортированные на этом устройстве. Импортируйте XML-эффект или zip пакета один раз — Schnitt преобразует его шейдеры и сохранит их здесь для каждого проекта.</string>
+    <string name="social_library_import">Импортировать пакет эффектов</string>
+    <string name="social_library_empty">Пока нет импортированных пакетов. Импортируйте XML-файл эффекта или zip пакета, чтобы заполнить эту библиотеку.</string>
+    <string name="social_library_count">Импортировано: %1$d</string>
+    <string name="social_library_imported">Пакет эффектов импортирован</string>
+    <string name="social_library_invalid">Этот файл не является пригодным пакетом эффектов</string>
+    <string name="tools_upscale_place">Апскейл на</string>
+    <string name="tools_upscale_local">На этом телефоне</string>
+    <string name="tools_upscale_cloud">Облачный сервер</string>
+    <string name="tools_upscale_server_url">URL сервера</string>
+    <string name="tools_upscale_server_token">Токен сервера</string>
+    <string name="tools_upscale_need_server">Сначала добавьте URL вашего сервера апскейла</string>
+    <string name="tiktok_check_video">Проверить видео</string>
+    <string name="tiktok_check_video_about">Вставьте ссылку TikTok, чтобы увидеть разрешение, частоту кадров и битрейт, которые TikTok на самом деле отдаёт.</string>
+    <string name="tiktok_check_hint">Вставьте ссылку TikTok…</string>
+    <string name="tiktok_check_button">Проверить</string>
+    <string name="tiktok_check_logs">Консоль</string>
+    <string name="tiktok_check_resolution">Разрешение</string>
+    <string name="tiktok_check_duration">Длительность</string>
+    <string name="tiktok_check_served">TikTok отдаёт</string>
+    <string name="tiktok_check_original">Ваш файл</string>
 </resources>

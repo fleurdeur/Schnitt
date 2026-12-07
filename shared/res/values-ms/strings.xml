@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">Benarkan stitch</string>
     <string name="tiktok_setup_note">Cipta akaun Zernio percuma, sambungkan TikTok sekali, kemudian tampal kunci API, ID profil dan ID akaun TikTok anda di sini.</string>
     <string name="tiktok_need_setup">Tambahkan kunci API Zernio, ID profil dan ID akaun TikTok dahulu.</string>
+    <string name="social_tab_library">Pustaka</string>
+    <string name="social_library_desc">Pek kesan yang anda import pada peranti ini. Import kesan XML atau zip pek sekali — Schnitt menukar shadernya dan menyimpannya di sini untuk setiap projek.</string>
+    <string name="social_library_import">Import pek kesan</string>
+    <string name="social_library_empty">Belum ada pek yang diimport. Import fail kesan XML atau zip pek untuk mengisi pustaka ini.</string>
+    <string name="social_library_count">%1$d diimport</string>
+    <string name="social_library_imported">Pek kesan diimport</string>
+    <string name="social_library_invalid">Fail itu bukan pek kesan yang boleh digunakan</string>
+    <string name="tools_upscale_place">Upscale pada</string>
+    <string name="tools_upscale_local">Pada telefon ini</string>
+    <string name="tools_upscale_cloud">Pelayan awan</string>
+    <string name="tools_upscale_server_url">URL pelayan</string>
+    <string name="tools_upscale_server_token">Token pelayan</string>
+    <string name="tools_upscale_need_server">Tambahkan URL pelayan upscale anda dahulu</string>
+    <string name="tiktok_check_video">Semak video</string>
+    <string name="tiktok_check_video_about">Tampal pautan TikTok untuk melihat resolusi, kadar bingkai dan bitrate yang benar-benar diberikan TikTok.</string>
+    <string name="tiktok_check_hint">Tampal pautan TikTok…</string>
+    <string name="tiktok_check_button">Semak</string>
+    <string name="tiktok_check_logs">Konsol</string>
+    <string name="tiktok_check_resolution">Resolusi</string>
+    <string name="tiktok_check_duration">Tempoh</string>
+    <string name="tiktok_check_served">Yang diberikan TikTok</string>
+    <string name="tiktok_check_original">Fail anda</string>
 </resources>

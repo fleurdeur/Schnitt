@@ -3513,4 +3513,26 @@
     <string name="tiktok_allow_stitch">Dikişe izin ver</string>
     <string name="tiktok_setup_note">Ücretsiz bir Zernio hesabı oluşturun, TikTok’u bir kez bağlayın ve API anahtarınızı, profil kimliğinizi ve TikTok hesap kimliğinizi buraya yapıştırın.</string>
     <string name="tiktok_need_setup">Önce Zernio API anahtarınızı, profil kimliğinizi ve TikTok hesap kimliğinizi ekleyin.</string>
+    <string name="social_tab_library">Kitaplık</string>
+    <string name="social_library_desc">Bu cihaza aktardığın efekt paketleri. Bir XML efekti veya paket zip’ini bir kez içe aktarın — Schnitt shader’larını dönüştürür ve her proje için burada tutar.</string>
+    <string name="social_library_import">Efekt paketi içe aktar</string>
+    <string name="social_library_empty">Henüz aktarılan paket yok. Bu kitaplığı doldurmak için bir XML efekt dosyası veya paket zip’i içe aktarın.</string>
+    <string name="social_library_count">%1$d aktarıldı</string>
+    <string name="social_library_imported">Efekt paketi aktarıldı</string>
+    <string name="social_library_invalid">Bu dosya kullanılabilir bir efekt paketi değil</string>
+    <string name="tools_upscale_place">Upscale yeri</string>
+    <string name="tools_upscale_local">Bu telefonda</string>
+    <string name="tools_upscale_cloud">Bulut sunucusu</string>
+    <string name="tools_upscale_server_url">Sunucu URL’si</string>
+    <string name="tools_upscale_server_token">Sunucu belirteci</string>
+    <string name="tools_upscale_need_server">Önce upscale sunucunuzun URL’sini ekleyin</string>
+    <string name="tiktok_check_video">Videoyu kontrol et</string>
+    <string name="tiktok_check_video_about">TikTok’un gerçekten sunduğu çözünürlüğü, kare hızını ve bit hızını görmek için bir TikTok bağlantısı yapıştırın.</string>
+    <string name="tiktok_check_hint">TikTok bağlantısı yapıştırın…</string>
+    <string name="tiktok_check_button">Kontrol et</string>
+    <string name="tiktok_check_logs">Konsol</string>
+    <string name="tiktok_check_resolution">Çözünürlük</string>
+    <string name="tiktok_check_duration">Süre</string>
+    <string name="tiktok_check_served">TikTok sunuyor</string>
+    <string name="tiktok_check_original">Dosyanız</string>
 </resources>

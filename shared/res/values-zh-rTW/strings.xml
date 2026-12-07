@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">允許拼接</string>
     <string name="tiktok_setup_note">建立免費的 Zernio 帳號，連接一次 TikTok，然後將 API 金鑰、個人檔案 ID 與 TikTok 帳號 ID 貼到這裡。</string>
     <string name="tiktok_need_setup">請先新增 Zernio API 金鑰、個人檔案 ID 與 TikTok 帳號 ID。</string>
+    <string name="social_tab_library">資料庫</string>
+    <string name="social_library_desc">您在此裝置上匯入的效果包。匯入一次 XML 效果或包 zip 後，Schnitt 會轉換其著色器並在此為每個專案保存。</string>
+    <string name="social_library_import">匯入效果包</string>
+    <string name="social_library_empty">尚未匯入任何包。匯入 XML 效果檔案或包 zip 來填滿此資料庫。</string>
+    <string name="social_library_count">已匯入 %1$d 個</string>
+    <string name="social_library_imported">效果包已匯入</string>
+    <string name="social_library_invalid">該檔案不是可用的效果包</string>
+    <string name="tools_upscale_place">超分地點</string>
+    <string name="tools_upscale_local">在本機</string>
+    <string name="tools_upscale_cloud">雲端伺服器</string>
+    <string name="tools_upscale_server_url">伺服器 URL</string>
+    <string name="tools_upscale_server_token">伺服器權杖</string>
+    <string name="tools_upscale_need_server">請先新增您的超分伺服器 URL</string>
+    <string name="tiktok_check_video">檢查影片</string>
+    <string name="tiktok_check_video_about">貼上 TikTok 連結，查看 TikTok 實際提供的解析度、影格率和位元率。</string>
+    <string name="tiktok_check_hint">貼上 TikTok 連結…</string>
+    <string name="tiktok_check_button">檢查</string>
+    <string name="tiktok_check_logs">主控台</string>
+    <string name="tiktok_check_resolution">解析度</string>
+    <string name="tiktok_check_duration">長度</string>
+    <string name="tiktok_check_served">TikTok 提供</string>
+    <string name="tiktok_check_original">您的檔案</string>
 </resources>

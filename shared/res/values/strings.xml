@@ -2435,6 +2435,12 @@
     <string name="tools_upscale_start">Upscale video</string>
     <string name="tools_upscaling">Upscaling… %1$d%%</string>
     <string name="tools_upscale_hint">Output size %1$d × %2$d · 4x neural upscale</string>
+    <string name="tools_upscale_place">Upscale on</string>
+    <string name="tools_upscale_local">On this phone</string>
+    <string name="tools_upscale_cloud">Cloud server</string>
+    <string name="tools_upscale_server_url">Server URL</string>
+    <string name="tools_upscale_server_token">Server token</string>
+    <string name="tools_upscale_need_server">Add your upscale server URL first</string>
     <string name="tools_ai_pick">Choose a video</string>
     <string name="tools_ai_pick_first">Choose a video first.</string>
     <string name="tools_ai_about">How it works</string>
@@ -3364,6 +3370,13 @@
 <string name="social_tab_official">Schnitt Official</string>
 <string name="social_feed">Community</string>
 <string name="social_presets">Presets shelf</string>
+    <string name="social_tab_library">Library</string>
+    <string name="social_library_desc">Effect packs you imported on this device. Import an XML effect or a pack zip once — Schnitt converts its shaders and keeps it here for every project.</string>
+    <string name="social_library_import">Import effect pack</string>
+    <string name="social_library_empty">No imported packs yet. Import an XML effect file or a pack zip to fill this library.</string>
+    <string name="social_library_count">%1$d imported</string>
+    <string name="social_library_imported">Effect pack imported</string>
+    <string name="social_library_invalid">That file is not a usable effect pack</string>
 <string name="social_sign_in">Sign in</string>
 <string name="social_sign_up">Sign up</string>
 <string name="social_sign_out">Sign out</string>

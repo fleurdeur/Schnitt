@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">スティッチを許可</string>
     <string name="tiktok_setup_note">無料のZernioアカウントを作成し、TikTokを一度接続して、APIキー、プロフィールID、TikTokアカウントIDをここに貼り付けてください。</string>
     <string name="tiktok_need_setup">まずZernio APIキー、プロフィールID、TikTokアカウントIDを追加してください。</string>
+    <string name="social_tab_library">ライブラリ</string>
+    <string name="social_library_desc">このデバイスにインポートしたエフェクトパック。XMLエフェクトまたはパックzipを一度インポートすると、Schnittがシェーダーを変換し、すべてのプロジェクト用にここに保持します。</string>
+    <string name="social_library_import">エフェクトパックをインポート</string>
+    <string name="social_library_empty">まだインポートしたパックはありません。XMLエフェクトファイルまたはパックzipをインポートしてこのライブラリを埋めましょう。</string>
+    <string name="social_library_count">%1$d件インポート済み</string>
+    <string name="social_library_imported">エフェクトパックをインポートしました</string>
+    <string name="social_library_invalid">そのファイルは使用可能なエフェクトパックではありません</string>
+    <string name="tools_upscale_place">アップスケール先</string>
+    <string name="tools_upscale_local">この端末</string>
+    <string name="tools_upscale_cloud">クラウドサーバー</string>
+    <string name="tools_upscale_server_url">サーバーURL</string>
+    <string name="tools_upscale_server_token">サーバートークン</string>
+    <string name="tools_upscale_need_server">先にアップスケールサーバーのURLを追加してください</string>
+    <string name="tiktok_check_video">動画を確認</string>
+    <string name="tiktok_check_video_about">TikTokリンクを貼り付けると、TikTokが実際に配信する解像度、フレームレート、ビットレートを確認できます。</string>
+    <string name="tiktok_check_hint">TikTokリンクを貼り付け…</string>
+    <string name="tiktok_check_button">確認</string>
+    <string name="tiktok_check_logs">コンソール</string>
+    <string name="tiktok_check_resolution">解像度</string>
+    <string name="tiktok_check_duration">長さ</string>
+    <string name="tiktok_check_served">TikTokの配信</string>
+    <string name="tiktok_check_original">あなたのファイル</string>
 </resources>

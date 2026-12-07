@@ -126,7 +126,13 @@ object Beats {
             if (found.size < 2) return BeatAnalysis(0f, found)
             val gaps = found.zipWithNext { a, b -> b - a }.sorted()
             val median = gaps[gaps.size / 2]
-            return BeatAnalysis(if (median > 0) (60_000.0 / median).toFloat() else 0f, found)
+            var bpm = if (median > 0) 60_000.0 / median else 0.0
+            // The tracker can lock onto half/double time; fold the reported
+            // tempo into the usual musical range by octaves. The beat times
+            // themselves are untouched.
+            while (bpm in 1.0..69.9) bpm *= 2.0
+            while (bpm > 180.0) bpm /= 2.0
+            return BeatAnalysis(bpm.toFloat(), found)
         }
     }
 

@@ -206,10 +206,10 @@ object AmEffectImporter {
         // A pack readme can carry an <effect> tag with no shader, pass, script or
         // controls. It is metadata, not something that can be applied to a layer.
         if (shader == null && passes.isEmpty() && params.isEmpty() && !xml.contains("<script")) return null
-        val name = label("name", tagAttr("name"), strings).ifBlank {
+        val name = label("name", tagAttr("name-en") ?: tagAttr("name"), strings).ifBlank {
             id.substringAfterLast('.').replace('-', ' ').replaceFirstChar { it.uppercase() }
         }
-        val description = label("desc", tagAttr("desc"), strings).takeIf { it.isNotBlank() } ?: "Alight Motion effect"
+        val description = label("desc", tagAttr("desc-en") ?: tagAttr("desc"), strings).takeIf { it.isNotBlank() } ?: "Alight Motion effect"
         val category = Regex("""<effect\s+[^>]*category="([^"]+)""" + "\"").find(xml)?.groupValues?.get(1) ?: "other"
         val textures = textureIds(xml)
         val chained = shader?.let { if (passes.size > 1) translatePasses(it, params, passes, textures) else null }
@@ -276,7 +276,7 @@ object AmEffectImporter {
             if (id in setOf("inputImg", "comp", "image", "input", "output", "src", "hblur", "vblur", "xDistBuf", "yDistBuf",
                     "blurBuf", "downImg", "ds1", "ds2", "surfBuf", "hdist", "hstreak", "vstreak", "blurImg", "content", "edge", "rgbanoise")) continue
             val rawDefault = attr("default") ?: attr("value") ?: ""
-            val shown = label(id, attr("label"), strings)
+            val shown = label(id, attr("label-en") ?: attr("label"), strings)
             val type = attr("type").orEmpty()
             val numeric = rawDefault.trim().toFloatOrNull() ?: 0f
             val low = attr("min")?.toFloatOrNull() ?: if (numeric < 0f) -1f else 0f
@@ -298,7 +298,10 @@ object AmEffectImporter {
                 }
                 "switch" -> out += EffectParam(id, shown, "switch", if (rawDefault == "true" || rawDefault == "1") "true" else "false")
                 "point", "xyz" -> {
+                    // Twin-format packs spell the default as defaultX/defaultY(/defaultZ)
+                    // attributes instead of one comma-separated value.
                     val p = rawDefault.split(',').mapNotNull { it.trim().toFloatOrNull() }
+                        .ifEmpty { listOfNotNull(attr("defaultX"), attr("defaultY"), attr("defaultZ")).mapNotNull { it.toFloatOrNull() } }
                     val count = if (kind == "xyz") 3 else 2
                     val values = List(count) { format(p.getOrElse(it) { 0f }) }
                     out += EffectParam(id, shown, if (count == 3) "point3" else "point", values.joinToString(","),
@@ -310,7 +313,10 @@ object AmEffectImporter {
                 }
                 "selector" -> {
                     val block = xml.substring(m.range.last + 1).substringBefore("</selector>")
-                    val options = choices(block, strings)
+                    // Twin-format packs carry the options in one attribute:
+                    // options="Add|Screen|Multiply" with the default as an index.
+                    val attrOptions = attr("options")?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                    val options = choices(block, strings).ifEmpty { attrOptions }
                     if (options.isNotEmpty()) {
                         val values = choiceValues(block).takeIf { it.size == options.size } ?: options.indices.map { it.toFloat() }
                         val actual = values.firstOrNull { kotlin.math.abs(it - numeric) < 0.0001f } ?: values.first()
@@ -445,6 +451,7 @@ object AmEffectImporter {
                 stage = convertBody(stage, "coord", emptyMap(), images)
                 stage = sampleTargets(stage, allTargets)
                 stage = stage.replace(Regex("""\bgl_FragColor\s*=\s*([^;]+);"""), "return $1;")
+                stage = Regex("""\bfragColor\s*=\s*([^;]+);""").replace(stage, "return $1;")
                 stage = stage.replace(Regex("""\breturn\s*;"""), "return half4(0.0);")
                 val shader = header(params, images) + targetHeader +
                     "half4 main(float2 coord) {\n" + stage + "\n}\n"
@@ -477,6 +484,7 @@ object AmEffectImporter {
             stage = convertBody(stage, "coord", emptyMap(), images)
             stage = sampleTargets(stage, targets)
             stage = stage.replace(Regex("""\bgl_FragColor\s*=\s*([^;]+);"""), "return $1;")
+            stage = Regex("""\bfragColor\s*=\s*([^;]+);""").replace(stage, "return $1;")
             stage = stage.replace(Regex("""\breturn\s*;"""), "return half4(0.0);")
             val shader = header(params, images) + targetHeader +
                 "half4 main(float2 coord) {\n" + stage + "\n}\n"
@@ -553,6 +561,7 @@ object AmEffectImporter {
             stage = Regex("""\bacPass\b""").replace(stage, i.toString())
             stage = convertBody(stage, "uv", targets, images, normalized = true)
             stage = stage.replace(Regex("""\bgl_FragColor\s*=\s*([^;]+);"""), "return $1;")
+            stage = Regex("""\bfragColor\s*=\s*([^;]+);""").replace(stage, "return $1;")
             stage = stage.replace(Regex("""\breturn\s*;"""), "return half4(0.0);")
             stages += stage
         }
@@ -631,6 +640,7 @@ object AmEffectImporter {
         s = s.replace(Regex("""void\s+main\s*\(\s*\)"""), "half4 main(float2 coord)")
         if (!s.contains("half4 main")) return null
         s = s.replace(Regex("""\bgl_FragColor\s*=\s*([^;]+);"""), "return $1;")
+        s = Regex("""\bfragColor\s*=\s*([^;]+);""").replace(s, "return $1;")
         s = s.replace(Regex("""\breturn\s*;"""), "return half4(0.0);")
         return header(params, textures) + s
     }
@@ -641,7 +651,8 @@ object AmEffectImporter {
         Regex("""<texture\s+([^>]*)/?>""").findAll(source).mapNotNull { m ->
             val attrs = m.groupValues[1]
             val id = Regex("""\bid="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: return@mapNotNull null
-            val src = Regex("""\bsrcType="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
+            val src = Regex("""\bsrcType="([^"]+)"""").find(attrs)?.groupValues?.get(1)
+                ?: Regex("""\bsrc="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
             id.takeIf { id != "inputImg" && src != "buffer" }
         }.toSet()
 
@@ -678,6 +689,9 @@ object AmEffectImporter {
         appendLine("    return h.xy / max(layer, float2(1.0));")
         appendLine("}")
         appendLine("float2 AcLayerNormFromScreen(float2 s) { return AcLayerNorm(s * screen.zw + screen.xy); }")
+        // Twin-format shaders sample the backdrop through acTela(); the editor
+        // already hands that texture over in screen-normalized space.
+        appendLine("float2 acTela(float2 p) { return p; }")
         val reserved = ReservedUniforms
         for (p in params) {
             if (p.id in reserved || !p.id.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) continue
@@ -691,6 +705,18 @@ object AmEffectImporter {
         s = s.replace("acScreenNorm", if (normalized) uv else "AcScreenNorm($uv)")
         s = s.replace("acLayerNorm", if (normalized) "AcLayerNormFromScreen($uv)" else "AcLayerNorm($uv)")
         s = s.replace("acTime", "amTime").replace("acDuration", "amDuration").replace("acResolution", "acPreviewSize")
+        // Twin-format built-ins with no direct engine uniform. Per-letter and
+        // draft-preview variants degrade to whole-layer constants instead of
+        // failing the whole shader, so imported effects still apply cleanly.
+        s = Regex("""\bacProgress\b""").replace(s, "(amDuration > 0.0 ? amTime / max(amDuration, 0.0001) : 0.0)")
+        s = Regex("""\bacAspect\b""").replace(s, "(acPreviewSize.x / max(acPreviewSize.y, 1.0))")
+        s = Regex("""\bacEscalaDePixel\b""").replace(s, "(acLayerSize.x / max(screen.zw.x, 1.0))")
+        s = Regex("""\bacRascunho\b""").replace(s, "0")
+        s = Regex("""\bacStateFresh\b""").replace(s, "1")
+        s = Regex("""\bacTotalDeLetters\b""").replace(s, "1")
+        s = Regex("""\bacLetra\b""").replace(s, "0")
+        s = Regex("""\bacCaixaDaLetra\b""").replace(s, "float4(AcScreenNorm($uv), 1.0, 1.0)")
+        s = Regex("""\bacCaixaDoTexto\b""").replace(s, "float4(AcScreenNorm($uv), 1.0, 1.0)")
         s = s.replace("gl_FragCoord", "float4($uv, 0.0, 1.0)")
         s = sampleTextures(s, uv, targets, textures)
         // inputImg is the layer's own content, so its pixel size is the layer
@@ -767,7 +793,7 @@ object AmEffectImporter {
         val out = StringBuilder(source.length + 64)
         var at = 0
         while (true) {
-            val match = Regex("""\b(texture2DCv|texture2DProj|texture2D)\s*\(""").find(source, at) ?: break
+            val match = Regex("""\b(texture2DCv|texture2DProj|texture2D|texture)\s*\(""").find(source, at) ?: break
             val open = source.indexOf('(', match.range.first)
             var p = open + 1
             var depth = 1
@@ -868,6 +894,8 @@ object AmEffectImporter {
         .replace(Regex("""\b(?:highp|mediump|lowp)\b"""), "")
         .replace(Regex("""\bin\s+"""), "")
         .replace("acTime", "amTime").replace("acResolution", "acPreviewSize")
+        // Twin-format (GLSL ES 3.00) shaders may declare the output explicitly.
+        .replace(Regex("""(?m)^[ \t]*(?:out\s+)?(?:vec4|half4|float4)\s+fragColor\s*;[ \t]*\n?"""), "")
         .let { boundedIntLoops(boundedLoops(it)) }
 
     /** Alight shaders often loop with a float index and a uniform bound. SkSL

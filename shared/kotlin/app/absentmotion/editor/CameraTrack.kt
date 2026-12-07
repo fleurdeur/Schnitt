@@ -73,6 +73,47 @@ internal fun homography(from: List<Pt>, to: List<Pt>): Homography? {
     return Homography(doubleArrayOf(atb[0], atb[1], atb[2], atb[3], atb[4], atb[5], atb[6], atb[7], 1.0))
 }
 
+/**
+ * Homography with leave-one-outlier rejection: when at least six points are
+ * tracked, try dropping each point once and keep the solve whose remaining
+ * points reproject best (median residual). A single slipped tracker point
+ * skews every residual of the plain solve, so "drop the worst" is unreliable;
+ * trying each candidate is still cheap at camera-track point counts. Falls
+ * back to the plain solve whenever dropping a point does not help.
+ */
+internal fun homographyRobust(from: List<Pt>, to: List<Pt>): Homography? {
+    val full = homography(from, to) ?: return null
+    if (from.size < 6) return full
+    fun medianResidual(h: Homography, skip: Int): Double {
+        val residuals = ArrayList<Double>(from.size)
+        for (i in from.indices) {
+            if (i == skip) continue
+            val x = from[i].x.toDouble(); val y = from[i].y.toDouble()
+            val den = h.h[6] * x + h.h[7] * y + 1.0
+            if (abs(den) < 1e-9) return Double.MAX_VALUE
+            val u = (h.h[0] * x + h.h[1] * y + h.h[2]) / den
+            val v = (h.h[3] * x + h.h[4] * y + h.h[5]) / den
+            residuals += hypot(u - to[i].x.toDouble(), v - to[i].y.toDouble())
+        }
+        residuals.sort()
+        return residuals[residuals.size / 2]
+    }
+    val fullMedian = medianResidual(full, -1)
+    var best: Homography? = null
+    var bestMedian = fullMedian
+    for (drop in from.indices) {
+        val keptFrom = from.filterIndexed { i, _ -> i != drop }
+        val keptTo = to.filterIndexed { i, _ -> i != drop }
+        val candidate = homography(keptFrom, keptTo) ?: continue
+        val median = medianResidual(candidate, -1)
+        if (median < bestMedian) {
+            bestMedian = median
+            best = candidate
+        }
+    }
+    return best ?: full
+}
+
 private data class Rotation(val yaw: Double, val pitch: Double, val roll: Double)
 
 private fun rotationOf(h: Homography, fov: Float): Rotation? {
@@ -113,7 +154,7 @@ internal fun Scene.cameraTrack(
         if (now.size != ref.size) continue
         val sim = Sim.between(ref, now)
         val scale = sim.scale.takeIf { it.isFinite() && it > 0.001 } ?: 1.0
-        val rot = homography(ref, now)?.let { rotationOf(it, base.fov) }
+        val rot = homographyRobust(ref, now)?.let { rotationOf(it, base.fov) }
         val dx = sim.tx * w
         val dy = sim.ty * h
         val yaw = Math.toDegrees(rot?.yaw ?: 0.0).toFloat()

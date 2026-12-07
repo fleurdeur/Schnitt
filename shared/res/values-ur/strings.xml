@@ -3513,4 +3513,26 @@
     <string name="tiktok_allow_stitch">اسٹچ کی اجازت دیں</string>
     <string name="tiktok_setup_note">مفت Zernio اکاؤنٹ بنائیں، TikTok ایک بار منسلک کریں، پھر اپنی API کلید، پروفائل ID اور TikTok اکاؤنٹ ID یہاں چسپاں کریں۔</string>
     <string name="tiktok_need_setup">پہلے اپنا Zernio API کلید، پروفائل ID اور TikTok اکاؤنٹ ID شامل کریں۔</string>
+    <string name="social_tab_library">لائبریری</string>
+    <string name="social_library_desc">اس ڈیوائس پر درآمد کیے گئے ایفیکٹ پیک۔ XML ایفیکٹ یا پیک زپ ایک بار درآمد کریں — Schnitt ان کے شیڈرز بدل کر ہر پروجیکٹ کے لیے یہیں محفوظ رکھے گا۔</string>
+    <string name="social_library_import">ایفیکٹ پیک درآمد کریں</string>
+    <string name="social_library_empty">ابھی کوئی پیک درآمد نہیں ہوا۔ اس لائبریری کو بھرنے کے لیے XML ایفیکٹ فائل یا پیک زپ درآمد کریں۔</string>
+    <string name="social_library_count">%1$d درآمد شدہ</string>
+    <string name="social_library_imported">ایفیکٹ پیک درآمد ہو گیا</string>
+    <string name="social_library_invalid">وہ فائل قابلِ استعمال ایفیکٹ پیک نہیں ہے</string>
+    <string name="tools_upscale_place">اپ اسکیل کہاں</string>
+    <string name="tools_upscale_local">اس فون پر</string>
+    <string name="tools_upscale_cloud">کلاؤڈ سرور</string>
+    <string name="tools_upscale_server_url">سرور URL</string>
+    <string name="tools_upscale_server_token">سرور ٹوکن</string>
+    <string name="tools_upscale_need_server">پہلے اپنا اپ اسکیل سرور URL شامل کریں</string>
+    <string name="tiktok_check_video">ویڈیو چیک کریں</string>
+    <string name="tiktok_check_video_about">TikTok لنک چسپاں کریں تاکہ دیکھ سکیں TikTok اصل میں کون سی ریزولوشن، فریم ریٹ اور بٹ ریٹ دیتا ہے۔</string>
+    <string name="tiktok_check_hint">TikTok لنک چسپاں کریں…</string>
+    <string name="tiktok_check_button">چیک کریں</string>
+    <string name="tiktok_check_logs">کنسول</string>
+    <string name="tiktok_check_resolution">ریزولوشن</string>
+    <string name="tiktok_check_duration">دورانیہ</string>
+    <string name="tiktok_check_served">TikTok دیتا ہے</string>
+    <string name="tiktok_check_original">آپ کی فائل</string>
 </resources>

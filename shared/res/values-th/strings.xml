@@ -3470,4 +3470,26 @@
     <string name="tiktok_allow_stitch">อนุญาตสติทช์</string>
     <string name="tiktok_setup_note">สร้างบัญชี Zernio ฟรี เชื่อมต่อ TikTok หนึ่งครั้ง แล้ววางคีย์ API, ID โปรไฟล์ และ ID บัญชี TikTok ของคุณที่นี่</string>
     <string name="tiktok_need_setup">กรุณาเพิ่มคีย์ API Zernio, ID โปรไฟล์ และ ID บัญชี TikTok ก่อน</string>
+    <string name="social_tab_library">คลัง</string>
+    <string name="social_library_desc">แพ็กเอฟเฟกต์ที่คุณนำเข้าไว้ในอุปกรณ์นี้ นำเข้าเอฟเฟกต์ XML หรือไฟล์ zip แพ็กเพียงครั้งเดียว — Schnitt จะแปลง shader ให้และเก็บไว้ที่นี่สำหรับทุกโปรเจกต์</string>
+    <string name="social_library_import">นำเข้าแพ็กเอฟเฟกต์</string>
+    <string name="social_library_empty">ยังไม่มีแพ็กที่นำเข้า นำเข้าไฟล์เอฟเฟกต์ XML หรือ zip แพ็กเพื่อเติมคลังนี้</string>
+    <string name="social_library_count">นำเข้าแล้ว %1$d รายการ</string>
+    <string name="social_library_imported">นำเข้าแพ็กเอฟเฟกต์แล้ว</string>
+    <string name="social_library_invalid">ไฟล์นั้นไม่ใช่แพ็กเอฟเฟกต์ที่ใช้งานได้</string>
+    <string name="tools_upscale_place">อัปสเกลบน</string>
+    <string name="tools_upscale_local">บนโทรศัพท์เครื่องนี้</string>
+    <string name="tools_upscale_cloud">เซิร์ฟเวอร์คลาวด์</string>
+    <string name="tools_upscale_server_url">URL เซิร์ฟเวอร์</string>
+    <string name="tools_upscale_server_token">โทเค็นเซิร์ฟเวอร์</string>
+    <string name="tools_upscale_need_server">เพิ่ม URL เซิร์ฟเวอร์อัปสเกลของคุณก่อน</string>
+    <string name="tiktok_check_video">ตรวจสอบวิดีโอ</string>
+    <string name="tiktok_check_video_about">วางลิงก์ TikTok เพื่อดูความละเอียด อัตราเฟรม และบิตเรตที่ TikTok ส่งจริง</string>
+    <string name="tiktok_check_hint">วางลิงก์ TikTok…</string>
+    <string name="tiktok_check_button">ตรวจสอบ</string>
+    <string name="tiktok_check_logs">คอนโซล</string>
+    <string name="tiktok_check_resolution">ความละเอียด</string>
+    <string name="tiktok_check_duration">ระยะเวลา</string>
+    <string name="tiktok_check_served">TikTok ส่งมา</string>
+    <string name="tiktok_check_original">ไฟล์ของคุณ</string>
 </resources>

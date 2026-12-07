@@ -3556,4 +3556,26 @@
     <string name="tiktok_allow_stitch">Consenti stitch</string>
     <string name="tiktok_setup_note">Crea un account Zernio gratuito, collega TikTok una volta, poi incolla qui chiave API, ID profilo e ID account TikTok.</string>
     <string name="tiktok_need_setup">Aggiungi prima chiave API Zernio, ID profilo e ID account TikTok.</string>
+    <string name="social_tab_library">Libreria</string>
+    <string name="social_library_desc">Pacchetti di effetti importati su questo dispositivo. Importa un effetto XML o uno zip di pacchetto una volta sola: Schnitt converte i suoi shader e li conserva qui per ogni progetto.</string>
+    <string name="social_library_import">Importa pacchetto di effetti</string>
+    <string name="social_library_empty">Nessun pacchetto importato ancora. Importa un file di effetto XML o uno zip di pacchetto per riempire questa libreria.</string>
+    <string name="social_library_count">%1$d importati</string>
+    <string name="social_library_imported">Pacchetto di effetti importato</string>
+    <string name="social_library_invalid">Quel file non è un pacchetto di effetti utilizzabile</string>
+    <string name="tools_upscale_place">Upscale su</string>
+    <string name="tools_upscale_local">Su questo telefono</string>
+    <string name="tools_upscale_cloud">Server cloud</string>
+    <string name="tools_upscale_server_url">URL del server</string>
+    <string name="tools_upscale_server_token">Token del server</string>
+    <string name="tools_upscale_need_server">Aggiungi prima l’URL del tuo server di upscale</string>
+    <string name="tiktok_check_video">Controlla un video</string>
+    <string name="tiktok_check_video_about">Incolla un link TikTok per vedere risoluzione, frame rate e bitrate effettivamente forniti da TikTok.</string>
+    <string name="tiktok_check_hint">Incolla un link TikTok…</string>
+    <string name="tiktok_check_button">Controlla</string>
+    <string name="tiktok_check_logs">Console</string>
+    <string name="tiktok_check_resolution">Risoluzione</string>
+    <string name="tiktok_check_duration">Durata</string>
+    <string name="tiktok_check_served">TikTok fornisce</string>
+    <string name="tiktok_check_original">Il tuo file</string>
 </resources>

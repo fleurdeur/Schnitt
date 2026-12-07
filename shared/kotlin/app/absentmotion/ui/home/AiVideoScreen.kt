@@ -3,6 +3,7 @@ package app.absentmotion.ui.home
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -47,6 +50,7 @@ import app.absentmotion.export.SmoothLevel
 import app.absentmotion.export.Smoothing
 import app.absentmotion.export.formatBytes
 import app.absentmotion.i18n.AppText
+import app.absentmotion.library.AppSettings
 import app.absentmotion.media.videoDeclaration
 import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.Scene
@@ -79,6 +83,11 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
     val pick = rememberVideoPick(initial) { work.cancel(); work.reset() }
     val picked = pick.picked
     var factor by rememberSaveable { mutableIntStateOf(if (mode == AiVideoMode.Twixtor) 2 else 1) }
+    val settings = remember(context) { AppSettings(context.applicationContext) }
+    var cloudUpscale by rememberSaveable { mutableStateOf(false) }
+    var serverUrl by rememberSaveable { mutableStateOf(settings.upscaleServerUrl) }
+    var serverToken by rememberSaveable { mutableStateOf(settings.upscaleServerToken) }
+    val upscaleMode = mode == AiVideoMode.GmAnime || mode == AiVideoMode.GmSoul
     val media by produceState<MediaDeclaration?>(null, picked?.uri) {
         value = picked?.let { withContext(Dispatchers.IO) { videoDeclaration(context, it.uri) } }
     }
@@ -104,7 +113,14 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
             val found = picked ?: return@ToolBar
             val source = media ?: return@ToolBar
             work.start { progress ->
-                val output = runAiVideo(context, mode, engine, found.uri, source, factor) { value -> progress(value) }
+                val output = if (cloudUpscale && upscaleMode) {
+                    val url = serverUrl.trim()
+                    require(url.isNotBlank()) { context.getString(R.string.tools_upscale_need_server) }
+                    val file = UpscaleCloud.upscale(context, found.uri, url, serverToken) { value -> progress(value) }
+                    AiMedia(file, source)
+                } else {
+                    runAiVideo(context, mode, engine, found.uri, source, factor) { value -> progress(value) }
+                }
                 Compressed(output.file, output.declaration.type.ifBlank { "video/mp4" }, true)
             }
         }
@@ -112,6 +128,21 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
         if (mode == AiVideoMode.Twixtor) {
             Label(stringResource(R.string.tools_twixor_frames))
             Chips(listOf("2x", "3x", "4x"), (factor - 2).coerceIn(0, 2), !work.running) { i -> work.change { factor = i + 2 } }
+        }
+        if (upscaleMode) {
+            Label(stringResource(R.string.tools_upscale_place))
+            Chips(
+                listOf(stringResource(R.string.tools_upscale_local), stringResource(R.string.tools_upscale_cloud)),
+                if (cloudUpscale) 1 else 0, !work.running,
+            ) { i -> work.change { cloudUpscale = i == 1 } }
+            if (cloudUpscale) {
+                Label(stringResource(R.string.tools_upscale_server_url))
+                UpscaleField(serverUrl, !work.running) { serverUrl = it; settings.upscaleServerUrl = it }
+                Spacer(Modifier.height(10.dp))
+                Label(stringResource(R.string.tools_upscale_server_token))
+                UpscaleField(serverToken, !work.running) { serverToken = it; settings.upscaleServerToken = it }
+                Spacer(Modifier.height(10.dp))
+            }
         }
         Label(stringResource(R.string.tools_ai_about))
         Text(when (mode) {
@@ -145,6 +176,24 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
         PickCard(picked, pick.problem != null, !work.running, R.string.tools_ai_pick, pick.problem ?: R.string.compress_unreadable) { pick.launch() }
         val done = work.step as? ToolStep.Done
         if (done != null) ToolResult(done.result, app.absentmotion.export.ExportKind.Video)
+    }
+}
+
+@Composable
+private fun UpscaleField(value: String, enabled: Boolean, onChange: (String) -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            enabled = enabled,
+            textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
+            cursorBrush = SolidColor(Am.Accent),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
     }
 }
 
