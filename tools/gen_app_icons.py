@@ -83,30 +83,24 @@ def base_variant(name):
         d = ImageDraw.Draw(im, "RGBA")
         draw_s(d, s, (20, 110, 63), (18, 183, 110), outline=(247, 242, 231))
     elif name == "christmas":
-        im = gradient(s, (24, 102, 68), (8, 44, 32))
-        # soft glow behind the mark + layered snowfall (bokeh + flakes)
-        glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(glow)
-        gd.ellipse([s * 0.18, s * 0.16, s * 0.82, s * 0.84], fill=(120, 230, 170, 60))
-        from PIL import ImageFilter as _F
-        im = Image.alpha_composite(im.convert("RGBA"), glow.filter(_F.GaussianBlur(s * 0.06)))
+        im = gradient(s, (16, 74, 52), (7, 38, 28))
         d = ImageDraw.Draw(im, "RGBA")
         rng = np.random.default_rng(11)
-        for _ in range(14):  # distant bokeh
+        for _ in range(12):  # faint distant flakes (still pure white)
             sx, sy = rng.integers(40, s - 40, 2)
-            r = int(rng.integers(10, 26))
-            d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 255, 255, 46))
-        for _ in range(44):  # falling snow dots
+            r = int(rng.integers(8, 18))
+            d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 255, 255, 110))
+        for _ in range(46):  # falling snow, pure white
             sx, sy = rng.integers(24, s - 24, 2)
-            r = int(rng.integers(3, 9))
-            d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 255, 255, 190))
-        for _ in range(9):  # flake crosses
+            r = int(rng.integers(3, 10))
+            d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 255, 255, 255))
+        for _ in range(10):  # flake crosses, pure white
             sx, sy = rng.integers(50, s - 50, 2)
-            r = int(rng.integers(10, 18))
+            r = int(rng.integers(10, 19))
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)):
-                d.line([(sx, sy), (sx + dx * r, sy + dy * r)], fill=(255, 255, 255, 200), width=max(2, s // 256))
+                d.line([(sx, sy), (sx + dx * r, sy + dy * r)], fill=(255, 255, 255, 255), width=max(2, s // 256))
         # The original mark in the green theme. No hat, nothing overlapping.
-        draw_s(d, s, (243, 234, 216), (229, 72, 77), outline=(10, 50, 38))
+        draw_s(d, s, (243, 234, 216), (220, 38, 50), outline=(10, 50, 38))
     elif name == "sakura":
         im = gradient(s, (251, 211, 224), (249, 168, 201))
         d = ImageDraw.Draw(im, "RGBA")
