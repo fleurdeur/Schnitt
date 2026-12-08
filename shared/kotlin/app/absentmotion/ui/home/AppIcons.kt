@@ -41,7 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -118,6 +118,29 @@ internal object AppIconSwitcher {
     }
 }
 
+/** Launcher icons are adaptive-icon XML on API 26+ for the Original variant;
+ *  painterResource() only accepts vectors/rasters, so rasterize the drawable. */
+@Composable
+private fun RasterizedIcon(@DrawableRes resId: Int, modifier: Modifier) {
+    val context = LocalContext.current
+    val bitmap = remember(resId, context) {
+        runCatching {
+            val drawable = androidx.core.content.ContextCompat.getDrawable(context, resId)
+                ?: context.packageManager.getApplicationIcon(context.packageName)
+            val size = 192
+            val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(android.graphics.Canvas(bmp))
+            bmp.asImageBitmap()
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(bitmap, null, modifier)
+    } else {
+        Box(modifier.background(Am.PanelInset))
+    }
+}
+
 @Composable
 internal fun AppIconsSection(settings: AppSettings) {
     val context = LocalContext.current
@@ -157,7 +180,7 @@ internal fun AppIconsSection(settings: AppSettings) {
                             },
                         Alignment.Center,
                     ) {
-                        Image(painterResource(variant.icon), null, Modifier.size(52.dp))
+                        RasterizedIcon(variant.icon, Modifier.size(52.dp))
                     }
                     Text(
                         stringResource(variant.label),

@@ -66,6 +66,8 @@
 - **Effect quality scales in preview** while export and stills always render at full quality.
 - **Native plug-in effects** — AEX, CEP, JSXBIN and .ffx packages expose editable properties and a real effect in the normal Effects library.
 - **Plugin controls** — every imported plug-in has its own property panel with sliders, switches, choices and colours.
+- **Color deck** — the editor deck switcher (Layers / Color / Audio) with a filmstrip of every layer and a serial node strip: Wheels (Lift/Gamma/Gain/Offset), Levels, Channel Mixer, HDR exposure, Curves (luma/R/G/B and hue curves on a monotone-cubic through 5 points), 7-zone HDR Wheels, HSL Qualifier with a tap-to-pick eyedropper, Color Warper with a protected pin hue, Master Wheels, Creative Looks, Color Manage (Rec.709 / Display P3 / Rec.2020), Camera Log Decode (S-Log3, LogC3, RED Log3G10, V-Log, D-Log, Apple Log), Film Look (grain, halation, bleach bypass, vignette), Motion FX (noise reduction + directional blur), a `.cube` LUT browser with true trilinear preview, and CIE xy / parade scopes with HDR nit analysis. All of it runs in Schnitt's own engine at preview and export — the algorithms are the published ones behind grading tools, implemented natively.
+- **Node graph** — a canvas of the color chain inside the Color deck: tap a node to edit it, move it or delete it, and add parallel branches, a layer-mixer blend, an outside composite and red/green/blue channel splitters. Branches evaluate in the same engine, so what you see is what exports.
 
     </td>
     <td width="50%" valign="top">
@@ -74,6 +76,9 @@
 - **Audio layers** with volume, pitch, fades, speed mapping and a live meter.
 - **Full audio effect rack** — EQ, filters, reverb, echo, compressor, gate, voice and pitch.
 - **Audio effect preset JSON import.**
+- **Fairlight deck** — the Audio deck lists every track with gain and mute, plus per-track FX chips (EQ, high-pass, compressor, gate, reverb, echo) and one-tap Dialogue Leveler and Vocal Chain presets.
+- **Buses / VCA** — Main, Dialogue, Music and M&E bus gains, applied to routed tracks in one tap.
+- **MIDI / MCU** — connect a USB MIDI controller: CC 1/7/11 drive the selected track's fader and note C4 toggles playback.
 - **Audio extraction up to 320 kbps.**
 - **Audio library** with Mixkit, custom pages, Deezer, Bandcamp and SoundCloud fallbacks.
 - **yt-dlp add-on** with a one-time dependency install and direct insertion into the timeline.
@@ -88,7 +93,7 @@
 - **AMOLED green and green Daylight themes**, high-contrast text, and theme-aware preview.
 - **Screen recorder** in Settings → Advanced — resolution, frame rate and bitrate controls, optional microphone, a touch-through 5-second countdown (the editor stays clickable; Back cancels), and system bars hidden while recording so neither the status bar nor navigation buttons enter the video.
 - **TikTok upload** tool (Home → Tools) — a full optimizer (direct container patching of your original file when in spec, lossless remux, or re-encode to spec only when needed) with measured progress and ETA, a 9:16 TikTok-format preview with caption and privacy controls, and three post modes through Zernio with your own API key: Direct, Private (Only me), and Inbox draft. Accounts connected for public-only API posting automatically use the draft route for private posts.
-- **TikTok tool** (Home → Tools) — search TikTok's own results into a 9:16 preview grid, then import XML or audio from any result. Descriptions and comments are scanned for project links: Drive links get a Drive button and Alight links an Alight button, de-duplicated.
+- **TikTok tool** (Home → Tools) — search TikTok's own results into a 9:16 preview grid with video thumbnails and a progress bar with live ETA, then import XML or audio from any result. Preview falls back to the downloaded file if streaming stalls, and TikTok verification walls are detected and handled in-app instead of spinning forever. Descriptions and comments are scanned for project links: Drive links get a Drive button and Alight links an Alight button, de-duplicated.
 - **Check a video** (inside TikTok upload) — paste any TikTok link to see the resolution, frame rate and bitrate TikTok actually serves versus your file, with a live console log. If TikTok demands verification, the in-app browser overlay lets you solve it and the details load automatically.
 - **No feature paywalls.** All included presets and effects are free to use.
 - **Updates on open** — check the latest GitHub release on launch, from the Home sidebar, and choose whether to skip a version.
@@ -113,6 +118,14 @@
   <tr>
     <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Schnitt settings" /><br /><b>Settings</b></td>
     <td align="center"><img src="docs/screenshots/home-wide.png" width="520" alt="Schnitt home on large screens" /><br /><b>Large screens</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/color-deck.png" width="260" alt="Schnitt Color deck with wheels and the serial node strip" /><br /><b>Color deck</b></td>
+    <td align="center"><img src="docs/screenshots/audio-deck.png" width="260" alt="Schnitt Audio deck with track gains and Fairlight FX" /><br /><b>Audio deck</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tiktok-tool.png" width="260" alt="Schnitt TikTok tool search" /><br /><b>TikTok tool</b></td>
+    <td align="center"><img src="docs/screenshots/settings-discord.png" width="260" alt="Schnitt Settings with the Discord presence preview" /><br /><b>Settings · Discord</b></td>
   </tr>
 </table>
 
@@ -251,7 +264,6 @@ Schnitt has a built-in community in **Home → Community**: share what you make,
 - **Free accounts** with email and password or Continue with Google — everything runs on free Cloudflare services.
 - **Announcements** from the Schnitt team appear at the top of Community.
 - **Presets tab** — approved community presets and XML live in **Community → Presets**; one tap opens them as editable projects.
-- **Admin Panel** — staff review posts and presets, handle reports and broadcast announcements from inside the app.
 
     </td>
   </tr>

@@ -7,12 +7,28 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import app.absentmotion.effects.EffectCatalog
+import app.absentmotion.editor.EditorState
+import app.absentmotion.engine.EngineThread
 import app.absentmotion.library.AppSettings
+import app.absentmotion.library.ProjectSaver
 import app.absentmotion.library.ProjectStore
+import app.absentmotion.library.Recovery
 import app.absentmotion.model.Scene
+import app.absentmotion.model.XmlNode
+import app.absentmotion.sceneOf
+import app.absentmotion.shapeLayer
+import app.absentmotion.ui.editor.TimelineDeckContent
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Palette
 import app.absentmotion.ui.theme.UiFontTheme
@@ -35,7 +51,7 @@ import java.io.FileOutputStream
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
 class ScreenshotRenderTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -105,7 +121,7 @@ class ScreenshotRenderTest {
         save("settings")
     }
 
-    @Config(qualifiers = "w1280dp-h800dp")
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     @Test
     fun homeWide() {
         val store = ProjectStore(appContext())
@@ -132,5 +148,112 @@ class ScreenshotRenderTest {
         }
         Thread.sleep(600)
         save("home-wide")
+    }
+
+    /** Builds a real EditorState over a small scene so the timeline deck
+     *  (Color/Audio panels) composes off-device. The native preview surface
+     *  is never touched: panels only read the catalog and the scene model. */
+    private fun deckState(deck: Int): EditorState {
+        val context = appContext()
+        val store = ProjectStore(context)
+        val settings = settings()
+        settings.timelineDeckSwitch = true
+        val engine = EngineThread(
+            background = Am.PreviewBg.toArgb(),
+            context = context.applicationContext,
+        )
+        val until = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < until &&
+            engine.effects.value.definitions.none { it.key == "curves" }
+        ) {
+            Thread.sleep(200)
+        }
+        val catalog = EffectCatalog.parse { File("../shared/assets/effects", it).inputStream() }
+        fun fx(key: String) = catalog.definitions.first { it.key == key }.instance()
+        val layer = shapeLayer(
+            kind = "shape",
+            attrs = mapOf("label" to "Portrait"),
+            children = listOf(fx("colorwheels"), fx("curves"), fx("qualifier"), fx("filmlook")),
+            id = 7, start = 0, end = 3000,
+        )
+        val audio = shapeLayer(
+            kind = "audio",
+            attrs = mapOf("label" to "Voiceover"),
+            children = listOf(XmlNode("gain", mapOf("value" to "0.8"))),
+            id = 9, start = 0, end = 3000,
+        )
+        val scene = sceneOf(layer.node, audio.node, width = 1080, height = 1920, fps = 30)
+        val saver = ProjectSaver(
+            "shots", store, Recovery(File(context.cacheDir, "recovery-shots").apply { mkdirs() }),
+            failed = {},
+        )
+        val state = EditorState(
+            projectId = "shots",
+            initial = scene,
+            store = store,
+            engine = engine,
+            settings = settings,
+            saver = saver,
+            // lookOnly: never bind the scene to the native engine (no .so off-device).
+            lookOnly = true,
+        )
+        state.selectedId = if (deck == 2) 9L else 7L
+        state.timelineDeck = deck
+        return state
+    }
+
+    private fun deckShot(deck: Int, name: String) {
+        val state = deckState(deck)
+        composeRule.setContent {
+            UiFontTheme(null) {
+                TimelineDeckContent(state) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color(0xFF101210)),
+                    )
+                }
+            }
+        }
+        Thread.sleep(900)
+        save(name)
+    }
+
+    @Config(qualifiers = "w411dp-h520dp-xhdpi")
+    @Test
+    fun colorDeck() = deckShot(1, "color-deck")
+
+    @Config(qualifiers = "w411dp-h720dp-xhdpi")
+    @Test
+    fun audioDeck() = deckShot(2, "audio-deck")
+
+    @Config(qualifiers = "w411dp-h640dp-xhdpi")
+    @Test
+    fun tiktokTool() {
+        composeRule.setContent {
+            UiFontTheme(null) {
+                TikTokScreen(onClose = {}, onImportXml = {})
+            }
+        }
+        Thread.sleep(800)
+        save("tiktok-tool")
+    }
+
+    @Test
+    fun settingsDiscord() {
+        composeRule.setContent {
+            UiFontTheme(null) {
+                SettingsPage(settings = settings(), onRestored = {}, onClose = {})
+            }
+        }
+        Thread.sleep(600)
+        // Best effort: open the Editor section and scroll to the Discord rows
+        // so the preview card (and its launcher icon) is in frame.
+        runCatching { composeRule.onNodeWithText("Editor", substring = true).performClick() }
+        Thread.sleep(500)
+        runCatching {
+            composeRule.onRoot().performScrollToNode(hasText("Discord", substring = true))
+        }
+        Thread.sleep(500)
+        save("settings-discord")
     }
 }
