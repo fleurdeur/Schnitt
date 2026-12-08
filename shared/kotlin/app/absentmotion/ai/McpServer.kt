@@ -108,11 +108,12 @@ object McpServer {
 
     fun sync(context: Context, settings: AppSettings) {
         appContext = context.applicationContext
-        secure = true
+        val wantSecure = !settings.mcpSimple
         if (settings.mcpEnabled && settings.mcpToken.isBlank()) settings.mcpToken = newToken()
         if (!settings.mcpEnabled) { stop(); return }
-        if (running && port == settings.mcpPort && token == settings.mcpToken) return
+        if (running && port == settings.mcpPort && token == settings.mcpToken && secure == wantSecure) return
         stop()
+        secure = wantSecure
         port = settings.mcpPort.coerceIn(1024, 65535)
         token = settings.mcpToken
         start(port, token)
@@ -120,7 +121,9 @@ object McpServer {
 
     fun address(): String {
         val ip = lanAddress() ?: "127.0.0.1"
-        return "${if (secure) "https" else "http"}://$ip:$port/mcp"
+        // Simple mode: one copy-paste URL with the token already in it — no
+        // certificate trust step and no bearer-header configuration needed.
+        return if (secure) "https://$ip:$port/mcp" else "http://$ip:$port/mcp?token=$token"
     }
 
     fun certificate(): String? = appContext?.let { LocalTls.certificatePem(it) }?.takeIf { secure }
@@ -213,7 +216,7 @@ object McpServer {
                 return reply(socket, 200, JSONObject()
                     .put("resource", "$base/mcp")
                     .put("authorization_servers", JSONArray().put(base))
-                    .put("bearer_methods_supported", JSONArray().put("header")))
+                    .put("bearer_methods_supported", JSONArray().put("header").put("query")))
             }
             if (method == "GET" && (path == "/.well-known/oauth-authorization-server" || path == "/.well-known/openid-configuration")) {
                 return reply(socket, 200, JSONObject()
@@ -274,7 +277,8 @@ object McpServer {
             }
             if (method != "POST" || (path != "/mcp" && path != "/")) return reply(socket, 404, JSONObject().put("error", "not found"))
             val auth = lines.firstOrNull { it.startsWith("Authorization:", true) }?.substringAfter(':')?.trim()
-            if (token.isNotBlank() && auth != "Bearer $token") {
+            val queryToken = form(query)["token"] ?: form(query)["access_token"]
+            if (token.isNotBlank() && auth != "Bearer $token" && queryToken != token) {
                 return reply(socket, 401, JSONObject().put("error", "unauthorized"),
                     "WWW-Authenticate: Bearer resource_metadata=\"$base/.well-known/oauth-protected-resource\"\r\n")
             }

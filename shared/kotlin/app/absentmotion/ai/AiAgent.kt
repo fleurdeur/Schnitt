@@ -123,7 +123,11 @@ object AiAgent {
         var finalText = false
         for (round in 0 until 14) {
             ui { status = if (round == 0) "Thinking…" else "Continuing…" }
-            val reply = GeminiClient.generate(key, state.settings.geminiModel, contents, geminiTools(), system)
+            val reply = GeminiClient.generate(
+                key, state.settings.geminiModel, contents, geminiTools(), system,
+                provider = state.settings.agentProvider,
+                baseUrl = state.settings.agentBaseUrl,
+            )
             if (reply.text.isNotBlank()) {
                 val answer = reply.text
                 ui { messages += AgentMessage("assistant", answer) }

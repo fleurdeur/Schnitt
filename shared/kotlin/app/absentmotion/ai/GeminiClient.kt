@@ -36,8 +36,38 @@ object GeminiClient {
         tools: JSONArray?,
         system: String?,
         onUpdate: ((text: String, thought: Boolean) -> Unit)? = null,
+        provider: String = "gemini",
+        baseUrl: String = "",
     ): Reply {
-        if (key.isBlank()) throw Failure("Add a Gemini API key first.")
+        if (key.isBlank()) throw Failure("Add an AI API key first.")
+        return when (provider.trim().lowercase()) {
+            "claude" -> generateClaude(key, resolveModel("claude", model), contents, tools, system, onUpdate)
+            "deepseek", "openai", "custom" ->
+                generateOpenAiCompat(provider.trim().lowercase(), baseUrl, key, resolveModel(provider, model), contents, tools, system, onUpdate)
+            else -> generateGemini(key, model, contents, tools, system, onUpdate)
+        }
+    }
+
+    private fun resolveModel(provider: String, model: String): String {
+        val clean = model.trim().removePrefix("models/")
+        if (clean.isNotBlank() && !clean.startsWith("gemini-", ignoreCase = true)) return clean
+        return when (provider.trim().lowercase()) {
+            "claude" -> "claude-sonnet-4-5"
+            "deepseek" -> "deepseek-chat"
+            "openai" -> "gpt-4o-mini"
+            "custom" -> throw Failure("Add a model name for the custom provider.")
+            else -> DEFAULT_MODEL
+        }
+    }
+
+    private suspend fun generateGemini(
+        key: String,
+        model: String,
+        contents: JSONArray,
+        tools: JSONArray?,
+        system: String?,
+        onUpdate: ((text: String, thought: Boolean) -> Unit)?,
+    ): Reply {
         val body = JSONObject().put("contents", contents)
         if (tools != null && tools.length() > 0) {
             body.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
@@ -49,6 +79,246 @@ object GeminiClient {
             .put("maxOutputTokens", 8192)
             .put("thinkingConfig", JSONObject().put("thinkingBudget", 0)))
         return stream("$BASE/${safeModel(model)}:streamGenerateContent?alt=sse", key, body.toString().toByteArray(Charsets.UTF_8), onUpdate)
+    }
+
+    // ------------------------------------------------------------------
+    // Other providers. The agent loop speaks Gemini-shaped contents; these
+    // translate to/from each provider's wire format and hand back the same
+    // Reply shape, so tools and history handling stay provider-agnostic.
+    // ------------------------------------------------------------------
+
+    private class PendingIds {
+        private val queues = HashMap<String, ArrayDeque<String>>()
+        private var seq = 0
+        fun next(name: String): String {
+            val id = "call_${++seq}"
+            queues.getOrPut(name) { ArrayDeque() }.addLast(id)
+            return id
+        }
+        fun take(name: String): String = queues[name]?.removeFirstOrNull() ?: "call_0"
+    }
+
+    private fun postJson(url: String, headers: Map<String, String>, body: JSONObject): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.connectTimeout = TIMEOUT
+        connection.readTimeout = TIMEOUT
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        connection.setFixedLengthStreamingMode(bytes.size)
+        connection.outputStream.use { it.write(bytes) }
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            val raw = runCatching { connection.errorStream?.bufferedReader()?.use { it.readText().take(4000) } }.getOrNull().orEmpty()
+            connection.disconnect()
+            throw Failure(extractError(raw, code))
+        }
+        val text = read(connection)
+        connection.disconnect()
+        return runCatching { JSONObject(text) }.getOrElse { throw Failure("The provider returned an unreadable response.") }
+    }
+
+    private fun extractError(text: String, code: Int): String {
+        val message = runCatching {
+            val root = JSONObject(text)
+            val err = root.opt("error")
+            if (err is JSONObject) err.optString("message").ifBlank { err.optString("type") }
+            else if (err is String) err
+            else root.optString("message")
+        }.getOrNull()
+        return message?.takeIf { it.isNotBlank() } ?: "AI request failed (HTTP $code)."
+    }
+
+    private fun responseText(part: JSONObject): String =
+        part.optJSONObject("functionResponse")?.optJSONObject("response")?.optString("result")
+            ?: part.optJSONObject("functionResponse")?.opt("response")?.toString().orEmpty()
+
+    private fun generateOpenAiCompat(
+        provider: String,
+        baseUrl: String,
+        key: String,
+        model: String,
+        contents: JSONArray,
+        tools: JSONArray?,
+        system: String?,
+        onUpdate: ((text: String, thought: Boolean) -> Unit)?,
+    ): Reply {
+        val endpoint = when (provider) {
+            "deepseek" -> "https://api.deepseek.com/chat/completions"
+            "openai" -> "https://api.openai.com/v1/chat/completions"
+            else -> {
+                val base = baseUrl.trim().trimEnd('/')
+                require(base.startsWith("https://") || base.startsWith("http://")) { "Add a valid custom base URL first." }
+                if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+            }
+        }
+        val pending = PendingIds()
+        val messages = JSONArray()
+        if (!system.isNullOrBlank()) messages.put(JSONObject().put("role", "system").put("content", system))
+        for (i in 0 until contents.length()) {
+            val entry = contents.optJSONObject(i) ?: continue
+            val parts = entry.optJSONArray("parts") ?: continue
+            if (entry.optString("role") == "model") {
+                val text = StringBuilder()
+                val calls = JSONArray()
+                for (j in 0 until parts.length()) {
+                    val part = parts.optJSONObject(j) ?: continue
+                    if (part.has("text")) text.append(part.optString("text"))
+                    part.optJSONObject("functionCall")?.let { call ->
+                        calls.put(
+                            JSONObject().put("id", pending.next(call.optString("name")))
+                                .put("type", "function")
+                                .put("function", JSONObject().put("name", call.optString("name"))
+                                    .put("arguments", (call.optJSONObject("args") ?: JSONObject()).toString()))
+                        )
+                    }
+                }
+                if (text.isNotEmpty() || calls.length() > 0) {
+                    messages.put(JSONObject().put("role", "assistant").put("content", text.toString()).put("tool_calls", calls))
+                }
+            } else {
+                val text = StringBuilder()
+                for (j in 0 until parts.length()) {
+                    val part = parts.optJSONObject(j) ?: continue
+                    if (part.has("text")) text.append(part.optString("text"))
+                    if (part.has("fileData")) text.append("\n[reference video attached — not transferable to this provider]")
+                    part.optJSONObject("functionResponse")?.let { response ->
+                        messages.put(
+                            JSONObject().put("role", "tool")
+                                .put("tool_call_id", pending.take(response.optString("name")))
+                                .put("content", responseText(part))
+                        )
+                    }
+                }
+                if (text.isNotEmpty()) messages.put(JSONObject().put("role", "user").put("content", text.toString()))
+            }
+        }
+        val body = JSONObject().put("model", model).put("messages", messages)
+            .put("temperature", 0.55).put("stream", false)
+        if (tools != null && tools.length() > 0) {
+            val converted = JSONArray()
+            for (i in 0 until tools.length()) {
+                val tool = tools.optJSONObject(i) ?: continue
+                converted.put(
+                    JSONObject().put("type", "function").put(
+                        "function", JSONObject().put("name", tool.optString("name"))
+                            .put("description", tool.optString("description"))
+                            .put("parameters", tool.optJSONObject("parameters") ?: JSONObject())
+                    )
+                )
+            }
+            body.put("tools", converted)
+        }
+        val root = postJson(endpoint, mapOf("Authorization" to "Bearer $key"), body)
+        val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+            ?: throw Failure(extractError(root.toString(), 200))
+        val text = message.optString("content")
+        val calls = ArrayList<Call>()
+        val toolCalls = message.optJSONArray("tool_calls")
+        if (toolCalls != null) {
+            for (i in 0 until toolCalls.length()) {
+                val call = toolCalls.optJSONObject(i)?.optJSONObject("function") ?: continue
+                val name = call.optString("name")
+                if (name.isBlank()) continue
+                val args = runCatching { JSONObject(call.optString("arguments").ifBlank { "{}" }) }.getOrDefault(JSONObject())
+                calls += Call(name, args)
+            }
+        }
+        if (text.isNotBlank()) onUpdate?.invoke(text.takeLast(180), false)
+        return Reply(assemble(text, calls), text.trim(), calls)
+    }
+
+    private fun generateClaude(
+        key: String,
+        model: String,
+        contents: JSONArray,
+        tools: JSONArray?,
+        system: String?,
+        onUpdate: ((text: String, thought: Boolean) -> Unit)?,
+    ): Reply {
+        val pending = PendingIds()
+        val messages = JSONArray()
+        fun append(role: String, block: JSONObject) {
+            val last = messages.optJSONObject(messages.length() - 1)
+            if (last != null && last.optString("role") == role) {
+                last.optJSONArray("content")?.put(block)
+            } else {
+                messages.put(JSONObject().put("role", role).put("content", JSONArray().put(block)))
+            }
+        }
+        for (i in 0 until contents.length()) {
+            val entry = contents.optJSONObject(i) ?: continue
+            val parts = entry.optJSONArray("parts") ?: continue
+            val modelTurn = entry.optString("role") == "model"
+            for (j in 0 until parts.length()) {
+                val part = parts.optJSONObject(j) ?: continue
+                when {
+                    part.has("functionResponse") && !modelTurn -> append(
+                        "user",
+                        JSONObject().put("type", "tool_result")
+                            .put("tool_use_id", pending.take(part.optJSONObject("functionResponse")?.optString("name").orEmpty()))
+                            .put("content", responseText(part)),
+                    )
+                    part.has("functionCall") && modelTurn -> {
+                        val call = part.optJSONObject("functionCall")!!
+                        append(
+                            "assistant",
+                            JSONObject().put("type", "tool_use")
+                                .put("id", pending.next(call.optString("name")))
+                                .put("name", call.optString("name"))
+                                .put("input", call.optJSONObject("args") ?: JSONObject()),
+                        )
+                    }
+                    part.has("fileData") -> append(
+                        "user",
+                        JSONObject().put("type", "text").put("text", "[reference video attached — not transferable to this provider]"),
+                    )
+                    part.has("text") -> append(
+                        if (modelTurn) "assistant" else "user",
+                        JSONObject().put("type", "text").put("text", part.optString("text")),
+                    )
+                }
+            }
+        }
+        val body = JSONObject().put("model", model).put("messages", messages)
+            .put("max_tokens", 8192).put("temperature", 0.55)
+        if (!system.isNullOrBlank()) body.put("system", system)
+        if (tools != null && tools.length() > 0) {
+            val converted = JSONArray()
+            for (i in 0 until tools.length()) {
+                val tool = tools.optJSONObject(i) ?: continue
+                converted.put(
+                    JSONObject().put("name", tool.optString("name"))
+                        .put("description", tool.optString("description"))
+                        .put("input_schema", tool.optJSONObject("parameters") ?: JSONObject())
+                )
+            }
+            body.put("tools", converted)
+        }
+        val root = postJson(
+            "https://api.anthropic.com/v1/messages",
+            mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"),
+            body,
+        )
+        val text = StringBuilder()
+        val calls = ArrayList<Call>()
+        val blocks = root.optJSONArray("content")
+        if (blocks != null) {
+            for (i in 0 until blocks.length()) {
+                val block = blocks.optJSONObject(i) ?: continue
+                when (block.optString("type")) {
+                    "text" -> text.append(block.optString("text"))
+                    "tool_use" -> {
+                        val name = block.optString("name")
+                        if (name.isNotBlank()) calls += Call(name, block.optJSONObject("input") ?: JSONObject())
+                    }
+                }
+            }
+        }
+        if (text.isNotEmpty()) onUpdate?.invoke(text.toString().takeLast(180), false)
+        return Reply(assemble(text.toString(), calls), text.toString().trim(), calls)
     }
 
     private fun parseCandidate(candidate: JSONObject, text: StringBuilder, thoughts: StringBuilder, calls: MutableList<Call>, onUpdate: ((String, Boolean) -> Unit)?): Pair<Long, Long> {

@@ -38,6 +38,7 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:resizeableActivity="true"
+        android:largeHeap="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
             android:name=".MainActivity"

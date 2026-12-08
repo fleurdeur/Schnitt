@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,8 @@ internal fun McpPanel(state: EditorState) {
     var tab by remember { mutableStateOf(0) }
     var key by remember { mutableStateOf(state.settings.geminiKey) }
     var model by remember { mutableStateOf(state.settings.geminiModel) }
+    var agentProvider by remember { mutableStateOf(state.settings.agentProvider) }
+    var baseUrlDraft by remember { mutableStateOf(state.settings.agentBaseUrl) }
     var editingKey by remember { mutableStateOf(key.isBlank()) }
     var keyDraft by remember { mutableStateOf("") }
     var modelDraft by remember { mutableStateOf(model) }
@@ -94,6 +97,8 @@ internal fun McpPanel(state: EditorState) {
         if (clean.isEmpty()) return
         state.settings.geminiKey = clean
         state.settings.geminiModel = modelDraft
+        state.settings.agentProvider = agentProvider
+        state.settings.agentBaseUrl = baseUrlDraft
         key = clean
         model = state.settings.geminiModel
         keyDraft = ""
@@ -119,7 +124,7 @@ internal fun McpPanel(state: EditorState) {
                     }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("AI AGENT", color = Am.OnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("Direct Gemini agent · full project control", color = Am.OnDarkDim, fontSize = 10.sp)
+                        Text("Direct AI agent · full project control", color = Am.OnDarkDim, fontSize = 10.sp)
                     }
                     Box(Modifier.size(32.dp).clip(CircleShape).background(Am.Button).clickable { state.mcpOpen = false }, Alignment.Center) {
                         Icon(ChromeIcons.CloseThick, null, Modifier.size(16.dp), tint = Am.OnDark)
@@ -138,6 +143,7 @@ internal fun McpPanel(state: EditorState) {
                 if (tab == 0) {
                     if (key.isBlank() || editingKey) SetupAgent(
                         keyDraft, { keyDraft = it }, showKey, { showKey = !showKey }, modelDraft, { modelDraft = it },
+                        agentProvider, { agentProvider = it }, baseUrlDraft, { baseUrlDraft = it },
                         saved = key.isNotBlank(), onSave = ::saveKey,
                         onRemove = {
                             state.settings.geminiKey = ""
@@ -177,14 +183,32 @@ internal fun McpPanel(state: EditorState) {
 @Composable
 private fun SetupAgent(
     keyDraft: String, onKey: (String) -> Unit, show: Boolean, toggleShow: () -> Unit,
-    modelDraft: String, onModel: (String) -> Unit, saved: Boolean, onSave: () -> Unit, onRemove: () -> Unit,
+    modelDraft: String, onModel: (String) -> Unit,
+    provider: String, onProvider: (String) -> Unit, baseUrlDraft: String, onBaseUrl: (String) -> Unit,
+    saved: Boolean, onSave: () -> Unit, onRemove: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("CONNECT GEMINI", color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text("CONNECT AI PROVIDER", color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Use your own Google AI Studio key. It is encrypted with Android Keystore and is only sent to Google's Gemini API. It is never written to the project, logs, backups or the local MCP server.",
+            "Use your own API key for the selected provider. It is encrypted with Android Keystore and is only sent to that provider's API. It is never written to the project, logs, backups or the local MCP server.",
             Modifier.padding(top = 6.dp, bottom = 14.dp), color = Am.OnDarkDim, fontSize = 11.sp, lineHeight = 15.sp,
         )
+        Text("PROVIDER", color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((value, label) in listOf("gemini" to "Gemini", "claude" to "Claude", "deepseek" to "DeepSeek", "openai" to "OpenAI", "custom" to "Custom")) {
+                Tab(label.uppercase(), provider == value) { onProvider(value) }
+            }
+        }
+        if (provider == "custom") {
+            Text("BASE URL", Modifier.padding(top = 10.dp), color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            BasicTextField(
+                value = baseUrlDraft, onValueChange = onBaseUrl, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(Am.Field).padding(horizontal = 10.dp, vertical = 9.dp),
+                textStyle = TextStyle(color = Am.OnDark, fontSize = 11.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Am.Accent),
+                decorationBox = { inner -> Box { if (baseUrlDraft.isEmpty()) Text("https://your-gateway/v1", color = Am.Caption, fontSize = 11.sp, fontFamily = FontFamily.Monospace); inner() } },
+            )
+            Text("Any OpenAI-compatible endpoint works.", Modifier.padding(top = 5.dp), color = Am.Caption, fontSize = 9.sp, lineHeight = 12.sp)
+        }
         Text("API KEY", color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(Am.Field).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
@@ -194,7 +218,7 @@ private fun SetupAgent(
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 decorationBox = { inner ->
-                    Box { if (keyDraft.isEmpty()) Text("AIza…", color = Am.Caption, fontSize = 11.sp, fontFamily = FontFamily.Monospace); inner() }
+                    Box { if (keyDraft.isEmpty()) Text(if (provider == "gemini") "AIza…" else "sk-…", color = Am.Caption, fontSize = 11.sp, fontFamily = FontFamily.Monospace); inner() }
                 },
             )
             Text(if (show) "HIDE" else "SHOW", Modifier.padding(start = 8.dp).clickable(onClick = toggleShow), color = Am.Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -206,7 +230,7 @@ private fun SetupAgent(
             textStyle = TextStyle(color = Am.OnDark, fontSize = 11.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Am.Accent),
             decorationBox = { inner -> Box { if (modelDraft.isEmpty()) Text(GeminiClient.DEFAULT_MODEL, color = Am.Caption, fontSize = 11.sp); inner() } },
         )
-        Text("Suggested: ${GeminiClient.DEFAULT_MODEL}. Any Gemini model with function calling works.", Modifier.padding(top = 5.dp), color = Am.Caption, fontSize = 9.sp, lineHeight = 12.sp)
+        Text("Leave the default for a sensible pick on this provider, or type any model with function calling. Reference-video replication needs Gemini.", Modifier.padding(top = 5.dp), color = Am.Caption, fontSize = 9.sp, lineHeight = 12.sp)
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action("SAVE KEY", enabled = keyDraft.trim().isNotEmpty(), onClick = onSave)
             if (saved) Action("REMOVE", enabled = true, onClick = onRemove, quiet = true)
@@ -307,9 +331,28 @@ private fun ServerTab(
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (on && McpServer.running) "Server listening" else if (on) "Server starting" else "Server off", color = if (on) Am.Accent else Am.OnDarkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("Local network only · bearer token required", color = Am.OnDarkDim, fontSize = 10.sp)
+                Text(
+                    if (state.settings.mcpSimple) "Local network only · simple connect URL" else "Local network only · bearer token required",
+                    color = Am.OnDarkDim, fontSize = 10.sp,
+                )
             }
             ThinSwitch(on, onChange = setEnabled)
+        }
+        if (on) {
+            val context = LocalContext.current
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Simple connect URL", color = Am.OnDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "One copy-paste URL with the token built in — no certificate or header setup in Claude/Codex clients on this network. Plain HTTP, so prefer HTTPS mode for anything sensitive.",
+                        color = Am.OnDarkDim, fontSize = 10.sp, lineHeight = 14.sp,
+                    )
+                }
+                ThinSwitch(state.settings.mcpSimple, onChange = { simple ->
+                    state.settings.mcpSimple = simple
+                    McpServer.sync(context.applicationContext, state.settings)
+                })
+            }
         }
         Label("Endpoint")
         Value(endpoint, mono = true) { onCopy(if (on) McpServer.address() else "") }

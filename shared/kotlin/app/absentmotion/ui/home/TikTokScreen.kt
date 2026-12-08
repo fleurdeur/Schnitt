@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +67,7 @@ import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -157,6 +159,16 @@ internal fun driveLinksOf(links: List<String>): List<String> =
 internal fun alightLinksOf(links: List<String>): List<String> =
     links.filter { it.contains("alightcreative.com", true) || it.contains("alight.link", true) || it.contains("/alight", true) }
 
+/** Extracts the playable address from a loaded TikTok player page. */
+internal const val TIKTOK_PLAY_JS =
+    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var r=JSON.parse(s.textContent);function f(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var x=f(n[k]);if(x)return x;}return null;}var v=(f(r)||{}).video||{};if(typeof v.playAddr==='string'&&v.playAddr)return v.playAddr;var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var p=bi[i].PlayAddr;if(p&&p.UrlList&&p.UrlList[0])return p.UrlList[0];}var pa=v.playAddr||v.PlayAddr;if(pa&&pa.UrlList&&pa.UrlList[0])return pa.UrlList[0];return '';}catch(e){return '';}})()"""
+
+internal fun parsePlayArg(raw: String?): String? {
+    if (raw.isNullOrBlank() || raw == "null") return null
+    val text = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return null
+    return text.takeIf { it.startsWith("http") }
+}
+
 /** Reads TikTok's own search results from the rendered search page DOM. */
 internal const val TIKTOK_SEARCH_JS =
     """(function(){try{var a=document.querySelectorAll('a[href*="/video/"]');var seen={},out=[];for(var i=0;i<a.length&&out.length<48;i++){var h=(a[i].href||'').split('?')[0];if(!h||seen[h])continue;seen[h]=1;var holder=a[i];for(var j=0;j<6&&holder;j++){if(holder.innerText&&holder.innerText.trim().length>12)break;holder=holder.parentElement;}var img=a[i].querySelector('img')||(holder?holder.querySelector('img'):null);out.push({url:h,cover:img?(img.src||''):'' ,text:(holder?holder.innerText:'').slice(0,240)});}var t=(document.body&&document.body.innerText||'').slice(0,3000);var verify=/verify|captcha|Please wait|drag the slider|Security check/i.test(t)&&out.length===0;return JSON.stringify({items:out,verify:verify});}catch(e){return '';}})()"""
@@ -199,8 +211,8 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         runCatching { view.loadUrl(url) }
         var found: List<TikTokItem> = emptyList()
         var attempts = 0
-        while (found.isEmpty() && attempts < 14) {
-            delay(2_500)
+        while (found.isEmpty() && attempts < 20) {
+            delay(1_200)
             val raw = runCatching {
                 suspendCancellableCoroutine<String?> { cont ->
                     view.evaluateJavascript(TIKTOK_SEARCH_JS) { value -> cont.resume(value) }
@@ -380,11 +392,70 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     var failed by remember(item.id) { mutableStateOf(false) }
     var loading by remember(item.id) { mutableStateOf(true) }
     val fallbackWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
-    val videoView = remember(item.id) { arrayOfNulls<android.widget.VideoView>(1) }
+    var playing by remember(item.id) { mutableStateOf(false) }
+    var buffering by remember(item.id) { mutableStateOf(true) }
     LaunchedEffect(item.id) {
         direct = runCatching { TikTokWeb.playUrl(item) }.getOrNull()
         failed = direct == null
         loading = false
+    }
+    // Custom viewer: ExoPlayer with TikTok's referer/UA headers (the CDN
+    // refuses bare requests), tap to play/pause, buffering + error states.
+    val player = remember(item.id, direct) {
+        val url = direct ?: return@remember null
+        runCatching {
+            val dataSource = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setUserAgent(UA)
+                .setAllowCrossProtocolRedirects(true)
+                .setDefaultRequestProperties(mapOf("Referer" to "https://www.tiktok.com/"))
+            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dataSource)
+                .createMediaSource(androidx.media3.common.MediaItem.fromUri(Uri.parse(url)))
+            androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+                setMediaSource(source)
+                repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                playWhenReady = true
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                    override fun onPlaybackStateChanged(state: Int) {
+                        buffering = state == androidx.media3.common.Player.STATE_BUFFERING
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true }
+                })
+                prepare()
+            }
+        }.getOrNull()
+    }
+    DisposableEffect(player) {
+        onDispose { runCatching { player?.release() } }
+    }
+    // When the direct page fetch was walled, read the play address out of
+    // the loaded player page instead (handling any verification en route).
+    LaunchedEffect(item.id, direct, failed) {
+        if (direct != null && !failed) return@LaunchedEffect
+        var view = fallbackWeb[0]
+        var waits = 0
+        while (view == null && waits < 25) {
+            delay(200)
+            view = fallbackWeb[0]
+            waits++
+        }
+        val web = view ?: return@LaunchedEffect
+        var attempts = 0
+        while (attempts < 12 && direct == null) {
+            delay(2_500)
+            val raw = runCatching {
+                suspendCancellableCoroutine<String?> { cont ->
+                    web.evaluateJavascript(TIKTOK_PLAY_JS) { value -> cont.resume(value) }
+                }
+            }.getOrNull()
+            val url = parsePlayArg(raw)
+            if (!url.isNullOrBlank()) {
+                direct = url
+                failed = false
+                break
+            }
+            attempts++
+        }
     }
     val uriHandler = LocalUriHandler.current
     var commentLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -401,27 +472,35 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 if (item.cover != null) coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                if (direct != null && !failed) {
+                if (player != null && !failed) {
                     AndroidView(
                         factory = { ctx ->
-                            android.widget.VideoView(ctx).apply {
-                                videoView[0] = this
-                                setBackgroundColor(android.graphics.Color.BLACK)
-                                val headers = mapOf("User-Agent" to UA, "Referer" to "https://www.tiktok.com/")
-                                runCatching { setVideoURI(android.net.Uri.parse(direct.orEmpty()), headers) }
-                                setOnPreparedListener { media ->
-                                    media.isLooping = true
-                                    start()
-                                }
-                                setOnErrorListener { _, _, _ -> failed = true; true }
-                                val controller = android.widget.MediaController(ctx).also { it.setAnchorView(this) }
-                                setMediaController(controller)
+                            android.view.SurfaceView(ctx).apply {
+                                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                                        runCatching { player.setVideoSurface(holder.surface) }
+                                    }
+                                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                                        runCatching { player.clearVideoSurface() }
+                                    }
+                                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
+                                })
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().clickable {
+                            if (player.isPlaying) player.pause() else player.play()
+                        },
                     )
+                    if (buffering) {
+                        androidx.compose.material3.CircularProgressIndicator(color = Am.Accent)
+                    } else if (!playing) {
+                        Box(
+                            Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+                            Alignment.Center,
+                        ) { Text("▶", color = Color.White, fontSize = 26.sp) }
+                    }
                 }
-                if (direct == null || failed) {
+                if (player == null || failed) {
                     AndroidView(
                         factory = { ctx ->
                             WebView(ctx).apply {
@@ -468,9 +547,7 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     }
     DisposableEffect(item.id) {
         onDispose {
-            runCatching { videoView[0]?.stopPlayback() }
             runCatching { fallbackWeb[0]?.destroy() }
-            videoView[0] = null
             fallbackWeb[0] = null
         }
     }
@@ -498,11 +575,20 @@ private object TikTokWeb {
         }
         val quoted = URLEncoder.encode("site:tiktok.com $key", "UTF-8")
         val start = (page - 1) * 120
-        for (offset in listOf(start, start + 30, start + 60, start + 90)) collect(fetch("https://html.duckduckgo.com/html/?q=$quoted&s=$offset"))
         val bing = URLEncoder.encode("site:tiktok.com $key", "UTF-8")
         val firstBase = (page - 1) * 40
-        for (first in listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31)) collect(fetch("https://www.bing.com/search?q=$bing&first=$first"))
-        collect(fetch("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)))
+        // Fetch the mirrors concurrently: eight sequential round trips was
+        // the slowest part of the tool.
+        val urls = listOf(start, start + 30, start + 60, start + 90).map { offset ->
+            "https://html.duckduckgo.com/html/?q=$quoted&s=$offset"
+        } + listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31).map { first ->
+            "https://www.bing.com/search?q=$bing&first=$first"
+        } + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30))
+        kotlinx.coroutines.coroutineScope {
+            urls.map { url -> async { fetch(url) } }
+                .map { it.await() }
+                .forEach(::collect)
+        }
         val result = links.take(80).mapIndexedNotNull { index, link -> item(link, metadata = index < 24) }
         if (result.isNotEmpty()) cache[cacheKey] = System.currentTimeMillis() to result
         result

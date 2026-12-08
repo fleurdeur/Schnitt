@@ -379,6 +379,13 @@ class AppSettings(private val context: Context) {
         get() = upscaleServerTokenState
         set(value) { upscaleServerTokenState = value.trim(); prefs.edit().putString("upscaleServerToken", upscaleServerTokenState).apply() }
 
+    // Learned from the last served-spec check: TikTok laddered an API post
+    // down, so future uploads default to the inbox-draft route.
+    private var tiktokPreferDraftState by mutableStateOf(prefs.getBoolean("tiktokPreferDraft", false))
+    var tiktokPreferDraft: Boolean
+        get() = tiktokPreferDraftState
+        set(value) { tiktokPreferDraftState = value; prefs.edit().putBoolean("tiktokPreferDraft", value).apply() }
+
     // MCP permission groups (AureaMCP-style): groups the agent may use.
     // Stored as the comma-separated list of *disabled* groups; when the
     // preference is absent, only device_media starts disabled.
@@ -418,6 +425,25 @@ class AppSettings(private val context: Context) {
             geminiModelState = value.trim().ifBlank { app.absentmotion.ai.GeminiClient.DEFAULT_MODEL }
             prefs.edit().putString("geminiModel", geminiModelState).apply()
         }
+
+    // Agent provider: gemini | claude | deepseek | openai | custom (the same
+    // encrypted API key field is used for whichever provider is selected).
+    private var agentProviderState by mutableStateOf(prefs.getString("agentProvider", "gemini").orEmpty().ifBlank { "gemini" })
+    var agentProvider: String
+        get() = agentProviderState
+        set(value) { agentProviderState = value.trim().ifBlank { "gemini" }; prefs.edit().putString("agentProvider", agentProviderState).apply() }
+
+    private var agentBaseUrlState by mutableStateOf(prefs.getString("agentBaseUrl", "").orEmpty())
+    var agentBaseUrl: String
+        get() = agentBaseUrlState
+        set(value) { agentBaseUrlState = value.trim(); prefs.edit().putString("agentBaseUrl", agentBaseUrlState).apply() }
+
+    // Simple MCP connect: plain HTTP on the LAN with the token in the URL
+    // (no certificate or bearer-header setup in the client). Off = HTTPS.
+    private var mcpSimpleState by mutableStateOf(prefs.getBoolean("mcpSimple", false))
+    var mcpSimple: Boolean
+        get() = mcpSimpleState
+        set(value) { mcpSimpleState = value; prefs.edit().putBoolean("mcpSimple", value).apply() }
 
     var ignoredUpdate: String?
         get() = prefs.getString("ignoredUpdate", null)

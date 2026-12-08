@@ -2,6 +2,7 @@ package app.absentmotion.ui.home
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -145,6 +146,15 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(SchnittSession.email, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (loading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Box(Modifier.size(34.dp).clickable { load() }, Alignment.Center) {
+                                Icon(Icons.Filled.Refresh, null, Modifier.size(20.dp), tint = Color.White)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Box(Modifier.size(34.dp).clickable { onClose() }, Alignment.Center) {
                             Icon(Icons.Filled.Close, null, Modifier.size(20.dp), tint = Color.White)
                         }
@@ -159,14 +169,27 @@ internal fun SchnittAdminPanel(onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val labels = listOf(R.string.admin_overview, R.string.admin_announcements, R.string.admin_presets, R.string.admin_posts_tab, R.string.admin_badges_tab, R.string.admin_reports)
+                val counts = listOf(0, 0, pending.size, pendingPosts.size, 0, reports.size)
                 labels.forEachIndexed { index, res ->
                     val selected = tab == index
+                    val bg by animateColorAsState(if (selected) Am.Accent else Am.Card, tween(220, easing = Motion.EaseOut), label = "adminTab")
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Am.Accent else Am.Card)
+                        Modifier.clip(RoundedCornerShape(50)).background(bg)
                             .clickable { tab = index }.padding(horizontal = 14.dp, vertical = 9.dp),
                         Alignment.Center,
                     ) {
-                        Text(stringResource(res), color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(res), color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (counts[index] > 0) {
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    Modifier.size(18.dp).clip(CircleShape).background(Color(0xFFE5484D)),
+                                    Alignment.Center,
+                                ) {
+                                    Text("${counts[index]}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -347,11 +370,28 @@ private fun AdminAnnounceCard() {
 }
 
 @Composable
+private fun AdminEmpty(mark: String, tint: Color, text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(Am.Card).border(1.dp, Am.HomeLine.copy(alpha = 0.5f), CircleShape),
+            Alignment.Center,
+        ) {
+            Text(mark, color = tint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(text, color = Am.HomeMid, fontSize = 14.sp)
+    }
+}
+
+@Composable
 private fun AdminPresets(pending: List<SchnittPendingPreset>, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (pending.isEmpty()) {
-        Text(stringResource(R.string.admin_no_pending), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        AdminEmpty("✓", Color(0xFF2E9E63), stringResource(R.string.admin_no_pending))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -363,7 +403,8 @@ private fun AdminPresets(pending: List<SchnittPendingPreset>, onChanged: () -> U
                 Text(item.title.ifBlank { "Preset" }, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${item.author} · ${item.type} · ${item.size / 1024} KB" + if (item.created.isNotBlank()) " · ${item.created.take(10)}" else "",
-                    color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp),
+                    color = Am.HomeMid, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
                 )
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
@@ -397,7 +438,7 @@ private fun AdminPosts(pending: List<SchnittPost>, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (pending.isEmpty()) {
-        Text(stringResource(R.string.admin_no_pending_posts), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        AdminEmpty("✓", Color(0xFF2E9E63), stringResource(R.string.admin_no_pending_posts))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -553,7 +594,8 @@ private fun AdminBadges(onChanged: () -> Unit) {
         selected?.let { person ->
             Text(
                 stringResource(R.string.admin_badges_tab) + ": @" + person.username,
-                color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
+                color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
             )
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -631,7 +673,7 @@ private fun AdminReports(reports: List<SchnittReport>, onChanged: () -> Unit) {
     val hidden = remember { mutableStateListOf<String>() }
     val visible = reports.filter { it.id !in hidden }
     if (visible.isEmpty()) {
-        Text(stringResource(R.string.admin_no_reports), color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
+        AdminEmpty("✓", Color(0xFF2E9E63), stringResource(R.string.admin_no_reports))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -643,11 +685,15 @@ private fun AdminReports(reports: List<SchnittReport>, onChanged: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFE5484D)))
                     Spacer(Modifier.width(8.dp))
-                    Text(report.reason.replaceFirstChar { it.uppercaseChar() }, color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        report.reason.replaceFirstChar { it.uppercaseChar() },
+                        color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "${report.kind} · ${formatWhen(report.createdAt)}",
-                        color = Am.HomeMid, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (report.details.isNotBlank()) {
