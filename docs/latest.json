@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.5",
-  "name": "Schnitt 5.27.5",
-  "published": "2026-12-08T04:15:52Z",
-  "notes": "# What's new in 5.27.5\n\nCollab fixed properly, smarter splitting, community polish, and a new Color/Audio timeline deck.\n\n## Collab, fixed\n\n- The LAN certificate fingerprint bug is fixed at the root: the local TLS identity was being regenerated on every use, so pinned links never matched. Links now verify and connect.\n- Guests follow the host project completely: scene info (title, size, fps) arrives on join, explicit layer operations (add/set/delete/select) are applied by the host and broadcast to everyone, selections show layer names, and a Sync now button resyncs from the host on demand.\n\n## Split into Parts, real detection\n\n- Parts are no longer boxes: classification fits elliptical head/face regions from the face guide (or from the silhouette itself — widest head row plus the neck dip — when no face is found), centres the neck on the matte's own neck centroid, and smooths borders with a majority pass.\n- Face and hair guides now use documented references (MediaPipe 478-landmark proportions for real faces; tall/standard/chibi anime profiles by eye shape). Hair Flow and Eye Blink gained a Detect button in their properties that re-aims them at the face in the current frame.\n\n## Community and admin polish\n\n- Posts have smaller corners, entrance animation, a heart-pop when liked, themed menus that follow the app theme, and tapping a post opens its comments directly.\n- The comments sheet keeps its header pinned under the status bar; only the composer rides up with your keyboard.\n- Admin announcements: the popup switch no longer squeezes its label; report rows no longer crush their timestamps.\n- Settings: Report an issue now goes to the repo issue chooser instead of a Google Form.\n\n## Timeline deck: Layers / Color / Audio\n\n- A dropdown pill above the timeline switches the bottom deck between Layers, Color and Audio. Only the deck you open is loaded, it follows timeline resizes, and it can be turned off in Settings.\n- Color deck: grading wheels (Lift/Gamma/Gain/Offset hue wheels with luminance), Levels, Channel Mixer and live scopes (histogram + waveform from the current frame), wired to the real Color Tune / Levels / Channel Mixer effects.\n- Audio deck: Fairlight-style track rows with colour badges, gain faders and mute, wired to real layer gain.\n- Everything uses Schnitt's own green theme and neighbour layouts.\n",
+  "tag": "v5.27.6",
+  "name": "Schnitt 5.27.6",
+  "published": "2026-12-08T06:14:12Z",
+  "notes": "# What's new in 5.27.6\n\nCollab actually connecting, TikTok preview/upload fixes, app icons, and a much deeper Color/Audio deck.\n\n## Collab, fixed for real\n\n- The certificate fingerprint bug is fixed at the root: the local TLS identity was regenerating on every use, so pinned links could never match.\n- Guests now follow the host project completely: scene info on join, explicit layer operations applied by the host, selection labels, and a Sync now resync.\n- Media and audio from plain file paths now transfer (previously only content URIs did), transforms stream in realtime with throttled sending and coalesced applying, and nearby LAN hosts appear automatically — tap one to join.\n\n## TikTok tool and upload\n\n- Video preview rebuilt on PlayerView with a download-to-file fallback and retry, plus a TikTok-style overlay: creator, likes, comments, shares and plays.\n- The optimizer no longer falls back to the original file on muxer errors: remux failures (odd codecs, MKV/WebM sources, huge keyframes, backwards timestamps) now recover into a spec transcode.\n- Low-bitrate HD uploads are re-encoded at 4× bitrate instead of being packaged starved.\n\n## Detection and splitting\n\n- Eye/Hair detection now also finds real photo faces (skin-band evidence), not only drawn ones, and the guides use documented proportion references. Hair Flow and Eye Blink have a Detect button in their properties.\n- Split into Parts uses elliptical head/face regions, silhouette head fitting with neck-dip detection, matte-centred necks and majority smoothing — no more random boxes.\n\n## Community, admin, settings, Discord\n\n- Posts and comments support markdown (bold, italic, code, strikethrough, links, headings, lists, quotes), use Material 3 heart/comment/share icons, animate in, and opening a post goes straight to comments. The comments header stays pinned while only the composer rides the keyboard.\n- Dropdown menus everywhere use readable theme colors.\n- Admin popup switch and report rows no longer squeeze their text.\n- Report an issue goes to the repo issue chooser, not a Google Form.\n- Discord: editable activity title/status, elapsed timer, and a live preview card that shows exactly what Discord receives.\n\n## App icons\n\n- Settings, Editor, App icons: choose Original (sharpened), Vanilla, Christmas (original mark, green theme, snowfall), Alya (your artwork), Sakura or Ocean — the app restarts into the new icon. Custom images become a pinned home-screen shortcut.\n\n## Timeline deck grows up\n\n- Color deck now shows a filmstrip of all layers, a serial node strip of the grading chain (tap to edit, × to remove), HDR exposure controls, and a qualifier that picks its key color right off the frame. Audio deck lists every layer with gain faders on the audible ones.\n- Headbop stretch lines on shapes are fixed (edge-faded sampling plus decal crop in the engine).\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 148509730,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-arm64-v8a.apk"
+      "size": 149589251,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 143948725,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-armeabi-v7a.apk"
+      "size": 145028438,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 132085366,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-compatible-arm64-v8a.apk"
+      "size": 133174623,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 127489837,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-compatible-armeabi-v7a.apk"
+      "size": 128579250,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 166863052,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-universal.apk"
+      "size": 167942533,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.5-compatible-32bit.apk",
-      "size": 127489837,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-compatible-32bit.apk"
+      "name": "Schnitt-5.27.6-compatible-32bit.apk",
+      "size": 128579250,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.5-compatible.apk",
-      "size": 132085366,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-compatible.apk"
+      "name": "Schnitt-5.27.6-compatible.apk",
+      "size": 133174623,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.5-foss.apk",
-      "size": 166863052,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-foss.apk"
+      "name": "Schnitt-5.27.6-foss.apk",
+      "size": 167942533,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-foss.apk"
     }
   ]
 }
