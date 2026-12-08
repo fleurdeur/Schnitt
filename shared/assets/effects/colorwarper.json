@@ -5,11 +5,11 @@
     "Warper"
   ],
   "category": "color",
-  "description": "Warp a hue sector: shift hue and saturation around a centre hue with smooth falloff, with a protected pin hue (skin tones) that stays untouched.",
+  "description": "Warp a hue sector: shift hue and saturation around a center hue with smooth falloff, with a protected pin hue (skin tones) that stays untouched.",
   "params": [
     {
       "id": "hueC",
-      "label": "Centre Hue",
+      "label": "Center Hue",
       "type": "angle",
       "default": 150,
       "min": 0,

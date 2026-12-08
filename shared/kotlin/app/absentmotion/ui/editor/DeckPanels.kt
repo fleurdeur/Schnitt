@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +88,7 @@ import app.absentmotion.model.withEffect
 import app.absentmotion.model.withEffectProperty
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.atan2
@@ -137,7 +139,7 @@ private fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
                 labels.forEachIndexed { index, res ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(res) + if (state.timelineDeck == index) "  ✓" else "", color = Am.HomeInk) },
+                        text = { Text(stringResource(res), color = Am.HomeInk) },
                         onClick = { state.timelineDeck = index; open = false },
                     )
                 }
@@ -167,6 +169,51 @@ private val ColorNodePanels = mapOf(
 )
 
 @Composable
+private fun FilmstripThumb(state: EditorState, item: Layer, index: Int, selected: Boolean) {
+    val context = LocalContext.current
+    val fill = item.mediaFill
+    var bmp by remember(item.id, fill?.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.id, fill?.uri) {
+        val f = fill ?: return@LaunchedEffect
+        bmp = withContext(Dispatchers.IO) {
+            runCatching { grabFrameBitmap(context, f.uri, 0) }.getOrNull()
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(width = 58.dp, height = 36.dp).clip(RoundedCornerShape(6.dp))
+                .background(Am.Card)
+                .border(if (selected) 2.dp else 0.dp, if (selected) Am.Accent else Color.Transparent, RoundedCornerShape(6.dp))
+                .clickable { state.selectedId = item.id },
+            Alignment.Center,
+        ) {
+            val b = bmp
+            if (b != null) {
+                androidx.compose.foundation.Image(
+                    b.asImageBitmap(), null, Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            } else {
+                Text(
+                    item.label.ifBlank { item.kind }.take(1).uppercase(),
+                    color = Am.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                )
+            }
+            if (selected) {
+                Box(Modifier.fillMaxSize().border(2.dp, Am.Accent, RoundedCornerShape(6.dp)))
+            }
+        }
+        Text(
+            "V${index + 1} " + item.label.ifBlank { item.kind },
+            color = if (selected) Am.Accent else Am.HomeMid,
+            fontSize = 9.sp, maxLines = 1, softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.width(62.dp),
+        )
+    }
+}
+
+@Composable
 private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
     var panel by remember { mutableStateOf(0) }
     val layer = state.selectedLayer
@@ -175,14 +222,32 @@ private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 120.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val names = listOf("WHEELS", "LEVELS", "MIXER", "HDR", "KEY", "CURVES", "WARP", "SPACE", "FILM", "SCOPES", "NODES", "LUT", "LOOKS")
-            names.forEachIndexed { index, name ->
+            val tabs = listOf(
+                Triple(IconWheel, "WHEELS", 0),
+                Triple(IconLevels, "LEVELS", 1),
+                Triple(IconMixer, "MIXER", 2),
+                Triple(IconColorDrop, "HDR", 3),
+                Triple(IconQualifier, "KEY", 4),
+                Triple(IconCurve, "CURVES", 5),
+                Triple(IconWarp, "WARP", 6),
+                Triple(IconMediaGrid, "SPACE", 7),
+                Triple(IconFilm, "FILM", 8),
+                Triple(IconScopes, "SCOPES", 9),
+                Triple(IconNodes, "NODES", 10),
+                Triple(IconLut, "LUT", 11),
+                Triple(IconColorDrop, "LOOKS", 12),
+            )
+            tabs.forEach { (icon, name, index) ->
                 val on = panel == index
-                Box(
+                Row(
                     Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
-                        .clickable { panel = index }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    Alignment.Center,
-                ) { Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                        .clickable { panel = index }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, null, Modifier.size(15.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
+                    Spacer(Modifier.width(5.dp))
+                    Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                }
             }
         }
         // Filmstrip: every layer in the project; tap one to grade it.
@@ -191,19 +256,7 @@ private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             state.scene.layers.forEachIndexed { layerIndex, item ->
-                val on = item.id == layer?.id
-                Box(
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Card)
-                        .clickable { state.selectedId = item.id }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    Alignment.Center,
-                ) {
-                    Text(
-                        "V${layerIndex + 1} " + item.label.ifBlank { item.kind },
-                        color = if (on) Am.OnAccent else Am.HomeInk,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
-                    )
-                }
+                FilmstripThumb(state, item, layerIndex, selected = item.id == layer?.id)
             }
         }
         if (layer == null) {
@@ -275,6 +328,7 @@ private fun HdrPanel(state: EditorState, layer: Layer) {
     var analyzing by remember(layer.id) { mutableStateOf(false) }
     if (!EnsureEffectRow(state, layer, index, definition, "Exposure / Gamma (HDR)")) return
     Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        DeckSectionHeader("Exposure / Gamma (HDR)")
         DeckSliderRow("Stops", deckValue(layer, index, "stops", 0.7f), -3f..3f) { deckSet(state, layer, index, "stops", "float", it) }
         DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -1f..1f) { deckSet(state, layer, index, "offset", "float", it) }
         DeckSliderRow("Gamma", deckValue(layer, index, "gamma", 1f), 0.1f..3f) { deckSet(state, layer, index, "gamma", "float", it) }
@@ -353,6 +407,98 @@ private suspend fun analyzeHdr(context: android.content.Context, uri: String, du
         }.getOrDefault("Analysis failed")
     }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.rangeWindow(lo: Float, hi: Float) {
+    val l = lo.coerceIn(0f, 1f) * size.width
+    val r = hi.coerceIn(0f, 1f) * size.width
+    if (l > 1f) drawRect(Color.Black.copy(alpha = 0.62f), Offset(0f, 0f), Size(l, size.height))
+    if (r < size.width - 1f) drawRect(Color.Black.copy(alpha = 0.62f), Offset(r, 0f), Size(size.width - r, size.height))
+    drawRoundRect(
+        Color.White,
+        Offset(l, 1.dp.toPx()),
+        Size((r - l).coerceAtLeast(2.dp.toPx()), size.height - 2.dp.toPx()),
+        CornerRadius(6.dp.toPx()),
+        style = Stroke(1.5.dp.toPx()),
+    )
+}
+
+/** Graphical HSL cues for the qualifier: hue spectrum with the selected
+ *  window (drag to move it), saturation and luma ranges shaded. */
+@Composable
+private fun HslRangeBars(state: EditorState, layer: Layer, index: Int) {
+    val hueC = deckValue(layer, index, "hueC", 210f)
+    val hueW = deckValue(layer, index, "hueW", 40f)
+    val satLo = deckValue(layer, index, "satLo", 0.1f)
+    val satHi = deckValue(layer, index, "satHi", 0.9f)
+    val lumLo = deckValue(layer, index, "lumLo", 0.05f)
+    val lumHi = deckValue(layer, index, "lumHi", 0.95f)
+    Column(Modifier.fillMaxWidth().padding(end = 110.dp, bottom = 8.dp)) {
+        Text("HUE — drag to move the window", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Canvas(
+            Modifier.fillMaxWidth().height(24.dp).padding(top = 2.dp)
+                .pointerInput(index) {
+                    detectDragGestures(
+                        onDragStart = { deckSet(state, layer, index, "hueC", "angle", (it.x / size.width).coerceIn(0f, 1f) * 360f) },
+                        onDrag = { change, _ ->
+                            deckSet(state, layer, index, "hueC", "angle", (change.position.x / size.width).coerceIn(0f, 1f) * 360f)
+                        },
+                    )
+                },
+        ) {
+            val rainbow = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+            drawRoundRect(Brush.horizontalGradient(rainbow), Offset.Zero, size, CornerRadius(6.dp.toPx()))
+            val left = ((hueC - hueW / 2f) / 360f)
+            val right = ((hueC + hueW / 2f) / 360f)
+            fun dim(x0: Float, x1: Float) {
+                if (x1 > x0) drawRect(Color.Black.copy(alpha = 0.62f), Offset(x0, 0f), Size(x1 - x0, size.height))
+            }
+            fun window(x0: Float, x1: Float) {
+                if (x1 > x0) drawRoundRect(
+                    Color.White,
+                    Offset(x0, 1.dp.toPx()), Size(x1 - x0, size.height - 2.dp.toPx()),
+                    CornerRadius(6.dp.toPx()), style = Stroke(1.5.dp.toPx()),
+                )
+            }
+            when {
+                left < 0f -> {
+                    dim(right * size.width, (1f + left) * size.width)
+                    window(0f, right * size.width)
+                    window(left * size.width + size.width, size.width)
+                }
+                right > 1f -> {
+                    dim((right - 1f) * size.width, left * size.width)
+                    window(left * size.width, size.width)
+                    window(0f, (right - 1f) * size.width)
+                }
+                else -> {
+                    dim(0f, left * size.width)
+                    dim(right * size.width, size.width)
+                    window(left * size.width, right * size.width)
+                }
+            }
+            val cx = (hueC / 360f).coerceIn(0f, 1f) * size.width
+            drawLine(Color.White, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx())
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("SATURATION", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.fillMaxWidth().height(14.dp).padding(top = 2.dp)) {
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Color.hsv(hueC, 0f, 0.55f), Color.hsv(hueC, 1f, 0.55f))),
+                Offset.Zero, size, CornerRadius(6.dp.toPx()),
+            )
+            rangeWindow(satLo, satHi)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("LUMA", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.fillMaxWidth().height(14.dp).padding(top = 2.dp)) {
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.White)),
+                Offset.Zero, size, CornerRadius(6.dp.toPx()),
+            )
+            rangeWindow(lumLo, lumHi)
+        }
+    }
+}
+
 @Composable
 private fun QualifierPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "qualifier")
@@ -360,6 +506,7 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
     val fill = layer.mediaFill
     var picked by remember(layer.id, index) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth()) {
+        DeckSectionHeader("HSL Qualifier")
         if (fill != null && index >= 0) {
             val mediaTime = (fill.inTime + (state.timeMs - layer.startTime)).coerceAtLeast(0)
             val frame by produceState<Bitmap?>(null, fill.uri, mediaTime / 1000, layer.id) {
@@ -411,9 +558,10 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
             }
         }
         if (!EnsureEffectRow(state, layer, index, definition, "HSL Qualifier")) return
+        HslRangeBars(state, layer, index)
         val viewV = deckValue(layer, index, "view", 0f).roundToInt()
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Grade", "Matte", "Grey").forEachIndexed { i, label ->
+            listOf("Grade", "Matte", "Gray").forEachIndexed { i, label ->
                 val on = viewV == i
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
@@ -434,7 +582,7 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
                 Alignment.Center,
             ) { Text("Invert", color = if (inv) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false) }
         }
-        DeckSliderRow("Hue Centre", deckValue(layer, index, "hueC", 210f), 0f..360f) { deckSet(state, layer, index, "hueC", "angle", it) }
+        DeckSliderRow("Hue Center", deckValue(layer, index, "hueC", 210f), 0f..360f) { deckSet(state, layer, index, "hueC", "angle", it) }
         DeckSliderRow("Hue Width", deckValue(layer, index, "hueW", 40f), 0f..180f) { deckSet(state, layer, index, "hueW", "float", it) }
         DeckSliderRow("Hue Soft", deckValue(layer, index, "hueSoft", 20f), 0f..90f) { deckSet(state, layer, index, "hueSoft", "float", it) }
         DeckSliderRow("Sat Low", deckValue(layer, index, "satLo", 0.1f), 0f..1f) { deckSet(state, layer, index, "satLo", "float", it) }
@@ -498,7 +646,7 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
     val (masterIndex, masterDef) = deckEffectIndex(state, layer, "masterwheels")
     val (lookIndex, lookDef) = deckEffectIndex(state, layer, "creativelooks")
     Column(Modifier.fillMaxWidth()) {
-        Text("MASTER WHEELS", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Master Wheels")
         if (EnsureEffectRow(state, layer, masterIndex, masterDef, "Master Wheels")) {
             val wheels = listOf(
                 Triple("shadows", "Shadows", 210f),
@@ -528,7 +676,7 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("CREATIVE LOOKS", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Creative Looks")
         if (EnsureEffectRow(state, layer, lookIndex, lookDef, "Creative Looks")) {
             DeckSliderRow("Look", deckValue(layer, lookIndex, "look", 1f), 0f..8f) {
                 deckSet(state, layer, lookIndex, "look", "float", it.roundToInt().toFloat())
@@ -545,6 +693,7 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
 private fun WheelsPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "colorwheels")
     if (!EnsureEffectRow(state, layer, index, definition, "Color Tune")) return
+    DeckSectionHeader("Primaries — Color Wheels")
     val wheels = listOf(
         Triple("lift", "Lift", Color(0xFF8FA3C7)),
         Triple("gamma", "Gamma", Color(0xFF9FBF9A)),
@@ -563,6 +712,13 @@ private fun WheelsPanel(state: EditorState, layer: Layer) {
                     },
                 )
                 Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    "%.0f° · %.2f".format(
+                        deckValue(layer, index, prefix + "Hue", 0f),
+                        deckValue(layer, index, prefix + "Amount", 0f),
+                    ),
+                    color = Am.HomeMid, fontSize = 9.sp,
+                )
                 DeckSlider(
                     value = deckValue(layer, index, prefix + "Level", 0f),
                     range = -1f..1f,
@@ -577,39 +733,55 @@ private fun WheelsPanel(state: EditorState, layer: Layer) {
 @Composable
 private fun ColorWheel(hue: Float, amount: Float, onChange: (Float, Float) -> Unit) {
     val latest by androidx.compose.runtime.rememberUpdatedState(onChange)
-    Box(Modifier.size(84.dp)) {
+    Box(Modifier.size(88.dp)) {
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
-                detectDragGestures { change, _ ->
+                fun hit(at: Offset) {
                     val centre = Offset(size.width / 2f, size.height / 2f)
-                    val d = change.position - centre
+                    val d = at - centre
                     val radius = minOf(size.width, size.height) / 2f
                     var angle = Math.toDegrees(atan2(d.y.toDouble(), d.x.toDouble())).toFloat()
                     if (angle < 0) angle += 360f
                     val sat = (sqrt((d.x * d.x + d.y * d.y).toDouble()) / radius).toFloat().coerceIn(0f, 1f)
                     latest((angle + 90f) % 360f, sat)
                 }
+                detectDragGestures(
+                    onDragStart = { hit(it) },
+                    onDrag = { change, _ -> hit(change.position) },
+                )
             },
         ) {
             val centre = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension / 2f
-            for (i in 0 until 36) {
-                drawArc(
-                    color = Color.hsv(i * 10f, 1f, 1f),
-                    startAngle = i * 10f - 90f,
-                    sweepAngle = 9f,
-                    useCenter = false,
-                    topLeft = Offset(centre.x - radius, centre.y - radius),
-                    size = Size(radius * 2, radius * 2),
-                    style = Stroke(width = radius * 0.34f),
-                )
-            }
-            drawCircle(Color(0x33000000), radius * 0.62f, centre)
+            // Trackball disc: saturated hue rim (sweep gradient) fading to a
+            // grey center, like Resolve's wheels.
+            val rainbow = listOf(
+                Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red,
+            )
+            drawCircle(Brush.sweepGradient(rainbow, centre), radius, centre)
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFF8A8A8A).copy(alpha = 0.92f), Color.Transparent),
+                    center = centre, radius = radius,
+                ),
+                radius, centre,
+            )
+            drawCircle(Am.HomeInk.copy(alpha = 0.6f), radius, centre, style = Stroke(1.5.dp.toPx()))
+            drawLine(
+                Color.White.copy(alpha = 0.16f),
+                Offset(centre.x - radius, centre.y), Offset(centre.x + radius, centre.y),
+                1.dp.toPx(),
+            )
+            drawLine(
+                Color.White.copy(alpha = 0.16f),
+                Offset(centre.x, centre.y - radius), Offset(centre.x, centre.y + radius),
+                1.dp.toPx(),
+            )
             val rad = Math.toRadians((hue - 90).toDouble())
-            val dotR = (amount.coerceIn(0f, 1f) * radius * 0.62f)
+            val dotR = (amount.coerceIn(0f, 1f) * radius * 0.92f)
             val dot = Offset(centre.x + cos(rad).toFloat() * dotR, centre.y + sin(rad).toFloat() * dotR)
-            drawCircle(Color.White, radius * 0.09f, dot)
-            drawCircle(Am.Card, radius * 0.05f, dot)
+            drawCircle(Color.White, 7.dp.toPx(), dot)
+            drawCircle(Am.Accent, 4.dp.toPx(), dot)
         }
     }
 }
@@ -619,6 +791,7 @@ private fun LevelsPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "levels")
     if (!EnsureEffectRow(state, layer, index, definition, "Levels")) return
     Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        DeckSectionHeader("Levels")
         DeckSliderRow("In Black", deckValue(layer, index, "inBlack", 0.1f), 0f..0.5f) { deckSet(state, layer, index, "inBlack", "float", it) }
         DeckSliderRow("In White", deckValue(layer, index, "inWhite", 0.85f), 0.5f..1f) { deckSet(state, layer, index, "inWhite", "float", it) }
         DeckSliderRow("Gamma", deckValue(layer, index, "gamma", 1f), 0.1f..3f) { deckSet(state, layer, index, "gamma", "float", it) }
@@ -632,6 +805,7 @@ private fun MixerPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "channelmixer")
     if (!EnsureEffectRow(state, layer, index, definition, "Channel Mixer")) return
     Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        DeckSectionHeader("Channel Mixer")
         DeckSliderRow("Gamma R", deckValue(layer, index, "gammaRed", 1f), 0.1f..3f) { deckSet(state, layer, index, "gammaRed", "float", it) }
         DeckSliderRow("Gamma G", deckValue(layer, index, "gammaGreen", 1f), 0.1f..3f) { deckSet(state, layer, index, "gammaGreen", "float", it) }
         DeckSliderRow("Gamma B", deckValue(layer, index, "gammaBlue", 1f), 0.1f..3f) { deckSet(state, layer, index, "gammaBlue", "float", it) }
@@ -640,15 +814,31 @@ private fun MixerPanel(state: EditorState, layer: Layer) {
 }
 
 @Composable
+private fun DeckSectionHeader(title: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(13.dp).clip(RoundedCornerShape(2.dp)).background(Am.Accent))
+        Spacer(Modifier.width(7.dp))
+        Text(title, color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.5f)))
+    }
+}
+
+@Composable
 private fun DeckSliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Am.HomeInk, fontSize = 12.sp, modifier = Modifier.width(92.dp))
         DeckSlider(value, range, onChange, Modifier.weight(1f).fillMaxHeight())
-        Text(
-            "%.2f".format(value),
-            color = Am.HomeMid, fontSize = 11.sp,
-            modifier = Modifier.width(44.dp).wrapContentWidth(Alignment.End),
-        )
+        Box(
+            Modifier.padding(start = 6.dp).width(50.dp).clip(RoundedCornerShape(4.dp))
+                .background(Am.FieldHi.copy(alpha = 0.35f)).padding(horizontal = 4.dp, vertical = 2.dp),
+            Alignment.Center,
+        ) {
+            Text("%.2f".format(value), color = Am.HomeInk, fontSize = 11.sp)
+        }
     }
 }
 
@@ -666,7 +856,17 @@ private fun DeckSlider(value: Float, range: ClosedFloatingPointRange<Float>, onC
         drawRoundRect(Am.FieldHi, Offset(0f, y - 3.dp.toPx()), Size(size.width, 6.dp.toPx()), CornerRadius(3.dp.toPx()))
         val x = fraction * size.width
         drawRoundRect(Am.Accent, Offset(0f, y - 3.dp.toPx()), Size(x.coerceAtLeast(6.dp.toPx()), 6.dp.toPx()), CornerRadius(3.dp.toPx()))
+        // Center tick on bipolar ranges (Resolve sliders notch at zero).
+        if (range.start < 0f && range.endInclusive > 0f) {
+            val cx = (-range.start / (range.endInclusive - range.start).coerceAtLeast(0.0001f)) * size.width
+            drawLine(
+                Color.White.copy(alpha = 0.55f),
+                Offset(cx, y - 6.dp.toPx()), Offset(cx, y + 6.dp.toPx()),
+                1.dp.toPx(),
+            )
+        }
         drawCircle(Color.White, 7.dp.toPx(), Offset(x, y))
+        drawCircle(Am.Accent, 7.dp.toPx(), Offset(x, y), style = Stroke(1.5.dp.toPx()))
     }
 }
 
@@ -822,6 +1022,7 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.deck_audio), color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
+        MeterBridge(state)
         Spacer(Modifier.height(8.dp))
         if (tracks.isEmpty()) {
             Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
@@ -847,6 +1048,10 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
                         Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(8.dp))
+                    if (capable) {
+                        Box(Modifier.width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(Am.AudioBar))
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         track.label.ifBlank { "A${index + 1}" },
                         color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -895,12 +1100,12 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
 private fun CurvesPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "curves")
     Column(Modifier.fillMaxWidth()) {
-        Text("CURVES", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        if (!EnsureEffectRow(state, layer, index, definition, "Curves")) return
         val modes = listOf("Custom", "Hue→Hue", "Hue→Sat", "Hue→Luma", "Luma→Sat", "Sat→Sat")
         val channels = listOf("Luma", "Red", "Green", "Blue")
-        val modeV = deckValue(layer, index, "mode", 0f).roundToInt()
-        val channelV = deckValue(layer, index, "channel", 0f).roundToInt()
+        val modeV = deckValue(layer, index, "mode", 0f).roundToInt().coerceIn(0, modes.lastIndex)
+        val channelV = deckValue(layer, index, "channel", 0f).roundToInt().coerceIn(0, channels.lastIndex)
+        DeckSectionHeader(if (modeV == 0) "Curves — Custom ${channels[channelV]}" else "Curves — ${modes[modeV]}")
+        if (!EnsureEffectRow(state, layer, index, definition, "Curves")) return
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             modes.forEachIndexed { i, label ->
                 val on = modeV == i
@@ -926,6 +1131,30 @@ private fun CurvesPanel(state: EditorState, layer: Layer) {
             }
         }
         val ys = FloatArray(5) { deckValue(layer, index, "y$it", it / 4f) }
+        val context = LocalContext.current
+        val fill = layer.mediaFill
+        val histBins by produceState<List<Float>?>(null, fill?.uri, layer.id) {
+            val f = fill
+            value = if (f == null) null else withContext(Dispatchers.IO) {
+                runCatching {
+                    val frame = grabFrameBitmap(context, f.uri, 0) ?: return@runCatching null
+                    try {
+                        val w = frame.width; val hgt = frame.height
+                        val pixels = IntArray(w * hgt)
+                        frame.getPixels(pixels, 0, w, 0, 0, w, hgt)
+                        val bins = FloatArray(32)
+                        for (c in pixels) {
+                            val luma = (0.299f * ((c shr 16) and 0xFF) + 0.587f * ((c shr 8) and 0xFF) + 0.114f * (c and 0xFF)) / 255f
+                            bins[(luma * 31.999f).toInt().coerceIn(0, 31)]++
+                        }
+                        val max = bins.maxOrNull() ?: 1f
+                        bins.map { it / max.coerceAtLeast(1f) }
+                    } finally {
+                        frame.recycle()
+                    }
+                }.getOrNull()
+            }
+        }
         Canvas(
             Modifier.fillMaxWidth().height(150.dp).padding(end = 120.dp)
                 .pointerInput(index) {
@@ -938,27 +1167,85 @@ private fun CurvesPanel(state: EditorState, layer: Layer) {
                 },
         ) {
             drawRoundRect(Am.Card, Offset.Zero, size, CornerRadius(8.dp.toPx()))
+            val plotW = size.width - 12.dp.toPx()
+            val plotH = size.height - 12.dp.toPx()
+            fun px(x: Float) = 6.dp.toPx() + x * plotW
+            fun py(y: Float) = size.height - 6.dp.toPx() - y * plotH
             val stepX = size.width / 4f
             for (i in 0..4) {
                 drawLine(Am.FieldHi.copy(alpha = 0.5f), Offset(stepX * i, 6.dp.toPx()), Offset(stepX * i, size.height - 6.dp.toPx()), 1.dp.toPx())
                 drawLine(Am.FieldHi.copy(alpha = 0.5f), Offset(6.dp.toPx(), size.height * i / 4f), Offset(size.width - 6.dp.toPx(), size.height * i / 4f), 1.dp.toPx())
             }
-            val path = Path()
-            for (i in 0..40) {
-                val x = i / 40f
-                val seg = minOf((x * 4).toInt(), 3)
-                val f = x * 4 - seg
-                val y = ys[seg] * (1 - f) + ys[seg + 1] * f
-                val px = 6.dp.toPx() + x * (size.width - 12.dp.toPx())
-                val py = size.height - 6.dp.toPx() - y * (size.height - 12.dp.toPx())
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            // Identity diagonal reference.
+            for (i in 0 until 10 step 2) {
+                val x0 = i / 10f; val x1 = (i + 1) / 10f
+                drawLine(Color.White.copy(alpha = 0.22f), Offset(px(x0), py(x0)), Offset(px(x1), py(x1)), 1.dp.toPx())
             }
+            // Luminance histogram backdrop (like Resolve's curves view).
+            histBins?.let { bins ->
+                val bw = plotW / bins.size
+                bins.forEachIndexed { b, v ->
+                    val bh = v.coerceIn(0f, 1f) * plotH * 0.92f
+                    if (bh > 1f) {
+                        drawRect(
+                            Am.Accent.copy(alpha = 0.20f),
+                            Offset(6.dp.toPx() + b * bw, size.height - 6.dp.toPx() - bh),
+                            Size(bw.coerceAtLeast(1f), bh),
+                        )
+                    }
+                }
+            }
+            // Fritsch-Carlson monotone cubic: the same tangents the curves
+            // shader evaluates, so the drawn bezier IS the applied curve.
+            val sec = FloatArray(4) { (ys[it + 1] - ys[it]) * 4f }
+            val tan = FloatArray(5)
+            tan[0] = sec[0]; tan[4] = sec[3]
+            for (i in 1..3) tan[i] = if (sec[i - 1] * sec[i] <= 0f) 0f else (sec[i - 1] + sec[i]) * 0.5f
+            for (seg in 0..3) {
+                val d = sec[seg]
+                if (kotlin.math.abs(d) < 1e-9f) {
+                    tan[seg] = 0f; tan[seg + 1] = 0f
+                } else {
+                    val a = tan[seg] / d; val b = tan[seg + 1] / d
+                    val h = a * a + b * b
+                    if (h > 9f) {
+                        val k = 3f / sqrt(h)
+                        tan[seg] = k * a * d; tan[seg + 1] = k * b * d
+                    }
+                }
+            }
+            fun curveY(x: Float): Float {
+                val t = (x * 4f).coerceIn(0f, 4f)
+                val seg = minOf(t.toInt(), 3)
+                val u = t - seg
+                val u2 = u * u; val u3 = u2 * u
+                val h00 = 2f * u3 - 3f * u2 + 1f
+                val h10 = u3 - 2f * u2 + u
+                val h01 = -2f * u3 + 3f * u2
+                val h11 = u3 - u2
+                return h00 * ys[seg] + h10 * 0.25f * tan[seg] + h01 * ys[seg + 1] + h11 * 0.25f * tan[seg + 1]
+            }
+            val path = Path()
+            val fillPath = Path()
+            for (i in 0..60) {
+                val x = i / 60f
+                val pxx = px(x); val pyy = py(curveY(x).coerceIn(0f, 1f))
+                if (i == 0) {
+                    path.moveTo(pxx, pyy); fillPath.moveTo(pxx, pyy)
+                } else {
+                    path.lineTo(pxx, pyy); fillPath.lineTo(pxx, pyy)
+                }
+            }
+            fillPath.lineTo(px(1f), py(0f)); fillPath.lineTo(px(0f), py(0f)); fillPath.close()
+            drawPath(fillPath, Am.Accent.copy(alpha = 0.16f))
             drawPath(path, Am.Accent, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
             for (i in 0..4) {
-                val px = 6.dp.toPx() + (i / 4f) * (size.width - 12.dp.toPx())
-                val py = size.height - 6.dp.toPx() - ys[i] * (size.height - 12.dp.toPx())
-                drawCircle(Color.White, 6.dp.toPx(), Offset(px, py))
-                drawCircle(Am.Accent, 3.5.dp.toPx(), Offset(px, py))
+                val pxx = px(i / 4f); val pyy = py(ys[i])
+                val dx = 11.dp.toPx()
+                val dy = tan[i] * (dx / plotW) * plotH
+                drawLine(Color.White.copy(alpha = 0.55f), Offset(pxx - dx, pyy + dy), Offset(pxx + dx, pyy - dy), 1.2.dp.toPx())
+                drawCircle(Color.White, 9.dp.toPx(), Offset(pxx, pyy))
+                drawCircle(Am.Accent, 5.dp.toPx(), Offset(pxx, pyy))
             }
         }
         Text("Drag points to reshape the curve.", color = Am.Caption, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
@@ -969,7 +1256,7 @@ private fun CurvesPanel(state: EditorState, layer: Layer) {
 private fun WarperPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "colorwarper")
     Column(Modifier.fillMaxWidth()) {
-        Text("COLOR WARP", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Color Warper")
         if (!EnsureEffectRow(state, layer, index, definition, "Color Warper")) return
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -981,7 +1268,7 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
                         deckSet(state, layer, index, "amount", "float", amount)
                     },
                 )
-                Text("Centre", color = Am.HomeInk, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("Center", color = Am.HomeInk, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ColorWheel(
@@ -1004,14 +1291,14 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
     val (manageIndex, manageDef) = deckEffectIndex(state, layer, "colormanage")
     val (logIndex, logDef) = deckEffectIndex(state, layer, "cameralog")
     Column(Modifier.fillMaxWidth()) {
-        Text("COLOR SPACE", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Color Space")
         if (EnsureEffectRow(state, layer, manageIndex, manageDef, "Color Manage")) {
             DeckSliderRow("From", deckValue(layer, manageIndex, "fromSpace", 0f), 0f..2f) { deckSet(state, layer, manageIndex, "fromSpace", "float", it.roundToInt().toFloat()) }
             DeckSliderRow("To", deckValue(layer, manageIndex, "toSpace", 1f), 0f..2f) { deckSet(state, layer, manageIndex, "toSpace", "float", it.roundToInt().toFloat()) }
             Text("0 Rec.709 · 1 Display P3 · 2 Rec.2020", color = Am.Caption, fontSize = 10.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Text("CAMERA LOG DECODE", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Camera Log Decode")
         if (EnsureEffectRow(state, layer, logIndex, logDef, "Camera Log Decode")) {
             DeckSliderRow("Source", deckValue(layer, logIndex, "source", 0f), 0f..5f) { deckSet(state, layer, logIndex, "source", "float", it.roundToInt().toFloat()) }
             DeckSliderRow("Exposure", deckValue(layer, logIndex, "exposure", 0f), -3f..3f) { deckSet(state, layer, logIndex, "exposure", "float", it) }
@@ -1025,7 +1312,7 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
     val (filmIndex, filmDef) = deckEffectIndex(state, layer, "filmlook")
     val (motionIndex, motionDef) = deckEffectIndex(state, layer, "motionfx")
     Column(Modifier.fillMaxWidth()) {
-        Text("FILM LOOK", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Film Look")
         if (EnsureEffectRow(state, layer, filmIndex, filmDef, "Film Look")) {
             DeckSliderRow("Grain", deckValue(layer, filmIndex, "grain", 0.12f), 0f..1f) { deckSet(state, layer, filmIndex, "grain", "float", it) }
             DeckSliderRow("Grain Size", deckValue(layer, filmIndex, "grainSize", 1.4f), 0.5f..5f) { deckSet(state, layer, filmIndex, "grainSize", "float", it) }
@@ -1034,12 +1321,76 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
             DeckSliderRow("Vignette", deckValue(layer, filmIndex, "vignette", 0.25f), 0f..1f) { deckSet(state, layer, filmIndex, "vignette", "float", it) }
         }
         Spacer(Modifier.height(10.dp))
-        Text("MOTION FX", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Motion FX")
         if (EnsureEffectRow(state, layer, motionIndex, motionDef, "Motion FX")) {
             DeckSliderRow("NR Strength", deckValue(layer, motionIndex, "nrStrength", 0.4f), 0f..1f) { deckSet(state, layer, motionIndex, "nrStrength", "float", it) }
             DeckSliderRow("Motion Blur", deckValue(layer, motionIndex, "blurAmount", 0f), 0f..1f) { deckSet(state, layer, motionIndex, "blurAmount", "float", it) }
             DeckSliderRow("Blur Angle", deckValue(layer, motionIndex, "blurAngle", 0f), 0f..360f) { deckSet(state, layer, motionIndex, "blurAngle", "angle", it) }
         }
+    }
+}
+
+// ---------------------------------------------------------------- Meter bridge (audio deck)
+
+/** Segmented L/R master meters driven by the engine mix levels, with peak
+ *  hold and dB readouts — the Fairlight meter-bridge pattern. */
+@Composable
+private fun MeterBridge(state: EditorState) {
+    var levelL by remember { mutableStateOf(0f) }
+    var levelR by remember { mutableStateOf(0f) }
+    var peakL by remember { mutableStateOf(0f) }
+    var peakR by remember { mutableStateOf(0f) }
+    LaunchedEffect(state) {
+        while (true) {
+            val mix = state.engine.audio?.mix
+            val l = if (state.playing) (mix?.masterLeft ?: 0f) else 0f
+            val r = if (state.playing) (mix?.masterRight ?: 0f) else 0f
+            levelL = maxOf(l, levelL * 0.82f)
+            levelR = maxOf(r, levelR * 0.82f)
+            peakL = maxOf(peakL * 0.996f, l)
+            peakR = maxOf(peakR * 0.996f, r)
+            delay(50)
+        }
+    }
+    fun dbOf(v: Float): Float = if (v <= 0.001f) -60f else (20.0 * kotlin.math.log10(v.toDouble())).toFloat()
+    Row(
+        Modifier.fillMaxWidth().padding(end = 110.dp, top = 2.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SegmentMeter("L", levelL, peakL)
+        Spacer(Modifier.width(12.dp))
+        SegmentMeter("R", levelR, peakR)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("%.1f dB".format(dbOf(maxOf(levelL, levelR))), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Peak %.1f dB".format(dbOf(maxOf(peakL, peakR))), color = Am.HomeMid, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun SegmentMeter(label: String, level: Float, peak: Float) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(width = 16.dp, height = 84.dp)) {
+            val segs = 18
+            val frac = level.coerceIn(0f, 1f).toDouble().pow(0.55).toFloat()
+            val lit = (frac * segs).toInt().coerceIn(0, segs)
+            val segH = size.height / segs
+            for (i in 0 until segs) {
+                val y = size.height - (i + 1) * segH
+                val c = when {
+                    i < 12 -> Color(0xFF35C759)
+                    i < 15 -> Color(0xFFFFCC00)
+                    else -> Color(0xFFFF3B30)
+                }
+                val col = if (i < lit) c else Am.FieldHi.copy(alpha = 0.35f)
+                drawRoundRect(col, Offset(0f, y + segH * 0.18f), Size(size.width, segH * 0.64f), CornerRadius(2.dp.toPx()))
+            }
+            val pf = peak.coerceIn(0f, 1f).toDouble().pow(0.55).toFloat()
+            val py = size.height - pf * size.height
+            drawLine(Color.White, Offset(0f, py), Offset(size.width, py), 1.5.dp.toPx())
+        }
+        Text(label, color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -1081,13 +1432,35 @@ internal fun MixerStrips(state: EditorState) {
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
-                    Box(Modifier.height(168.dp).width(40.dp), Alignment.Center) {
-                        androidx.compose.material3.Slider(
-                            value = gain.coerceIn(0f, MAX_GAIN),
-                            onValueChange = { if (state.selectedId == track.id) state.setGain(it) },
-                            valueRange = 0f..MAX_GAIN,
-                            modifier = Modifier.rotate(-90f).width(160.dp),
-                        )
+                    Row(Modifier.height(168.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(40.dp).fillMaxHeight(), Alignment.Center) {
+                            androidx.compose.material3.Slider(
+                                value = gain.coerceIn(0f, MAX_GAIN),
+                                onValueChange = { if (state.selectedId == track.id) state.setGain(it) },
+                                valueRange = 0f..MAX_GAIN,
+                                modifier = Modifier.rotate(-90f).width(160.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Canvas(Modifier.width(7.dp).fillMaxHeight()) {
+                            val segs = 16
+                            val frac = (gain / MAX_GAIN).coerceIn(0f, 1f)
+                            val lit = (frac * segs).toInt().coerceIn(0, segs)
+                            val segH = size.height / segs
+                            for (i in 0 until segs) {
+                                val y = size.height - (i + 1) * segH
+                                val c = when {
+                                    i < 11 -> Color(0xFF35C759)
+                                    i < 14 -> Color(0xFFFFCC00)
+                                    else -> Color(0xFFFF3B30)
+                                }
+                                drawRoundRect(
+                                    if (i < lit) c else Am.FieldHi.copy(alpha = 0.3f),
+                                    Offset(0f, y + segH * 0.2f), Size(size.width, segH * 0.6f),
+                                    CornerRadius(2.dp.toPx()),
+                                )
+                            }
+                        }
                     }
                     Text("${(gain * 100).roundToInt()}%", color = Am.HomeMid, fontSize = 10.sp)
                     val muted = gain <= 0f
@@ -1117,7 +1490,7 @@ internal fun MixerStrips(state: EditorState) {
 private fun FairlightExtras(state: EditorState) {
     val track = state.selectedLayer?.takeIf { it.kind == "audio" || it.mediaFill?.video == true }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text("FAIRLIGHT FX — selected track", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Fairlight FX — selected track")
         Spacer(Modifier.height(6.dp))
         if (track == null) {
             Text("Select an audio or video track above", color = Am.HomeMid, fontSize = 12.sp)
@@ -1195,7 +1568,7 @@ private fun FairlightExtras(state: EditorState) {
                             }
                         }.padding(horizontal = 12.dp, vertical = 7.dp),
                     Alignment.Center,
-                ) { Text(if (analysing) "Analysing…" else "Analyse loudness", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                ) { Text(if (analysing) "Analyzing…" else "Analyze loudness", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
                 if (loudnessText.isNotBlank()) {
                     Text(loudnessText, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(start = 10.dp), maxLines = 2)
                 }
@@ -1218,7 +1591,7 @@ private fun BusSection(state: EditorState) {
         val next = buses.joinToString(",") { b -> "$b=${if (b == name) value else busGain(b)}" }
         state.edit { Scene(it.node.with("fairlightBuses", next)) }
     }
-    Text("BUSES / VCA", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    DeckSectionHeader("Buses / VCA")
     Spacer(Modifier.height(6.dp))
     for (bus in buses) {
         DeckSliderRow(bus, busGain(bus), 0f..2f) { setBus(bus, it) }
@@ -1264,7 +1637,7 @@ private fun MidiSection(state: EditorState) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { runCatching { device?.close() } }
     }
-    Text("MIDI / MCU", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    DeckSectionHeader("MIDI / MCU")
     Spacer(Modifier.height(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
@@ -1371,7 +1744,7 @@ private fun NodeGraphPanel(state: EditorState, layer: Layer, onJump: (Int) -> Un
     var selected by remember(layer.id) { mutableStateOf(-1) }
     val nodes = remember(layer.effects) { graphLayout(layer) }
     Column(Modifier.fillMaxWidth()) {
-        Text("NODE GRAPH — serial chain, parallel branches, layer mixer", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("Node Editor")
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(168.dp).padding(end = 110.dp)) {
             Canvas(
@@ -1626,7 +1999,7 @@ private fun LutPanel(state: EditorState, layer: Layer) {
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Text("3D LUT BROWSER", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        DeckSectionHeader("3D LUT")
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(

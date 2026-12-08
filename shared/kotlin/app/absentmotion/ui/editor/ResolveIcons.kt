@@ -2,8 +2,39 @@ package app.absentmotion.ui.editor
 
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.PathData
 import androidx.compose.ui.unit.dp
+
+/** Cubic-approximation circle outline inside a [PathBuilder] (clockwise). */
+private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+    val k = r * 0.5523f
+    moveTo(cx, cy - r)
+    curveTo(cx + k, cy - r, cx + r, cy - k, cx + r, cy)
+    curveTo(cx + r, cy + k, cx + k, cy + r, cx, cy + r)
+    curveTo(cx - k, cy + r, cx - r, cy + k, cx - r, cy)
+    curveTo(cx - r, cy - k, cx - k, cy - r, cx, cy - r)
+    close()
+}
+
+/** Counter-clockwise circle (punches a hole under NonZero fill). */
+private fun PathBuilder.circleReversed(cx: Float, cy: Float, r: Float) {
+    val k = r * 0.5523f
+    moveTo(cx, cy - r)
+    curveTo(cx - k, cy - r, cx - r, cy - k, cx - r, cy)
+    curveTo(cx - r, cy + k, cx - k, cy + r, cx, cy + r)
+    curveTo(cx + k, cy + r, cx + r, cy + k, cx + r, cy)
+    curveTo(cx + r, cy - k, cx + k, cy - r, cx, cy - r)
+    close()
+}
+
+private fun PathBuilder.rect(x: Float, y: Float, w: Float, h: Float) {
+    moveTo(x, y)
+    lineTo(x + w, y)
+    lineTo(x + w, y + h)
+    lineTo(x, y + h)
+    close()
+}
 
 /**
  * Page/tool glyphs for the landscape Resolve-style editor layout, drawn in
@@ -112,5 +143,119 @@ internal val IconScopes: ImageVector by lazy {
             close()
         },
         pathFillType = PathFillType.NonZero,
+    ).build()
+}
+
+internal val IconWheel: ImageVector by lazy {
+    ImageVector.Builder("Wheel", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            circle(12f, 12f, 9.5f)
+            circleReversed(12f, 12f, 5.5f)
+            circle(12f, 12f, 2f)
+        },
+        pathFillType = PathFillType.NonZero,
+    ).build()
+}
+
+internal val IconCurve: ImageVector by lazy {
+    ImageVector.Builder("Curve", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            // bezier band
+            moveTo(3f, 19f)
+            curveTo(8f, 19f, 9f, 6f, 14f, 6f)
+            curveTo(17f, 6f, 18f, 10f, 21f, 10f)
+            lineTo(21f, 12.5f)
+            curveTo(17.5f, 12.5f, 16.5f, 8.5f, 14f, 8.5f)
+            curveTo(10f, 8.5f, 9.5f, 21f, 3f, 21f)
+            close()
+            circle(3.5f, 20f, 1.6f)
+            circle(14f, 7f, 1.6f)
+            circle(20.5f, 11f, 1.6f)
+        },
+    ).build()
+}
+
+internal val IconQualifier: ImageVector by lazy {
+    ImageVector.Builder("Qualifier", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            circle(12f, 12f, 8.5f)
+            circleReversed(12f, 12f, 4.5f)
+            circle(12f, 12f, 1.5f)
+            // crosshair ticks
+            rect(11.2f, 1f, 1.6f, 3f)
+            rect(11.2f, 20f, 1.6f, 3f)
+            rect(1f, 11.2f, 3f, 1.6f)
+            rect(20f, 11.2f, 3f, 1.6f)
+        },
+        pathFillType = PathFillType.NonZero,
+    ).build()
+}
+
+internal val IconWarp: ImageVector by lazy {
+    ImageVector.Builder("Warp", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            circle(4.5f, 5f, 1.7f)
+            circle(12f, 4f, 1.7f)
+            circle(19.5f, 6f, 1.7f)
+            circle(6f, 12f, 1.7f)
+            circle(18f, 13f, 1.7f)
+            circle(4.5f, 19f, 1.7f)
+            circle(12f, 20f, 1.7f)
+            circle(19.5f, 19f, 1.7f)
+            circle(12f, 12f, 2.1f)
+        },
+    ).build()
+}
+
+internal val IconNodes: ImageVector by lazy {
+    ImageVector.Builder("Nodes", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(2.5f, 8f, 7f, 8f)
+            rect(14.5f, 8f, 7f, 8f)
+            rect(9.5f, 11f, 5f, 2f)
+        },
+    ).build()
+}
+
+internal val IconLut: ImageVector by lazy {
+    ImageVector.Builder("Lut", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 3f, 5.3f, 5.3f)
+            rect(9.3f, 3f, 5.3f, 5.3f)
+            rect(15.7f, 3f, 5.3f, 5.3f)
+            rect(3f, 9.3f, 5.3f, 5.3f)
+            rect(9.3f, 9.3f, 5.3f, 5.3f)
+            rect(15.7f, 9.3f, 5.3f, 5.3f)
+            rect(3f, 15.7f, 5.3f, 5.3f)
+            rect(9.3f, 15.7f, 5.3f, 5.3f)
+            rect(15.7f, 15.7f, 5.3f, 5.3f)
+        },
+    ).build()
+}
+
+internal val IconFilm: ImageVector by lazy {
+    ImageVector.Builder("Film", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 4f, 18f, 16f)
+            rect(8f, 4f, 1.8f, 16f)
+            rect(14.2f, 4f, 1.8f, 16f)
+        },
+        pathFillType = PathFillType.EvenOdd,
+    ).addPath(
+        PathData {
+            rect(9.8f, 4f, 4.4f, 16f)
+        },
+    ).build()
+}
+
+internal val IconLevels: ImageVector by lazy {
+    ImageVector.Builder("Levels", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 17f, 7f, 2f)
+            rect(12f, 17f, 9f, 2f)
+            rect(3f, 11f, 12f, 2f)
+            rect(17f, 11f, 4f, 2f)
+            rect(3f, 5f, 18f, 2f)
+        },
     ).build()
 }

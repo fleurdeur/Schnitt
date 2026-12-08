@@ -6,11 +6,11 @@
     "Secondary"
   ],
   "category": "color",
-  "description": "HSL qualifier matte (hue centre/width/softness, saturation and luminance ranges) with matte finesse blur, invert, matte/grey views, and an exposure grade applied inside the selection.",
+  "description": "HSL qualifier matte (hue center/width/softness, saturation and luminance ranges) with matte finesse blur, invert, matte/gray views, and an exposure grade applied inside the selection.",
   "params": [
     {
       "id": "hueC",
-      "label": "Hue Centre",
+      "label": "Hue Center",
       "type": "angle",
       "default": 210,
       "min": 0,
@@ -103,7 +103,7 @@
       "options": [
         "Grade",
         "Matte",
-        "Grey Background"
+        "Gray Background"
       ]
     }
   ],

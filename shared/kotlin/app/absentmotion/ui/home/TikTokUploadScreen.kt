@@ -2145,7 +2145,35 @@ private data class TikServed(
     val cover: String,
     val title: String,
     val author: String,
+    val visibilityTitle: String = "",
+    val visibilityDetail: String = "",
+    val playCount: Long = 0,
 )
+
+/**
+ * Best-effort visibility estimate from the signals TikTok pages expose
+ * (play count vs. age, sound availability). TikTok publishes no direct
+ * shadow-ban flag, so this is a heuristic readout, worded as one.
+ */
+private fun visibilityOf(playCount: Long, createTimeSec: Long, musicUnavailable: Boolean, hasData: Boolean): Pair<String, String> {
+    if (!hasData) {
+        return "Not reachable" to "TikTok returned no video data — the link may be private, deleted, region-restricted, or temporarily unavailable."
+    }
+    val ageSec = if (createTimeSec > 0) ((System.currentTimeMillis() / 1000) - createTimeSec).coerceAtLeast(0) else 0L
+    val ageDesc = when {
+        ageSec < 3600 -> "posted ${ageSec / 60} min ago"
+        ageSec < 86400 -> "posted ${ageSec / 3600} h ago"
+        else -> "posted ${ageSec / 86400} d ago"
+    }
+    val viewsPerDay = if (ageSec >= 3600) playCount * 86400 / ageSec else playCount
+    return when {
+        musicUnavailable -> "Sound restricted" to "The video loads, but its sound is reported unavailable ($ageDesc, $playCount views) — a common restriction symptom."
+        playCount == 0L && ageSec > 48 * 3600 -> "Likely shadow-banned" to "No views after $ageDesc — healthy public videos virtually always collect views quickly."
+        playCount < 10 && ageSec > 7 * 86400 -> "Likely shadow-banned" to "Only $playCount views after $ageDesc (~$viewsPerDay/day) — distribution looks suppressed."
+        playCount == 0L && ageSec > 7200 -> "Suspicious" to "Still zero views $ageDesc. New public videos usually pick up views within minutes."
+        else -> "Looks public" to "$playCount views · $ageDesc · sound available."
+    }
+}
 
 private const val TIKTOK_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -2214,7 +2242,7 @@ private fun extractRehydrationScript(html: String): String? =
  * compact summary the pane needs, so nothing huge crosses the JS bridge.
  */
 internal const val TIKTOK_SCRAPE_JS =
-    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}if(!streams.length){var fp=(typeof v.playAddr==='string'?v.playAddr:((v.playAddr&&v.playAddr.UrlList&&v.playAddr.UrlList[0])||(v.PlayAddr&&v.PlayAddr.UrlList&&v.PlayAddr.UrlList[0])||''));if(fp)streams.push({bitrate:v.bitrate||0,play:fp,w:v.width||0,h:v.height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',streams:streams});}catch(e){return '';}})()"""
+    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}if(!streams.length){var fp=(typeof v.playAddr==='string'?v.playAddr:((v.playAddr&&v.playAddr.UrlList&&v.playAddr.UrlList[0])||(v.PlayAddr&&v.PlayAddr.UrlList&&v.PlayAddr.UrlList[0])||''));if(fp)streams.push({bitrate:v.bitrate||0,play:fp,w:v.width||0,h:v.height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',stats:it.stats||{},createTime:it.createTime||'',musicUnavailable:(it.music&&(it.music.unavailableReason||''))||'',streams:streams});}catch(e){return '';}})()"""
 
 /** evaluateJavascript hands back a JSON-encoded string; unwrap it defensively. */
 internal fun parseWebSummary(raw: String?): JSONObject? {
@@ -2495,6 +2523,9 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 var author = ""
                 var bestBitrate = 0
                 var bestPlay: String? = null
+                var visTitle = ""
+                var visDetail = ""
+                var playCount = 0L
                 if (script != null) {
                     val item = runCatching { findItemStruct(JSONObject(script)) }.getOrNull()
                     val video = item?.optJSONObject("video")
@@ -2505,6 +2536,11 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                         cover = video.optString("cover").ifBlank { video.optString("originCover") }
                         title = item.optString("desc")
                         author = item.optJSONObject("author")?.optString("uniqueId").orEmpty()
+                        playCount = item.optJSONObject("stats")?.optLong("playCount", 0) ?: 0
+                        val createdSec = item.optString("createTime").toLongOrNull() ?: 0
+                        val musicUnavail = !item.optJSONObject("music")?.optString("unavailableReason").isNullOrBlank()
+                        val (vt, vd) = visibilityOf(playCount, createdSec, musicUnavail, true)
+                        visTitle = vt; visDetail = vd
                         val infos = video.optJSONArray("bitrateInfo")
                         if (infos != null) {
                             for (i in 0 until infos.length()) {
@@ -2550,6 +2586,11 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                         cover = summary.optString("cover")
                         title = summary.optString("desc")
                         author = summary.optString("author")
+                        playCount = summary.optJSONObject("stats")?.optLong("playCount", 0) ?: 0
+                        val createdSecB = summary.optString("createTime").toLongOrNull() ?: 0
+                        val musicUnavailB = summary.optString("musicUnavailable").isNotBlank()
+                        val (vtb, vdb) = visibilityOf(playCount, createdSecB, musicUnavailB, true)
+                        visTitle = vtb; visDetail = vdb
                         val streams = summary.optJSONArray("streams")
                         if (streams != null) {
                             for (i in 0 until streams.length()) {
@@ -2575,7 +2616,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     // Stage 3: never fail hard — show whatever oEmbed gave us.
                     if (oembedTitle.isNotBlank()) {
                         withContext(Dispatchers.Main) {
-                            served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor)
+                            served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor, visibilityTitle = "Reachable (limited data)", visibilityDetail = "Only oEmbed info was available; visibility signals could not be read.")
                             log("showing the oEmbed info — stream details are unavailable right now")
                         }
                     } else {
@@ -2599,10 +2640,14 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     cover = cover.ifBlank { oembedCover },
                     title = title.ifBlank { oembedTitle },
                     author = author.ifBlank { oembedAuthor },
+                    visibilityTitle = visTitle,
+                    visibilityDetail = visDetail,
+                    playCount = playCount,
                 )
                 withContext(Dispatchers.Main) {
                     served = result
                     log("served: ${result.width}x${result.height} @ ${result.fps}fps, ${result.bitrateKbps} kbps")
+                    if (visTitle.isNotBlank()) log("visibility: $visTitle")
                     log("done")
                 }
             } catch (e: Exception) {
@@ -2610,7 +2655,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 // info when we have it, and a plain status line otherwise.
                 withContext(Dispatchers.Main) {
                     if (oembedTitle.isNotBlank() && served == null) {
-                        served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor)
+                        served = TikServed(0, 0, 0.0, 0, 0.0, oembedCover, oembedTitle, oembedAuthor, visibilityTitle = "Reachable (limited data)", visibilityDetail = "Only oEmbed info was available; visibility signals could not be read.")
                         log("showing the oEmbed info — stream details are unavailable right now")
                     } else {
                         log("check didn't finish — TikTok didn't return video data. Make sure the link is public and try again in a moment.")
@@ -2685,6 +2730,36 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                         }
                         if (s.title.isNotBlank()) {
                             Text(s.title, color = Am.HomeMid, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+                if (s.visibilityTitle.isNotBlank()) {
+                    Spacer(Modifier.height(14.dp))
+                    val visColor = when {
+                        s.visibilityTitle.contains("shadow", true) || s.visibilityTitle.contains("restricted", true) || s.visibilityTitle.contains("Not reachable", true) -> Color(0xFFE5484D)
+                        s.visibilityTitle.contains("Suspicious", true) -> Color(0xFFFFCC00)
+                        else -> Color(0xFF35C759)
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(visColor.copy(alpha = 0.14f))
+                            .padding(12.dp),
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(visColor))
+                                Spacer(Modifier.width(8.dp))
+                                Text(s.visibilityTitle, color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                if (s.playCount > 0) {
+                                    Text(" · ${s.playCount} views", color = Am.HomeMid, fontSize = 12.sp)
+                                }
+                            }
+                            if (s.visibilityDetail.isNotBlank()) {
+                                Text(
+                                    s.visibilityDetail, color = Am.HomeMid, fontSize = 12.sp, lineHeight = 17.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
                         }
                     }
                 }

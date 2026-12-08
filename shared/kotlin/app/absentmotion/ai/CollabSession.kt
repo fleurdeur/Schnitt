@@ -366,23 +366,7 @@ internal object CollabSession {
     }
 
     /** Rewrites foreign media URIs in an applied op scene to local files. */
-    private fun applyOpMedia(context: Context?, xml: String): String {
-        if (context == null) return xml
-        return CollabSync.withMediaUris(xml) { node ->
-            val sha = node["collabSha"] ?: return@withMediaUris null
-            val file = findStored(context, sha) ?: return@withMediaUris null
-            val local = aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
-                "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
-                "orientation" to (node["orientation"] ?: "0"),
-                "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
-            ))
-            node.copy(attrs = LinkedHashMap(node.attrs).apply {
-                this["uri"] = local.declaration.uri
-                this["filename"] = file.name
-                this["size"] = "${file.length()}"
-            })
-        }
-    }
+    private fun applyOpMedia(context: Context?, xml: String): String = remapMedia(context, xml)
 
     fun setPeerRole(peerId: String, role: CollabRole) {
         if (!isHost) return
@@ -437,7 +421,16 @@ internal object CollabSession {
         peerNames[from] = name
         peerRoles.putIfAbsent(from, CollabRole.Editor)
         if (msg.optBoolean("host") && from != selfId) return // another host on a relay: ignore
-        val xml = lastSyncedXml ?: return
+        val base = lastSyncedXml ?: return
+        // Stamp (and offer) media already in the project so a joining guest
+        // actually receives the files, not just foreign content URIs.
+        val ctx = contextOrNull()
+        val xml = if (ctx != null) {
+            runCatching { stampMedia(ctx, base) }.getOrDefault(base)
+        } else {
+            base
+        }
+        if (xml != base) lastSyncedXml = xml
         val info = JSONObject()
         for ((k, v) in CollabSync.sceneInfo(xml)) info.put(k, v)
         emit(from, JSONObject().put("t", "welcome").put("from", selfId).put("to", from)
@@ -459,8 +452,7 @@ internal object CollabSession {
         }
         val xml = msg.optString("xml")
         if (xml.isNotEmpty()) {
-            lastSyncedXml = xml
-            onApplyRemote?.invoke(xml)
+            adoptRemoteScene(xml)
         }
         status = "Connected as $selfRole"
     }
@@ -470,8 +462,23 @@ internal object CollabSession {
         val xml = msg.optString("xml")
         rev = msg.optLong("rev", rev)
         if (xml.isNotEmpty()) {
-            lastSyncedXml = xml
-            onApplyRemote?.invoke(xml)
+            adoptRemoteScene(xml)
+        }
+    }
+
+    /** Applies a host scene (welcome/resync): remaps media already on this
+     *  device to local files, applies, then asks the host for any media
+     *  that is still missing (arrivals re-remap the scene in onMediaEnd). */
+    private fun adoptRemoteScene(xml: String) {
+        val ctx = contextOrNull()
+        val remapped = remapMedia(ctx, xml)
+        lastSyncedXml = remapped
+        onApplyRemote?.invoke(remapped)
+        val hid = hostId
+        if (ctx != null && !hid.isNullOrEmpty()) {
+            for (sha in missingShasInXml(ctx, xml)) {
+                emit(hid, JSONObject().put("t", "need").put("from", selfId).put("sha", sha).toString())
+            }
         }
     }
 
@@ -690,6 +697,15 @@ internal object CollabSession {
             pendingOp = null
             runCatching { dispatch(JSONObject(pendingO.toString())) }
         }
+        // Point any already-applied layers at the file that just arrived.
+        val current = lastSyncedXml
+        if (current != null) {
+            val remapped = remapMedia(contextOrNull(), current)
+            if (remapped != current) {
+                lastSyncedXml = remapped
+                onApplyRemote?.invoke(remapped)
+            }
+        }
     }
 
     private fun findPartExt(context: Context, sha: String): String =
@@ -713,22 +729,33 @@ internal object CollabSession {
     private fun firstMissingSha(context: Context?, patch: CollabPatch): String? = missingShas(context, patch).firstOrNull()
 
     private fun applyPatchLocal(context: Context?, xml: String, patch: CollabPatch): String =
-        CollabSync.apply(xml, patch) { node ->
-            if (node.name != "media" || context == null) node else {
-                val sha = node["collabSha"] ?: return@apply node
-                val file = findStored(context, sha) ?: return@apply node
-                val local = aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
-                    "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
-                    "orientation" to (node["orientation"] ?: "0"),
-                    "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
-                ))
-                node.copy(attrs = LinkedHashMap(node.attrs).apply {
-                    this["uri"] = local.declaration.uri
-                    this["filename"] = file.name
-                    this["size"] = "${file.length()}"
-                })
-            }
+        remapMedia(context, CollabSync.apply(xml, patch) { it })
+
+    /** Rewrites every media URI backed by a locally stored collab file to
+     *  that local file, so previews/thumbnails resolve on this device. */
+    private fun remapMedia(context: Context?, xml: String): String {
+        if (context == null) return xml
+        return CollabSync.withMediaUris(xml) { node ->
+            val sha = node["collabSha"] ?: return@withMediaUris null
+            val file = findStored(context, sha) ?: return@withMediaUris null
+            val local = aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
+                "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
+                "orientation" to (node["orientation"] ?: "0"),
+                "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
+            ))
+            node.copy(attrs = LinkedHashMap(node.attrs).apply {
+                this["uri"] = local.declaration.uri
+                this["filename"] = file.name
+                this["size"] = "${file.length()}"
+            })
         }
+    }
+
+    private fun missingShasInXml(context: Context?, xml: String): List<String> {
+        if (context == null) return emptyList()
+        return CollabSync.mediaNodes(xml).mapNotNull { it["collabSha"] }
+            .filter { findStored(context, it) == null }.distinct()
+    }
 
     // ---------- json helpers ----------
 
