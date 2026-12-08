@@ -195,8 +195,14 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         }
         return
     }
+    val config = LocalConfiguration.current
+    val landscapePhone = !isTablet(config.smallestScreenWidthDp) && config.screenWidthDp > config.screenHeightDp
     Box(Modifier.fillMaxSize()) {
-        if (wide) WideEditorBody(state, onExit, addLibrary) else PhoneEditorBody(state, onExit, addLibrary)
+        when {
+            landscapePhone -> LandscapeEditorBody(state, onExit, addLibrary)
+            wide -> WideEditorBody(state, onExit, addLibrary)
+            else -> PhoneEditorBody(state, onExit, addLibrary)
+        }
         SlideOver(state.effectBrowserOpen) { PhoneScreen(fillWidth = if (!deskLayout && app.absentmotion.ui.adaptive.adaptiveWindowIsWide()) 0.dp else if (wide && LocalConfiguration.current.screenWidthDp >= 900) Dp.Infinity else 720.dp) { app.absentmotion.ui.editor.effects.EffectBrowser(state) } }
         SlideOver(state.presetsOpen) { PhoneScreen { PresetScreen(state) } }
         SlideOver(state.toolOpen != 0 || state.userTool != null) { PhoneScreen(fillWidth = 720.dp) { EditorTools(state, LocalEditorScope.current) } }

@@ -356,6 +356,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { engineWorks() }
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
         whatsNew = app.absentmotion.ui.home.WhatsNewNotes.pending(this, settings)
+        // Never launch with zero enabled launcher aliases (icon gone).
+        runCatching { app.absentmotion.ui.home.AppIconSwitcher.ensureOneEnabled(applicationContext, settings) }
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
         receiveAlightLink(intent)

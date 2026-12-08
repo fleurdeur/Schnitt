@@ -412,7 +412,7 @@ private fun PluginParameterList(definition: app.absentmotion.effects.EffectDefin
                 }
                 else -> {
                     val min = if (param.min.isFinite()) param.min else 0f
-                    val max = if (param.max.isFinite()) param.max else maxOf(min + 1f, 1f)
+                    val max = (if (param.max.isFinite()) param.max else maxOf(min + 1f, 1f)).coerceAtLeast(min)
                     val current = (values[param.id] ?: param.default).toFloatOrNull()?.coerceIn(min, max) ?: min
                     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

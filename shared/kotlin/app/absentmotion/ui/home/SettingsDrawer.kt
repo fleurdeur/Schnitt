@@ -566,7 +566,7 @@ internal fun ScreenRecorderRows(settings: AppSettings) {
         )
     }
     Slider(
-        value = settings.recorderBitrateMbps.toFloat(),
+        value = settings.recorderBitrateMbps.toFloat().coerceIn(2f, 25f),
         onValueChange = { settings.recorderBitrateMbps = it.roundToInt() },
         valueRange = 2f..25f,
         steps = 22,

@@ -497,7 +497,7 @@ private fun EnsureEffectRow(state: EditorState, layer: Layer, index: Int, defini
 private fun CreatorPanel(state: EditorState, layer: Layer) {
     val (masterIndex, masterDef) = deckEffectIndex(state, layer, "masterwheels")
     val (lookIndex, lookDef) = deckEffectIndex(state, layer, "creativelooks")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth()) {
         Text("MASTER WHEELS", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (EnsureEffectRow(state, layer, masterIndex, masterDef, "Master Wheels")) {
             val wheels = listOf(
@@ -1003,7 +1003,7 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
 private fun SpacePanel(state: EditorState, layer: Layer) {
     val (manageIndex, manageDef) = deckEffectIndex(state, layer, "colormanage")
     val (logIndex, logDef) = deckEffectIndex(state, layer, "cameralog")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth()) {
         Text("COLOR SPACE", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (EnsureEffectRow(state, layer, manageIndex, manageDef, "Color Manage")) {
             DeckSliderRow("From", deckValue(layer, manageIndex, "fromSpace", 0f), 0f..2f) { deckSet(state, layer, manageIndex, "fromSpace", "float", it.roundToInt().toFloat()) }
@@ -1024,7 +1024,7 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
 private fun FilmPanel(state: EditorState, layer: Layer) {
     val (filmIndex, filmDef) = deckEffectIndex(state, layer, "filmlook")
     val (motionIndex, motionDef) = deckEffectIndex(state, layer, "motionfx")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth()) {
         Text("FILM LOOK", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (EnsureEffectRow(state, layer, filmIndex, filmDef, "Film Look")) {
             DeckSliderRow("Grain", deckValue(layer, filmIndex, "grain", 0.12f), 0f..1f) { deckSet(state, layer, filmIndex, "grain", "float", it) }

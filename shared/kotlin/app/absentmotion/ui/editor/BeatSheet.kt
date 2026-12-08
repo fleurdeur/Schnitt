@@ -113,7 +113,7 @@ internal fun BeatSheet(state: EditorState, onClose: () -> Unit) {
                 Section(stringResource(R.string.beat_sensitivity))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Slider(
-                        value = sensitivity, onValueChange = { sensitivity = it; analysis = null }, valueRange = 0.3f..3f,
+                        value = sensitivity.coerceIn(0.3f, 3f), onValueChange = { sensitivity = it; analysis = null }, valueRange = 0.3f..3f,
                         modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = Am.Accent, activeTrackColor = Am.Accent),
                     )
                     Text(String.format(java.util.Locale.US, "%.2f", sensitivity), Modifier.padding(start = 12.dp).width(42.dp), color = Am.OnDark, fontSize = 13.sp)
@@ -128,14 +128,14 @@ internal fun BeatSheet(state: EditorState, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.beat_min_bpm), color = Am.OnDarkDim, fontSize = 12.sp)
                     Slider(
-                        value = minBpm.toFloat(), onValueChange = { minBpm = it.roundToInt().coerceAtLeast(40); if (minBpm >= maxBpm) maxBpm = minBpm + 10; analysis = null },
+                        value = minBpm.toFloat().coerceIn(40f, 160f), onValueChange = { minBpm = it.roundToInt().coerceAtLeast(40); if (minBpm >= maxBpm) maxBpm = minBpm + 10; analysis = null },
                         valueRange = 40f..160f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         colors = SliderDefaults.colors(thumbColor = Am.Accent, activeTrackColor = Am.Accent),
                     )
                     Text("$minBpm", color = Am.OnDark, fontSize = 12.sp, modifier = Modifier.width(28.dp))
                     Text(stringResource(R.string.beat_max_bpm), color = Am.OnDarkDim, fontSize = 12.sp)
                     Slider(
-                        value = maxBpm.toFloat(), onValueChange = { maxBpm = it.roundToInt().coerceAtLeast(minBpm + 10); analysis = null },
+                        value = maxBpm.toFloat().coerceIn(80f, 220f), onValueChange = { maxBpm = it.roundToInt().coerceAtLeast(minBpm + 10); analysis = null },
                         valueRange = 80f..220f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         colors = SliderDefaults.colors(thumbColor = Am.Accent, activeTrackColor = Am.Accent),
                     )

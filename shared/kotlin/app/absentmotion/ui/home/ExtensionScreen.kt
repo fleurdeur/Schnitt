@@ -240,7 +240,7 @@ private fun ExtensionPropertyRow(extension: InstalledExtension, property: Extens
             ExtensionPropertyKind.Slider -> {
                 val steps = ((property.max - property.min) / property.step).toInt().let { if (it > 0 && it < 1000) it - 1 else 0 }
                 Slider(
-                    value = property.number(local),
+                    value = if (property.min <= property.max) property.number(local).coerceIn(property.min, property.max) else property.min,
                     onValueChange = { local = it.toString() },
                     onValueChangeFinished = { commit(local) },
                     valueRange = property.min..property.max,

@@ -88,33 +88,80 @@ internal object AppIconSwitcher {
     }
 
     /** Enables exactly one launcher alias, persists the choice, restarts.
-     *  Every PackageManager call is guarded: a missing/renamed alias must
-     *  degrade to a no-op for that variant, never crash Settings. */
+     *  The chosen alias is enabled FIRST and the others disabled only after
+     *  that succeeds, so there is never a moment with no launcher icon
+     *  (the base activity has no LAUNCHER entry of its own). If the chosen
+     *  alias cannot be resolved/enabled, nothing changes at all. Every
+     *  PackageManager call is guarded: failures degrade silently. */
     fun apply(context: Context, settings: AppSettings, variant: AppIconVariant) {
         val pm = context.packageManager
         val pkg = context.packageName
-        var enabledChosen = false
-        for (candidate in AppIconVariants) {
-            val component = aliasComponent(pm, pkg, candidate.alias) ?: continue
-            val chosen = candidate.key == variant.key
-            val ok = runCatching {
+        val components = AppIconVariants.mapNotNull { candidate ->
+            aliasComponent(pm, pkg, candidate.alias)?.let { candidate to it }
+        }
+        val chosen = components.firstOrNull { it.first.key == variant.key } ?: return
+        val enabled = runCatching {
+            pm.setComponentEnabledSetting(
+                chosen.second,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+            true
+        }.getOrDefault(false)
+        if (!enabled) return
+        for ((candidate, component) in components) {
+            if (candidate.key == variant.key) continue
+            runCatching {
                 pm.setComponentEnabledSetting(
                     component,
-                    if (chosen) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP,
                 )
-                true
-            }.getOrDefault(false)
-            if (chosen && ok) enabledChosen = true
+            }
         }
         settings.appIconVariant = variant.key
-        if (!enabledChosen) return
         val launch = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         } ?: return
         runCatching { context.startActivity(launch) }
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 350)
+    }
+
+    /**
+     * Self-heal for installs left with no enabled launcher alias (e.g. an
+     * older switcher that disabled everything before failing): if no alias
+     * is effectively enabled, re-enable the persisted variant (or Original).
+     * Cheap probes only; writes happen solely in the broken state.
+     */
+    fun ensureOneEnabled(context: Context, settings: AppSettings) {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        val components = AppIconVariants.mapNotNull { candidate ->
+            aliasComponent(pm, pkg, candidate.alias)?.let { candidate to it }
+        }
+        if (components.isEmpty()) return
+        fun effectivelyEnabled(candidate: AppIconVariant, component: ComponentName): Boolean {
+            val state = runCatching { pm.getComponentEnabledSetting(component) }
+                .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            return when (state) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                // DEFAULT follows the manifest: only Original ships enabled.
+                else -> candidate.key == "original"
+            }
+        }
+        if (components.any { (candidate, component) -> effectivelyEnabled(candidate, component) }) return
+        val target = components.firstOrNull { it.first.key == settings.appIconVariant }
+            ?: components.firstOrNull { it.first.key == "original" }
+            ?: components.firstOrNull()
+            ?: return
+        runCatching {
+            pm.setComponentEnabledSetting(
+                target.second,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     /** Custom image: Android launcher icons must be packaged resources, so a
