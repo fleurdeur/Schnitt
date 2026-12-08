@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.4",
-  "name": "Schnitt 5.27.4",
-  "published": "2026-12-08T02:41:15Z",
-  "notes": "# What's new in 5.27.4\n\nOptimizer, agent providers and MCP connect made simpler and smarter.\n\n## TikTok optimizer\n\n- Packaging now follows the reference layout end to end: moov first with an 8-byte free box, normalized isom brands, movie timescale normalized to 1000 with zeroed timestamps, 32-bit chunk offsets, edit lists on audio and video, VideoHandler/SoundHandler names, no bitrate-theory boxes, and device/creation metadata stripped — while keeping your native resolution (up to 8K on direct/private lanes; inbox drafts keep TikTok's 1080x1920 portrait cap).\n- Optimizing shows live analysis (your file's resolution, fps and bitrate, then the packaged result) alongside progress and ETA.\n- Optional Upscale first step: GM Anime or GM Soul neural upscale runs on the phone before optimizing, with its own progress phase, then the upscaled file is packaged.\n- Re-encodes now use an explicit FFmpeg-style config (VBR at roughly 0.18 bits per pixel, 1-second keyframes, 192 kbps audio) instead of encoder defaults, with optional HandBrake-style encoder presets (Apple 1080p60, Apple 4K60, Web 720p) controlling fit size, frame-rate cap, bitrate and profile/level.\n- After a direct or private post resolves, the uploader reads back what TikTok actually serves and compares it with your file. If TikTok laddered it down, Schnitt remembers and defaults to Inbox draft next time; if it held full quality, it says so.\n\n## AI agent and MCP\n\n- The agent can use Gemini, Claude, DeepSeek, OpenAI or any OpenAI-compatible endpoint with the same single API key field, and models can be changed freely (reference-video replication stays Gemini-only).\n- MCP gained a Simple connect URL mode: plain HTTP on your network with the token built into the URL — paste one address into Claude/Codex clients, no certificate trust or bearer-header setup. The secure HTTPS + OAuth mode is unchanged.\n- Private mode on public-only accounts goes straight to the inbox-draft route (set Only me when posting it in TikTok), and rejected posts now explain the Business-lane limit instead of showing the raw API error.\n\n## Split into Parts, smarter face guides, AE thumbnails\n\n- New **Split into Parts** AI action for image layers: keeps the original untouched underneath and adds grouped Hair, Face, Neck, Hands, Accessories, Topwear and Body layers above it, split with the background matte plus face-guide geometry and kind-aware skin detection.\n- Hair Flow and Eye Blink now aim themselves at the detected face when you add them: real faces use the landmark mesh, drawn/anime faces use tall-eye pair detection plus a hair-mass check, and the best of three sampled frames wins. No confident face, no guess.\n- The AE effects in External (Element 3D and the rest) and every other effect that showed a red placeholder box now show a real before/after thumbnail.\n\n## Realtime collab + Discord presence\n\n- New **Collab** panel (Tools): host a room on your Wi-Fi over pinned TLS, or through a free self-hosted relay. Both sides can add media, effects, keyframes and easing — layer patches sync in about 150 ms, new media files transfer by content hash, and nothing buffers whole files in RAM.\n- The host controls who is an **Editor** or **Viewer**; viewer edits are rejected by the host and re-synced, and every message is HMAC-signed with replay protection, so even the relay can't forge or replay edits.\n- Optional free relay server ships in server/collab-relay/ (one-file Cloudflare Worker, free tier).\n- Discord status now works: paste a free Discord Application ID in Settings and Schnitt shows what you're editing (desktop Discord IPC; phones connect where a local Discord endpoint exists). No bot token or secret needed.\n\n## Fixes\n\n- Check a video fills in frame rate and bitrate even when TikTok's page carries no stream table (real frame counting over the served stream plus size-based bitrate measurement), and TikTok search loads its own results faster with parallel lookups.\n- The editor's FAB Tools buttons (AI video, TikTok upload, presets, plugins and more) open their screens instead of a black sheet; the recorder countdown is touch-through and system bars hide while recording.\n- Blur, warp and displace effects (Spin Blur, Spin Streaks, Directional/Mask/Vortex/Chromatic/Warp/Beat blurs, Wave Warp, Circular Ripple, Turbulent Displace) follow preview quality without changing exports.\n- Removed the Library tab from Community.\n",
+  "tag": "v5.27.5",
+  "name": "Schnitt 5.27.5",
+  "published": "2026-12-08T04:15:52Z",
+  "notes": "# What's new in 5.27.5\n\nCollab fixed properly, smarter splitting, community polish, and a new Color/Audio timeline deck.\n\n## Collab, fixed\n\n- The LAN certificate fingerprint bug is fixed at the root: the local TLS identity was being regenerated on every use, so pinned links never matched. Links now verify and connect.\n- Guests follow the host project completely: scene info (title, size, fps) arrives on join, explicit layer operations (add/set/delete/select) are applied by the host and broadcast to everyone, selections show layer names, and a Sync now button resyncs from the host on demand.\n\n## Split into Parts, real detection\n\n- Parts are no longer boxes: classification fits elliptical head/face regions from the face guide (or from the silhouette itself — widest head row plus the neck dip — when no face is found), centres the neck on the matte's own neck centroid, and smooths borders with a majority pass.\n- Face and hair guides now use documented references (MediaPipe 478-landmark proportions for real faces; tall/standard/chibi anime profiles by eye shape). Hair Flow and Eye Blink gained a Detect button in their properties that re-aims them at the face in the current frame.\n\n## Community and admin polish\n\n- Posts have smaller corners, entrance animation, a heart-pop when liked, themed menus that follow the app theme, and tapping a post opens its comments directly.\n- The comments sheet keeps its header pinned under the status bar; only the composer rides up with your keyboard.\n- Admin announcements: the popup switch no longer squeezes its label; report rows no longer crush their timestamps.\n- Settings: Report an issue now goes to the repo issue chooser instead of a Google Form.\n\n## Timeline deck: Layers / Color / Audio\n\n- A dropdown pill above the timeline switches the bottom deck between Layers, Color and Audio. Only the deck you open is loaded, it follows timeline resizes, and it can be turned off in Settings.\n- Color deck: grading wheels (Lift/Gamma/Gain/Offset hue wheels with luminance), Levels, Channel Mixer and live scopes (histogram + waveform from the current frame), wired to the real Color Tune / Levels / Channel Mixer effects.\n- Audio deck: Fairlight-style track rows with colour badges, gain faders and mute, wired to real layer gain.\n- Everything uses Schnitt's own green theme and neighbour layouts.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 147285274,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/app-arm64-v8a.apk"
+      "size": 148509730,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 142724269,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/app-armeabi-v7a.apk"
+      "size": 143948725,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 130859938,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/app-compatible-arm64-v8a.apk"
+      "size": 132085366,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 126264405,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/app-compatible-armeabi-v7a.apk"
+      "size": 127489837,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 165638596,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/app-universal.apk"
+      "size": 166863052,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.4-compatible-32bit.apk",
-      "size": 126264405,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/Schnitt-5.27.4-compatible-32bit.apk"
+      "name": "Schnitt-5.27.5-compatible-32bit.apk",
+      "size": 127489837,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.4-compatible.apk",
-      "size": 130859938,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/Schnitt-5.27.4-compatible.apk"
+      "name": "Schnitt-5.27.5-compatible.apk",
+      "size": 132085366,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.4-foss.apk",
-      "size": 165638596,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.4/Schnitt-5.27.4-foss.apk"
+      "name": "Schnitt-5.27.5-foss.apk",
+      "size": 166863052,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.5/Schnitt-5.27.5-foss.apk"
     }
   ]
 }
