@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.10",
-  "name": "Schnitt 5.27.10",
-  "published": "2026-12-08T10:27:40Z",
-  "notes": "# What's new in 5.27.10\n\nCrash and layout fixes: Color deck panels, app icon switching, and landscape detection.\n\n## Fixes\n\n- **Color deck SPACE/FILM/LOOKS crash fixed** - those panels had their own inner vertical scroll, which is illegal inside the deck's scrollable column and crashed the moment you tapped the tab. They now scroll with the deck like every other panel.\n- **App icon switching can no longer strand you without a launcher icon** - switching now enables the new icon first and only then disables the others, and if the chosen icon cannot be resolved nothing changes at all. A startup self-heal also re-enables an icon if an older version ever left none enabled, so the app always stays openable from the launcher. (If your home-screen icon stops responding after a switch, tap the new icon in the app drawer - Android retires the old alias shortcut by design.)\n- **Landscape mode triggers reliably** - phones in landscape now switch from the system orientation at the editor level, instead of depending on window constraints that could lag a rotation. Rotate the phone while editing and you get the landscape layout; rotate back for portrait.\n- **Slider crash guards** - beat sensitivity/BPM, recorder bitrate, extension and plug-in parameter sliders now clamp their values before rendering, so a stored out-of-range value can never crash a screen.\n- **Check-a-video frame rate** - served fps in Check a video is read from real sample timestamps (the shared frame-rate counter now used for both local files and served streams), not just container metadata.\n\n## Color and Audio decks, redesigned\n\n- The decks are now graphical interfaces like Resolve's pages instead of text rows: solid trackball wheels with hue discs and numeric readouts, a true bezier curve editor (the drawn curve is the exact monotone cubic the shader evaluates, with tangent handles, area fill and a live luminance histogram behind it), HSL qualifier spectrum/saturation/luma range bars with the selected windows shaded, thumbnail filmstrips, node-editor chips with connectors, and section headers with accent bars across every panel.\n- The Audio deck gains a segmented L/R meter bridge with peak hold and dB readouts driven by the real mix levels, track color bars, and gain gauges on the landscape mixer strips.\n- Deck tabs now carry icons, and small text errors are fixed (stray check mark in the deck switcher, Center/Gray/Analyze spellings).\n\n## Check a video visibility\n\n- Check a video now also reports visibility signals: play count vs. video age and sound availability, summarized as Looks public, Suspicious, Likely shadow-banned, Sound restricted, or Not reachable - an honest estimate from the data TikTok's pages expose, since TikTok publishes no direct shadow-ban flag.\n\nEverything else from 5.27.9 is unchanged.\n",
+  "tag": "v5.27.11",
+  "name": "Schnitt 5.27.11",
+  "published": "2026-12-08T11:43:20Z",
+  "notes": "# What's new in 5.27.11\n\nLandscape mode actually reachable on phones, plus a manual toggle.\n\n## Fixes\n\n- **Landscape now works on phones** - rotation was locked to portrait unless a keyboard or mouse was attached, so rotating the phone did nothing. Inside the editor rotation is now free: turn the phone sideways while editing and you get the landscape layout, turn it back for portrait.\n- **Manual landscape toggle** - the editor top bar (next to the gear) has a new landscape-layout button that forces the landscape interface even in portrait, handy on dedicated stands or when rotation is locked system-wide. Tap again to return.\n\n## Discord presence\n\n- **Sign in with Discord** - phone presence now uses Discord's official OAuth consent (with the Application ID above) instead of a pasted account token. Add the redirect URI schnitt:/oauth/callback to your Discord app's OAuth2 settings, then tap **Sign in with Discord** in Settings > Editor. The risky manual-token field has been removed entirely, and any token saved by an older build is deleted and no longer used. Desktop IPC presence with just an Application ID works exactly as before.\n\n## Collaboration\n\n- **Every collab link is unique** - each host session now mints a brand-new room code (never reissued, even after restarting the app), and relay links get that fresh code written into their room= parameter automatically. Reusing a relay template URL or hosting again can never recreate an old room link.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 149902775,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/app-arm64-v8a.apk"
+      "size": 149905912,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 145340362,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/app-armeabi-v7a.apk"
+      "size": 145343499,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 133460935,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/app-compatible-arm64-v8a.apk"
+      "size": 133477916,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 128864046,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/app-compatible-armeabi-v7a.apk"
+      "size": 128881027,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 168259781,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/app-universal.apk"
+      "size": 168262914,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.10-compatible-32bit.apk",
-      "size": 128864046,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/Schnitt-5.27.10-compatible-32bit.apk"
+      "name": "Schnitt-5.27.11-compatible-32bit.apk",
+      "size": 128881027,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.10-compatible.apk",
-      "size": 133460935,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/Schnitt-5.27.10-compatible.apk"
+      "name": "Schnitt-5.27.11-compatible.apk",
+      "size": 133477916,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.10-foss.apk",
-      "size": 168259781,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.10/Schnitt-5.27.10-foss.apk"
+      "name": "Schnitt-5.27.11-foss.apk",
+      "size": 149905912,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-foss.apk"
     }
   ]
 }
