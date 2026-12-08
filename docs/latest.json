@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.6",
-  "name": "Schnitt 5.27.6",
-  "published": "2026-12-08T06:14:12Z",
-  "notes": "# What's new in 5.27.6\n\nCollab actually connecting, TikTok preview/upload fixes, app icons, and a much deeper Color/Audio deck.\n\n## Collab, fixed for real\n\n- The certificate fingerprint bug is fixed at the root: the local TLS identity was regenerating on every use, so pinned links could never match.\n- Guests now follow the host project completely: scene info on join, explicit layer operations applied by the host, selection labels, and a Sync now resync.\n- Media and audio from plain file paths now transfer (previously only content URIs did), transforms stream in realtime with throttled sending and coalesced applying, and nearby LAN hosts appear automatically — tap one to join.\n\n## TikTok tool and upload\n\n- Video preview rebuilt on PlayerView with a download-to-file fallback and retry, plus a TikTok-style overlay: creator, likes, comments, shares and plays.\n- The optimizer no longer falls back to the original file on muxer errors: remux failures (odd codecs, MKV/WebM sources, huge keyframes, backwards timestamps) now recover into a spec transcode.\n- Low-bitrate HD uploads are re-encoded at 4× bitrate instead of being packaged starved.\n\n## Detection and splitting\n\n- Eye/Hair detection now also finds real photo faces (skin-band evidence), not only drawn ones, and the guides use documented proportion references. Hair Flow and Eye Blink have a Detect button in their properties.\n- Split into Parts uses elliptical head/face regions, silhouette head fitting with neck-dip detection, matte-centred necks and majority smoothing — no more random boxes.\n\n## Community, admin, settings, Discord\n\n- Posts and comments support markdown (bold, italic, code, strikethrough, links, headings, lists, quotes), use Material 3 heart/comment/share icons, animate in, and opening a post goes straight to comments. The comments header stays pinned while only the composer rides the keyboard.\n- Dropdown menus everywhere use readable theme colors.\n- Admin popup switch and report rows no longer squeeze their text.\n- Report an issue goes to the repo issue chooser, not a Google Form.\n- Discord: editable activity title/status, elapsed timer, and a live preview card that shows exactly what Discord receives.\n\n## App icons\n\n- Settings, Editor, App icons: choose Original (sharpened), Vanilla, Christmas (original mark, green theme, snowfall), Alya (your artwork), Sakura or Ocean — the app restarts into the new icon. Custom images become a pinned home-screen shortcut.\n\n## Timeline deck grows up\n\n- Color deck now shows a filmstrip of all layers, a serial node strip of the grading chain (tap to edit, × to remove), HDR exposure controls, and a qualifier that picks its key color right off the frame. Audio deck lists every layer with gain faders on the audible ones.\n- Headbop stretch lines on shapes are fixed (edge-faded sampling plus decal crop in the engine).\n",
+  "tag": "v5.27.7",
+  "name": "Schnitt 5.27.7",
+  "published": "2026-12-08T07:22:33Z",
+  "notes": "# What's new in 5.27.7\n\nA Settings crash fix, a much deeper Color deck with a real node graph, Fairlight buses and MIDI, and a faster TikTok tool.\n\n## Fixes\n\n- **Settings no longer crashes on the Discord preview** - the preview icon used the adaptive launcher icon, which Compose cannot load as a picture. It now draws the actual launcher icon (including the variant you picked) as a bitmap, so opening Settings where the Discord section lives is safe again.\n- Toasts no longer carry a check mark (Posted, Saved, Approved, Announcement sent and similar).\n\n## Color deck, deeper\n\n- **Curves** - five-point curve with monotone-cubic interpolation that never overshoots, six modes: Custom luma/R/G/B, hue-vs-hue, hue-vs-saturation, hue-vs-luminance, luminance-vs-saturation and saturation-vs-saturation. Drag points right in the deck.\n- **HDR Wheels** - seven tonal zones from black to speculars with a zone-range overlap control.\n- **HSL Qualifier** - pick a color by tapping the frame (eyedropper sets hue, saturation and luma ranges) or with sliders; soft matte, invert, and Grade/Matte/Grey views.\n- **Color Warper** - bend hues around a center with a protected pin hue.\n- **Master Wheels and Creative Looks** - shadow/midtone/highlight wheels with levels, plus eight procedural looks (Teal & Orange, Warm Fade, Cool, Mono Contrast, Faded, Mono, Golden Hour, Blue) with intensity.\n- **Color Manage** - convert between Rec.709, Display P3 and Rec.2020 in linear light using published primaries matrices.\n- **Camera Log Decode** - decode Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log and Apple Log with an exposure trim.\n- **Film Look** - animated monochrome grain, warm halation from highlights, bleach bypass and vignette.\n- **Motion FX** - colour-aware spatial noise reduction plus directional motion blur.\n- **Node Graph** - a canvas of your color chain: tap nodes to edit, move or delete them, add parallel branches, a layer mixer, an outside composite and red/green/blue channel splitters. The engine evaluates parallel branches and mixes them back.\n- **LUT browser** - pick a .cube file, preview it with true trilinear evaluation on the current frame (before/after), then apply it; the LUT is stored as an atlas any size (17, 33, 64 and up).\n- **Scopes** - CIE xy plot with the spectral locus and gamut triangles over RGB parade and luma, plus an HDR analysis that reports min/average/max in nits across the clip.\n\n## Fairlight audio deck\n\n- Per-track FX chips (EQ, high-pass, compressor, gate, reverb, echo) with Dialogue Leveler and Vocal Chain one-tap chains.\n- Buses/VCA for Main, Dialogue, Music and M&E with an Apply bus gains button that routes tracks by name and multiplies their gain.\n- MIDI/MCU: connect a USB MIDI controller; CC 1/7/11 drive the selected track gain and note C4 toggles playback.\n\n## TikTok tool\n\n- Search shows a progress bar with a live ETA while TikTok loads results.\n- Results show video thumbnails (grabbed from the video itself when TikTok provides no cover).\n- Preview no longer gets stuck black: if the first frame never renders, it falls back to playing the downloaded file.\n- When TikTok asks for verification, the tool says so instead of spinning forever.\n\nThese are Schnitt's own implementations of the published math behind grading tools (monotone-cubic curves, wheel weights, camera log constants, primaries matrices, your own .cube LUTs). Resolve's proprietary desktop FX binaries cannot run on Android, so nothing here is a copy of them - the algorithms are real and run in Schnitt's engine at preview and export.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 149589251,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-arm64-v8a.apk"
+      "size": 149804318,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 145028438,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-armeabi-v7a.apk"
+      "size": 145242453,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 133174623,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-compatible-arm64-v8a.apk"
+      "size": 133361862,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 128579250,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-compatible-armeabi-v7a.apk"
+      "size": 128765905,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 167942533,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/app-universal.apk"
+      "size": 168160212,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.6-compatible-32bit.apk",
-      "size": 128579250,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-compatible-32bit.apk"
+      "name": "Schnitt-5.27.7-compatible-32bit.apk",
+      "size": 128765905,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/Schnitt-5.27.7-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.6-compatible.apk",
-      "size": 133174623,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-compatible.apk"
+      "name": "Schnitt-5.27.7-compatible.apk",
+      "size": 133361862,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/Schnitt-5.27.7-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.6-foss.apk",
-      "size": 167942533,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.6/Schnitt-5.27.6-foss.apk"
+      "name": "Schnitt-5.27.7-foss.apk",
+      "size": 168160212,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.7/Schnitt-5.27.7-foss.apk"
     }
   ]
 }
