@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.11",
-  "name": "Schnitt 5.27.11",
-  "published": "2026-12-08T11:43:20Z",
-  "notes": "# What's new in 5.27.11\n\nLandscape mode actually reachable on phones, plus a manual toggle.\n\n## Fixes\n\n- **Landscape now works on phones** - rotation was locked to portrait unless a keyboard or mouse was attached, so rotating the phone did nothing. Inside the editor rotation is now free: turn the phone sideways while editing and you get the landscape layout, turn it back for portrait.\n- **Manual landscape toggle** - the editor top bar (next to the gear) has a new landscape-layout button that forces the landscape interface even in portrait, handy on dedicated stands or when rotation is locked system-wide. Tap again to return.\n\n## Discord presence\n\n- **Sign in with Discord** - phone presence now uses Discord's official OAuth consent (with the Application ID above) instead of a pasted account token. Add the redirect URI schnitt:/oauth/callback to your Discord app's OAuth2 settings, then tap **Sign in with Discord** in Settings > Editor. The risky manual-token field has been removed entirely, and any token saved by an older build is deleted and no longer used. Desktop IPC presence with just an Application ID works exactly as before.\n\n## Collaboration\n\n- **Every collab link is unique** - each host session now mints a brand-new room code (never reissued, even after restarting the app), and relay links get that fresh code written into their room= parameter automatically. Reusing a relay template URL or hosting again can never recreate an old room link.\n",
+  "tag": "v5.27.12",
+  "name": "Schnitt 5.27.12",
+  "published": "2026-12-08T13:07:27Z",
+  "notes": "# What's new in 5.27.12\n\nThe Color and Audio decks no longer hide their controls under a small scrolling strip, and Discord sign-in tells you exactly what it needs.\n\n## Fixes\n\n- **Decks dock to the side in landscape** - the Color and Audio pages now fill the right panel at full height (the timeline stays visible underneath), with a dock/undock button in the panel header so you can switch back to the classic bottom strip layout any time. The layout choice is remembered.\n- **Color tools on a left rail** - Wheels, Levels, Mixer, HDR, Key, Curves, Warp, Space, Film, Scopes, Nodes, LUT and Looks stay pinned on a vertical rail at full size instead of a scrolling tab strip; the selected tool fills the panel. The four color wheels switch to a 2x2 grid on narrow panels so none of them is cut off.\n- **Audio deck tabs** - Tracks (gain and mute per track), Mixer (vertical strips) and FX (per-track effects, buses, loudness analysis, MIDI) are now separate tabs with the level meters pinned above them, instead of one long scroll.\n- **No more landscape toast** - rotating the phone while editing no longer pops a \"Landscape unlocked\" message over the editor.\n- **Landscape layer panel stays tappable** - the inspector column is wider, the selected-layer panel fills its full height instead of a short portrait-height strip, and panel controls are no longer scaled down into tiny tap targets on narrow screens.\n- **Discord sign-in setup, explained** - tapping Sign in with Discord without an Application ID now shows a message telling you to enter it first instead of doing nothing. A new Copy redirect URI button copies the exact redirect URI (discord-<ApplicationID>:/oauth/callback, the only custom scheme Discord supports for native apps) so it can be pasted into your Discord app under OAuth2 Redirects - Discord rejects sign-in until that exact URI is registered there. Sign-in also copies the redirect URI to the clipboard automatically before opening Discord, ready to paste into the developer portal.\n- **OAuth scopes are checked automatically** - Schnitt records the scopes Discord actually granted and verifies the presence permission is among them. If it is missing (for example an older authorization), the button becomes Reconnect Discord, sign-in always shows Discord's full consent screen, and presence only connects once every required scope is granted.\n- **Community fixes** - the comment button icon on posts renders again (and Reply buttons in comments now carry the same icon), and Search people no longer fails with a server error: the server now answers with a lightweight profile shape and one bad profile can no longer break the whole search.\n- **TikTok tool finds more project links** - links typed without https:// (drive.google.com/…, www.alight.link/…) are now recognized, shortened links (bit.ly and friends) are followed to their real destination before classification, and the comment harvest opens the comments panel before scrolling so pinned links are actually read. The preview shows scanning progress (or a clear \"no links found\" with a Retry scan button) and the Alight button appears in the preview whenever an Alight link is found in the description or comments.\n- **Check a video reads the real frame rate** - the checker now probes the actual served stream candidates with TikTok browser headers (and a ranged-download fallback) and counts frames from real sample timestamps, instead of showing dimensions from page data with an empty fps. Upscale-ladder verdicts use the same measured rate.\n- **Faster TikTok flows, with progress** - search metadata, XML candidate downloads, and preview link scanning run in parallel where they used to queue one-by-one, and both the TikTok tool and Check a video show a live percentage with an estimated time remaining.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 149905912,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-arm64-v8a.apk"
+      "size": 149950113,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 145343499,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-armeabi-v7a.apk"
+      "size": 145387700,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 133477916,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-compatible-arm64-v8a.apk"
+      "size": 133524417,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 128881027,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-compatible-armeabi-v7a.apk"
+      "size": 128927528,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 168262914,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/app-universal.apk"
+      "size": 168307119,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.11-compatible-32bit.apk",
-      "size": 128881027,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-compatible-32bit.apk"
+      "name": "Schnitt-5.27.12-compatible-32bit.apk",
+      "size": 128927528,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.11-compatible.apk",
-      "size": 133477916,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-compatible.apk"
+      "name": "Schnitt-5.27.12-compatible.apk",
+      "size": 133524417,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.11-foss.apk",
-      "size": 149905912,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.11/Schnitt-5.27.11-foss.apk"
+      "name": "Schnitt-5.27.12-foss.apk",
+      "size": 149950113,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-foss.apk"
     }
   ]
 }
