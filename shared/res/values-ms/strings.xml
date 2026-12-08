@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">Kongsi pautan dengan orang pada Wi-Fi yang sama. Semua orang mesti membuka fail projek yang sama; fail media kekal pada setiap telefon.</string>
     <string name="collab_peers">Dalam bilik</string>
     <string name="collab_join_url">Pautan bilik daripada hos</string>
+    <string name="settings_timeline_deck">Penukar dek garis masa</string>
+    <string name="deck_layers">Lapisan</string>
+    <string name="deck_color">Warna</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Pilih lapisan untuk digred</string>
+    <string name="deck_no_audio">Tiada trek audio dalam projek ini</string>
 </resources>

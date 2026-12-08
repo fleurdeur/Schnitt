@@ -3725,4 +3725,10 @@
     <string name="collab_link_hint">شارك الرابط مع أشخاص على نفس شبكة Wi-Fi. يحتاج الجميع إلى فتح ملف المشروع نفسه؛ تبقى ملفات الوسائط على كل هاتف.</string>
     <string name="collab_peers">في الغرفة</string>
     <string name="collab_join_url">رابط الغرفة من المضيف</string>
+    <string name="settings_timeline_deck">مبدّل سطح الخط الزمني</string>
+    <string name="deck_layers">الطبقات</string>
+    <string name="deck_color">الألوان</string>
+    <string name="deck_audio">الصوت</string>
+    <string name="deck_select_layer">حدّد طبقة للتلوين</string>
+    <string name="deck_no_audio">لا توجد مسارات صوتية في هذا المشروع</string>
 </resources>

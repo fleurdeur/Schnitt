@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">Chia sẻ liên kết với những người trên cùng Wi-Fi. Mọi người cần mở cùng một tệp dự án; tệp phương tiện ở lại trên mỗi điện thoại.</string>
     <string name="collab_peers">Trong phòng</string>
     <string name="collab_join_url">Liên kết phòng từ chủ phòng</string>
+    <string name="settings_timeline_deck">Bộ chuyển đổi bàn timeline</string>
+    <string name="deck_layers">Lớp</string>
+    <string name="deck_color">Màu</string>
+    <string name="deck_audio">Âm thanh</string>
+    <string name="deck_select_layer">Chọn lớp để chỉnh màu</string>
+    <string name="deck_no_audio">Không có bản nhạc nào trong dự án này</string>
 </resources>

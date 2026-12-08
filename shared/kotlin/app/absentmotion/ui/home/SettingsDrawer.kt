@@ -305,6 +305,7 @@ internal fun EditorRows(settings: AppSettings) {
     if (!DESK) SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it }
     if (!DESK) SwitchRow(stringResource(R.string.settings_scrub_snap), settings.scrubSnap, enabled = true) { settings.scrubSnap = it }
     SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it }
+    SwitchRow(stringResource(R.string.settings_timeline_deck), settings.timelineDeckSwitch, enabled = true) { settings.timelineDeckSwitch = it }
     SwitchRow(stringResource(R.string.settings_show_touches), settings.showTouches, enabled = true) { settings.showTouches = it }
     if (DESK && app.absentmotion.platform.PlatformFeatures.dragPastEdge) SwitchRow(stringResource(R.string.settings_drag_past_edge), settings.dragPastEdge, enabled = true) { settings.dragPastEdge = it }
     val discordContext = LocalContext.current
@@ -314,22 +315,27 @@ internal fun EditorRows(settings: AppSettings) {
     }
     if (settings.discordStatus) {
         var appId by remember { mutableStateOf(settings.discordAppId) }
-        Text(stringResource(R.string.discord_app_id), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-        Box(
-            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp))
-                .background(Am.PanelInset).padding(horizontal = 12.dp, vertical = 10.dp),
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.foundation.text.BasicTextField(
-                value = appId,
-                onValueChange = { appId = it; settings.discordAppId = it },
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Text(stringResource(R.string.discord_app_id), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+            Box(
+                Modifier.width(170.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = appId,
+                    onValueChange = { appId = it; settings.discordAppId = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-        Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
     }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {

@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">उसी Wi-Fi पर मौजूद लोगों के साथ लिंक साझा करें। सभी को वही प्रोजेक्ट फ़ाइल खुली रखनी होगी; मीडिया फ़ाइलें हर फ़ोन पर रहती हैं।</string>
     <string name="collab_peers">रूम में</string>
     <string name="collab_join_url">होस्ट का रूम लिंक</string>
+    <string name="settings_timeline_deck">टाइमलाइन डेक स्विचर</string>
+    <string name="deck_layers">लेयर</string>
+    <string name="deck_color">रंग</string>
+    <string name="deck_audio">ऑडियो</string>
+    <string name="deck_select_layer">ग्रेड करने के लिए एक लेयर चुनें</string>
+    <string name="deck_no_audio">इस प्रोजेक्ट में कोई ऑडियो ट्रैक नहीं है</string>
 </resources>

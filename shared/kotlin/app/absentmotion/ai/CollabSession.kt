@@ -31,6 +31,7 @@ internal data class CollabPeer(
     val frame: Int = 0,
     val selectedId: Long? = null,
     val isHost: Boolean = false,
+    val selectedLabel: String = "",
 ) {
     val color: Int get() = CollabColors[((id.hashCode() and 0x7FFFFFFF) % CollabColors.size)]
 }
@@ -59,6 +60,10 @@ internal object CollabSession {
     var rev by mutableStateOf(0L)
         private set
 
+    /** Host project facts from scene.info (title/size/fps/duration). */
+    var projectInfo by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
     private val selfId = UUID.randomUUID().toString()
     @Volatile private var hostId: String? = null
     @Volatile private var uplink: ((String?, String) -> Unit)? = null
@@ -75,6 +80,7 @@ internal object CollabSession {
     private val receiving = ConcurrentHashMap<String, Pair<FileOutputStream, MessageDigest>>()
     private val mediaSizes = ConcurrentHashMap<String, Long>()
     private var pendingPatch: JSONObject? = null
+    private var pendingOp: JSONObject? = null
 
     // --- message authentication (HMAC-SHA256 over the room key) ---
     // Every outbound frame is signed; inbound frames with a bad signature or
@@ -176,6 +182,7 @@ internal object CollabSession {
         rev = 0
         lastSyncedXml = null
         pendingPatch = null
+        pendingOp = null
         peerRoles.clear()
         peerNames.clear()
     }
@@ -289,11 +296,92 @@ internal object CollabSession {
         ackLatches.remove(sha)
     }
 
-    fun sendPresence(frame: Int, selectedId: Long?) {
+    fun sendPresence(frame: Int, selectedId: Long?, selectedLabel: String = "") {
         if (stopped || mode == CollabMode.Off) return
         emit(null, JSONObject().put("t", "presence").put("from", selfId)
             .put("name", selfName).put("role", selfRole.name)
-            .put("frame", frame).put("sel", selectedId ?: -1).toString())
+            .put("frame", frame).put("sel", selectedId ?: -1).put("sellabel", selectedLabel).toString())
+    }
+
+    /** Guest -> host explicit edit operation. The host applies it to its own
+     *  scene (role-checked) and rebroadcasts the resulting patch, so guests
+     *  always converge on host state. Ops: layer.add / layer.set /
+     *  layer.delete / layer.select / scene.change. */
+    fun sendOp(op: String, id: Long = 0, aboveId: Long = -1, xml: String = "", mediaXmls: List<String> = emptyList()) {
+        if (stopped || mode == CollabMode.Off) return
+        val media = JSONArray()
+        mediaXmls.forEach { media.put(it) }
+        emit(hostId, JSONObject().put("t", "op").put("from", selfId).put("op", op)
+            .put("id", id).put("above", aboveId).put("xml", xml).put("media", media).toString())
+    }
+
+    /** Asks the host for the current full scene (guest resync). */
+    fun requestResync() {
+        if (!isHost) emit(hostId, JSONObject().put("t", "info").put("from", selfId).toString())
+    }
+
+    private fun onOp(msg: JSONObject, from: String) {
+        if (!isHost || from == hostId) return
+        val role = peerRoles[from] ?: CollabRole.Editor
+        val base = lastSyncedXml ?: return
+        if (role == CollabRole.Viewer) {
+            sendFullTo(from)
+            return
+        }
+        val op = msg.optString("op")
+        val xml = msg.optString("xml")
+        val ctx = contextOrNull()
+        if (op == "layer.select") {
+            val sel = msg.optLong("id", -1).takeIf { it >= 0 }
+            peers = peers.map { if (it.id == from) it.copy(selectedId = sel) else it }
+            return
+        }
+        if (ctx != null) {
+            val missing = Regex("collabSha=\"([0-9a-f]{64})\"").findAll(xml).map { it.groupValues[1] }.toList()
+                .firstOrNull { findStored(ctx, it) == null }
+            if (missing != null) {
+                pendingOp = msg
+                emit(from, JSONObject().put("t", "need").put("from", selfId).put("to", from).put("sha", missing).toString())
+                return
+            }
+        }
+        val media = ArrayList<String>()
+        msg.optJSONArray("media")?.let { arr -> for (i in 0 until arr.length()) media += arr.optString(i) }
+        val applied = runCatching {
+            when (op) {
+                "layer.add" -> CollabSync.addLayer(base, xml, msg.optLong("above", -1).takeIf { it >= 0 }, media)
+                "layer.set" -> CollabSync.setLayer(base, xml, media)
+                "layer.delete" -> CollabSync.deleteLayer(base, msg.optLong("id", 0))
+                "scene.change" -> CollabSync.replaceScene(xml)
+                else -> return
+            }
+        }.getOrNull() ?: return
+        val local = applyOpMedia(ctx, applied)
+        val patch = CollabSync.diff(base, local)
+        rev++
+        lastSyncedXml = local
+        onApplyRemote?.invoke(local)
+        emit(null, JSONObject().put("t", "patch").put("from", selfId)
+            .put("rev", rev).put("via", true).put("patch", patchJson(patch)).toString())
+    }
+
+    /** Rewrites foreign media URIs in an applied op scene to local files. */
+    private fun applyOpMedia(context: Context?, xml: String): String {
+        if (context == null) return xml
+        return CollabSync.withMediaUris(xml) { node ->
+            val sha = node["collabSha"] ?: return@withMediaUris null
+            val file = findStored(context, sha) ?: return@withMediaUris null
+            val local = aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
+                "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
+                "orientation" to (node["orientation"] ?: "0"),
+                "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
+            ))
+            node.copy(attrs = LinkedHashMap(node.attrs).apply {
+                this["uri"] = local.declaration.uri
+                this["filename"] = file.name
+                this["size"] = "${file.length()}"
+            })
+        }
     }
 
     fun setPeerRole(peerId: String, role: CollabRole) {
@@ -326,6 +414,8 @@ internal object CollabSession {
             "welcome" -> onWelcome(msg)
             "peers" -> onPeers(msg)
             "patch" -> onPatch(msg, from)
+            "op" -> onOp(msg, from)
+            "info" -> if (isHost) sendFullTo(from)
             "full" -> onFull(msg)
             "presence" -> onPresence(msg, from)
             "role" -> {
@@ -348,9 +438,11 @@ internal object CollabSession {
         peerRoles.putIfAbsent(from, CollabRole.Editor)
         if (msg.optBoolean("host") && from != selfId) return // another host on a relay: ignore
         val xml = lastSyncedXml ?: return
+        val info = JSONObject()
+        for ((k, v) in CollabSync.sceneInfo(xml)) info.put(k, v)
         emit(from, JSONObject().put("t", "welcome").put("from", selfId).put("to", from)
             .put("peerId", from).put("role", peerRoles[from]?.name ?: "Editor")
-            .put("rev", rev).put("xml", xml).toString())
+            .put("rev", rev).put("xml", xml).put("info", info).toString())
         broadcastPeers()
         status = "Hosting — $name joined"
     }
@@ -360,6 +452,11 @@ internal object CollabSession {
         hostId = msg.optString("from").ifEmpty { hostId }
         selfRole = runCatching { CollabRole.valueOf(msg.optString("role")) }.getOrDefault(CollabRole.Editor)
         rev = msg.optLong("rev", 0)
+        msg.optJSONObject("info")?.let { info ->
+            val map = LinkedHashMap<String, String>()
+            info.keys().forEach { map[it] = info.optString(it) }
+            projectInfo = map
+        }
         val xml = msg.optString("xml")
         if (xml.isNotEmpty()) {
             lastSyncedXml = xml
@@ -401,8 +498,9 @@ internal object CollabSession {
         val role = runCatching { CollabRole.valueOf(msg.optString("role")) }.getOrDefault(peerRoles[from] ?: CollabRole.Editor)
         val frame = msg.optInt("frame", 0)
         val sel = msg.optLong("sel", -1).takeIf { it >= 0 }
-        peers = peers.map { if (it.id == from) it.copy(name = name, role = role, frame = frame, selectedId = sel) else it }
-            .let { if (it.any { p -> p.id == from }) it else it + CollabPeer(from, name, role, frame, sel) }
+        val selLabel = msg.optString("sellabel", "")
+        peers = peers.map { if (it.id == from) it.copy(name = name, role = role, frame = frame, selectedId = sel, selectedLabel = selLabel) else it }
+            .let { if (it.any { p -> p.id == from }) it else it + CollabPeer(from, name, role, frame, sel, selectedLabel = selLabel) }
         if (isHost) {
             // Relay presence to the room (LAN guests only hear the host).
             emit(null, msg.toString())
@@ -570,11 +668,16 @@ internal object CollabSession {
         }
         uriToSha[sha] = sha
         emit(from, JSONObject().put("t", "ack").put("from", selfId).put("to", from).put("sha", sha).toString())
-        // A buffered patch may now have its media.
+        // Buffered patch/op may now have its media.
         val pending = pendingPatch
         if (pending != null) {
             pendingPatch = null
             runCatching { dispatch(JSONObject(pending.toString())) }
+        }
+        val pendingO = pendingOp
+        if (pendingO != null) {
+            pendingOp = null
+            runCatching { dispatch(JSONObject(pendingO.toString())) }
         }
     }
 

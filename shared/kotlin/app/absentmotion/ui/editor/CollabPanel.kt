@@ -112,13 +112,13 @@ internal object CollabRuntime {
         }
         presenceJob = scope.launch {
             var lastSentAt = 0L
-            snapshotFlow { state.playheadFrame to state.selectedId }
+            snapshotFlow { Triple(state.playheadFrame, state.selectedId, state.selectedLayer?.label.orEmpty()) }
                 .distinctUntilChanged()
-                .collect { (frame, selected) ->
+                .collect { (frame, selected, label) ->
                     val now = System.currentTimeMillis()
                     if (now - lastSentAt >= 500) {
                         lastSentAt = now
-                        CollabSession.sendPresence(frame, selected)
+                        CollabSession.sendPresence(frame, selected, label)
                     }
                 }
         }
@@ -257,6 +257,18 @@ internal fun CollabPanel(state: EditorState) {
                     Text(CollabSession.status, color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
                     Spacer(Modifier.height(10.dp))
                 }
+                if (live && CollabSession.projectInfo.isNotEmpty()) {
+                    val info = CollabSession.projectInfo
+                    Text(
+                        listOfNotNull(
+                            info["title"]?.takeIf { it.isNotBlank() },
+                            listOfNotNull(info["width"]?.takeIf { it.isNotBlank() }, info["height"]?.takeIf { it.isNotBlank() }).takeIf { it.isNotEmpty() }?.joinToString("x"),
+                            info["fps"]?.takeIf { it.isNotBlank() }?.let { "$it fps" },
+                        ).joinToString(" · "),
+                        color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
                 Text(stringResource(R.string.collab_name), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 CollabField(name, enabled = !live) { name = it }
@@ -317,8 +329,11 @@ internal fun CollabPanel(state: EditorState) {
                             Column(Modifier.weight(1f)) {
                                 Text(peer.name + if (peer.isHost) " (host)" else "", color = Am.OnDark, fontSize = 13.sp, maxLines = 1)
                                 Text(
-                                    "${peer.role.name} · frame ${peer.frame}",
-                                    color = Am.Caption, fontSize = 11.sp,
+                                    buildString {
+                                        append("${peer.role.name} · frame ${peer.frame}")
+                                        if (peer.selectedLabel.isNotBlank()) append(" · ${peer.selectedLabel}")
+                                    },
+                                    color = Am.Caption, fontSize = 11.sp, maxLines = 1,
                                 )
                             }
                             if (mode == CollabMode.Hosting && !peer.isHost) {
@@ -336,6 +351,12 @@ internal fun CollabPanel(state: EditorState) {
                         }
                     }
                     Spacer(Modifier.height(16.dp))
+                    if (mode == CollabMode.Guest) {
+                        DialogPill("Sync project now", Modifier.fillMaxWidth()) {
+                            CollabSession.requestResync()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     DialogPill(stringResource(R.string.collab_stop), Modifier.fillMaxWidth(), primary = false, editor = true) {
                         CollabRuntime.stop()
                         lanUrl = ""

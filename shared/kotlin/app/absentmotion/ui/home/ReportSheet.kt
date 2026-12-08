@@ -65,7 +65,8 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
     }
 
     companion object {
-        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "https://t.me/schnitts", "https://forms.gle/6bY8KBPMKc2iUypV6", "$HOME_PAGE/issues/new/choose")
+        // Bug reports go to the repo issue chooser, not a Google Form.
+        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "https://t.me/schnitts", "$HOME_PAGE/issues/new/choose", "$HOME_PAGE/issues/new/choose")
         private const val PREFS = "report_links"
         @Volatile private var fetched: ReportLinks? = null
 
@@ -74,7 +75,9 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return BuiltIn.copy(
                 chat = prefs.getString("chat", null)?.takeIf(::isChatLink) ?: BuiltIn.chat,
-                form = prefs.getString("form", null)?.takeIf(::isFormLink) ?: BuiltIn.form,
+                // Cached Google-Form bug links are ignored on purpose: the
+                // repo issue chooser is the report destination now.
+                form = BuiltIn.form,
                 feature = BuiltIn.feature,
             )
         }

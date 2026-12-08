@@ -1,13 +1,13 @@
 Set-Location "C:\Users\Rogie\AndroidStudioProjects\Elysium"
 $release = "C:\Users\Rogie\AndroidStudioProjects\Elysium\build\release"
 New-Item -ItemType Directory -Force $release | Out-Null
-Get-ChildItem $release -Filter "Schnitt-5.27.4-*.apk" | Remove-Item -Force
+Get-ChildItem $release -Filter "Schnitt-5.27.5-*.apk" | Remove-Item -Force
 $jobs = @(
-    @("Foss", "arm64-v8a", "Schnitt-5.27.4-foss.apk"),
-    @("Foss", "armeabi-v7a", "Schnitt-5.27.4-foss-armeabi-v7a.apk"),
-    @("Foss", "universal", "Schnitt-5.27.4-foss-universal.apk"),
-    @("Compat", "arm64-v8a", "Schnitt-5.27.4-compatible.apk"),
-    @("Compat", "armeabi-v7a", "Schnitt-5.27.4-compatible-armeabi-v7a.apk")
+    @("Foss", "arm64-v8a", "Schnitt-5.27.5-foss.apk"),
+    @("Foss", "armeabi-v7a", "Schnitt-5.27.5-foss-armeabi-v7a.apk"),
+    @("Foss", "universal", "Schnitt-5.27.5-foss-universal.apk"),
+    @("Compat", "arm64-v8a", "Schnitt-5.27.5-compatible.apk"),
+    @("Compat", "armeabi-v7a", "Schnitt-5.27.5-compatible-armeabi-v7a.apk")
 )
 foreach ($job in $jobs) {
     $flavour, $abi, $name = $job
@@ -19,7 +19,7 @@ foreach ($job in $jobs) {
     Copy-Item -Force $out (Join-Path $release $name)
     Write-Output "=== Saved $name"
 }
-$apks = Get-ChildItem $release -Filter "Schnitt-5.27.4-*.apk" | Sort-Object Name
+$apks = Get-ChildItem $release -Filter "Schnitt-5.27.5-*.apk" | Sort-Object Name
 $lines = $apks | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
 Set-Content -NoNewline -Encoding ASCII (Join-Path $release "SHA256SUMS.txt") (($lines -join "`n") + "`n")
 Write-Output "=== All release APKs are ready"

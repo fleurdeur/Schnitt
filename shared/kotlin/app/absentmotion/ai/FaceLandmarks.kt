@@ -82,7 +82,7 @@ internal object FaceLandmarks {
                 val faceH = (chinY - foreheadY).coerceAtLeast(0.001f)
                 val ratio = spacing / faceWidth.coerceAtLeast(0.001f)
                 val eyeLevel = ((centreY - foreheadY) / faceH).coerceIn(0f, 1f)
-                val confidence = (1f - abs(ratio - 0.43f) * 1.8f - abs(eyeLevel - 0.5f) * 1.1f).coerceIn(0.35f, 1f)
+                val confidence = (1f - abs(ratio - FaceReferences.RealEyeSpacingRatio) * 1.8f - abs(eyeLevel - FaceReferences.RealEyeLevel) * 1.1f).coerceIn(0.35f, 1f)
                 FaceGuide(
                     centreX = centreX, centreY = centreY, eyeSpacing = spacing,
                     foreheadY = foreheadY, chinY = chinY, faceLeft = faceLeft, faceRight = faceRight,

@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">একই Wi-Fi-তে থাকা লোকদের সাথে লিঙ্কটি শেয়ার করুন। সবার একই প্রজেক্ট ফাইল খোলা থাকতে হবে; মিডিয়া ফাইল প্রতিটি ফোনে থাকে।</string>
     <string name="collab_peers">রুমে আছেন</string>
     <string name="collab_join_url">হোস্টের রুম লিঙ্ক</string>
+    <string name="settings_timeline_deck">টাইমলাইন ডেক সুইচার</string>
+    <string name="deck_layers">স্তর</string>
+    <string name="deck_color">রঙ</string>
+    <string name="deck_audio">অডিও</string>
+    <string name="deck_select_layer">গ্রেড করতে একটি স্তর নির্বাচন করুন</string>
+    <string name="deck_no_audio">এই প্রজেক্টে কোনো অডিও ট্র্যাক নেই</string>
 </resources>

@@ -106,7 +106,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             }
             TimelineResizeHandle(state, timeline, (wideMaxHeight * 0.62f).coerceAtLeast(320.dp))
             Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
-                Timeline(state, Modifier.fillMaxSize())
+                TimelineDeckContent(state, Modifier.fillMaxSize()) { Timeline(state, Modifier.fillMaxSize()) }
                 if (!side) LowerPanels(state, addLibrary, transitionHere = false)
             }
         }
@@ -152,7 +152,9 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                 }
                 TimelineResizeHandle(state, effectiveTimeline, 560.dp)
                 Box(Modifier.fillMaxWidth().height(effectiveTimeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
-                    CompositionLocalProvider(LocalRail provides true) { Timeline(state, Modifier.fillMaxSize()) }
+                    CompositionLocalProvider(LocalRail provides true) {
+                        TimelineDeckContent(state, Modifier.fillMaxSize()) { Timeline(state, Modifier.fillMaxSize()) }
+                    }
                 }
             }
         }

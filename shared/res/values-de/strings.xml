@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">Teile den Link mit Personen im selben WLAN. Alle müssen dieselbe Projektdatei geöffnet haben; Mediendateien bleiben auf jedem Handy.</string>
     <string name="collab_peers">Im Raum</string>
     <string name="collab_join_url">Raumlink vom Host</string>
+    <string name="settings_timeline_deck">Timeline-Deck-Umschalter</string>
+    <string name="deck_layers">Ebenen</string>
+    <string name="deck_color">Farbe</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Wähle eine Ebene zum Graden</string>
+    <string name="deck_no_audio">Keine Audiospuren in diesem Projekt</string>
 </resources>

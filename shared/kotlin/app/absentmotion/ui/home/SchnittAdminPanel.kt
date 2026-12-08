@@ -310,9 +310,8 @@ private fun AdminAnnounceCard() {
                 ) { Text(stringResource(res), color = if (selected) Am.OnAccent else Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.admin_popup), color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            SwitchRow("", popup, enabled = true) { popup = it }
+        Box(Modifier.padding(top = 4.dp)) {
+            SwitchRow(stringResource(R.string.admin_popup), popup, enabled = true) { popup = it }
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.HomeBg).padding(horizontal = 12.dp, vertical = 11.dp)) {
@@ -688,12 +687,12 @@ private fun AdminReports(reports: List<SchnittReport>, onChanged: () -> Unit) {
                     Text(
                         report.reason.replaceFirstChar { it.uppercaseChar() },
                         color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "${report.kind} · ${formatWhen(report.createdAt)}",
-                        color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, softWrap = false,
                     )
                 }
                 if (report.details.isNotBlank()) {

@@ -71,6 +71,8 @@ import app.absentmotion.editor.withStabSource
 import app.absentmotion.editor.FullColor
 import app.absentmotion.editor.KeypadField
 import app.absentmotion.editor.KeypadRequest
+import androidx.compose.ui.text.font.FontWeight
+import app.absentmotion.ai.applyToEffect
 import app.absentmotion.effects.EffectDefinition
 import app.absentmotion.effects.EffectParam
 import app.absentmotion.effects.PalettePreset
@@ -107,6 +109,7 @@ import kotlinx.coroutines.withContext
 internal fun EffectSettings(state: EditorState, layer: Layer, instance: XmlNode, definition: EffectDefinition,
                             active: EffectParam?, select: (EffectParam?) -> Unit, scroll: ScrollState? = null) {
     val index = state.effectIndex
+    val detectScope = androidx.compose.runtime.rememberCoroutineScope()
     val enabled = definition.available
     val turn = effectTurn(definition, state.effectIndex)
     if (turn != null && enabled) TurnHook(state, turn)
@@ -121,6 +124,29 @@ internal fun EffectSettings(state: EditorState, layer: Layer, instance: XmlNode,
     }
     if (definition.key == "facetrack") FaceTrackRow(state, layer, instance, enabled)
     if (definition.key == "stabilizer") StabilizerRow(state, layer, instance, enabled)
+    val guidable = instance["id"]?.removePrefix("absent.") in setOf("eyeblink", "hairflow") || definition.key in setOf("eyeblink", "hairflow")
+    if (guidable && enabled) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Row(Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.face_guide), Modifier.weight(1f), color = Am.OnDark, fontSize = 14.sp)
+            Box(
+                Modifier.padding(start = 4.dp).height(26.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .background(Am.Well).clickable {
+                        val target = state.selectedLayer ?: return@clickable
+                        val fill = target.mediaFill ?: return@clickable
+                        val mediaTime = (fill.inTime + (state.timeMs - target.startTime)).coerceAtLeast(0)
+                        detectScope.launch {
+                            val guide = app.absentmotion.ai.FaceGuides.detect(context, fill.uri, mediaTime) ?: return@launch
+                            state.editSelected { current ->
+                                if (current.id != target.id) current
+                                else current.withEffect(index) { guide.applyToEffect(it) }
+                            }
+                        }
+                    }.padding(horizontal = 10.dp),
+                Alignment.Center,
+            ) { Text(stringResource(R.string.face_guide_detect), color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
     val mix = definition.key in PieceEffects && (definition.key != "particles" || instance.effectProperty("depth")?.valueAt(layer.t) == "true")
     if (mix && !deskLayout) MixPiecesRow(state, layer, enabled)
     fun raw(param: EffectParam): String =

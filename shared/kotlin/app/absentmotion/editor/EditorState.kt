@@ -292,6 +292,9 @@ class EditorState(
     var mcpOpen by mutableStateOf(false)
     var collabOpen by mutableStateOf(false)
 
+    /** Bottom deck: 0 = Layers (timeline), 1 = Color, 2 = Audio. */
+    var timelineDeck by mutableIntStateOf(0)
+
     var expressionOpen by mutableStateOf(false)
     var expressionRef by mutableStateOf<PropRef?>(null)
         private set

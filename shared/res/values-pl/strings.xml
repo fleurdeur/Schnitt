@@ -3639,4 +3639,10 @@
     <string name="collab_link_hint">Udostępnij łącze osobom w tej samej sieci Wi-Fi. Każdy musi mieć otwarty ten sam plik projektu; pliki multimedialne pozostają na każdym telefonie.</string>
     <string name="collab_peers">W pokoju</string>
     <string name="collab_join_url">Łącze do pokoju od gospodarza</string>
+    <string name="settings_timeline_deck">Przełącznik panelu osi czasu</string>
+    <string name="deck_layers">Warstwy</string>
+    <string name="deck_color">Kolor</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Wybierz warstwę do korekcji</string>
+    <string name="deck_no_audio">Brak ścieżek audio w tym projekcie</string>
 </resources>

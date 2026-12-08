@@ -66,7 +66,11 @@ internal object LocalTls {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ips = lanIps()
         val saved = prefs.getString(IPS, null)
-        val fresh = file.isFile && saved == ips.joinToString(",") && load(file)?.let { it.certificate.validFor(Long.MAX_VALUE / 2) } == true
+        // Fresh = on disk, same LAN IPs, and valid for at least 30 more days.
+        // (This previously asked for validity Long.MAX_VALUE/2 ms in the
+        // future, which no finite cert passes — so a brand-new certificate
+        // was minted on every call and pinned fingerprints never matched.)
+        val fresh = file.isFile && saved == ips.joinToString(",") && load(file)?.let { it.certificate.validFor(30L * 24 * 60 * 60 * 1000) } == true
         if (fresh) load(file)?.let { return it }
         return create(file, ips).also { prefs.edit().putString(IPS, ips.joinToString(",")).apply() }
     }

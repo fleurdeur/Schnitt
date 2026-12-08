@@ -91,6 +91,28 @@ class FaceGuideTest {
         assertEquals(PartKind.Topwear, partAt(0.5f, 0.8f, skin = false, guide = null))
     }
 
+    @Test fun silhouetteGuideFitsHeadAndNeckDip() {
+        // 100x200 mask: round head (rows 20..80, wide), narrow neck (80..95),
+        // wide shoulders (95..190).
+        val w = 100; val h = 200
+        val alpha = ByteArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val inside = when {
+                y in 20..80 -> kotlin.math.abs(x - 50) < 28 - kotlin.math.abs(y - 50) / 3
+                y in 81..95 -> kotlin.math.abs(x - 50) < 9
+                y in 96..190 -> kotlin.math.abs(x - 50) < 42
+                else -> false
+            }
+            alpha[y * w + x] = if (inside) 255.toByte() else 0
+        }
+        val guide = silhouetteGuide(alpha, w, h)
+        assertTrue(guide != null)
+        guide!!
+        assertEquals(0.5f, guide.centreX, 0.06f)
+        assertTrue(guide.chinY > 0.3f && guide.chinY < 0.6f)
+        assertTrue(guide.faceWidth in 0.3f..0.7f)
+    }
+
     @Test fun classifyPartsMasksBackgroundAndFeatherAlpha() {
         val w = 2; val h = 2
         val pixels = IntArray(4) { argb(232, 184, 152) }

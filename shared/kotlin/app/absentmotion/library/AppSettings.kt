@@ -209,6 +209,13 @@ class AppSettings(private val context: Context) {
         get() = discordStatusState
         set(value) { discordStatusState = value; prefs.edit().putBoolean("discordStatus", value).apply() }
 
+    private var timelineDeckSwitchState by mutableStateOf(prefs.getBoolean("timelineDeckSwitch", true))
+
+    /** Show the Layers/Color/Audio deck switcher above the timeline. */
+    var timelineDeckSwitch: Boolean
+        get() = timelineDeckSwitchState
+        set(value) { timelineDeckSwitchState = value; prefs.edit().putBoolean("timelineDeckSwitch", value).apply() }
+
     private var discordAppIdState by mutableStateOf(prefs.getString("discordAppId", "") ?: "")
 
     /** Discord Application ID for Rich Presence (no bot token/secret). Empty disables. */

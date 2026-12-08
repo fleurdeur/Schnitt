@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">将链接分享给同一 Wi-Fi 上的人。每个人都需要打开相同的项目文件；媒体文件保留在各自的手机上。</string>
     <string name="collab_peers">房间内成员</string>
     <string name="collab_join_url">主机的房间链接</string>
+    <string name="settings_timeline_deck">时间轴面板切换</string>
+    <string name="deck_layers">图层</string>
+    <string name="deck_color">颜色</string>
+    <string name="deck_audio">音频</string>
+    <string name="deck_select_layer">选择要调色的图层</string>
+    <string name="deck_no_audio">此项目没有音频轨道</string>
 </resources>

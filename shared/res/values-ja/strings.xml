@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">同じ Wi-Fi の人とリンクを共有してください。全員が同じプロジェクトファイルを開いている必要があります。メディアファイルは各端末に残ります。</string>
     <string name="collab_peers">参加中</string>
     <string name="collab_join_url">ホストのルームリンク</string>
+    <string name="settings_timeline_deck">タイムラインデッキ切替</string>
+    <string name="deck_layers">レイヤー</string>
+    <string name="deck_color">カラー</string>
+    <string name="deck_audio">オーディオ</string>
+    <string name="deck_select_layer">グレーディングするレイヤーを選択</string>
+    <string name="deck_no_audio">このプロジェクトにオーディオトラックはありません</string>
 </resources>

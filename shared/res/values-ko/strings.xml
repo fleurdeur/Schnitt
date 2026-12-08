@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">같은 Wi-Fi에 있는 사람들과 링크를 공유하세요. 모든 사람이 같은 프로젝트 파일을 열고 있어야 합니다. 미디어 파일은 각 휴대전화에 그대로 남아 있습니다.</string>
     <string name="collab_peers">룸에 있음</string>
     <string name="collab_join_url">호스트의 룸 링크</string>
+    <string name="settings_timeline_deck">타임라인 데크 전환</string>
+    <string name="deck_layers">레이어</string>
+    <string name="deck_color">색상</string>
+    <string name="deck_audio">오디오</string>
+    <string name="deck_select_layer">등급을 지정할 레이어를 선택하세요</string>
+    <string name="deck_no_audio">이 프로젝트에는 오디오 트랙이 없습니다</string>
 </resources>

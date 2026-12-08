@@ -45,6 +45,19 @@ class CollabSyncTest {
         assertEquals("abc123", media[0]["collabSha"])
     }
 
+    @Test fun layerOpsApplyAndInfoReads() {
+        val base = scene(layer(1, "A") + layer(2, "B"))
+        val added = CollabSync.addLayer(base, layer(3, "C"), aboveId = 1)
+        assertEquals(listOf(1L, 3L, 2L), CollabSync.layerList(added).map { it.first })
+        val edited = CollabSync.setLayer(added, layer(3, "C2", "25"))
+        assertTrue(edited.contains("C2"))
+        val deleted = CollabSync.deleteLayer(edited, 3)
+        assertEquals(listOf(1L, 2L), CollabSync.layerList(deleted).map { it.first })
+        val info = CollabSync.sceneInfo(base)
+        assertEquals("1080", info["width"])
+        assertEquals("30", info["fps"])
+    }
+
     @Test fun wireAcceptKeyMatchesRfc6455Vector() {
         assertEquals(
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",

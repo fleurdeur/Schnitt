@@ -100,4 +100,71 @@ internal object CollabSync {
     }
 
     fun sceneXml(scene: Scene): String = scene.node.toXml()
+
+    // ---------- explicit ops (host applies, then broadcasts as a patch) ----------
+
+    /** Top-level scene facts every guest shows before/without the full XML. */
+    fun sceneInfo(xml: String): Map<String, String> {
+        val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
+        return linkedMapOf(
+            "title" to (root["title"] ?: ""),
+            "width" to (root["width"] ?: ""),
+            "height" to (root["height"] ?: ""),
+            "fps" to (root["fps"] ?: ""),
+            "totalTime" to (root["totalTime"] ?: ""),
+        )
+    }
+
+    fun layerList(xml: String): List<Triple<Long, String, String>> {
+        val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
+        return root.children.filter { it.name in Scene.LAYER_TAGS }.map { node ->
+            Triple(node["id"]?.toLongOrNull() ?: 0L, node["label"] ?: "", node.name)
+        }
+    }
+
+    private fun withMediaNodes(root: XmlNode, mediaXmls: List<String>): XmlNode {
+        if (mediaXmls.isEmpty()) return root
+        val existing = root.children.filter { it.name == "media" }.mapNotNull { it["uri"] }.toSet()
+        val additions = mediaXmls.mapNotNull { runCatching { XmlNode.parse(it, 10_000) }.getOrNull() }
+            .filter { it.name == "media" && it["uri"] !in existing }
+        if (additions.isEmpty()) return root
+        val firstLayer = root.children.indexOfFirst { it.name in Scene.LAYER_TAGS }
+        val at = if (firstLayer < 0) root.children.size else firstLayer
+        val children = root.children.toMutableList()
+        children.addAll(at, additions)
+        return root.copy(children = children)
+    }
+
+    /** layer.add: insert [layerXml] above [aboveId] (or on top when null). */
+    fun addLayer(xml: String, layerXml: String, aboveId: Long?, mediaXmls: List<String> = emptyList()): String {
+        var root = withMediaNodes(XmlNode.parse(xml, XmlNode.PROJECT_NODES), mediaXmls)
+        val layer = XmlNode.parse(layerXml, 500_000)
+        val children = root.children.toMutableList()
+        val index = children.indexOfFirst { it.name in Scene.LAYER_TAGS && it["id"]?.toLongOrNull() == aboveId }
+        if (index < 0) children.add(layer) else children.add(index + 1, layer)
+        root = root.copy(children = children)
+        return root.toXml()
+    }
+
+    /** layer.set: replace the layer whose id matches the node's id. */
+    fun setLayer(xml: String, nodeXml: String, mediaXmls: List<String> = emptyList()): String {
+        var root = withMediaNodes(XmlNode.parse(xml, XmlNode.PROJECT_NODES), mediaXmls)
+        val node = XmlNode.parse(nodeXml, 500_000)
+        val id = node["id"]?.toLongOrNull() ?: return xml
+        root = root.copy(children = root.children.map {
+            if (it.name in Scene.LAYER_TAGS && it["id"]?.toLongOrNull() == id) node else it
+        })
+        return root.toXml()
+    }
+
+    /** layer.delete: remove the layer with [id]. */
+    fun deleteLayer(xml: String, id: Long): String {
+        val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
+        return root.copy(children = root.children.filterNot {
+            it.name in Scene.LAYER_TAGS && it["id"]?.toLongOrNull() == id
+        }).toXml()
+    }
+
+    /** scene.change: full replacement (welcome/resync path). */
+    fun replaceScene(xml: String): String = XmlNode.parse(xml, XmlNode.PROJECT_NODES).toXml()
 }

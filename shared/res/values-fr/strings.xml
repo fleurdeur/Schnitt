@@ -3596,4 +3596,10 @@
     <string name="collab_link_hint">Partagez le lien avec les personnes sur le même Wi-Fi. Tout le monde doit ouvrir le même fichier projet ; les fichiers multimédias restent sur chaque téléphone.</string>
     <string name="collab_peers">Dans le salon</string>
     <string name="collab_join_url">Lien du salon de l’hôte</string>
+    <string name="settings_timeline_deck">Sélecteur de panneau de timeline</string>
+    <string name="deck_layers">Calques</string>
+    <string name="deck_color">Couleur</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Sélectionnez un calque à étalonner</string>
+    <string name="deck_no_audio">Aucune piste audio dans ce projet</string>
 </resources>

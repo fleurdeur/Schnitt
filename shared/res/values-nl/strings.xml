@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">Deel de link met mensen op dezelfde Wi-Fi. Iedereen moet hetzelfde projectbestand open hebben; mediabestanden blijven op elke telefoon.</string>
     <string name="collab_peers">In de kamer</string>
     <string name="collab_join_url">Kamerlink van de host</string>
+    <string name="settings_timeline_deck">Tijdlijn-deckwisselaar</string>
+    <string name="deck_layers">Lagen</string>
+    <string name="deck_color">Kleur</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Selecteer een laag om te graden</string>
+    <string name="deck_no_audio">Geen audiotracks in dit project</string>
 </resources>

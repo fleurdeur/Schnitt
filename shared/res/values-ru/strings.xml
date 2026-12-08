@@ -3639,4 +3639,10 @@
     <string name="collab_link_hint">Поделитесь ссылкой с людьми в той же сети Wi-Fi. У всех должен быть открыт один и тот же файл проекта; медиафайлы остаются на каждом телефоне.</string>
     <string name="collab_peers">В комнате</string>
     <string name="collab_join_url">Ссылка на комнату от ведущего</string>
+    <string name="settings_timeline_deck">Переключатель панели таймлайна</string>
+    <string name="deck_layers">Слои</string>
+    <string name="deck_color">Цвет</string>
+    <string name="deck_audio">Аудио</string>
+    <string name="deck_select_layer">Выберите слой для цветокоррекции</string>
+    <string name="deck_no_audio">В этом проекте нет аудиодорожек</string>
 </resources>

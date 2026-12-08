@@ -321,7 +321,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 TimelineResizeHandle(state, lower, (available * 0.62f).coerceAtLeast(320.dp))
                 Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted)) {
                     Box(Modifier.fillMaxWidth().height(wanted)) {
-                        Timeline(state, Modifier.fillMaxSize())
+                        TimelineDeckContent(state, Modifier.fillMaxSize()) { Timeline(state, Modifier.fillMaxSize()) }
                         LowerPanels(state, addLibrary)
                     }
                 }

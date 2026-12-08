@@ -3596,4 +3596,10 @@
     <string name="collab_link_hint">Compartilhe o link com pessoas na mesma rede Wi-Fi. Todos precisam estar com o mesmo arquivo de projeto aberto; os arquivos de mídia ficam em cada celular.</string>
     <string name="collab_peers">Na sala</string>
     <string name="collab_join_url">Link da sala do anfitrião</string>
+    <string name="settings_timeline_deck">Seletor de painel da linha do tempo</string>
+    <string name="deck_layers">Camadas</string>
+    <string name="deck_color">Cor</string>
+    <string name="deck_audio">Áudio</string>
+    <string name="deck_select_layer">Selecione uma camada para graduar</string>
+    <string name="deck_no_audio">Nenhuma faixa de áudio neste projeto</string>
 </resources>

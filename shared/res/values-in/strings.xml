@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">Bagikan tautan ke orang di Wi-Fi yang sama. Semua orang harus membuka file proyek yang sama; file media tetap ada di masing-masing ponsel.</string>
     <string name="collab_peers">Di room</string>
     <string name="collab_join_url">Tautan room dari host</string>
+    <string name="settings_timeline_deck">Pengalih dek linimasa</string>
+    <string name="deck_layers">Lapisan</string>
+    <string name="deck_color">Warna</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Pilih layer untuk diberi warna</string>
+    <string name="deck_no_audio">Tidak ada trek audio di proyek ini</string>
 </resources>

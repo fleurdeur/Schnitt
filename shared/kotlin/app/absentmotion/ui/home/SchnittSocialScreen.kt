@@ -33,7 +33,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -57,7 +60,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +79,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -460,12 +467,14 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                     color = Am.HomeMid, fontSize = 13.sp, softWrap = false, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortOpen = true }.padding(horizontal = 10.dp, vertical = 8.dp),
                 )
-                androidx.compose.material3.DropdownMenu(sortOpen, { sortOpen = false }) {
-                    for ((key, res) in listOf("newest" to R.string.social_sort_newest, "popular" to R.string.social_sort_popular, "oldest" to R.string.social_sort_oldest)) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(stringResource(res)) },
-                            onClick = { sort = key; sortOpen = false },
-                        )
+                androidx.compose.material3.DropdownMenu(sortOpen, { sortOpen = false }, containerColor = Am.Card) {
+                    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
+                        for ((key, res) in listOf("newest" to R.string.social_sort_newest, "popular" to R.string.social_sort_popular, "oldest" to R.string.social_sort_oldest)) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(res)) },
+                                onClick = { sort = key; sortOpen = false },
+                            )
+                        }
                     }
                 }
             }
@@ -1028,8 +1037,12 @@ private fun PostCard(
         }
     }
 
+    val heartScale by animateFloatAsState(if (liked) 1.18f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "heart")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.Card)
+            .enterFade(6.dp)
+            .clickable { onOpenPost() }
+            .padding(14.dp),
     ) {
         if (post.pinned) {
             Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1059,7 +1072,8 @@ private fun PostCard(
             }
             Box {
                 Icon(HomeIcons.More, null, Modifier.size(20.dp).clickable { menuOpen = true }.padding(horizontal = 4.dp, vertical = 4.dp), tint = Am.HomeMid)
-                androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }) {
+                androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }, containerColor = Am.Card) {
+                  CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; share() })
                     if (post.media != null) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.social_save_to_gallery)) },
@@ -1110,6 +1124,7 @@ private fun PostCard(
                         text = { Text(stringResource(R.string.social_report)) },
                         onClick = { menuOpen = false; reportOpen = true },
                     )
+                  }
                 }
             }
         }
@@ -1130,7 +1145,7 @@ private fun PostCard(
         }
         post.media?.let { media ->
             Box(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(Am.HomeBg)
+                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomeBg)
                     .then(if (media.kind == "video") Modifier.clickable { videoOpen = true } else Modifier),
                 Alignment.Center,
             ) {
@@ -1147,7 +1162,7 @@ private fun PostCard(
         }
         post.asset?.let { asset ->
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).background(Am.HomeBg).clickable { downloadAssetFile() }.padding(12.dp),
+                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomeBg).clickable { downloadAssetFile() }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(HomeIcons.Download, null, Modifier.size(20.dp), tint = Am.Accent)
@@ -1168,7 +1183,7 @@ private fun PostCard(
                 }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null, Modifier.size(19.dp), tint = if (liked) Color(0xFFE5484D) else Am.HomeMid)
+                Icon(if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null, Modifier.size(19.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale }, tint = if (liked) Color(0xFFE5484D) else Am.HomeMid)
                 Text("$likeCount", color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 14.sp)
             }
             Row(
@@ -1367,16 +1382,20 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
     }
     LaunchedEffect(post.id) { load(true) }
 
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Am.HomeBg).padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("✕", color = Am.HomeInk, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
-                Text(stringResource(R.string.social_comment_hint).removeSuffix("…"), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Am.HomeBg)) {
+            // Header stays put under the status bar; only the composer below
+            // rides the keyboard (imePadding), so the post never slides away.
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("✕", color = Am.HomeInk, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
+                    Text(stringResource(R.string.social_comment_hint).removeSuffix("…"), color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                }
             }
             if (loading && comments.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { CircularProgressIndicator(color = Am.Accent) }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(key = "original-post") {
                         PostCard(
                             post = post,
@@ -1398,7 +1417,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                         var menu by remember(comment.id) { mutableStateOf(false) }
                         var liked by remember(comment.id) { mutableStateOf(comment.liked) }
                         var likeCount by remember(comment.id) { mutableIntStateOf(comment.likes) }
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(12.dp), verticalAlignment = Alignment.Top) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Am.Card).padding(12.dp), verticalAlignment = Alignment.Top) {
                             Avatar(comment.author, 38.dp) { comment.author?.id?.let(onProfile) }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
@@ -1450,7 +1469,8 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                             }
                             Box {
                                 Text("•••", color = Am.HomeMid, fontSize = 15.sp, modifier = Modifier.clickable { menu = true }.padding(6.dp))
-                                androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                                androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Am.Card) {
+                                  CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
                                     if (comment.author?.id == myProfileId) {
                                         androidx.compose.material3.DropdownMenuItem(
                                             text = { Text(stringResource(R.string.social_delete_comment), color = Color(0xFFE5484D)) },
@@ -1469,6 +1489,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                             onClick = { menu = false },
                                         )
                                     }
+                                  }
                                 }
                             }
                         }
@@ -1478,14 +1499,15 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                     }
                 }
             }
+          Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
             replyTo?.let { target ->
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Replying to @${target.author?.username ?: ""}", color = Am.Accent, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text("✕", color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.clickable { replyTo = null }.padding(8.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Am.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -1513,6 +1535,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                     Alignment.Center,
                 ) { Text(stringResource(R.string.social_post_button), color = Am.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
             }
+          }
         }
     }
 }
@@ -1933,7 +1956,7 @@ private fun SearchPeopleDialog(onClose: () -> Unit, onOpenProfile: (String) -> U
         Column(Modifier.fillMaxSize().background(Am.HomeBg).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("✕", color = Am.HomeInk, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Am.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },

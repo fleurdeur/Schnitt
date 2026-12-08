@@ -122,15 +122,30 @@ internal object DiscordPresence {
         val cls = Class.forName("android.net.LocalSocket")
         val socket = cls.getDeclaredConstructor().newInstance()
         val addressCls = Class.forName("android.net.LocalSocketAddress")
-        val namespace = Class.forName("android.net.LocalSocketAddress\$Namespace").enumConstants
-            ?.firstOrNull { it.toString() == "FILESYSTEM" } ?: return@runCatching null
+        val namespaces = Class.forName("android.net.LocalSocketAddress\$Namespace").enumConstants
+        val abstractNs = namespaces?.firstOrNull { it.toString() == "ABSTRACT" }
+        val filesystemNs = namespaces?.firstOrNull { it.toString() == "FILESYSTEM" } ?: return@runCatching null
+        // Emulator/forwarded setups listen on the abstract socket; desktop
+        // Discord on Linux uses a filesystem socket under XDG_RUNTIME_DIR.
+        if (abstractNs != null) {
+            runCatching {
+                val address = addressCls.getConstructor(String::class.java, abstractNs.javaClass).newInstance("discord-ipc-0", abstractNs)
+                val fresh = cls.getDeclaredConstructor().newInstance()
+                cls.getMethod("connect", addressCls).invoke(fresh, address)
+                val input = cls.getMethod("getInputStream").invoke(fresh) as InputStream
+                val output = cls.getMethod("getOutputStream").invoke(fresh) as OutputStream
+                val link = Link(input, output, listOf(fresh as Closeable))
+                if (handshake(link, appId)) return link
+                runCatching { link.close() }
+            }
+        }
         val candidates = listOf(
             File(System.getenv("XDG_RUNTIME_DIR") ?: "", "discord-ipc-0"),
             File("/tmp", "discord-ipc-0"),
             File("/data/local/tmp", "discord-ipc-0"),
         ).filter { it.exists() }
         for (file in candidates) {
-            val address = addressCls.getConstructor(String::class.java, namespace.javaClass).newInstance(file.absolutePath, namespace)
+            val address = addressCls.getConstructor(String::class.java, filesystemNs.javaClass).newInstance(file.absolutePath, filesystemNs)
             cls.getMethod("connect", addressCls).invoke(socket, address)
             val input = cls.getMethod("getInputStream").invoke(socket) as InputStream
             val output = cls.getMethod("getOutputStream").invoke(socket) as OutputStream

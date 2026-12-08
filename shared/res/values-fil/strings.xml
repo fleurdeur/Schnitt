@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">Ibahagi ang link sa mga taong nasa iisang Wi-Fi. Kailangang bukas sa lahat ang parehong project file; mananatili sa bawat phone ang mga media file.</string>
     <string name="collab_peers">Nasa room</string>
     <string name="collab_join_url">Link ng room mula sa host</string>
+    <string name="settings_timeline_deck">Tagapagpalit ng timeline deck</string>
+    <string name="deck_layers">Mga layer</string>
+    <string name="deck_color">Kulay</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Pumili ng layer na i-grade</string>
+    <string name="deck_no_audio">Walang audio track sa proyektong ito</string>
 </resources>

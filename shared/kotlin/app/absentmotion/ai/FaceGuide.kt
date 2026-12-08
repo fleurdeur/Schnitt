@@ -20,6 +20,42 @@ import kotlin.math.min
 internal enum class FaceKind { Real, Anime, Unknown }
 
 /**
+ * Proportion references the guides are scored and derived from. Sources are
+ * collected in docs/FACE_HAIR_REFERENCES.md: MediaPipe Face Landmarker
+ * (478-landmark mesh; irises 468/473, forehead 10, chin 152, cheeks 234/454),
+ * classic anthropometric thirds (hairline/brow/nose/chin), and anime
+ * proportion conventions (lower eye line, tall eyes, larger hair mass).
+ */
+internal object FaceReferences {
+    data class Profile(
+        val foreheadTimesSpacing: Float,
+        val chinTimesSpacing: Float,
+        val hairWidthTimesSpacing: Float,
+        val hairTipFaceHeights: Float,
+    )
+
+    /** Adult real face: interpupillary ≈ 0.43 × face width, eye line ≈ 50%
+     *  of hairline→chin height. */
+    val RealEyeSpacingRatio = 0.43f
+    val RealEyeLevel = 0.50f
+
+    /** Shoujo-like: very tall eyes, eye line lower, huge hair. */
+    val AnimeTall = Profile(1.9f, 2.4f, 4.8f, 1.3f)
+
+    /** Standard anime portrait. */
+    val AnimeStandard = Profile(1.7f, 2.9f, 4.4f, 1.15f)
+
+    /** Chibi/round: short chin, biggest hair mass relative to face. */
+    val AnimeRound = Profile(1.5f, 2.0f, 5.2f, 0.9f)
+
+    fun anime(tallRatio: Float): Profile = when {
+        tallRatio >= 1.6f -> AnimeTall
+        tallRatio >= 1.25f -> AnimeStandard
+        else -> AnimeRound
+    }
+}
+
+/**
  * A face found in one frame, with the eye distance as a stable scale reference.
  * Carries hair/neck references derived from the face box so Hair Flow, Eye
  * Blink and the part splitter all aim at the same head instead of guessing
@@ -199,10 +235,13 @@ internal object FaceGuides {
         val hair = hairMass(pixels, luma, w, h, midX * w, ((a.cy + b.cy) / 2f), spacingPx)
         if (!tall && !big && hair.first < 0.3f) return null
         val confidence = (0.35f + (if (tall) 0.25f else 0f) + (if (big) 0.1f else 0f) + hair.first * 0.3f).coerceIn(0.3f, 0.95f)
-        // Anime proportions: eyes sit lower in the face than a real eye line,
-        // the chin is closer, and hair is bigger and longer.
-        val foreheadY = (lineY - spacing * 1.7f).coerceIn(0f, 1f)
-        val chinY = (lineY + spacing * 2.9f).coerceIn(0f, 1f)
+        // Anime proportions from FaceReferences: pick the profile by eye
+        // tallness (shoujo tall eyes / standard / chibi-round), then derive
+        // forehead, chin and hair from that profile instead of one fixed guess.
+        val tallRatio = max(a.bh, b.bh) / max(max(a.bw, b.bw), 1f)
+        val profile = FaceReferences.anime(tallRatio)
+        val foreheadY = (lineY - spacing * profile.foreheadTimesSpacing).coerceIn(0f, 1f)
+        val chinY = (lineY + spacing * profile.chinTimesSpacing).coerceIn(0f, 1f)
         val faceH = (chinY - foreheadY).coerceAtLeast(spacing)
         return FaceGuide(
             centreX = midX, centreY = lineY, eyeSpacing = spacing,
@@ -211,8 +250,8 @@ internal object FaceGuides {
             faceRight = (midX + spacing * 1.55f).coerceIn(0f, 1f),
             kind = FaceKind.Anime, confidence = confidence,
             hairRootX = midX, hairRootY = (foreheadY - faceH * 0.18f).coerceIn(0f, 1f),
-            hairTipX = midX, hairTipY = (chinY + faceH * 1.15f).coerceIn(0f, 1f),
-            hairWidth = (spacing * if (hair.second > 0f) hair.second else 4.4f).coerceIn(0.05f, 1f),
+            hairTipX = midX, hairTipY = (chinY + faceH * profile.hairTipFaceHeights).coerceIn(0f, 1f),
+            hairWidth = (spacing * if (hair.second > 0f) hair.second else profile.hairWidthTimesSpacing).coerceIn(0.05f, 1f),
         )
     }
 

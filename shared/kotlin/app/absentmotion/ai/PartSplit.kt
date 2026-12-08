@@ -110,27 +110,135 @@ internal object PartSplit {
     }
 }
 
-/** Per-pixel part code (-1 = background/outside the person matte). Guide
- *  geometry does the head/neck split; below the chin, skin at the sides is
- *  hands/arms, skin in the middle is body, everything else is clothing —
- *  including gloves (non-skin at the far sides below the shoulders). */
+/**
+ * Fits a head guide from the person silhouette alone: widest upper row =
+ * head width, the first width minimum below it = the neck dip. Used when
+ * the face mesh / anime reference found nothing, so classification still
+ * follows the actual head shape instead of fixed frame bands.
+ */
+internal fun silhouetteGuide(alpha: ByteArray, width: Int, height: Int): FaceGuide? {
+    if (width <= 0 || height <= 0 || alpha.size < width * height) return null
+    val rows = IntArray(height) { y ->
+        var count = 0
+        for (x in 0 until width) if ((alpha[y * width + x].toInt() and 0xFF) >= 24) count++
+        count
+    }
+    val top = rows.indexOfFirst { it > 0 }
+    if (top < 0) return null
+    var bottom = top
+    for (y in height - 1 downTo top) if (rows[y] > 0) { bottom = y; break }
+    val span = bottom - top + 1
+    if (span < height / 8) return null
+    // Widest row in the upper 45% is the head; the dip after it is the neck.
+    val headSearchEnd = top + (span * 0.45f).toInt().coerceAtLeast(1)
+    var widestRow = top
+    for (y in top until minOf(headSearchEnd, height)) if (rows[y] > rows[widestRow]) widestRow = y
+    var neckRow = bottom
+    var dip = Int.MAX_VALUE
+    for (y in widestRow until minOf(top + (span * 0.7f).toInt(), height - 1)) {
+        if (rows[y] in 1 until dip) { dip = rows[y]; neckRow = y }
+    }
+    if (neckRow <= widestRow) neckRow = minOf(bottom, widestRow + span / 4)
+    fun rowCentre(y: Int): Float {
+        var lo = width; var hi = -1; var sum = 0L; var n = 0
+        for (x in 0 until width) {
+            if ((alpha[y * width + x].toInt() and 0xFF) < 24) continue
+            if (x < lo) lo = x
+            if (x > hi) hi = x
+            sum += x; n++
+        }
+        return if (n == 0) 0.5f else (sum.toFloat() / n) / width
+    }
+    val centreX = rowCentre(widestRow)
+    val headH = (neckRow - top).coerceAtLeast(1)
+    val foreheadY = (top + headH * 0.12f) / height
+    val chinY = neckRow.toFloat() / height
+    val faceWidthPx = rows[widestRow].toFloat()
+    val faceLeft = ((centreX * width - faceWidthPx / 2) / width).coerceIn(0f, 1f)
+    val faceRight = ((centreX * width + faceWidthPx / 2) / width).coerceIn(0f, 1f)
+    val eyeY = (top + headH * 0.52f) / height
+    return FaceGuide(
+        centreX = centreX, centreY = eyeY, eyeSpacing = (faceRight - faceLeft) * FaceReferences.RealEyeSpacingRatio,
+        foreheadY = foreheadY, chinY = chinY, faceLeft = faceLeft, faceRight = faceRight,
+        kind = FaceKind.Unknown, confidence = 0.35f,
+        hairRootX = centreX, hairRootY = top.toFloat() / height,
+        hairTipX = centreX, hairTipY = chinY,
+        hairWidth = (faceRight - faceLeft) * 1.2f,
+    )
+}
+
+/** Neck centre from the matte itself: foreground centroid just below the chin. */
+internal fun neckCentreX(alpha: ByteArray, width: Int, height: Int, guide: FaceGuide): Float {
+    val y0 = (guide.chinY * height).toInt().coerceIn(0, height - 1)
+    val y1 = (guide.chinY * height + guide.faceHeight * height * 0.35f).toInt().coerceIn(y0 + 1, height)
+    var sum = 0L; var n = 0L
+    for (y in y0 until y1) for (x in 0 until width) {
+        if ((alpha[y * width + x].toInt() and 0xFF) >= 24) { sum += x; n++ }
+    }
+    return if (n == 0L) guide.centreX else (sum.toFloat() / n) / width
+}
+
+/** Per-pixel part code (-1 = background/outside the person matte). Elliptical
+ *  head/face regions (from the guide, or the silhouette fit) do the head
+ *  split; below the chin, skin at the sides is hands/arms, skin in the
+ *  middle is body/neck, everything else is clothing — including gloves. */
 internal fun classifyParts(pixels: IntArray, width: Int, height: Int, alpha: ByteArray, guide: FaceGuide?): ByteArray {
     val out = ByteArray(width * height) { -1 }
     if (width <= 0 || height <= 0 || pixels.size < width * height || alpha.size < width * height) return out
+    val effective = guide ?: silhouetteGuide(alpha, width, height)
+    if (effective == null) {
+        for (y in 0 until height) {
+            val fy = (y + 0.5f) / height
+            for (x in 0 until width) {
+                val i = y * width + x
+                if ((alpha[i].toInt() and 0xFF) < 24) continue
+                val skin = isSkin(pixels[i], null)
+                out[i] = partAt((x + 0.5f) / width, fy, skin, null).ordinal.toByte()
+            }
+        }
+        return out
+    }
+    val neckCx = neckCentreX(alpha, width, height, effective)
     for (y in 0 until height) {
         val fy = (y + 0.5f) / height
         for (x in 0 until width) {
             val i = y * width + x
             if ((alpha[i].toInt() and 0xFF) < 24) continue
             val fx = (x + 0.5f) / width
-            val skin = isSkin(pixels[i], guide?.kind)
-            out[i] = partAt(fx, fy, skin, guide).ordinal.toByte()
+            val skin = isSkin(pixels[i], effective.kind)
+            out[i] = partAt(fx, fy, skin, effective, neckCx).ordinal.toByte()
+        }
+    }
+    return smoothParts(out, width, height)
+}
+
+/** One majority pass so part borders follow the silhouette, not pixel noise. */
+internal fun smoothParts(codes: ByteArray, width: Int, height: Int): ByteArray {
+    if (width <= 0 || height <= 0 || codes.size < width * height) return codes
+    val out = codes.copyOf()
+    val counts = IntArray(PartKind.entries.size + 1)
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val i = y * width + x
+            if (codes[i].toInt() < 0) continue
+            java.util.Arrays.fill(counts, 0)
+            var fg = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val xx = (x + dx).coerceIn(0, width - 1)
+                val yy = (y + dy).coerceIn(0, height - 1)
+                val c = codes[yy * width + xx].toInt()
+                if (c >= 0) { counts[c]++; fg++ }
+            }
+            if (fg < 5) continue
+            var best = codes[i].toInt()
+            for (c in counts.indices) if (counts[c] > counts[best]) best = c
+            out[i] = best.toByte()
         }
     }
     return out
 }
 
-internal fun partAt(fx: Float, fy: Float, skin: Boolean, guide: FaceGuide?): PartKind {
+internal fun partAt(fx: Float, fy: Float, skin: Boolean, guide: FaceGuide?, neckCx: Float? = null): PartKind {
     if (guide == null) {
         return when {
             skin -> PartKind.Body
@@ -142,10 +250,20 @@ internal fun partAt(fx: Float, fy: Float, skin: Boolean, guide: FaceGuide?): Par
     val dx = abs(fx - cx)
     val hairHalf = guide.hairWidth * 0.62f
     val faceHalf = guide.faceWidth / 2f
-    val insideFace = fx in guide.faceLeft..guide.faceRight && fy in guide.foreheadY..guide.chinY
+    // Elliptical regions (not boxes): face ellipse over forehead..chin,
+    // head ellipse scaled 1.45x wide and shifted up for the hair mass.
+    val faceCy = (guide.foreheadY + guide.chinY) / 2f
+    val faceRy = guide.faceHeight / 2f
+    val inEllipse = { ecx: Float, ecy: Float, rx: Float, ry: Float ->
+        val ex = (fx - ecx) / rx.coerceAtLeast(0.001f)
+        val ey = (fy - ecy) / ry.coerceAtLeast(0.001f)
+        ex * ex + ey * ey <= 1f
+    }
+    val insideFace = inEllipse(cx, faceCy, faceHalf.coerceAtLeast(0.01f), faceRy.coerceAtLeast(0.01f))
+    val insideHead = inEllipse(cx, faceCy - guide.faceHeight * 0.12f, (faceHalf * 1.45f).coerceAtLeast(0.01f), (faceRy * 1.35f).coerceAtLeast(0.01f))
     // Above the forehead: hair mass (hats included — they move with the hair).
     if (fy < guide.foreheadY) {
-        return if (dx <= hairHalf || fy < guide.foreheadY - guide.faceHeight * 0.35f) PartKind.Hair else PartKind.Accessories
+        return if (insideHead || dx <= hairHalf || fy < guide.foreheadY - guide.faceHeight * 0.35f) PartKind.Hair else PartKind.Accessories
     }
     if (insideFace) {
         // Glasses/earrings on real faces only: anime eyes and mouth are dark
@@ -157,16 +275,23 @@ internal fun partAt(fx: Float, fy: Float, skin: Boolean, guide: FaceGuide?): Par
         }
         return PartKind.Face
     }
-    // Sides of the head between forehead and chin: hair outside the face box.
+    // Sides of the head between forehead and chin: hair inside the head
+    // ellipse but outside the face; skin there is ears/cheeks boundary -> Face
+    // when close to the face ellipse, else Body.
     if (fy < guide.chinY) {
-        return if (!skin && dx <= hairHalf) PartKind.Hair else PartKind.Body
+        return when {
+            !skin && insideHead -> PartKind.Hair
+            skin && dx <= faceHalf * 1.25f -> PartKind.Face
+            else -> PartKind.Body
+        }
     }
-    // Below the chin. (Derived from chin/faceHeight, not the clamped
-    // shoulderY, so big faces that fill the frame still classify.)
+    // Below the chin, neck centred on the matte's own neck centroid.
+    val neckCentre = neckCx ?: cx
+    val neckDx = abs(fx - neckCentre)
     val neckHalf = guide.faceWidth * 0.30f
     if (skin) {
         return when {
-            dx <= neckHalf && fy < guide.chinY + guide.faceHeight * 1.05f -> PartKind.Neck
+            neckDx <= neckHalf && fy < guide.chinY + guide.faceHeight * 1.05f -> PartKind.Neck
             dx > guide.faceWidth * 0.55f -> PartKind.Hands
             else -> PartKind.Body
         }

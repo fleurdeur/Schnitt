@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">پیوند را با افراد روی همان Wi-Fi به اشتراک بگذارید. همه باید همین فایل پروژه را باز داشته باشند؛ فایل‌های رسانه روی هر گوشی می‌مانند.</string>
     <string name="collab_peers">در اتاق</string>
     <string name="collab_join_url">پیوند اتاق از میزبان</string>
+    <string name="settings_timeline_deck">تعویض‌کننده بخش تایم‌لاین</string>
+    <string name="deck_layers">لایه‌ها</string>
+    <string name="deck_color">رنگ</string>
+    <string name="deck_audio">صدا</string>
+    <string name="deck_select_layer">برای درجه‌بندی یک لایه انتخاب کنید</string>
+    <string name="deck_no_audio">هیچ ترک صوتی در این پروژه نیست</string>
 </resources>

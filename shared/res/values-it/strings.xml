@@ -3596,4 +3596,10 @@
     <string name="collab_link_hint">Condividi il collegamento con le persone sulla stessa Wi-Fi. Tutti devono avere aperto lo stesso file di progetto; i file multimediali restano su ogni telefono.</string>
     <string name="collab_peers">Nella stanza</string>
     <string name="collab_join_url">Collegamento alla stanza dell’host</string>
+    <string name="settings_timeline_deck">Selettore del pannello timeline</string>
+    <string name="deck_layers">Livelli</string>
+    <string name="deck_color">Colore</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_select_layer">Seleziona un livello da correggere</string>
+    <string name="deck_no_audio">Nessuna traccia audio in questo progetto</string>
 </resources>

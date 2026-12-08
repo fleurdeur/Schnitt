@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">Bağlantıyı aynı Wi-Fi\'daki kişilerle paylaşın. Herkesin aynı proje dosyasını açmış olması gerekir; medya dosyaları her telefonda kalır.</string>
     <string name="collab_peers">Odada</string>
     <string name="collab_join_url">Ev sahibinin oda bağlantısı</string>
+    <string name="settings_timeline_deck">Zaman çizelgesi paneli değiştirici</string>
+    <string name="deck_layers">Katmanlar</string>
+    <string name="deck_color">Renk</string>
+    <string name="deck_audio">Ses</string>
+    <string name="deck_select_layer">Derecelendirmek için bir katman seç</string>
+    <string name="deck_no_audio">Bu projede ses parçası yok</string>
 </resources>

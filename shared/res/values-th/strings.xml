@@ -3510,4 +3510,10 @@
     <string name="collab_link_hint">แชร์ลิงก์กับผู้ที่ใช้ Wi-Fi เดียวกัน ทุกคนต้องเปิดไฟล์โปรเจกต์เดียวกัน ไฟล์สื่อจะอยู่บนมือถือแต่ละเครื่อง</string>
     <string name="collab_peers">อยู่ในห้อง</string>
     <string name="collab_join_url">ลิงก์ห้องจากเจ้าภาพ</string>
+    <string name="settings_timeline_deck">ตัวสลับเด็คไทม์ไลน์</string>
+    <string name="deck_layers">เลเยอร์</string>
+    <string name="deck_color">สี</string>
+    <string name="deck_audio">เสียง</string>
+    <string name="deck_select_layer">เลือกเลเยอร์เพื่อเกรดสี</string>
+    <string name="deck_no_audio">ไม่มีแทร็กเสียงในโปรเจกต์นี้</string>
 </resources>

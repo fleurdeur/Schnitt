@@ -3553,4 +3553,10 @@
     <string name="collab_link_hint">اسی Wi-Fi پر موجود لوگوں کے ساتھ لنک شیئر کریں۔ سب کو ایک ہی پراجیکٹ فائل کھلی رکھنی ہوگی؛ میڈیا فائلیں ہر فون پر رہتی ہیں۔</string>
     <string name="collab_peers">روم میں</string>
     <string name="collab_join_url">میزبان کا روم لنک</string>
+    <string name="settings_timeline_deck">ٹائم لائن ڈیک سوئچر</string>
+    <string name="deck_layers">تہیں</string>
+    <string name="deck_color">رنگ</string>
+    <string name="deck_audio">آڈیو</string>
+    <string name="deck_select_layer">درجہ بندی کے لیے ایک تہ منتخب کریں</string>
+    <string name="deck_no_audio">اس پراجیکٹ میں کوئی آڈیو ٹریک نہیں</string>
 </resources>
