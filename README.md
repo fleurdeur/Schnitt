@@ -52,6 +52,7 @@
 - **3D camera and perspective layers** with editable camera, depth and perspective controls.
 - **Templates and presets** that open straight into an editable project.
 - **Emoji styles** — System, Android, or Custom: install your own emoji font file and text layers use it everywhere (a bundled complete set is the fallback).
+- **Landscape editor on phones** — rotation is free while editing, and the editor top bar has a landscape toggle that forces the Resolve-style widescreen layout (media pool, viewer, timeline/deck, scopes and mixer) even in portrait.
 
 #### Effects and shaders
 - **GPU effect browser** for colour, blur, distort, light, retro, text, 3D and beat effects.
@@ -169,8 +170,8 @@ Schnitt runs its editing AI on the phone. A project, its media and its keyframes
 - **Home → Tools → AI video** puts Twixtor, Dead frame remover, GM Anime and GM Soul on their own cards with a full picker, options, progress, cancel, preview, save and share screen.
 - **Cloud upscale (optional)** — GM Anime and GM Soul can run on your own GPU server instead of the phone (Local/Cloud choice with server URL and token). A ready-to-deploy server with tiled neural inference lives in [`server/upscale`](server/upscale); on-device upscale stays the default.
 - **Split into Parts** — one tap turns a photo layer into grouped Hair, Face, Neck, Hands, Accessories, Topwear and Body layers (original kept underneath), using the cutout matte plus real/anime face guides. Hair Flow and Eye Blink also auto-aim at the detected face.
-- **Realtime collab** — host a room over pinned-TLS LAN WebSocket or a free relay ([`server/collab-relay`](server/collab-relay)); media, effects, keyframes and easing sync as layer patches, files transfer by content hash, the host enforces Editor/Viewer roles, and every message is HMAC-signed with replay protection.
-- **Discord presence (optional)** — paste a free Discord Application ID in Settings to show "Editing in Schnitt" via Discord's local IPC. No bot token or secret.
+- **Realtime collab** — host a room over pinned-TLS LAN WebSocket or a free relay ([`server/collab-relay`](server/collab-relay)); media, effects, keyframes and easing sync as layer patches, files transfer by content hash, the host enforces Editor/Viewer roles, and every message is HMAC-signed with replay protection. Every host session mints a fresh unique room link — links are never reused, and relay room codes are replaced with a new unique code each time.
+- **Discord presence (optional)** — paste a free Discord Application ID in Settings to show "Editing in Schnitt" via Discord's local IPC on desktop; on phones, Sign in with Discord (official OAuth consent, no pasted account token) shows presence through Discord's gateway. No bot secret; tokens stay encrypted on-device.
 
     </td>
   </tr>

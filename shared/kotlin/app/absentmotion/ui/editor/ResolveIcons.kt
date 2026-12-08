@@ -248,6 +248,17 @@ internal val IconFilm: ImageVector by lazy {
     ).build()
 }
 
+internal val IconLandscape: ImageVector by lazy {
+    ImageVector.Builder("Landscape", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(2f, 6f, 20f, 12f)
+            rect(4.5f, 8.5f, 15f, 7f)
+            circle(12f, 12f, 1.7f)
+        },
+        pathFillType = PathFillType.EvenOdd,
+    ).build()
+}
+
 internal val IconLevels: ImageVector by lazy {
     ImageVector.Builder("Levels", 24.dp, 24.dp, 24f, 24f).addPath(
         PathData {

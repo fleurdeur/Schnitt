@@ -3499,7 +3499,7 @@
     <string name="part_none_found">Tiada orang untuk dipisahkan dalam imej ini</string>
     <string name="part_group_name">Berpisah · %1$s</string>
     <string name="discord_app_id">ID Aplikasi Discord</string>
-    <string name="discord_app_id_hint">Buat apl percuma di discord.com/developers/applications dan tampal ID Aplikasinya di sini untuk kehadiran desktop. Pada telefon, tambahkan token Discord anda di bawah — apl Discord telefon itu sendiri tidak mendedahkan kehadiran setempat kepada apl lain.</string>
+    <string name="discord_app_id_hint">Cipta apl percuma di discord.com/developers/applications dan tampal ID Aplikasinya di sini. Kehadiran desktop menggunakannya melalui IPC tempatan; pada telefon, gunakan Log masuk dengan Discord di bawah (persetujuan OAuth rasmi) — apl Discord telefon itu sendiri tidak mendedahkan kehadiran setempat kepada apl lain.</string>
     <string name="collab_title">Kerjasama masa nyata</string>
     <string name="collab_on">Langsung — suntingan disegerakkan dengan semua orang dalam bilik</string>
     <string name="collab_off">Dimatikan</string>
@@ -3507,7 +3507,7 @@
     <string name="collab_host">Hos bilik</string>
     <string name="collab_join">Sertai bilik</string>
     <string name="collab_stop">Berhenti</string>
-    <string name="collab_link_hint">Kongsi pautan dengan orang pada Wi-Fi yang sama. Semua orang mesti membuka fail projek yang sama; fail media kekal pada setiap telefon.</string>
+    <string name="collab_link_hint">Setiap sesi hos mencipta pautan bilik unik yang baharu — pautan tidak akan digunakan semula dan kod bilik geganti diganti dengan kod unik baharu setiap kali. Kongsi pautan dengan orang yang anda mahu dalam sesi.</string>
     <string name="collab_peers">Dalam bilik</string>
     <string name="collab_join_url">Pautan bilik daripada hos</string>
     <string name="settings_timeline_deck">Penukar dek garis masa</string>
@@ -3531,8 +3531,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Token perselisihan (kehadiran telefon)</string>
-    <string name="discord_token_hint">Telefon tidak mempunyai IPC Discord tempatan, jadi kehadiran pada telefon ini menyambung melalui get laluan Discord dengan token anda — kaedah yang sama yang digunakan oleh apl Android RPC yang lain. Disulitkan pada peranti ini, tidak pernah dikongsi. Automasi token sendiri boleh melanggar Syarat Perkhidmatan Discord; gunakan atas risiko anda sendiri dan jangan sekali-kali berkongsi token anda dengan sesiapa sahaja.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Asas</string>
+    <string name="landscape_mode">Susun atur landskap</string>
+    <string name="discord_signin">Log masuk dengan Discord</string>
+    <string name="discord_signout">Log keluar daripada Discord</string>
+    <string name="discord_signed_in">Dilog masuk sebagai %1$s — ketik untuk log keluar</string>
+    <string name="discord_signin_hint">Disyorkan untuk telefon: log masuk menggunakan ID Aplikasi Discord anda di atas dengan persetujuan OAuth rasmi Discord (tiada token manual diperlukan). Dalam apl anda di discord.com/developers/applications, tambahkan URI ubah hala ini di bawah tetapan OAuth2nya: schnitt:/oauth/callback</string>
 </resources>

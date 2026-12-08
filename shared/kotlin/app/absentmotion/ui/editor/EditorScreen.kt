@@ -196,7 +196,8 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         return
     }
     val config = LocalConfiguration.current
-    val landscapePhone = !isTablet(config.smallestScreenWidthDp) && config.screenWidthDp > config.screenHeightDp
+    val landscapePhone = state.settings.forceLandscape ||
+        (!isTablet(config.smallestScreenWidthDp) && config.screenWidthDp > config.screenHeightDp)
     Box(Modifier.fillMaxSize()) {
         when {
             landscapePhone -> LandscapeEditorBody(state, onExit, addLibrary)
@@ -303,7 +304,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             val available = maxHeight
             val shown = remember { state.bodyShown }
             SideEffect { state.bodyShown = true }
-            if (maxWidth > maxHeight * 1.12f) {
+            if (state.settings.forceLandscape || maxWidth > maxHeight * 1.12f) {
                 LandscapeEditorBody(state, onExit, addLibrary)
                 return@BoxWithConstraints
             }

@@ -17,6 +17,7 @@ import java.net.Socket
 import java.net.URLDecoder
 import app.absentmotion.platform.Context
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Collections
 import java.util.UUID
@@ -32,6 +33,131 @@ internal fun collabLanAddress(): String? = runCatching {
         .firstOrNull { it is InetAddress && !it.isLoopbackAddress && it.isSiteLocalAddress && it !is Inet6Address }
         ?.hostAddress
 }.getOrNull()
+
+/**
+ * Creates collab room links. Every link handed to a host is unique:
+ *
+ *  - each token is 40 characters from a 56-symbol alphabet drawn with
+ *    rejection sampling from [SecureRandom] (~232 bits, no modulo bias);
+ *  - candidate tokens are checked against the SHA-256 hashes of every
+ *    room this device has ever issued or joined (kept in memory and in
+ *    private preferences) and regenerated on any collision, so this
+ *    device never reissues a room code — including across restarts;
+ *  - relay links get the same fresh token written into their `room=`
+ *    parameter, so reusing a relay template URL never reuses a room.
+ */
+internal object CollabLinks {
+    private const val PREFS = "collab_links"
+    private const val KEY_ISSUED_HASHES = "issued_room_hashes"
+    private const val TOKEN_CHARS = 40
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+    private val ACCEPT_LIMIT = (256 / ALPHABET.length) * ALPHABET.length
+
+    private val secureRandom = SecureRandom()
+    private val lock = Any()
+    private val issuedInProcess = mutableSetOf<String>()
+
+    /** A brand-new room token that this device has never issued or joined. */
+    fun newUniqueToken(context: Context?): String {
+        val appCtx = context?.applicationContext
+        var created: String? = null
+        synchronized(lock) {
+            val issued = loadIssuedHashesLocked(appCtx)
+            while (created == null) {
+                val token = randomToken()
+                val hash = sha256Hex(token)
+                if (hash !in issued) {
+                    issued += hash
+                    issuedInProcess += hash
+                    persistIssuedHashesLocked(appCtx, issued)
+                    created = token
+                }
+            }
+        }
+        return created!!
+    }
+
+    /** Records a joined room so a later hosted link can never reuse its code. */
+    fun rememberRoom(context: Context?, url: String) {
+        val room = roomOf(url) ?: return
+        val appCtx = context?.applicationContext
+        synchronized(lock) {
+            val issued = loadIssuedHashesLocked(appCtx)
+            val hash = sha256Hex(room)
+            if (issued.add(hash)) {
+                issuedInProcess += hash
+                persistIssuedHashesLocked(appCtx, issued)
+            }
+        }
+    }
+
+    /** Returns [url] with its `room=` parameter replaced by [token]. */
+    fun withRoom(url: String, token: String): String {
+        val trimmed = url.trim()
+        val fragment = trimmed.substringAfter('#', "")
+        val noFragment = if (fragment.isEmpty()) trimmed else trimmed.dropLast(fragment.length + 1)
+        val base = noFragment.substringBefore('?')
+        val query = noFragment.substringAfter('?', "")
+        val kept = query.split('&').filter { it.isNotBlank() && !it.startsWith("room=") }
+        val newQuery = (kept + "room=$token").joinToString("&")
+        return buildString {
+            append(base)
+            append('?')
+            append(newQuery)
+            if (fragment.isNotEmpty()) {
+                append('#')
+                append(fragment)
+            }
+        }
+    }
+
+    fun roomOf(url: String): String? =
+        url.substringAfter("room=", "").substringBefore('&').substringBefore('#')
+            .substringBefore(' ').takeIf { it.isNotBlank() }
+
+    private fun randomToken(): String {
+        val out = StringBuilder(TOKEN_CHARS)
+        val buffer = ByteArray(TOKEN_CHARS * 2)
+        while (out.length < TOKEN_CHARS) {
+            secureRandom.nextBytes(buffer)
+            for (byte in buffer) {
+                val value = byte.toInt() and 0xFF
+                if (value < ACCEPT_LIMIT) {
+                    out.append(ALPHABET[value % ALPHABET.length])
+                    if (out.length == TOKEN_CHARS) break
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun loadIssuedHashesLocked(context: Context?): MutableSet<String> {
+        val issued = issuedInProcess.toMutableSet()
+        if (context != null) {
+            runCatching {
+                val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getStringSet(KEY_ISSUED_HASHES, null)
+                if (stored != null) issued += stored
+            }
+        }
+        return issued
+    }
+
+    private fun persistIssuedHashesLocked(context: Context?, issued: Set<String>) {
+        issuedInProcess.clear()
+        issuedInProcess += issued
+        if (context == null) return
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putStringSet(KEY_ISSUED_HASHES, HashSet(issued))
+                .commit()
+        }
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+}
 
 internal object CollabLan {
     const val PORT = 8767

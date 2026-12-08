@@ -338,32 +338,60 @@ internal fun EditorRows(settings: AppSettings) {
             }
         }
         Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
-        var discordToken by remember { mutableStateOf(app.absentmotion.ai.AgentSecrets.readSlot(discordContext, app.absentmotion.ai.DiscordGateway.TOKEN_SLOT)) }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.discord_token_label), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+        var signedIn by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.signedIn(discordContext)) }
+        var accountName by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.accountName(discordContext)) }
+        LaunchedEffect(Unit) {
+            // OAuth sign-in is the only Discord credential now; delete any
+            // manually pasted account token left by an older build.
+            app.absentmotion.ai.DiscordOAuth.clearLegacyManualToken(discordContext)
+            app.absentmotion.ai.DiscordAuthCoordinator.redirects.collect { uri ->
+                runCatching {
+                    app.absentmotion.ai.DiscordOAuth.completeAuthorization(discordContext, uri, settings.discordAppId)
+                }
+                signedIn = app.absentmotion.ai.DiscordOAuth.signedIn(discordContext)
+                accountName = app.absentmotion.ai.DiscordOAuth.accountName(discordContext)
+                if (signedIn) {
+                    app.absentmotion.ai.DiscordPresence.refresh(
+                        discordContext,
+                        settings.discordDetails.ifBlank { "Editing in Schnitt" },
+                        settings.discordStateText.ifBlank { null },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.width(170.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.clip(RoundedCornerShape(50)).background(if (signedIn) Am.Card else Am.Accent)
+                    .clickable {
+                        if (signedIn) {
+                            app.absentmotion.ai.DiscordOAuth.clearSession(discordContext)
+                            signedIn = false
+                            accountName = ""
+                            app.absentmotion.ai.DiscordPresence.clear()
+                        } else {
+                            val session = app.absentmotion.ai.DiscordOAuth.createSession(discordContext, settings.discordAppId)
+                            if (session != null) {
+                                runCatching {
+                                    discordContext.startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, session.authorizationUri),
+                                    )
+                                }
+                            }
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Alignment.Center,
             ) {
-                androidx.compose.foundation.text.BasicTextField(
-                    value = discordToken,
-                    onValueChange = {
-                        discordToken = it
-                        app.absentmotion.ai.AgentSecrets.writeSlot(discordContext, app.absentmotion.ai.DiscordGateway.TOKEN_SLOT, it)
+                Text(
+                    when {
+                        signedIn && accountName.isNotBlank() -> stringResource(R.string.discord_signed_in, accountName)
+                        signedIn -> stringResource(R.string.discord_signout)
+                        else -> stringResource(R.string.discord_signin)
                     },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    color = if (signedIn) Am.Accent else Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 )
             }
         }
-        Text(stringResource(R.string.discord_token_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
+        Text(stringResource(R.string.discord_signin_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
         DiscordTextRow(stringResource(R.string.discord_details_label), settings.discordDetails) { settings.discordDetails = it }
         DiscordTextRow(stringResource(R.string.discord_state_label), settings.discordStateText) { settings.discordStateText = it }
         SwitchRow(stringResource(R.string.discord_elapsed), settings.discordElapsed, enabled = true) { settings.discordElapsed = it }

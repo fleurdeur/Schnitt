@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.R
 import app.absentmotion.ai.CollabDiscovery
 import app.absentmotion.ai.CollabLan
+import app.absentmotion.ai.CollabLinks
 import app.absentmotion.ai.CollabMode
 import app.absentmotion.ai.CollabRole
 import app.absentmotion.ai.CollabSession
@@ -69,7 +70,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.snapshotFlow
-import java.security.SecureRandom
 
 /**
  * Owns collab transports + sync watchers for as long as a session is live.
@@ -176,11 +176,15 @@ internal object CollabRuntime {
     fun host(state: EditorState, context: android.content.Context, name: String, relayUrl: String): String {
         attach(state, context)
         stopTransports()
-        val token = generateToken()
+        // Every host session gets a brand-new, never-before-used room token;
+        // the LAN link and the relay link below both carry this session's
+        // unique code, so no created link is ever reused.
+        val token = CollabLinks.newUniqueToken(context)
         val server = CollabLan.startServer(context, token)
         lanServer = server
         val url = CollabLan.roomUrl(context, token)
         val relay = relayUrl.trim().takeIf { it.isNotBlank() }
+            ?.let { CollabLinks.withRoom(it, token) }
         if (relay != null) {
             val client = CollabWsClient(
                 onText = { CollabSession.onText(it) },
@@ -215,6 +219,8 @@ internal object CollabRuntime {
     fun join(state: EditorState, context: android.content.Context, name: String, url: String) {
         attach(state, context)
         stopTransports()
+        // Never let a later hosted link reuse a code we have joined under.
+        CollabLinks.rememberRoom(context, url)
         val client = CollabWsClient(
             onText = { CollabSession.onText(it) },
             onClosed = { msg -> CollabSession.transportClosed("Disconnected: $msg") },
@@ -273,14 +279,6 @@ internal object CollabRuntime {
         guestClient = null
     }
 
-    private fun generateToken(): String {
-        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
-        val random = SecureRandom()
-        return ByteArray(24).let { bytes ->
-            random.nextBytes(bytes)
-            bytes.joinToString("") { alphabet[(it.toInt() and 0xFF) % alphabet.length].toString() }
-        }
-    }
 }
 
 private fun copyCollabLink(context: AndroidContext, text: String) {
@@ -358,7 +356,7 @@ internal fun CollabPanel(state: EditorState) {
                     Spacer(Modifier.height(10.dp))
                     Text("RELAY LINK (OPTIONAL, FREE INTERNET ROOM)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    CollabField(relayUrl, hint = "wss://your-relay.workers.dev/collab?room=CODE") { relayUrl = it }
+                    CollabField(relayUrl, hint = "wss://your-relay.workers.dev/collab?room=auto-unique") { relayUrl = it }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DialogPill(stringResource(R.string.collab_host), Modifier.weight(1f)) {

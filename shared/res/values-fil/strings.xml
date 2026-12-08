@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Walang taong mahahati sa larawang ito</string>
     <string name="part_group_name">Hati · %1$s</string>
     <string name="discord_app_id">Discord Application ID</string>
-    <string name="discord_app_id_hint">Gumawa ng libreng app sa discord.com/developers/applications at i-paste ang Application ID nito dito para sa presensya sa desktop. Sa isang telepono, idagdag ang iyong Discord token sa ibaba — ang mismong Discord app ng telepono ay hindi naglalantad ng lokal na presensya sa iba pang mga app.</string>
+    <string name="discord_app_id_hint">Gumawa ng libreng app sa discord.com/developers/applications at i-paste ang Application ID nito dito. Ginagamit ito ng presensya sa desktop sa lokal na IPC; sa isang telepono, gamitin ang Mag-sign in gamit ang Discord sa ibaba (opisyal na pahintulot ng OAuth) — ang mismong Discord app ng telepono ay hindi naglalantad ng lokal na presensya sa ibang mga app.</string>
     <string name="collab_title">Real-time pakikipagtulungan</string>
     <string name="collab_on">Live — nagsi-sync ang mga edit sa lahat sa room</string>
     <string name="collab_off">Naka-off</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">Mag-host ng room</string>
     <string name="collab_join">Sumali sa room</string>
     <string name="collab_stop">Itigil</string>
-    <string name="collab_link_hint">Ibahagi ang link sa mga taong nasa iisang Wi-Fi. Kailangang bukas sa lahat ang parehong project file; mananatili sa bawat phone ang mga media file.</string>
+    <string name="collab_link_hint">Bawat host session ay gumagawa ng bagong kakaibang link ng kwarto — hindi na muling ginagamit ang mga link, at ang mga relay room code ay pinapalitan ng bagong natatanging code sa bawat pagkakataon. Ibahagi ang link sa mga taong gusto mo sa session.</string>
     <string name="collab_peers">Nasa room</string>
     <string name="collab_join_url">Link ng room mula sa host</string>
     <string name="settings_timeline_deck">Tagapagpalit ng timeline deck</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord token (presensya sa telepono)</string>
-    <string name="discord_token_hint">Walang lokal na Discord IPC ang mga telepono, kaya kumokonekta ang presensya sa teleponong ito sa pamamagitan ng gateway ng Discord gamit ang iyong token — ang parehong paraan na ginagamit ng iba pang Android RPC app. Naka-encrypt sa device na ito, hindi kailanman ibinahagi. Maaaring labagin ng self-token automation ang Mga Tuntunin ng Serbisyo ng Discord; gamitin sa iyong sariling peligro at huwag kailanman ibahagi ang iyong token sa sinuman.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Pangunahin</string>
+    <string name="landscape_mode">Layout ng landscape</string>
+    <string name="discord_signin">Mag-sign in gamit ang Discord</string>
+    <string name="discord_signout">Mag-sign out sa Discord</string>
+    <string name="discord_signed_in">Naka-sign in bilang %1$s — i-tap para mag-sign out</string>
+    <string name="discord_signin_hint">Inirerekomenda para sa mga telepono: ginagamit ng pag-sign in ang iyong Discord Application ID sa itaas na may opisyal na pahintulot ng OAuth ng Discord (walang kinakailangang manual token). Sa iyong app sa discord.com/developers/applications, idagdag ang redirect URI na ito sa ilalim ng mga setting ng OAuth2 nito: schnitt:/oauth/callback</string>
 </resources>

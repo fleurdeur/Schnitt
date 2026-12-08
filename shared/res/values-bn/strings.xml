@@ -3542,7 +3542,7 @@
     <string name="part_none_found">এই ছবিতে ভাগ করার মতো কোনো ব্যক্তি পাওয়া যায়নি</string>
     <string name="part_group_name">বিভক্ত · %1$s</string>
     <string name="discord_app_id">Discord অ্যাপ্লিকেশন ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications-এ একটি বিনামূল্যের অ্যাপ তৈরি করুন এবং ডেস্কটপে উপস্থিতির জন্য এটির অ্যাপ্লিকেশন আইডি এখানে পেস্ট করুন। একটি ফোনে, পরিবর্তে নীচে আপনার ডিসকর্ড টোকেন যোগ করুন — ফোন ডিসকর্ড অ্যাপ নিজেই অন্য অ্যাপের কাছে কোনও স্থানীয় উপস্থিতি প্রকাশ করে না।</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications-এ একটি বিনামূল্যের অ্যাপ তৈরি করুন এবং এর অ্যাপ্লিকেশন আইডি এখানে পেস্ট করুন। ডেস্কটপ উপস্থিতি স্থানীয় IPC এর উপর এটি ব্যবহার করে; একটি ফোনে, নিচে Discord দিয়ে সাইন ইন ব্যবহার করুন (অফিসিয়াল OAuth সম্মতি) — ফোন ডিসকর্ড অ্যাপ নিজেই অন্য অ্যাপের কাছে কোনও স্থানীয় উপস্থিতি প্রকাশ করে না।</string>
     <string name="collab_title">রিয়েলটাইম সহযোগিতা</string>
     <string name="collab_on">লাইভ — সম্পাদনা সবার সাথে সিঙ্ক হয়</string>
     <string name="collab_off">বন্ধ</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">রুম হোস্ট করুন</string>
     <string name="collab_join">রুমে যোগ দিন</string>
     <string name="collab_stop">বন্ধ করুন</string>
-    <string name="collab_link_hint">একই Wi-Fi-তে থাকা লোকদের সাথে লিঙ্কটি শেয়ার করুন। সবার একই প্রজেক্ট ফাইল খোলা থাকতে হবে; মিডিয়া ফাইল প্রতিটি ফোনে থাকে।</string>
+    <string name="collab_link_hint">প্রতিটি হোস্ট সেশন একটি নতুন অনন্য রুম লিঙ্ক তৈরি করে — লিঙ্কগুলি কখনও পুনরায় ব্যবহার করা হয় না, এবং রিলে রুম কোড প্রতিবার একটি নতুন অনন্য কোড দিয়ে প্রতিস্থাপিত হয়। সেশনে আপনি যাদের চান তাদের সাথে লিঙ্কটি শেয়ার করুন।</string>
     <string name="collab_peers">রুমে আছেন</string>
     <string name="collab_join_url">হোস্টের রুম লিঙ্ক</string>
     <string name="settings_timeline_deck">টাইমলাইন ডেক সুইচার</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">ডিসকর্ড টোকেন (ফোন উপস্থিতি)</string>
-    <string name="discord_token_hint">ফোনগুলির কোনও স্থানীয় ডিসকর্ড আইপিসি নেই, তাই এই ফোনে উপস্থিতি আপনার টোকেনের সাথে ডিসকর্ডের গেটওয়ের মাধ্যমে সংযোগ করে — একই পদ্ধতি অন্যান্য Android RPC অ্যাপগুলি ব্যবহার করে। এই ডিভাইসে এনক্রিপ্ট করা, কখনও শেয়ার করা হয়নি। স্ব-টোকেন অটোমেশন ডিসকর্ডের পরিষেবার শর্তাবলী লঙ্ঘন করতে পারে; আপনার নিজের ঝুঁকিতে ব্যবহার করুন এবং আপনার টোকেন কারো সাথে শেয়ার করবেন না।</string>
     <string name="audio_fx_dehum">দে-হাম</string>
     <string name="audio_param_fundamental">মৌলিক</string>
+    <string name="landscape_mode">ল্যান্ডস্কেপ লেআউট</string>
+    <string name="discord_signin">ডিসকর্ড দিয়ে সাইন ইন করুন</string>
+    <string name="discord_signout">ডিসকর্ড থেকে সাইন আউট করুন</string>
+    <string name="discord_signed_in">%1$s হিসাবে সাইন ইন করেছেন — সাইন আউট করতে আলতো চাপুন৷</string>
+    <string name="discord_signin_hint">ফোনের জন্য প্রস্তাবিত: সাইন-ইন ডিসকর্ডের অফিসিয়াল OAuth সম্মতির সাথে উপরে আপনার ডিসকর্ড অ্যাপ্লিকেশন আইডি ব্যবহার করে (কোন ম্যানুয়াল টোকেনের প্রয়োজন নেই)। discord.com/developers/applications-এ আপনার অ্যাপে, OAuth2 সেটিংসের অধীনে এই রিডাইরেক্ট URI যোগ করুন: schnitt:/oauth/callback</string>
 </resources>

@@ -1,0 +1,218 @@
+package app.absentmotion.ai
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+/**
+ * Discord OAuth2 (Authorization Code + PKCE, public client) for the
+ * `sdk.social_layer_presence` scope — the same legitimate flow Android RPC
+ * apps use: the user authorizes Schnitt's Discord application in the
+ * browser, Discord redirects back to our callback activity, and we trade
+ * the code for access/refresh tokens (no client secret, PKCE S256).
+ * Tokens live in [AgentSecrets] slots and are refreshed silently when
+ * they expire. This OAuth sign-in is the only phone presence credential:
+ * Schnitt has no manual Discord account-token field.
+ */
+internal object DiscordAuthCoordinator {
+    val redirects = MutableSharedFlow<Uri>(replay = 1, extraBufferCapacity = 1)
+    fun emit(uri: Uri) {
+        redirects.tryEmit(uri)
+    }
+}
+
+internal object DiscordOAuth {
+    const val ACCESS_SLOT = "discord_access_token"
+    const val REFRESH_SLOT = "discord_refresh_token"
+    const val EXPIRES_SLOT = "discord_token_expires_at"
+    const val ACCOUNT_SLOT = "discord_account_name"
+    private const val STATE_SLOT = "discord_oauth_state"
+    private const val VERIFIER_SLOT = "discord_oauth_verifier"
+    // Pre-OAuth builds stored a manually pasted Discord account token here.
+    // It is never read anymore; clearing the slot on upgrade/sign-in deletes
+    // that risky credential from device storage.
+    private const val LEGACY_MANUAL_TOKEN_SLOT = "discord_token"
+
+    const val REDIRECT_URI = "schnitt:/oauth/callback"
+    private const val AUTHORIZE = "https://discord.com/oauth2/authorize"
+    private const val TOKEN_ENDPOINT = "https://discord.com/api/oauth2/token"
+    private const val USER_ENDPOINT = "https://discord.com/api/v10/users/@me"
+    private const val TIMEOUT_MS = 15_000
+    private const val EXPIRY_SKEW_MS = 60_000L
+
+    data class Session(val state: String, val verifier: String, val authorizationUri: Uri)
+
+    fun createSession(context: Context, clientId: String): Session? {
+        val id = clientId.trim()
+        if (id.isEmpty()) return null
+        val state = randomUrlSafe(32)
+        val verifier = randomUrlSafe(64)
+        val challenge = sha256Base64Url(verifier)
+        AgentSecrets.writeSlot(context.applicationContext, STATE_SLOT, state)
+        AgentSecrets.writeSlot(context.applicationContext, VERIFIER_SLOT, verifier)
+        val uri = Uri.parse(AUTHORIZE).buildUpon()
+            .appendQueryParameter("client_id", id)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("redirect_uri", REDIRECT_URI)
+            .appendQueryParameter("scope", "openid identify sdk.social_layer_presence")
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
+        return Session(state, verifier, uri)
+    }
+
+    /** Validates the redirect, exchanges the code, stores the session. */
+    suspend fun completeAuthorization(context: Context, redirect: Uri, clientId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val appCtx = context.applicationContext
+                val expectedState = AgentSecrets.readSlot(appCtx, STATE_SLOT)
+                val verifier = AgentSecrets.readSlot(appCtx, VERIFIER_SLOT)
+                require(redirect.scheme == "schnitt") { "Unexpected Discord redirect" }
+                require(redirect.path == "/oauth/callback") { "Unexpected Discord redirect target" }
+                require(redirect.getQueryParameter("state") == expectedState && expectedState.isNotEmpty()) {
+                    "Discord authorization state mismatch"
+                }
+                redirect.getQueryParameter("error")?.let { error ->
+                    throw IllegalStateException(redirect.getQueryParameter("error_description") ?: error)
+                }
+                val code = requireNotNull(redirect.getQueryParameter("code")) { "Missing authorization code" }
+                val tokens = postForm(
+                    TOKEN_ENDPOINT,
+                    mapOf(
+                        "client_id" to clientId.trim(),
+                        "grant_type" to "authorization_code",
+                        "code" to code,
+                        "redirect_uri" to REDIRECT_URI,
+                        "code_verifier" to verifier,
+                    ),
+                )
+                storeTokens(appCtx, tokens, fallbackRefresh = null)
+                clearLegacyManualToken(appCtx)
+                AgentSecrets.writeSlot(appCtx, STATE_SLOT, "")
+                AgentSecrets.writeSlot(appCtx, VERIFIER_SLOT, "")
+                // Best-effort account label for the settings row.
+                val access = tokens.optString("access_token")
+                if (access.isNotBlank()) {
+                    runCatching {
+                        val me = getJson(USER_ENDPOINT, access)
+                        val name = me.optString("global_name").ifBlank { me.optString("username") }
+                        if (name.isNotBlank()) AgentSecrets.writeSlot(appCtx, ACCOUNT_SLOT, name)
+                    }
+                }
+            }
+        }
+
+    /**
+     * A currently-valid OAuth access token, refreshing inline when expired.
+     * Returns null when signed out. Blocking — call from a background thread.
+     */
+    fun validAccessTokenBlocking(context: Context, clientId: String): String? {
+        val appCtx = context.applicationContext
+        val access = AgentSecrets.readSlot(appCtx, ACCESS_SLOT)
+        if (access.isBlank()) return null
+        val expiresAt = AgentSecrets.readSlot(appCtx, EXPIRES_SLOT).toLongOrNull() ?: 0L
+        if (expiresAt == 0L || System.currentTimeMillis() + EXPIRY_SKEW_MS < expiresAt) return access
+        val refresh = AgentSecrets.readSlot(appCtx, REFRESH_SLOT)
+        if (refresh.isBlank() || clientId.isBlank()) return access
+        return runCatching {
+            val tokens = postForm(
+                TOKEN_ENDPOINT,
+                mapOf(
+                    "client_id" to clientId.trim(),
+                    "grant_type" to "refresh_token",
+                    "refresh_token" to refresh,
+                ),
+            )
+            storeTokens(appCtx, tokens, fallbackRefresh = refresh)
+            tokens.optString("access_token").ifBlank { access }
+        }.getOrDefault(access)
+    }
+
+    fun clearSession(context: Context) {
+        val appCtx = context.applicationContext
+        AgentSecrets.writeSlot(appCtx, ACCESS_SLOT, "")
+        AgentSecrets.writeSlot(appCtx, REFRESH_SLOT, "")
+        AgentSecrets.writeSlot(appCtx, EXPIRES_SLOT, "0")
+        AgentSecrets.writeSlot(appCtx, ACCOUNT_SLOT, "")
+        clearLegacyManualToken(appCtx)
+    }
+
+    /** Deletes any pre-OAuth manually pasted Discord account token. */
+    fun clearLegacyManualToken(context: Context) {
+        AgentSecrets.writeSlot(context.applicationContext, LEGACY_MANUAL_TOKEN_SLOT, "")
+    }
+
+    fun signedIn(context: Context): Boolean =
+        AgentSecrets.readSlot(context.applicationContext, ACCESS_SLOT).isNotBlank()
+
+    fun accountName(context: Context): String =
+        AgentSecrets.readSlot(context.applicationContext, ACCOUNT_SLOT)
+
+    private fun storeTokens(context: Context, tokens: JSONObject, fallbackRefresh: String?) {
+        val access = tokens.optString("access_token")
+        if (access.isNotBlank()) AgentSecrets.writeSlot(context, ACCESS_SLOT, access)
+        val refresh = tokens.optString("refresh_token").ifBlank { fallbackRefresh ?: "" }
+        if (refresh.isNotBlank()) AgentSecrets.writeSlot(context, REFRESH_SLOT, refresh)
+        val expiresIn = tokens.optLong("expires_in", 0)
+        val expiresAt = if (expiresIn > 0) System.currentTimeMillis() + expiresIn * 1000 else 0L
+        AgentSecrets.writeSlot(context, EXPIRES_SLOT, expiresAt.toString())
+    }
+
+    private fun postForm(url: String, params: Map<String, String>): JSONObject {
+        val body = params.entries.joinToString("&") { (k, v) ->
+            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Accept", "application/json")
+        }
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = conn.responseCode
+        val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
+            ?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
+        conn.disconnect()
+        check(status in 200..299) { "Discord token request failed ($status)" }
+        return JSONObject(text)
+    }
+
+    private fun getJson(url: String, bearerToken: String): JSONObject {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            setRequestProperty("Authorization", "Bearer $bearerToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        val status = conn.responseCode
+        val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
+            ?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
+        conn.disconnect()
+        check(status in 200..299) { "Discord user request failed ($status)" }
+        return JSONObject(text)
+    }
+
+    private fun randomUrlSafe(bytes: Int): String {
+        val buf = ByteArray(bytes)
+        SecureRandom().nextBytes(buf)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(buf)
+    }
+
+    private fun sha256Base64Url(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.US_ASCII))
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+    }
+}

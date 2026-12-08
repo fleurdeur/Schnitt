@@ -3499,7 +3499,7 @@
     <string name="part_none_found">ไม่พบบุคคลที่แยกได้ในรูปนี้</string>
     <string name="part_group_name">แยกส่วน · %1$s</string>
     <string name="discord_app_id">ID แอป Discord</string>
-    <string name="discord_app_id_hint">สร้างแอปฟรีที่ discord.com/developers/applications และวาง ID แอปพลิเคชันที่นี่เพื่อแสดงตนบนเดสก์ท็อป บนโทรศัพท์ ให้เพิ่มโทเค็น Discord ของคุณด้านล่างแทน — แอป Discord ของโทรศัพท์จะไม่เปิดเผยตัวตนในพื้นที่ให้กับแอปอื่นๆ</string>
+    <string name="discord_app_id_hint">สร้างแอปฟรีที่ discord.com/developers/applications และวาง Application ID ที่นี่ สถานะเดสก์ท็อปใช้บน IPC ภายในเครื่อง บนโทรศัพท์ ให้ใช้การลงชื่อเข้าใช้ด้วย Discord ด้านล่าง (ความยินยอม OAuth อย่างเป็นทางการ) - แอป Discord ของโทรศัพท์เองจะไม่เปิดเผยการมีอยู่ในท้องถิ่นแก่แอปอื่น ๆ</string>
     <string name="collab_title">การทำงานร่วมกันแบบเรียลไทม์</string>
     <string name="collab_on">สด — การแก้ไขซิงก์กับทุกคนในห้อง</string>
     <string name="collab_off">ปิดอยู่</string>
@@ -3507,7 +3507,7 @@
     <string name="collab_host">เป็นเจ้าภาพห้อง</string>
     <string name="collab_join">เข้าร่วมห้อง</string>
     <string name="collab_stop">หยุด</string>
-    <string name="collab_link_hint">แชร์ลิงก์กับผู้ที่ใช้ Wi-Fi เดียวกัน ทุกคนต้องเปิดไฟล์โปรเจกต์เดียวกัน ไฟล์สื่อจะอยู่บนมือถือแต่ละเครื่อง</string>
+    <string name="collab_link_hint">ทุกเซสชันของโฮสต์จะสร้างลิงก์ห้องที่ไม่ซ้ำกันขึ้นมาใหม่ ลิงก์จะไม่ถูกนำมาใช้ซ้ำ และรหัสห้องรีเลย์จะถูกแทนที่ด้วยรหัสที่ไม่ซ้ำกันใหม่ทุกครั้ง แชร์ลิงก์กับคนที่คุณต้องการให้เข้าร่วมเซสชัน</string>
     <string name="collab_peers">อยู่ในห้อง</string>
     <string name="collab_join_url">ลิงก์ห้องจากเจ้าภาพ</string>
     <string name="settings_timeline_deck">ตัวสลับเด็คไทม์ไลน์</string>
@@ -3531,8 +3531,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">โทเค็น Discord (สถานะโทรศัพท์)</string>
-    <string name="discord_token_hint">โทรศัพท์ไม่มี Discord IPC ในเครื่อง ดังนั้นการปรากฏบนโทรศัพท์นี้จะเชื่อมต่อผ่านเกตเวย์ของ Discord ด้วยโทเค็นของคุณ ซึ่งเป็นวิธีเดียวกับที่แอป Android RPC อื่นๆ ใช้ เข้ารหัสบนอุปกรณ์นี้ ไม่เคยแชร์ ระบบอัตโนมัติแบบโทเค็นด้วยตนเองสามารถละเมิดข้อกำหนดในการให้บริการของ Discord ใช้ภายใต้ความเสี่ยงของคุณเองและอย่าแบ่งปันโทเค็นของคุณกับใครเลย</string>
     <string name="audio_fx_dehum">เดอฮัม</string>
     <string name="audio_param_fundamental">พื้นฐาน</string>
+    <string name="landscape_mode">เค้าโครงแนวนอน</string>
+    <string name="discord_signin">ลงชื่อเข้าใช้ด้วย Discord</string>
+    <string name="discord_signout">ออกจากระบบ Discord</string>
+    <string name="discord_signed_in">ลงชื่อเข้าใช้ด้วย %1$s — แตะเพื่อออกจากระบบ</string>
+    <string name="discord_signin_hint">แนะนำสำหรับโทรศัพท์: การลงชื่อเข้าใช้จะใช้ ID แอปพลิเคชัน Discord ของคุณด้านบนโดยได้รับความยินยอม OAuth อย่างเป็นทางการของ Discord (ไม่ต้องใช้โทเค็นด้วยตนเอง) ในแอปของคุณที่ discord.com/developers/applications ให้เพิ่ม URI การเปลี่ยนเส้นทางนี้ภายใต้การตั้งค่า OAuth2: schnitt:/oauth/callback</string>
 </resources>

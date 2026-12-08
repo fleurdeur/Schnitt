@@ -217,6 +217,13 @@ class AppSettings(private val context: Context) {
         get() = timelineDeckSwitchState
         set(value) { timelineDeckSwitchState = value; prefs.edit().putBoolean("timelineDeckSwitch", value).apply() }
 
+    private var forceLandscapeState by mutableStateOf(prefs.getBoolean("forceLandscape", false))
+
+    /** Force the landscape editor layout even in portrait (top-bar toggle). */
+    var forceLandscape: Boolean
+        get() = forceLandscapeState
+        set(value) { forceLandscapeState = value; prefs.edit().putBoolean("forceLandscape", value).apply() }
+
     private var discordAppIdState by mutableStateOf(prefs.getString("discordAppId", "") ?: "")
 
     /** Discord Application ID for Rich Presence (no bot token/secret). Empty disables. */

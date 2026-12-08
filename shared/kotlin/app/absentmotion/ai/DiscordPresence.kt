@@ -20,9 +20,9 @@ import java.util.concurrent.Executors
  *    token, client secret or account password.
  *  - Gateway ([DiscordGateway]): the Discord phone app exposes no local
  *    IPC endpoint to other apps, so on phones presence goes through the
- *    Discord Gateway WebSocket with the user's own token (entered in
- *    Settings, encrypted on-device), the same method other Android RPC
- *    apps use. Without a token it stays silent.
+ *    Discord Gateway WebSocket with the OAuth access token obtained by
+ *    signing in with Discord in Settings (encrypted on-device), the same
+ *    method other Android RPC apps use. Without sign-in it stays silent.
  */
 internal object DiscordPresence {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "discord-presence").apply { isDaemon = true } }
@@ -47,10 +47,10 @@ internal object DiscordPresence {
             return
         }
         val appId = settings.discordAppId
-        val tokenPresent = runCatching {
-            AgentSecrets.readSlot(context.applicationContext, DiscordGateway.TOKEN_SLOT).isNotBlank()
+        val oauthPresent = runCatching {
+            AgentSecrets.readSlot(context.applicationContext, DiscordOAuth.ACCESS_SLOT).isNotBlank()
         }.getOrDefault(false)
-        if (appId.isBlank() && !tokenPresent) {
+        if (appId.isBlank() && !oauthPresent) {
             clear()
             return
         }
@@ -69,15 +69,15 @@ internal object DiscordPresence {
         sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart / 1000 else 0L
         val force = forceNext
         forceNext = false
-        if (tokenPresent) {
-            DiscordGateway.update(context, details, state, sessionStartSec, force)
+        if (oauthPresent) {
+            DiscordGateway.update(context, details, state, sessionStartSec, force, appId)
         }
         if (appId.isNotBlank()) {
             worker.execute { setActivity(appId, details, state) }
         }
     }
 
-    /** Re-reads settings now (toggle / app-id / token change) instead of waiting. */
+    /** Re-reads settings now (toggle / app-id / sign-in change) instead of waiting. */
     fun refresh(context: Context, details: String, state: String? = null) {
         lastText = ""
         lastSentAt = 0

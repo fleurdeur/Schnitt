@@ -1834,9 +1834,12 @@
     <string name="part_none_found">No person found to split in this image</string>
     <string name="part_group_name">Split · %1$s</string>
     <string name="discord_app_id">Discord Application ID</string>
-    <string name="discord_app_id_hint">Create a free app at discord.com/developers/applications and paste its Application ID here for desktop presence. On a phone, add your Discord token below instead — the phone Discord app itself exposes no local presence to other apps.</string>
-    <string name="discord_token_label">Discord token (phone presence)</string>
-    <string name="discord_token_hint">Phones have no local Discord IPC, so presence on this phone connects through Discord\'s gateway with your token — the same method other Android RPC apps use. Encrypted on this device, never shared. Self-token automation can violate Discord\'s Terms of Service; use at your own risk and never share your token with anyone.</string>
+    <string name="discord_app_id_hint">Create a free app at discord.com/developers/applications and paste its Application ID here. Desktop presence uses it over local IPC; on a phone, use Sign in with Discord below (official OAuth consent) — the phone Discord app itself exposes no local presence to other apps.</string>
+    <string name="landscape_mode">Landscape layout</string>
+    <string name="discord_signin">Sign in with Discord</string>
+    <string name="discord_signout">Sign out of Discord</string>
+    <string name="discord_signed_in">Signed in as %1$s — tap to sign out</string>
+    <string name="discord_signin_hint">Recommended for phones: sign-in uses your Discord Application ID above with Discord\'s official OAuth consent (no manual token needed). In your app at discord.com/developers/applications, add this redirect URI under its OAuth2 settings: schnitt:/oauth/callback</string>
     <string name="collab_title">Realtime Collab</string>
     <string name="collab_on">Live — edits sync with everyone in the room</string>
     <string name="collab_off">Off</string>
@@ -1844,7 +1847,7 @@
     <string name="collab_host">Host room</string>
     <string name="collab_join">Join room</string>
     <string name="collab_stop">Stop</string>
-    <string name="collab_link_hint">Share the link with people on the same Wi-Fi. Everyone needs this same project file open; media files stay on each phone.</string>
+    <string name="collab_link_hint">Every host session creates a fresh unique room link — links are never reused, and relay room codes are replaced with a new unique code each time. Share the link with the people you want in the session.</string>
     <string name="collab_peers">In the room</string>
     <string name="collab_join_url">Room link from the host</string>
     <string name="settings_timeline_deck">Timeline deck switcher</string>

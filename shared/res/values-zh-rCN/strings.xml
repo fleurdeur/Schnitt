@@ -3499,7 +3499,7 @@
     <string name="part_none_found">此图片中没有可拆分的人物</string>
     <string name="part_group_name">拆分 · %1$s</string>
     <string name="discord_app_id">Discord 应用 ID</string>
-    <string name="discord_app_id_hint">在discord.com/developers/applications 创建一个免费应用程序，并将其应用程序 ID 粘贴到此处以供桌面使用。在手机上，请在下面添加您的 Discord 令牌 - 手机 Discord 应用程序本身不会向其他应用程序公开任何本地存在。</string>
+    <string name="discord_app_id_hint">在discord.com/developers/applications 上创建一个免费应用程序并将其应用程序ID 粘贴到此处。桌面呈现通过本地 IPC 使用它；在手机上，使用下面的“使用 Discord 登录”（官方 OAuth 同意）——手机 Discord 应用程序本身不会向其他应用程序公开任何本地存在。</string>
     <string name="collab_title">实时协作</string>
     <string name="collab_on">直播中 — 编辑会与房间内所有人同步</string>
     <string name="collab_off">已关闭</string>
@@ -3507,7 +3507,7 @@
     <string name="collab_host">主持房间</string>
     <string name="collab_join">加入房间</string>
     <string name="collab_stop">停止</string>
-    <string name="collab_link_hint">将链接分享给同一 Wi-Fi 上的人。每个人都需要打开相同的项目文件；媒体文件保留在各自的手机上。</string>
+    <string name="collab_link_hint">每个主持人会话都会创建一个新的唯一房间链接 - 链接永远不会重复使用，并且中继房间代码每次都会替换为新的唯一代码。与您希望参加会话的人员共享链接。</string>
     <string name="collab_peers">房间内成员</string>
     <string name="collab_join_url">主机的房间链接</string>
     <string name="settings_timeline_deck">时间轴面板切换</string>
@@ -3531,8 +3531,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord 令牌（电话状态）</string>
-    <string name="discord_token_hint">手机没有本地 Discord IPC，因此手机上的存在通过 Discord 网关与您的令牌连接 - 与其他 Android RPC 应用程序使用的方法相同。在此设备上加密，从未共享。自令牌自动化可能违反 Discord 的服务条款；使用风险由您自行承担，切勿与任何人分享您的代币。</string>
     <string name="audio_fx_dehum">消除嗡嗡声</string>
     <string name="audio_param_fundamental">基础</string>
+    <string name="landscape_mode">景观布局</string>
+    <string name="discord_signin">使用 Discord 登录</string>
+    <string name="discord_signout">退出 Discord</string>
+    <string name="discord_signed_in">已以 %1$s 身份登录 — 点击即可注销</string>
+    <string name="discord_signin_hint">建议用于手机：登录时使用上面的 Discord 应用程序 ID 并获得 Discord 的官方 OAuth 同意（无需手动令牌）。在您的应用程序中（discord.com/developers/applications），在其 OAuth2 设置下添加此重定向 URI：schnitt:/oauth/callback</string>
 </resources>

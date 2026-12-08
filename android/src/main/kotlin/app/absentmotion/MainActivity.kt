@@ -337,6 +337,7 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.media.MediaLibrarySource.linkedMedia = app.absentmotion.platform.LinkedMediaTrees::listVisual
         lifecycleScope.launch {
             androidx.compose.runtime.snapshotFlow { editor }.collectLatest { state ->
+                followScreenSize(resources.configuration)
                 if (state == null) return@collectLatest
                 while (true) {
                     androidx.compose.runtime.snapshotFlow { MediaPicks.waiting }.first { it > 0 }
@@ -1015,7 +1016,11 @@ class MainActivity : ComponentActivity() {
 
     private fun followScreenSize(config: Configuration) {
         val tablet = isTablet(config.smallestScreenWidthDp)
-        val free = app.absentmotion.platform.Peripherals.landscapeFree(isInMultiWindowMode, tablet, app.absentmotion.platform.Peripherals.keyboard, app.absentmotion.platform.Peripherals.mouse)
+        // Rotation is free with desktop peripherals, while editing a project
+        // (so phones can rotate into the landscape editor), or when the user
+        // forced the landscape layout from the editor top bar.
+        val free = editor != null || (::settings.isInitialized && settings.forceLandscape) ||
+            app.absentmotion.platform.Peripherals.landscapeFree(isInMultiWindowMode, tablet, app.absentmotion.platform.Peripherals.keyboard, app.absentmotion.platform.Peripherals.mouse)
         val wanted = if (free) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (requestedOrientation != wanted) requestedOrientation = wanted
         val unlocked = free && !isInMultiWindowMode && !tablet

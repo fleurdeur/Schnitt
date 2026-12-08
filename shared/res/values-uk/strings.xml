@@ -3628,7 +3628,7 @@
     <string name="part_none_found">На цьому зображенні немає людини для розділення</string>
     <string name="part_group_name">Розділення · %1$s</string>
     <string name="discord_app_id">ID застосунку Discord</string>
-    <string name="discord_app_id_hint">Створіть безкоштовну програму на discord.com/developers/applications і вставте її ID програми сюди для присутності на робочому столі. На телефоні натомість додайте свій маркер Discord нижче — сама програма Discord для телефону не надає локальної присутності іншим програмам.</string>
+    <string name="discord_app_id_hint">Створіть безкоштовну програму на discord.com/developers/applications і вставте її ID програми сюди. Присутність на робочому столі використовує його через локальний IPC; на телефоні скористайтеся пунктом «Увійти за допомогою Discord» (офіційна згода OAuth) — сама програма Discord для телефону не надає локальної присутності іншим програмам.</string>
     <string name="collab_title">Спільне редагування в реальному часі</string>
     <string name="collab_on">Наживо — правки синхронізуються з усіма в кімнаті</string>
     <string name="collab_off">Вимкнено</string>
@@ -3636,7 +3636,7 @@
     <string name="collab_host">Створити кімнату</string>
     <string name="collab_join">Увійти в кімнату</string>
     <string name="collab_stop">Зупинити</string>
-    <string name="collab_link_hint">Поділіться посиланням із людьми в тій самій мережі Wi-Fi. У всіх має бути відкритий той самий файл проєкту; медіафайли залишаються на кожному телефоні.</string>
+    <string name="collab_link_hint">Кожен сеанс хоста створює нове унікальне посилання на кімнату — посилання ніколи не використовуються повторно, а коди релейних кімнат щоразу замінюються новим унікальним кодом. Поділіться посиланням з людьми, яких ви хочете взяти на сеанс.</string>
     <string name="collab_peers">У кімнаті</string>
     <string name="collab_join_url">Посилання на кімнату від ведучого</string>
     <string name="settings_timeline_deck">Перемикач панелі таймлайну</string>
@@ -3660,8 +3660,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Токен Discord (наявність телефону)</string>
-    <string name="discord_token_hint">Телефони не мають локального IPC Discord, тому присутність на цьому телефоні з’єднується через шлюз Discord із вашим маркером — той самий метод, який використовують інші програми Android RPC. Зашифровано на цьому пристрої, ніколи не ділиться. Автоматизація власного маркера може порушувати Умови обслуговування Discord; використовуйте на свій страх і ризик і ніколи нікому не діліться своїм маркером.</string>
     <string name="audio_fx_dehum">Де-Хум</string>
     <string name="audio_param_fundamental">Фундаментальний</string>
+    <string name="landscape_mode">Пейзажний макет</string>
+    <string name="discord_signin">Увійдіть за допомогою Discord</string>
+    <string name="discord_signout">Вийти з Discord</string>
+    <string name="discord_signed_in">Ви ввійшли як %1$s — торкніться, щоб вийти</string>
+    <string name="discord_signin_hint">Рекомендовано для телефонів: для входу використовується ваш ідентифікатор програми Discord, наведений вище, з офіційною згодою Discord OAuth (ручний маркер не потрібен). У вашій програмі на discord.com/developers/applications додайте цей URI переспрямування в налаштуваннях OAuth2: schnitt:/oauth/callback</string>
 </resources>

@@ -14,9 +14,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Discord Rich Presence over the Gateway WebSocket (the transport Android
  * RPC apps use: the phone Discord app exposes no local IPC endpoint to
- * other apps, so presence on a phone has to go through the gateway with
- * the user's own token — entered by the user, encrypted on-device by
- * [AgentSecrets], never logged or sent anywhere except Discord).
+ * other apps, so presence on a phone goes through the gateway with the
+ * OAuth access token from Discord sign-in ([DiscordOAuth]), encrypted
+ * on-device by [AgentSecrets], never logged or sent anywhere except
+ * Discord. There is deliberately no manual account-token field).
  *
  * Independent implementation of Discord's public gateway protocol:
  * hello (op 10) -> identify (op 2) -> ready -> presence update (op 3),
@@ -24,7 +25,6 @@ import java.util.concurrent.TimeUnit
  * Every failure is a silent no-op: presence is best-effort by design.
  */
 internal object DiscordGateway {
-    const val TOKEN_SLOT = "discord_token"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -45,16 +45,23 @@ internal object DiscordGateway {
     @Volatile private var lastSentAt = 0L
     @Volatile private var lastText = ""
     @Volatile private var pending: JSONObject? = null
+    @Volatile private var legacyManualTokenCleared = false
 
     /**
-     * Shows [details]/[state] through the gateway when a token is stored.
-     * De-duplicated and throttled like the IPC path; [force] (settings
-     * Apply/toggle) bypasses both. Does nothing without a token.
+     * Shows [details]/[state] through the gateway when the user is signed
+     * in with Discord. De-duplicated and throttled like the IPC path;
+     * [force] (settings Apply/toggle) bypasses both. Does nothing without
+     * an OAuth sign-in — there is no manual account-token path.
      */
-    fun update(context: Context, details: String, state: String?, startSec: Long, force: Boolean = false) {
-        val token = runCatching { AgentSecrets.readSlot(context.applicationContext, TOKEN_SLOT) }
+    fun update(context: Context, details: String, state: String?, startSec: Long, force: Boolean = false, clientId: String = "") {
+        val appCtx = context.applicationContext
+        if (!legacyManualTokenCleared) {
+            legacyManualTokenCleared = true
+            runCatching { DiscordOAuth.clearLegacyManualToken(appCtx) }
+        }
+        val oauthAccess = runCatching { AgentSecrets.readSlot(appCtx, DiscordOAuth.ACCESS_SLOT) }
             .getOrDefault("")
-        if (token.isBlank()) {
+        if (oauthAccess.isBlank()) {
             stop()
             return
         }
@@ -71,13 +78,31 @@ internal object DiscordGateway {
             .put("name", "Schnitt")
             .put("type", 0)
             .put("details", details.take(128))
+        // The application id ties the activity to the user's Discord app so
+        // Discord renders its icon/name (the social-layer presence model).
+        clientId.trim().toLongOrNull()?.takeIf { it > 0 }?.let { activity.put("application_id", it) }
         if (!state.isNullOrBlank()) activity.put("state", state.take(128))
         if (startSec > 0) activity.put("timestamps", JSONObject().put("start", startSec))
         pending = activity
-        if (token != tokenUsed || socket == null) {
-            connect(token)
-        } else if (ready) {
-            sendPresence()
+        val expiresAt = runCatching {
+            AgentSecrets.readSlot(appCtx, DiscordOAuth.EXPIRES_SLOT).toLongOrNull()
+        }.getOrNull() ?: 0L
+        val fresh = expiresAt == 0L || System.currentTimeMillis() + 60_000 < expiresAt
+        if (fresh) {
+            val wire = "Bearer $oauthAccess"
+            if (wire != tokenUsed || socket == null) connect(wire) else if (ready) sendPresence()
+        } else {
+            // Expired: refresh on the gateway thread, then connect. If the
+            // refresh fails there is no fallback credential — stay silent.
+            scheduler.execute {
+                val refreshed = runCatching {
+                    DiscordOAuth.validAccessTokenBlocking(appCtx, clientId)
+                }.getOrNull()
+                if (!refreshed.isNullOrBlank()) {
+                    val wire = "Bearer $refreshed"
+                    if (wire != tokenUsed || socket == null) connect(wire)
+                }
+            }
         }
     }
 
@@ -117,7 +142,7 @@ internal object DiscordGateway {
         heartbeat = null
         runCatching { socket?.close(1000, "schnitt reconnect") }
         val request = Request.Builder()
-            .url("wss://gateway.discord.gg/?v=10&encoding=json")
+            .url("wss://gateway.discord.gg/?v=9&encoding=json")
             .build()
         socket = runCatching {
             client.newWebSocket(request, object : WebSocketListener() {
@@ -191,17 +216,26 @@ internal object DiscordGateway {
     }
 
     private fun identify(webSocket: WebSocket, token: String) {
+        // Shape proven by Android social-layer clients: capabilities +
+        // intents bitfields and the expanded client properties block.
         val payload = JSONObject()
             .put("op", 2)
             .put(
                 "d", JSONObject()
                     .put("token", token)
-                    .put("capabilities", 125)
+                    .put("capabilities", 69680)
+                    .put("intents", 952897536)
                     .put(
                         "properties", JSONObject()
                             .put("os", "Android")
                             .put("browser", "Schnitt")
-                            .put("device", "Schnitt"),
+                            .put("device", "Android")
+                            .put("browser_user_agent", "Schnitt")
+                            .put("browser_version", "1.0")
+                            .put("client_version", "1.0")
+                            .put("client_build_number", 1)
+                            .put("native_build_number", 1)
+                            .put("release_channel", "unknown"),
                     )
                     .put(
                         "presence", JSONObject()

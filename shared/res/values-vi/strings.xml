@@ -3499,7 +3499,7 @@
     <string name="part_none_found">Không tìm thấy người để tách trong ảnh này</string>
     <string name="part_group_name">Đã tách · %1$s</string>
     <string name="discord_app_id">ID ứng dụng Discord</string>
-    <string name="discord_app_id_hint">Tạo một ứng dụng miễn phí tại discord.com/developers/applications và dán ID ứng dụng của nó vào đây để hiển thị trên màn hình. Thay vào đó, trên điện thoại, hãy thêm mã thông báo Discord của bạn bên dưới - bản thân ứng dụng Discord trên điện thoại không hiển thị sự hiện diện cục bộ nào đối với các ứng dụng khác.</string>
+    <string name="discord_app_id_hint">Tạo một ứng dụng miễn phí tại discord.com/developers/applications và dán ID ứng dụng của nó vào đây. Sự hiện diện của máy tính để bàn sử dụng nó trên IPC cục bộ; trên điện thoại, hãy sử dụng Đăng nhập bằng Discord bên dưới (sự đồng ý chính thức của OAuth) - bản thân ứng dụng Discord trên điện thoại không cho thấy sự hiện diện cục bộ nào đối với các ứng dụng khác.</string>
     <string name="collab_title">Cộng tác thời gian thực</string>
     <string name="collab_on">Trực tiếp — các chỉnh sửa đồng bộ với mọi người trong phòng</string>
     <string name="collab_off">Đã tắt</string>
@@ -3507,7 +3507,7 @@
     <string name="collab_host">Tạo phòng</string>
     <string name="collab_join">Tham gia phòng</string>
     <string name="collab_stop">Dừng</string>
-    <string name="collab_link_hint">Chia sẻ liên kết với những người trên cùng Wi-Fi. Mọi người cần mở cùng một tệp dự án; tệp phương tiện ở lại trên mỗi điện thoại.</string>
+    <string name="collab_link_hint">Mỗi phiên tổ chức sẽ tạo một liên kết phòng duy nhất mới — các liên kết không bao giờ được sử dụng lại và mã phòng chuyển tiếp được thay thế bằng một mã duy nhất mới mỗi lần. Chia sẻ liên kết với những người bạn muốn trong phiên.</string>
     <string name="collab_peers">Trong phòng</string>
     <string name="collab_join_url">Liên kết phòng từ chủ phòng</string>
     <string name="settings_timeline_deck">Bộ chuyển đổi bàn timeline</string>
@@ -3531,8 +3531,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Mã thông báo Discord (sự hiện diện của điện thoại)</string>
-    <string name="discord_token_hint">Điện thoại không có IPC Discord cục bộ nên sự hiện diện trên điện thoại này sẽ kết nối thông qua cổng Discord với mã thông báo của bạn — phương pháp tương tự mà các ứng dụng RPC Android khác sử dụng. Được mã hóa trên thiết bị này, không bao giờ được chia sẻ. Tự động hóa mã thông báo có thể vi phạm Điều khoản dịch vụ của Discord; bạn phải tự chịu rủi ro khi sử dụng và không bao giờ chia sẻ mã thông báo của mình với bất kỳ ai.</string>
     <string name="audio_fx_dehum">Khử tiếng ồn</string>
     <string name="audio_param_fundamental">Cơ bản</string>
+    <string name="landscape_mode">Bố cục cảnh quan</string>
+    <string name="discord_signin">Đăng nhập bằng Discord</string>
+    <string name="discord_signout">Đăng xuất khỏi Discord</string>
+    <string name="discord_signed_in">Đã đăng nhập với tư cách %1$s — nhấn để đăng xuất</string>
+    <string name="discord_signin_hint">Được khuyến nghị cho điện thoại: đăng nhập sử dụng ID ứng dụng Discord của bạn ở trên với sự đồng ý OAuth chính thức của Discord (không cần mã thông báo thủ công). Trong ứng dụng của bạn tại discord.com/developers/applications, hãy thêm URI chuyển hướng này trong cài đặt OAuth2 của nó: schnitt:/oauth/callback</string>
 </resources>

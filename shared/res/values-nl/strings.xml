@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Geen persoon gevonden om te splitsen in deze afbeelding</string>
     <string name="part_group_name">Gesplitst · %1$s</string>
     <string name="discord_app_id">Discord-toepassings-ID</string>
-    <string name="discord_app_id_hint">Maak een gratis app op discord.com/developers/applications en plak de applicatie-ID hier voor aanwezigheid op het bureaublad. Voeg op een telefoon hieronder uw Discord-token toe: de Discord-app op de telefoon zelf stelt geen lokale aanwezigheid bloot aan andere apps.</string>
+    <string name="discord_app_id_hint">Maak een gratis app op discord.com/developers/applications en plak de applicatie-ID hier. Desktop-aanwezigheid gebruikt het via lokale IPC; op een telefoon gebruik je Inloggen met Discord hieronder (officiële OAuth-toestemming) - de Discord-app op de telefoon zelf stelt geen lokale aanwezigheid bloot aan andere apps.</string>
     <string name="collab_title">Realtime samenwerken</string>
     <string name="collab_on">Live — bewerkingen synchroniseren met iedereen in de kamer</string>
     <string name="collab_off">Uit</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">Kamer hosten</string>
     <string name="collab_join">Deelnemen aan kamer</string>
     <string name="collab_stop">Stoppen</string>
-    <string name="collab_link_hint">Deel de link met mensen op dezelfde Wi-Fi. Iedereen moet hetzelfde projectbestand open hebben; mediabestanden blijven op elke telefoon.</string>
+    <string name="collab_link_hint">Elke hostsessie creëert een nieuwe, unieke kamerlink; links worden nooit hergebruikt en de doorgestuurde kamercodes worden elke keer vervangen door een nieuwe unieke code. Deel de link met de mensen die u in de sessie wilt hebben.</string>
     <string name="collab_peers">In de kamer</string>
     <string name="collab_join_url">Kamerlink van de host</string>
     <string name="settings_timeline_deck">Tijdlijn-deckwisselaar</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord-token (telefoonaanwezigheid)</string>
-    <string name="discord_token_hint">Telefoons hebben geen lokale Discord IPC, dus de aanwezigheid op deze telefoon maakt via de Discord-gateway verbinding met uw token - dezelfde methode die andere Android RPC-apps gebruiken. Versleuteld op dit apparaat, nooit gedeeld. Self-token-automatisering kan de Servicevoorwaarden van Discord schenden; gebruik op eigen risico en deel uw token nooit met iemand anders.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Fundamenteel</string>
+    <string name="landscape_mode">Liggende indeling</string>
+    <string name="discord_signin">Log in met Discord</string>
+    <string name="discord_signout">Meld u af bij Discord</string>
+    <string name="discord_signed_in">Aangemeld als %1$s: tik om uit te loggen</string>
+    <string name="discord_signin_hint">Aanbevolen voor telefoons: inloggen gebruikt uw Discord-applicatie-ID hierboven met de officiële OAuth-toestemming van Discord (geen handmatige token nodig). Voeg in uw app op discord.com/developers/applications deze omleidings-URI toe onder de OAuth2-instellingen: schnitt:/oauth/callback</string>
 </resources>

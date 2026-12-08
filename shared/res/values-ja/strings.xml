@@ -3499,7 +3499,7 @@
     <string name="part_none_found">この画像には分割する人物がいません</string>
     <string name="part_group_name">分割 · %1$s</string>
     <string name="discord_app_id">Discord アプリケーション ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications で無料アプリを作成し、そのアプリケーション ID をここに貼り付けてデスクトップに表示します。電話では、代わりに以下に Discord トークンを追加します。電話の Discord アプリ自体はローカル プレゼンスを他のアプリに公開しません。</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications で無料アプリを作成し、そのアプリケーション ID をここに貼り付けます。デスクトップ プレゼンスは、ローカル IPC 経由でそれを使用します。電話では、以下の「Discord でサインイン」を使用します (正式な OAuth 同意)。電話の Discord アプリ自体はローカル プレゼンスを他のアプリに公開しません。</string>
     <string name="collab_title">リアルタイム共同作業</string>
     <string name="collab_on">ライブ中 — 編集はルーム全員に同期されます</string>
     <string name="collab_off">オフ</string>
@@ -3507,7 +3507,7 @@
     <string name="collab_host">ルームを主催</string>
     <string name="collab_join">ルームに参加</string>
     <string name="collab_stop">停止</string>
-    <string name="collab_link_hint">同じ Wi-Fi の人とリンクを共有してください。全員が同じプロジェクトファイルを開いている必要があります。メディアファイルは各端末に残ります。</string>
+    <string name="collab_link_hint">すべてのホスト セッションでは、新しい一意のルーム リンクが作成されます。リンクは再利用されることはなく、リレー ルーム コードは毎回新しい一意のコードに置き換えられます。セッションに参加してもらいたい人々とリンクを共有します。</string>
     <string name="collab_peers">参加中</string>
     <string name="collab_join_url">ホストのルームリンク</string>
     <string name="settings_timeline_deck">タイムラインデッキ切替</string>
@@ -3531,8 +3531,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord トークン (電話のプレゼンス)</string>
-    <string name="discord_token_hint">携帯電話にはローカルの Discord IPC がないため、この携帯電話上のプレゼンスは、他の Android RPC アプリが使用するのと同じ方法で、Discord のゲートウェイを介してトークンに接続されます。このデバイス上では暗号化され、共有されることはありません。セルフトークンの自動化は Discord の利用規約に違反する可能性があります。ご自身の責任で使用し、トークンを誰とも共有しないでください。</string>
     <string name="audio_fx_dehum">ハムを除去する</string>
     <string name="audio_param_fundamental">基本的な</string>
+    <string name="landscape_mode">横向きのレイアウト</string>
+    <string name="discord_signin">Discordでサインインする</string>
+    <string name="discord_signout">Discordからサインアウトする</string>
+    <string name="discord_signed_in">%1$s としてサインインしています — タップしてサインアウトします</string>
+    <string name="discord_signin_hint">電話で推奨: サインインでは、Discord の公式 OAuth 同意を得た上記の Discord アプリケーション ID を使用します (手動トークンは必要ありません)。 discord.com/developers/applications にあるアプリで、OAuth2 設定の下に次のリダイレクト URI を追加します: schnitt:/oauth/callback</string>
 </resources>

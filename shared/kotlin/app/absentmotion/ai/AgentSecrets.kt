@@ -27,7 +27,7 @@ object AgentSecrets {
 
     fun write(context: Context, value: String) = writeSlot(context, CIPHER, value)
 
-    /** Reads another named secret (e.g. the Discord gateway token) stored
+    /** Reads another named secret (e.g. the Discord OAuth tokens) stored
      *  under the same Keystore key. The slot name is its prefs key. */
     fun readSlot(context: Context, slot: String): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -60,7 +60,7 @@ object AgentSecrets {
     }
 
     fun clear(context: Context) {
-        // Only the Gemini slot: other secrets (e.g. the Discord token) survive.
+        // Only the Gemini slot: other secrets (e.g. Discord OAuth tokens) survive.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(CIPHER).remove(IV).apply()
     }

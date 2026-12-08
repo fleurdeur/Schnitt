@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Keine Person zum Teilen in diesem Bild gefunden</string>
     <string name="part_group_name">Geteilt · %1$s</string>
     <string name="discord_app_id">Discord-Anwendungs-ID</string>
-    <string name="discord_app_id_hint">Erstellen Sie eine kostenlose App unter discord.com/developers/applications und fügen Sie ihre Anwendungs-ID hier ein, um sie auf dem Desktop anzuzeigen. Fügen Sie auf einem Telefon stattdessen unten Ihr Discord-Token hinzu – die Discord-App des Telefons selbst macht anderen Apps keine lokale Präsenz zugänglich.</string>
+    <string name="discord_app_id_hint">Erstellen Sie eine kostenlose App unter discord.com/developers/applications und fügen Sie deren Anwendungs-ID hier ein. Desktop-Präsenz nutzt es über lokalen IPC; Verwenden Sie auf einem Telefon unten „Mit Discord anmelden“ (offizielle OAuth-Zustimmung) – die Discord-App selbst gibt anderen Apps keine lokale Präsenz preis.</string>
     <string name="collab_title">Echtzeit-Zusammenarbeit</string>
     <string name="collab_on">Live — Änderungen synchronisieren sich mit allen im Raum</string>
     <string name="collab_off">Aus</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">Raum hosten</string>
     <string name="collab_join">Raum beitreten</string>
     <string name="collab_stop">Stoppen</string>
-    <string name="collab_link_hint">Teile den Link mit Personen im selben WLAN. Alle müssen dieselbe Projektdatei geöffnet haben; Mediendateien bleiben auf jedem Handy.</string>
+    <string name="collab_link_hint">Bei jeder Host-Sitzung wird ein neuer, eindeutiger Raumlink erstellt. Links werden niemals wiederverwendet und die Codes für Weiterleitungsräume werden jedes Mal durch einen neuen, eindeutigen Code ersetzt. Teilen Sie den Link mit den gewünschten Personen in der Sitzung.</string>
     <string name="collab_peers">Im Raum</string>
     <string name="collab_join_url">Raumlink vom Host</string>
     <string name="settings_timeline_deck">Timeline-Deck-Umschalter</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord-Token (Telefonpräsenz)</string>
-    <string name="discord_token_hint">Telefone haben keinen lokalen Discord-IPC, daher wird die Anwesenheit auf diesem Telefon über das Discord-Gateway mit Ihrem Token verbunden – die gleiche Methode, die auch andere Android-RPC-Apps verwenden. Auf diesem Gerät verschlüsselt, niemals geteilt. Die Automatisierung von Self-Tokens kann gegen die Nutzungsbedingungen von Discord verstoßen. Verwenden Sie es auf eigenes Risiko und geben Sie Ihr Token niemals an Dritte weiter.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Grundlegend</string>
+    <string name="landscape_mode">Landschaftslayout</string>
+    <string name="discord_signin">Melden Sie sich mit Discord an</string>
+    <string name="discord_signout">Melden Sie sich von Discord ab</string>
+    <string name="discord_signed_in">Angemeldet als %1$s – tippen Sie, um sich abzumelden</string>
+    <string name="discord_signin_hint">Empfohlen für Telefone: Für die Anmeldung wird Ihre oben genannte Discord-Anwendungs-ID mit der offiziellen OAuth-Zustimmung von Discord verwendet (kein manuelles Token erforderlich). Fügen Sie in Ihrer App unter discord.com/developers/applications diesen Umleitungs-URI unter den OAuth2-Einstellungen hinzu: schnitt:/oauth/callback</string>
 </resources>

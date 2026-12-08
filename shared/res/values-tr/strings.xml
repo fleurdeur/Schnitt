@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Bu görüntüde ayrılacak kişi bulunamadı</string>
     <string name="part_group_name">Ayrıldı · %1$s</string>
     <string name="discord_app_id">Discord Uygulama Kimliği</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications adresinden ücretsiz bir uygulama oluşturun ve masaüstünde yer almak için Uygulama Kimliğini buraya yapıştırın. Telefonda bunun yerine Discord jetonunuzu aşağıya ekleyin; telefonun Discord uygulamasının kendisi diğer uygulamalara yerel bir varlık göstermez.</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications adresinden ücretsiz bir uygulama oluşturun ve Uygulama Kimliğini buraya yapıştırın. Masaüstü varlığı bunu yerel IPC üzerinden kullanır; telefonda aşağıdaki Discord ile Oturum Aç seçeneğini kullanın (resmi OAuth onayı) — telefonun Discord uygulamasının kendisi diğer uygulamalara yerel varlık göstermez.</string>
     <string name="collab_title">Gerçek zamanlı işbirliği</string>
     <string name="collab_on">Canlı — düzenlemeler odadaki herkesle eşitlenir</string>
     <string name="collab_off">Kapalı</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">Oda barındır</string>
     <string name="collab_join">Odaya katıl</string>
     <string name="collab_stop">Durdur</string>
-    <string name="collab_link_hint">Bağlantıyı aynı Wi-Fi\'daki kişilerle paylaşın. Herkesin aynı proje dosyasını açmış olması gerekir; medya dosyaları her telefonda kalır.</string>
+    <string name="collab_link_hint">Her toplantı sahibi oturumu yeni ve benzersiz bir oda bağlantısı oluşturur; bağlantılar hiçbir zaman yeniden kullanılmaz ve aktarma odası kodları her seferinde yeni ve benzersiz bir kodla değiştirilir. Bağlantıyı oturumda olmasını istediğiniz kişilerle paylaşın.</string>
     <string name="collab_peers">Odada</string>
     <string name="collab_join_url">Ev sahibinin oda bağlantısı</string>
     <string name="settings_timeline_deck">Zaman çizelgesi paneli değiştirici</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Discord jetonu (telefon varlığı)</string>
-    <string name="discord_token_hint">Telefonların yerel Discord IPC\'si yoktur, bu nedenle bu telefondaki varlığınız, Discord\'un ağ geçidi üzerinden jetonunuza bağlanır; diğer Android RPC uygulamalarının kullandığı yöntemle aynıdır. Bu cihazda şifrelendi, asla paylaşılmadı. Kendi kendine belirteç otomasyonu Discord\'un Hizmet Koşullarını ihlal edebilir; riski size ait olmak üzere kullanın ve jetonunuzu asla kimseyle paylaşmayın.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Temel</string>
+    <string name="landscape_mode">Peyzaj düzeni</string>
+    <string name="discord_signin">Discord\'la oturum aç</string>
+    <string name="discord_signout">Discord\'dan çıkış yap</string>
+    <string name="discord_signed_in">%1$s olarak oturum açıldı — oturumu kapatmak için dokunun</string>
+    <string name="discord_signin_hint">Telefonlar için önerilir: Oturum açma işleminde, Discord\'un resmi OAuth izniyle yukarıdaki Discord Uygulama Kimliğiniz kullanılır (manuel belirteç gerekmez). discord.com/developers/applications adresindeki uygulamanızda, bu yönlendirme URI\'sini OAuth2 ayarlarının altına ekleyin: schnitt:/oauth/callback</string>
 </resources>

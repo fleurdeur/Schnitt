@@ -3542,7 +3542,7 @@
     <string name="part_none_found">اس تصویر میں تقسیم کے لیے کوئی شخص نہیں ملا</string>
     <string name="part_group_name">تقسیم · %1$s</string>
     <string name="discord_app_id">ڈسکارڈ ایپلیکیشن ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications پر ایک مفت ایپ بنائیں اور ڈیسک ٹاپ کی موجودگی کے لیے اس کی Application ID کو یہاں چسپاں کریں۔ فون پر، اس کے بجائے نیچے اپنا ڈسکارڈ ٹوکن شامل کریں — فون ڈسکارڈ ایپ بذات خود دیگر ایپس میں مقامی موجودگی کو ظاہر نہیں کرتی ہے۔</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications پر ایک مفت ایپ بنائیں اور اس کی Application ID کو یہاں چسپاں کریں۔ ڈیسک ٹاپ کی موجودگی اسے مقامی IPC پر استعمال کرتی ہے۔ فون پر، نیچے Discord کے ساتھ سائن ان کریں (آفیشل OAuth رضامندی) کا استعمال کریں — فون ڈسکارڈ ایپ خود دیگر ایپس کے لیے مقامی موجودگی کو ظاہر نہیں کرتی ہے۔</string>
     <string name="collab_title">ریئل ٹائم اشتراک</string>
     <string name="collab_on">لائیو — ترامیم روم میں سب کے ساتھ ہم آہنگ ہوتی ہیں</string>
     <string name="collab_off">بند</string>
@@ -3550,7 +3550,7 @@
     <string name="collab_host">روم کی میزبانی کریں</string>
     <string name="collab_join">روم میں شامل ہوں</string>
     <string name="collab_stop">روکیں</string>
-    <string name="collab_link_hint">اسی Wi-Fi پر موجود لوگوں کے ساتھ لنک شیئر کریں۔ سب کو ایک ہی پراجیکٹ فائل کھلی رکھنی ہوگی؛ میڈیا فائلیں ہر فون پر رہتی ہیں۔</string>
+    <string name="collab_link_hint">ہر میزبان سیشن ایک تازہ منفرد روم لنک بناتا ہے — لنکس کو کبھی دوبارہ استعمال نہیں کیا جاتا، اور ریلے روم کوڈز کو ہر بار ایک نئے منفرد کوڈ سے تبدیل کیا جاتا ہے۔ ان لوگوں کے ساتھ لنک کا اشتراک کریں جنہیں آپ سیشن میں چاہتے ہیں۔</string>
     <string name="collab_peers">روم میں</string>
     <string name="collab_join_url">میزبان کا روم لنک</string>
     <string name="settings_timeline_deck">ٹائم لائن ڈیک سوئچر</string>
@@ -3574,8 +3574,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">ڈسکارڈ ٹوکن (فون کی موجودگی)</string>
-    <string name="discord_token_hint">فونز میں کوئی مقامی Discord IPC نہیں ہے، لہذا اس فون پر موجودگی Discord کے گیٹ وے کے ذریعے آپ کے ٹوکن کے ساتھ جڑ جاتی ہے — وہی طریقہ جو دیگر Android RPC ایپس استعمال کرتے ہیں۔ اس آلہ پر خفیہ کردہ، کبھی اشتراک نہیں کیا گیا۔ خود ٹوکن آٹومیشن Discord کی سروس کی شرائط کی خلاف ورزی کر سکتی ہے۔ اپنی ذمہ داری پر استعمال کریں اور اپنا ٹوکن کسی کے ساتھ شیئر نہ کریں۔</string>
     <string name="audio_fx_dehum">ڈی ہم</string>
     <string name="audio_param_fundamental">بنیادی</string>
+    <string name="landscape_mode">زمین کی تزئین کی ترتیب</string>
+    <string name="discord_signin">Discord کے ساتھ سائن ان کریں۔</string>
+    <string name="discord_signout">Discord سے سائن آؤٹ کریں۔</string>
+    <string name="discord_signed_in">%1$s کے بطور سائن ان ہوا — سائن آؤٹ کرنے کے لیے تھپتھپائیں۔</string>
+    <string name="discord_signin_hint">فونز کے لیے تجویز کردہ: سائن ان Discord کی آفیشل OAuth رضامندی کے ساتھ اوپر آپ کی Discord Application ID کا استعمال کرتا ہے (دستی ٹوکن کی ضرورت نہیں)۔ discord.com/developers/applications پر اپنی ایپ میں، اس ری ڈائریکٹ URI کو اس کی OAuth2 ترتیبات کے تحت شامل کریں: schnitt:/oauth/callback</string>
 </resources>

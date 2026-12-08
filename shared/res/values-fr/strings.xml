@@ -3585,7 +3585,7 @@
     <string name="part_none_found">Aucune personne à diviser dans cette image</string>
     <string name="part_group_name">Division · %1$s</string>
     <string name="discord_app_id">ID d’application Discord</string>
-    <string name="discord_app_id_hint">Créez une application gratuite sur discord.com/developers/applications et collez son ID d\'application ici pour la présence sur le bureau. Sur un téléphone, ajoutez plutôt votre jeton Discord ci-dessous – l’application téléphonique Discord elle-même n’expose aucune présence locale à d’autres applications.</string>
+    <string name="discord_app_id_hint">Créez une application gratuite sur discord.com/developers/applications et collez son ID d\'application ici. La présence sur le bureau l\'utilise sur un IPC local ; sur un téléphone, utilisez Connectez-vous avec Discord ci-dessous (consentement officiel OAuth) – l\'application téléphonique Discord elle-même n\'expose aucune présence locale à d\'autres applications.</string>
     <string name="collab_title">Collaboration en temps réel</string>
     <string name="collab_on">En direct — les modifications se synchronisent avec tout le monde dans le salon</string>
     <string name="collab_off">Désactivé</string>
@@ -3593,7 +3593,7 @@
     <string name="collab_host">Héberger un salon</string>
     <string name="collab_join">Rejoindre le salon</string>
     <string name="collab_stop">Arrêter</string>
-    <string name="collab_link_hint">Partagez le lien avec les personnes sur le même Wi-Fi. Tout le monde doit ouvrir le même fichier projet ; les fichiers multimédias restent sur chaque téléphone.</string>
+    <string name="collab_link_hint">Chaque session hôte crée un nouveau lien de salle unique : les liens ne sont jamais réutilisés et les codes de salle relais sont remplacés à chaque fois par un nouveau code unique. Partagez le lien avec les personnes que vous souhaitez participer à la session.</string>
     <string name="collab_peers">Dans le salon</string>
     <string name="collab_join_url">Lien du salon de l’hôte</string>
     <string name="settings_timeline_deck">Sélecteur de panneau de timeline</string>
@@ -3617,8 +3617,11 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
-    <string name="discord_token_label">Jeton Discord (présence téléphonique)</string>
-    <string name="discord_token_hint">Les téléphones n\'ont pas d\'IPC Discord local, donc la présence sur ce téléphone se connecte via la passerelle Discord avec votre jeton – la même méthode utilisée par d\'autres applications Android RPC. Crypté sur cet appareil, jamais partagé. L\'automatisation des jetons personnels peut violer les conditions d\'utilisation de Discord ; utilisez-le à vos propres risques et ne partagez jamais votre jeton avec qui que ce soit.</string>
     <string name="audio_fx_dehum">De-Hum</string>
     <string name="audio_param_fundamental">Fondamental</string>
+    <string name="landscape_mode">Aménagement paysager</string>
+    <string name="discord_signin">Connectez-vous avec Discord</string>
+    <string name="discord_signout">Se déconnecter de Discord</string>
+    <string name="discord_signed_in">Connecté en tant que %1$s — appuyez pour vous déconnecter</string>
+    <string name="discord_signin_hint">Recommandé pour les téléphones : la connexion utilise votre identifiant d\'application Discord ci-dessus avec le consentement OAuth officiel de Discord (aucun jeton manuel n\'est nécessaire). Dans votre application sur discord.com/developers/applications, ajoutez cet URI de redirection sous ses paramètres OAuth2 : schnitt:/oauth/callback</string>
 </resources>
