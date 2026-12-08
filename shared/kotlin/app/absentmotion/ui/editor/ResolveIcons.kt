@@ -101,6 +101,30 @@ internal val IconMediaGrid: ImageVector by lazy {
     ).build()
 }
 
+internal val IconMatch: ImageVector by lazy {
+    ImageVector.Builder("Match", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            circle(7f, 12f, 4f)
+            circleReversed(7f, 12f, 1.8f)
+            moveTo(12f, 10f); lineTo(19f, 10f); lineTo(19f, 14f); lineTo(12f, 14f); close()
+            moveTo(17f, 7f); lineTo(20f, 11f); lineTo(14f, 11f); close()
+            moveTo(17f, 17f); lineTo(20f, 13f); lineTo(14f, 13f); close()
+        },
+    ).build()
+}
+
+internal val IconMaskWindow: ImageVector by lazy {
+    ImageVector.Builder("MaskWindow", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 4f, 6f, 2.4f); rect(3f, 4f, 2.4f, 6f)
+            rect(15f, 4f, 6f, 2.4f); rect(18.6f, 4f, 2.4f, 6f)
+            rect(3f, 17.6f, 6f, 2.4f); rect(3f, 14f, 2.4f, 6f)
+            rect(15f, 17.6f, 6f, 2.4f); rect(18.6f, 14f, 2.4f, 6f)
+            circle(12f, 12f, 3.2f)
+        },
+    ).build()
+}
+
 internal val IconDockRight: ImageVector by lazy {
     ImageVector.Builder("DockRight", 24.dp, 24.dp, 24f, 24f).addPath(
         PathData {

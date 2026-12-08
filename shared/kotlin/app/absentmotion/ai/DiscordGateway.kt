@@ -1,6 +1,9 @@
 package app.absentmotion.ai
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -22,9 +25,11 @@ import java.util.concurrent.TimeUnit
  * Independent implementation of Discord's public gateway protocol:
  * hello (op 10) -> identify (op 2) -> ready -> presence update (op 3),
  * with sequence-tracked heartbeats (op 1) and reconnect backoff.
- * Every failure is a silent no-op: presence is best-effort by design.
+ * [status] mirrors the connection state into Settings so a sign-in that
+ * Discord rejects is visible instead of silently never showing.
  */
 internal object DiscordGateway {
+    private val NON_RESUMABLE_CLOSE_CODES = setOf(4004, 4010, 4011, 4012, 4013, 4014)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -46,6 +51,15 @@ internal object DiscordGateway {
     @Volatile private var lastText = ""
     @Volatile private var pending: JSONObject? = null
     @Volatile private var legacyManualTokenCleared = false
+    @Volatile private var lastAck = true
+
+    /** Human-readable connection state for the Settings Discord preview. */
+    var status by mutableStateOf("")
+        private set
+
+    private fun updateStatus(text: String) {
+        status = text
+    }
 
     /**
      * Shows [details]/[state] through the gateway when the user is signed
@@ -53,7 +67,7 @@ internal object DiscordGateway {
      * [force] (settings Apply/toggle) bypasses both. Does nothing without
      * an OAuth sign-in — there is no manual account-token path.
      */
-    fun update(context: Context, details: String, state: String?, startSec: Long, force: Boolean = false, clientId: String = "") {
+    fun update(context: Context, details: String, state: String?, startMs: Long, force: Boolean = false, clientId: String = "") {
         val appCtx = context.applicationContext
         if (!legacyManualTokenCleared) {
             legacyManualTokenCleared = true
@@ -67,7 +81,8 @@ internal object DiscordGateway {
         }
         // Automatic scope check: never identify with a token Discord did
         // not grant the presence scope to (Settings offers Reconnect).
-        if (!DiscordOAuth.hasRequiredScopes(appCtx)) {
+        if (!DiscordOAuth.presenceScopeGranted(appCtx)) {
+            updateStatus("Missing Discord presence permission — tap Reconnect Discord")
             stop()
             return
         }
@@ -84,11 +99,14 @@ internal object DiscordGateway {
             .put("name", "Schnitt")
             .put("type", 0)
             .put("details", details.take(128))
-        // The application id ties the activity to the user's Discord app so
+        // The application id ties the activity to the Discord app so
         // Discord renders its icon/name (the social-layer presence model).
-        clientId.trim().toLongOrNull()?.takeIf { it > 0 }?.let { activity.put("application_id", it) }
+        // Always the effective (build-embedded) id — Settings may be blank.
+        DiscordOAuth.effectiveClientId(clientId).toLongOrNull()?.takeIf { it > 0 }?.let { activity.put("application_id", it) }
         if (!state.isNullOrBlank()) activity.put("state", state.take(128))
-        if (startSec > 0) activity.put("timestamps", JSONObject().put("start", startSec))
+        // Discord timestamps are epoch milliseconds — the same start the
+        // Settings preview counts elapsed from.
+        if (startMs > 0) activity.put("timestamps", JSONObject().put("start", startMs))
         pending = activity
         val expiresAt = runCatching {
             AgentSecrets.readSlot(appCtx, DiscordOAuth.EXPIRES_SLOT).toLongOrNull()
@@ -102,11 +120,13 @@ internal object DiscordGateway {
             // refresh fails there is no fallback credential — stay silent.
             scheduler.execute {
                 val refreshed = runCatching {
-                    DiscordOAuth.validAccessTokenBlocking(appCtx, clientId)
+                    DiscordOAuth.validAccessTokenBlocking(appCtx, DiscordOAuth.effectiveClientId(clientId))
                 }.getOrNull()
                 if (!refreshed.isNullOrBlank()) {
                     val wire = "Bearer $refreshed"
                     if (wire != tokenUsed || socket == null) connect(wire)
+                } else {
+                    updateStatus("Discord sign-in expired — tap Reconnect Discord")
                 }
             }
         }
@@ -122,6 +142,7 @@ internal object DiscordGateway {
     fun stop() = stop(clearPresence = false)
 
     private fun stop(clearPresence: Boolean) {
+        if (clearPresence) updateStatus("")
         stopped = true
         ready = false
         runCatching { heartbeat?.cancel(false) }
@@ -144,6 +165,8 @@ internal object DiscordGateway {
         tokenUsed = token
         ready = false
         sequence = null
+        lastAck = true
+        updateStatus("Connecting to Discord…")
         runCatching { heartbeat?.cancel(false) }
         heartbeat = null
         runCatching { socket?.close(1000, "schnitt reconnect") }
@@ -157,11 +180,11 @@ internal object DiscordGateway {
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    onSocketDead(token)
+                    onSocketDead(token, response?.code)
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    onSocketDead(token)
+                    onSocketDead(token, code)
                 }
             })
         }.getOrNull()
@@ -171,6 +194,7 @@ internal object DiscordGateway {
     private fun scheduleReconnect(token: String) {
         if (stopped || tokenUsed != token) return
         ready = false
+        updateStatus("Reconnecting to Discord…")
         runCatching { heartbeat?.cancel(false) }
         heartbeat = null
         val delay = backoffSec
@@ -183,8 +207,24 @@ internal object DiscordGateway {
         }
     }
 
-    private fun onSocketDead(token: String) {
+    private fun onSocketDead(token: String, code: Int?) {
         if (socket != null && tokenUsed == token) socket = null
+        // Non-resumable gateway closes (auth failed, bad intents/version):
+        // retrying the same identify forever only hides the problem.
+        if (code in NON_RESUMABLE_CLOSE_CODES && tokenUsed == token) {
+            stopped = true
+            ready = false
+            runCatching { heartbeat?.cancel(false) }
+            heartbeat = null
+            updateStatus(
+                when (code) {
+                    4004 -> "Discord rejected the sign-in token — tap Reconnect Discord"
+                    4013, 4014 -> "Discord rejected the presence request — tap Reconnect Discord"
+                    else -> "Discord closed the presence connection ($code) — tap Reconnect Discord"
+                }
+            )
+            return
+        }
         scheduleReconnect(token)
     }
 
@@ -202,22 +242,37 @@ internal object DiscordGateway {
             0 -> if (msg.optString("t") == "READY" || msg.optString("t") == "RESUMED") {
                 ready = true
                 backoffSec = 2L
+                updateStatus("Showing on your Discord profile")
                 sendPresence()
             }
+            1 -> sendHeartbeatNow(webSocket) // Server-requested heartbeat: answer now.
+            11 -> lastAck = true // Heartbeat ACK.
             7, 9 -> scheduleReconnect(token) // Reconnect / Invalid session.
+        }
+    }
+
+    private fun sendHeartbeatNow(webSocket: WebSocket) {
+        lastAck = false
+        runCatching {
+            val payload = JSONObject().put("op", 1)
+            val seq = sequence
+            if (seq != null) payload.put("d", seq) else payload.put("d", JSONObject.NULL)
+            webSocket.send(payload.toString())
         }
     }
 
     private fun startHeartbeat(webSocket: WebSocket, intervalMs: Long) {
         runCatching { heartbeat?.cancel(false) }
         val period = (intervalMs * 0.9).toLong().coerceAtLeast(5_000L)
+        lastAck = true
         heartbeat = scheduler.scheduleWithFixedDelay({
-            runCatching {
-                val payload = JSONObject().put("op", 1)
-                val seq = sequence
-                if (seq != null) payload.put("d", seq) else payload.put("d", JSONObject.NULL)
-                webSocket.send(payload.toString())
+            if (!lastAck) {
+                // Zombie connection (missed ACK): close and reconnect fresh.
+                runCatching { webSocket.close(4009, "heartbeat ack missed") }
+                onSocketDead(tokenUsed, 4009)
+                return@scheduleWithFixedDelay
             }
+            sendHeartbeatNow(webSocket)
         }, 400, period, TimeUnit.MILLISECONDS)
     }
 
@@ -243,14 +298,9 @@ internal object DiscordGateway {
                             .put("native_build_number", 1)
                             .put("release_channel", "unknown"),
                     )
-                    .put(
-                        "presence", JSONObject()
-                            .put("status", "online")
-                            .put("since", 0)
-                            .put("activities", org.json.JSONArray())
-                            .put("afk", false),
-                    )
-                    .put("compress", false),
+                    // No presence/compress blocks: proven social-layer
+                    // clients identify with just token/capabilities/
+                    // intents/properties, then send presence after READY.
             )
         runCatching { webSocket.send(payload.toString()) }
     }

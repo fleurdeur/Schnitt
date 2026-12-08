@@ -428,6 +428,17 @@ internal fun Scene.withPivotMoved(id: Long, timeMs: Int, x: Float, y: Float, see
     return next
 }
 
+internal fun Scene.withOriginShifted(id: Long, dx: Float, dy: Float, seenMs: Int, change: (Layer) -> Layer): Scene {
+    val layer = layer(id) ?: return this
+    val changed = change(layer)
+    if (dx == 0f && dy == 0f) return update(id) { Layer(changed.node) }
+    val kids = layers.filter { it.id != id && it.node["parent"]?.toLongOrNull() == id }
+    val plan = planFor(layer, kids, PivotEdit(layer, null, dx, dy), seenMs) ?: return this
+    var next = update(id) { Layer(changed.withLocationShift(this, plan, null, Pull::own, true).node) }
+    for (c in kids) next = next.update(c.id) { Layer(it.withLocationShift(this, plan, null, Pull::child, false).node) }
+    return next
+}
+
 fun EditorState.setPivot(x: Float, y: Float, key: Any? = null) {
     val id = selectedId ?: return
     if (scene.layer(id)?.kind == "camera") return

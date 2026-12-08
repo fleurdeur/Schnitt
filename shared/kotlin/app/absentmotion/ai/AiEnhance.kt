@@ -289,7 +289,11 @@ internal object AiEnhance {
             picture.getPixels(input, 0, width, 0, 0, width, height)
             if (picture.hasAlpha()) bleedUnderClear(input, width, height)
             progress(0.1f, AppText.get(R.string.ai_preparing))
-            val output = AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT).use { net ->
+            val output = if (options.lockedModel) {
+                val gm = withContext(Dispatchers.IO) { GmUpscale.open(context, options.mode) }
+                    ?: error(AppText.get(R.string.ai_model_failed))
+                gm.use { it.upscale(input, width, height) }
+            } else AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT).use { net ->
                 if (options.mode == EnhanceMode.Faces) {
                     val work = FaceWork(net, media.orientation)
                     var pixels: IntArray? = null
@@ -325,6 +329,17 @@ internal object AiEnhance {
     suspend fun run(context: Context, layer: Layer, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress): AiMedia {
         check(options.mode.fits(media.width, media.height)) { capText(options.mode) }
         progress(0f, AppText.get(R.string.ai_loading_ai_model))
+        // GM modes run on the bundled TFLite models (installed once into app
+        // storage by GmUpscale) — never on the downloadable AiNet models, so
+        // they cannot report "model missing/deleted".
+        if (options.lockedModel) {
+            val gm = withContext(Dispatchers.IO) { GmUpscale.open(context, options.mode) }
+                ?: error(AppText.get(R.string.ai_model_failed))
+            return gm.use {
+                val work = FrameWork { pts, argb, width, height, emit -> emit(pts, gm.upscale(argb, width, height)) }
+                rewriteVideo(context, VideoJob(layer, media, options.mode.scale), progress, work)
+            }
+        }
         AiDevice.probeGpu(context, options.model)
         val net = AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT)
         return net.use {

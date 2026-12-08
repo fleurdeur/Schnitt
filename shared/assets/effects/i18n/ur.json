@@ -1066,6 +1066,9 @@
             "کلاسک",
             "اسٹینڈرڈ"
           ]
+        },
+        "neutralLuma": {
+          "label": "نیوٹرل لومیننس"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "کلاسک",
             "اسٹینڈرڈ"
           ]
+        },
+        "hardEdges": {
+          "label": "ہارڈ ایج مکس"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "پوزیشن Z"
+        },
+        "depthTravel": {
+          "label": "ڈیپتھ ٹریول"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "کلاسک",
             "اسٹینڈرڈ"
           ]
+        },
+        "wideBlend": {
+          "label": "وائیڈ بلینڈ"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "اسکیوز"
+        },
+        "useStopAlpha": {
+          "label": "اسٹاپ الفا استعمال کریں"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "سیچوریشن"
+        },
+        "centerCell": {
+          "label": "سینٹر سیل"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "مکمل",
             "درست"
           ]
+        },
+        "symmetricFeather": {
+          "label": "سمیٹرک فیدر"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "سائز"
+        },
+        "style": {
+          "label": "اسٹائل",
+          "options": [
+            "کلاسک",
+            "بلاکی"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "کلاسک",
             "اسٹینڈرڈ"
           ]
+        },
+        "highlightRolloff": {
+          "label": "ہائی لائٹ رول آف"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "کروپ"
+        },
+        "sampleInset": {
+          "label": "سیمپلنگ انسیٹ"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "شدت"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "ایک متحرک ہائی لائٹ اور چھ سطحی ساخت میں سے انتخاب کے ساتھ لیئر کو روشن کرتا ہے۔",
+      "name": "بمپ میپ 2",
+      "params": {
+        "ambient": {
+          "label": "ایمبیئنٹ"
+        },
+        "coloring": {
+          "label": "رنگ کاری",
+          "options": [
+            "سیاہ",
+            "لیئر کا رنگ",
+            "ساخت کا رنگ"
+          ]
+        },
+        "height": {
+          "label": "اونچائی"
+        },
+        "lightColor": {
+          "label": "لائٹ کلر"
+        },
+        "lightDepth": {
+          "label": "لائٹ کی گہرائی"
+        },
+        "lightDirection": {
+          "label": "لائٹ کی سمت"
+        },
+        "lightIntensity": {
+          "label": "لائٹ کی شدت"
+        },
+        "mirror": {
+          "label": "مرر"
+        },
+        "shadingType": {
+          "label": "شیڈنگ کی قسم",
+          "options": [
+            "ڈفیوز",
+            "ڈفیوز اور اسپیکولر"
+          ]
+        },
+        "shine": {
+          "label": "شائن"
+        },
+        "shineColor": {
+          "label": "شائن کلر"
+        },
+        "smoothing": {
+          "label": "ہمواری"
+        },
+        "spec": {
+          "label": "اسپیکولر"
+        },
+        "texture": {
+          "label": "ساخت",
+          "options": [
+            "کوئی نہیں",
+            "کینوس ویو",
+            "شکن آلود چمڑا",
+            "پھٹی ہوئی زمین",
+            "کھردا پلاسٹر",
+            "لکڑی کے تختے",
+            "پینل دار اسٹکو",
+            "لیئر برائٹنس"
+          ]
+        },
+        "textureAngle": {
+          "label": "ساخت کا زاویہ"
+        },
+        "textureColor": {
+          "label": "ساخت کا رنگ"
+        },
+        "textureCrop": {
+          "label": "ساخت کا کراپ"
+        },
+        "textureScale": {
+          "label": "ساخت کا پیمانہ"
+        },
+        "textureStretch": {
+          "label": "ساخت کا کھنچاؤ"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }

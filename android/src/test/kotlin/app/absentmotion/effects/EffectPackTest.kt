@@ -35,6 +35,7 @@ class EffectPackTest {
             val copies = listOf("blurred", "bright", "wide", "wider").filter { it in uniforms }
             val blurred = copies.isNotEmpty()
             val expected = mapOf("image" to ("shader" to false), "size" to ("float2" to false), "time" to ("float" to false)) +
+                effect.images.keys.associateWith { "shader" to false } +
                 copies.associateWith { "shader" to false } +
                 (if ("duration" in uniforms) mapOf("duration" to ("float" to false)) else emptyMap()) +
                 (if ("cycles" in uniforms) mapOf("cycles" to ("float" to false)) else emptyMap()) +

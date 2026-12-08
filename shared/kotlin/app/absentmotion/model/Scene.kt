@@ -432,6 +432,13 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return if (index < 0) null else Easing.parse(element.keyframes[index].e)
     }
 
+    fun nearestStretchMiddle(ref: PropRef): Float? {
+        val keys = keyframes(ref)
+        if (keys.size < 2) return null
+        val end = if (t < keys.first().t) 1 else keys.lastIndex
+        return (keys[end - 1].t + keys[end].t) / 2
+    }
+
     fun stretchProgress(ref: PropRef): Float? {
         val element = element(ref) ?: return null
         val index = element.stretchAt(snap)

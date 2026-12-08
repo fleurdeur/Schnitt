@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
@@ -60,25 +61,45 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val screenH = maxHeight
         val deckSwitchOn = state.settings.timelineDeckSwitch
         val deck = if (deckSwitchOn) state.timelineDeck else 0
-        val showBin = deck == 0 && screenW >= 760.dp
-        val showRight = screenW >= 700.dp && (deck != 0 || state.selectedId != null)
+        // Compact landscape (phones held sideways, ~360-420dp tall): every
+        // fixed strip shrinks and the side columns narrow so the preview
+        // always keeps a usable height and width instead of being squeezed
+        // to nothing between the timeline and the tab bar.
+        val compact = screenH < 500.dp
+        val binW = if (compact) 168.dp else 204.dp
+        val rightW = if (compact) 288.dp else if (deck == 0) 348.dp else if (state.settings.deckDockRight && deck != 0) 348.dp else 304.dp
+        val topBarH = if (compact) 38.dp else 42.dp
+        val playBarH = if (compact) 38.dp else 46.dp
+        val tabBarH = if (compact) 36.dp else 44.dp
+        val showBin = deck == 0 && screenW >= if (compact) 980.dp else 760.dp
+        val showRight = screenW >= (if (compact) 640.dp else 700.dp) && (deck != 0 || state.selectedId != null)
         // Changeable deck layout: docked decks live full-height in the right
         // panel (bottom stays the timeline); undocked decks keep the old
         // bottom-strip + scopes/mixer right panel.
         val rightDocked = deck != 0 && showRight && state.settings.deckDockRight
-        val timelineH = (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
-            .coerceIn(140.dp, (screenH * 0.55f).coerceAtLeast(140.dp))
+        // Reserve the preview first: fixed chrome + a minimum preview strip
+        // come off the height before the timeline gets its share.
+        val fixedH = topBarH + playBarH + if (deckSwitchOn) tabBarH else 0.dp
+        val minPreviewH = if (compact) 120.dp else 160.dp
+        val timelineBudget = (screenH - fixedH - minPreviewH).coerceAtLeast(96.dp)
+        val timelineH = if (compact) {
+            ((state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp) * 0.6f)
+                .coerceIn(96.dp, minOf(timelineBudget, screenH * 0.36f))
+        } else {
+            (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
+                .coerceIn(140.dp, minOf(timelineBudget, (screenH * 0.55f).coerceAtLeast(140.dp)))
+        }
         val textEdit = state.panel == EditorPanel.EditText &&
             state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
         Column(Modifier.fillMaxSize()) {
             EditorTopBar(
                 state, onExit,
-                Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true),
+                Modifier.fillMaxWidth().height(topBarH).enterFade().tutorialGuard(any = true),
             )
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (showBin) {
-                    Column(Modifier.width(204.dp).fillMaxHeight().background(Am.Panel)) {
+                    Column(Modifier.width(binW).fillMaxHeight().background(Am.Panel)) {
                         Row(
                             Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +131,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                         }
                         HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                     }
-                    Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg).tutorialTarget("playbar")) {
+                    Box(Modifier.fillMaxWidth().height(playBarH).background(Am.TimelineBg).tutorialTarget("playbar")) {
                         PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
                         LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                     }
@@ -123,7 +144,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 }
                 if (showRight) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
-                    Column(Modifier.width(if (deck == 0) 348.dp else if (rightDocked) 348.dp else 304.dp).fillMaxHeight().background(Am.Panel)) {
+                    Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
                         when (deck) {
                             1 -> if (rightDocked) {
                                 ColorDeck(state, Modifier.fillMaxSize(), dockedRight = true)
@@ -151,7 +172,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                     }
                 }
             }
-            if (deckSwitchOn) PageTabBar(state)
+            if (deckSwitchOn) PageTabBar(state, tabBarH)
         }
         // Narrow landscape phones: inspector as a card over the preview.
         if (deck == 0 && !showRight && screenW < 700.dp && state.selectedId != null && !state.addOpen) {
@@ -209,13 +230,13 @@ private fun LandscapeInspector(state: EditorState, addLibrary: AddLibrary, textE
 }
 
 @Composable
-private fun PageTabBar(state: EditorState) {
+private fun PageTabBar(state: EditorState, barHeight: Dp = 44.dp) {
     val tabs = listOf(
         Triple(0, IconLayers, R.string.deck_layers),
         Triple(1, IconColorDrop, R.string.deck_color),
         Triple(2, IconAudioWave, R.string.deck_audio),
     )
-    Box(Modifier.fillMaxWidth().height(44.dp).background(Am.TimelineBg), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(barHeight).background(Am.TimelineBg), Alignment.Center) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tabs.forEach { (index, icon, label) ->
                 val on = state.timelineDeck == index
@@ -223,10 +244,10 @@ private fun PageTabBar(state: EditorState) {
                     Modifier.clip(RoundedCornerShape(50))
                         .background(if (on) Am.Accent else Am.Card)
                         .clickable { state.timelineDeck = index }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = if (barHeight < 44.dp) 4.dp else 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, null, Modifier.size(17.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
+                    Icon(icon, null, Modifier.size(if (barHeight < 44.dp) 15.dp else 17.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(label),

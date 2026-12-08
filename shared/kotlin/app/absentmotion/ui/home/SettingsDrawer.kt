@@ -1145,6 +1145,13 @@ private fun DiscordPreview(settings: AppSettings) {
             }.padding(horizontal = 16.dp, vertical = 9.dp),
             Alignment.Center,
         ) { Text(stringResource(R.string.discord_apply), color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        // Live gateway state: the preview card above is what gets sent, this
+        // line says whether Discord actually accepted it.
+        val gatewayStatus = app.absentmotion.ai.DiscordGateway.status
+        if (settings.discordStatus && gatewayStatus.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(gatewayStatus, color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
 }
 

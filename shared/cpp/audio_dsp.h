@@ -309,6 +309,103 @@ private:
     void configure(int samples) noexcept;
 };
 
+struct Expander {
+    struct Params {
+        float thresholdDb = -24.0f;
+        float ratio = 2.0f;
+        float attackMs = 5.0f;
+        float releaseMs = 100.0f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    double envelope_ = 0.0;
+    double gain_ = 1.0;
+    std::array<detail::Ramp, 4> controls_;
+    void configure(int samples) noexcept;
+};
+
+struct Clipper {
+    struct Params {
+        float ceilingDb = -1.0f;
+        float driveDb = 0.0f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    std::array<detail::Ramp, 2> controls_;
+    void configure(int samples) noexcept;
+};
+
+struct Chorus {
+    struct Params {
+        float rateHz = 0.8f;
+        float depth = 0.5f;
+        float mix = 0.5f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    double phase_ = 0.0;
+    detail::StereoBuffer buffer_;
+    std::array<detail::Ramp, 3> controls_;
+    void configure(int samples) noexcept;
+};
+
+struct DeEsser {
+    struct Params {
+        float frequencyHz = 6500.0f;
+        float thresholdDb = -24.0f;
+        float amount = 0.7f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    std::array<double, 2> lowState_{};
+    double envelope_ = 0.0;
+    double gain_ = 1.0;
+    std::array<detail::Ramp, 3> controls_;
+    void configure(int samples) noexcept;
+};
+
+struct EightD {
+    struct Params {
+        float speedHz = 0.15f;
+        float depth = 1.0f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    double phase_ = 0.0;
+    std::array<detail::Ramp, 2> controls_;
+    void configure(int samples) noexcept;
+};
+
 struct Chain {
     static constexpr std::size_t capacity = 16;
     struct Slot {

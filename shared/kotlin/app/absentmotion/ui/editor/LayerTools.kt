@@ -16,6 +16,10 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import app.absentmotion.editor.KeyTarget
 import app.absentmotion.editor.toggleKeyframe
+import app.absentmotion.editor.openEasing
+import app.absentmotion.editor.keyframedRefs
+import app.absentmotion.editor.beatLinks
+import app.absentmotion.editor.unlinkAllBeatLinks
 import app.absentmotion.audio.gain
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.contours
@@ -162,10 +166,14 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
     var controls by remember(state.selectedId) { mutableStateOf(false) }
     var depthSetup by remember(state.selectedId) { mutableStateOf<Layer?>(null) }
     var marking by remember(state.selectedId) { mutableStateOf(false) }
+    var beatLink by remember(state.selectedId) { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember(state, context, scope) { app.absentmotion.ai.AiTools(context.applicationContext, state, scope) }
     if (captions) CaptionsSheet(state, clipId = state.selectedId) { captions = false }
+    if (beatLink) still?.takeIf { it.kind == "audio" }?.let { BeatLinkSheet(state, it) { beatLink = false } }
+    androidx.compose.runtime.LaunchedEffect(state.selectedId) { state.loopOpen = false }
+    if (state.loopOpen) still?.let { LoopSheet(state, it) { state.loopOpen = false } }
     depthSetup?.let { layer -> DepthMapSheet(state, layer) { depthSetup = null } }
     if (properties) {
         ElementProperties(state, { properties = false }, modifier)
@@ -211,15 +219,21 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
         }) { state.panel = EditorPanel.MoveTransform }
         val blending = Tile(Blending) { state.panel = EditorPanel.Blending }
         val rows = when (kind) {
-            "audio" -> listOf(
-                listOfNotNull(presets, Tile(MarkBeats) {
+            "audio" -> {
+                val links = still.beatLinks
+                val audioId = still.id
+                listOf(
+                listOfNotNull(presets, Tile(if (links.isEmpty()) BeatLinkTool else BeatUnlinkTool, active = links.isNotEmpty()) {
+                    if (links.isEmpty()) beatLink = true else state.unlinkAllBeatLinks(audioId)
+                }, Tile(MarkBeats) {
                     state.playing = false
                     state.beatSheetOpen = true
                 }, if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null),
                 // Audio effects live below the presets, opened as the same
                 // full rack that used to sit inside the volume panel.
                 listOf(Tile(AudioFxTool) { state.easingOpen = false; state.audioFxFocus = null; state.audioFxOpen = true }),
-            )
+                )
+            }
             "camera" -> listOf(
                 listOf(Tile(CameraOptions) { state.panel = EditorPanel.Camera }, transform, effects),
                 listOf(presets, Tile(CameraMoves) { state.playing = false; moving = true }),
@@ -285,6 +299,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
 
             if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
             if (still != null && still.kind != "audio" && still.kind != "camera") Tile(SketchTool, active = state.sculptOpen && state.sculptSession?.layerId == still.id) { state.openMotionSculpt() } else null,
+            if (still != null && still.keyframedRefs().isNotEmpty()) Tile(LoopTool) { state.loopOpen = true } else null,
         ) + rememberToolButtons(state, still).map { button -> Tile(Tool(0, button.icon, 19.4f, button.label), enabled = !button.busy, onClick = button.press) }
         if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
         else if (more.isEmpty()) TileRows(rows, null)
@@ -433,6 +448,9 @@ private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
 private val CaptionTools = Tool(R.string.auto_captions, ChromeIcons.Captions, 19.4f)
 private val AiTools = Tool(R.string.ai, PanelIcons.Bot, 19.4f)
 private val MarkBeats = Tool(R.string.menu_mark_beats, AudioIcons.Note, 19.4f)
+private val BeatLinkTool = Tool(R.string.beat_link, AudioIcons.Beat, 19.4f)
+private val BeatUnlinkTool = Tool(R.string.beat_unlink_tile, AudioIcons.Beat, 19.4f)
+private val LoopTool = Tool(R.string.loop, PanelIcons.Animate, 19.4f)
 private val AudioFxTool = Tool(R.string.volume_audio_effects, AudioIcons.Effects, 19.4f)
 private const val ToolPageSnapMs = 120
 private val EditGroup = Tool(R.string.layer_tool_edit_group, SelectionIcons.EnterGroup, 18.1f)
@@ -544,7 +562,10 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                 PanelIcon(if (onKeyframe) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, Am.OnDark, description = description)
                 HoldName(description)
             }
-            FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell.tutorialTarget("easing")) { if (layer.easing(target.ref) != null) state.easingOpen = true else state.hintEasing(layer.keyframes(target.ref).size) }
+            FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell.tutorialTarget("easing")) {
+                val elsewhere = if (move && layer.keyframes(target.ref).size < 2) TransformTargets.indexOfFirst { layer.keyframes(it.ref).size >= 2 }.takeIf { it >= 0 }?.let { TransformTabNames[it] } else null
+                state.openEasing(layer, target.ref, elsewhere)
+            }
         }
         if (move) {
             Box(cell) {
@@ -587,7 +608,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         if (move) Box(Modifier.align(Alignment.CenterEnd).width(2.px).fillMaxHeight().background(PanelDark))
     }
     val tabs: @Composable (Modifier) -> Unit = { cell ->
-        val names = listOf(R.string.a11y_tab_move, R.string.a11y_tab_rotate, R.string.panel_size, R.string.a11y_tab_tilt, R.string.a11y_tab_skew, R.string.a11y_tab_pivot)
+        val names = TransformTabNames
         val icons = listOf(PanelIcons.TabMove, PanelIcons.TabRotate, PanelIcons.TabSize, PanelIcons.TabTilt, PanelIcons.TabSkew, PanelIcons.TabPivot)
         transformTabs(state.settings.basicTransform, desk).forEach { i ->
             val icon = if (i == 0 && shown == PIVOT_TAB) icons[PIVOT_TAB] else icons[i]
@@ -652,6 +673,8 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         if (move) Column(Modifier.width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).tutorialGuard()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
     }
 }
+
+internal val TransformTabNames = listOf(R.string.a11y_tab_move, R.string.a11y_tab_rotate, R.string.panel_size, R.string.a11y_tab_tilt, R.string.a11y_tab_skew, R.string.a11y_tab_pivot)
 
 internal val TransformTargets = listOf(
     KeyTarget(PropRef.Location, "0.000000,0.000000,0.000000"),

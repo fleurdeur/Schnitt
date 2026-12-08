@@ -676,28 +676,57 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
         )
     }
     popupAnnouncement?.let { notice ->
+        fun markSeen() {
+            val prefs = announcementPrefs(context)
+            val seen = prefs.getStringSet("popupSeen", emptySet()).orEmpty().toMutableSet().also { it.add(notice.id) }
+            prefs.edit().putStringSet("popupSeen", seen).apply()
+            popupAnnouncement = null
+        }
+        // Themed to match the app (green Am panels, readable ink) instead of
+        // the stock Material dialog surface.
         AlertDialog(
-            onDismissRequest = {
-                val prefs = announcementPrefs(context)
-                val seen = prefs.getStringSet("popupSeen", emptySet()).orEmpty().toMutableSet().also { it.add(notice.id) }
-                prefs.edit().putStringSet("popupSeen", seen).apply()
-                popupAnnouncement = null
+            onDismissRequest = { markSeen() },
+            icon = {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(Am.Accent.copy(alpha = 0.16f)),
+                    Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Notifications, null, Modifier.size(22.dp), tint = Am.Accent)
+                }
             },
-            title = { Text(stringResource(R.string.social_announcements)) },
-            text = { Text(notice.text) },
-            confirmButton = {
+            title = {
                 Text(
-                    stringResource(R.string.social_open),
-                    modifier = Modifier.clickable {
-                        notice.link?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
-                        val prefs = announcementPrefs(context)
-                        val seen = prefs.getStringSet("popupSeen", emptySet()).orEmpty().toMutableSet().also { s -> s.add(notice.id) }
-                        prefs.edit().putStringSet("popupSeen", seen).apply()
-                        popupAnnouncement = null
-                    }.padding(10.dp),
-                    color = Am.Accent, fontWeight = FontWeight.Bold,
+                    stringResource(R.string.social_announcements),
+                    color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
             },
+            text = {
+                Text(notice.text, color = Am.HomeInk, fontSize = 14.sp, lineHeight = 20.sp)
+            },
+            dismissButton = {
+                Text(
+                    stringResource(R.string.action_close),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { markSeen() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Am.HomeMid, fontWeight = FontWeight.SemiBold,
+                )
+            },
+            confirmButton = {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
+                        notice.link?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
+                        markSeen()
+                    }.padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.social_open), color = Am.OnAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            },
+            containerColor = Am.Card,
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 0.dp,
+            titleContentColor = Am.HomeInk,
+            textContentColor = Am.HomeInk,
+            iconContentColor = Am.Accent,
         )
     }
 }

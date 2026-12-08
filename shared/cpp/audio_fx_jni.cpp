@@ -8,7 +8,7 @@
 
 namespace {
 
-enum Kind { Eq = 0, LowPass = 1, HighPass = 2, Reverb = 3, Echo = 4, Compressor = 5, Gate = 6, Limiter = 7, Pitch = 8, Vibrato = 9, RingModulator = 10, DeHum = 11 };
+enum Kind { Eq = 0, LowPass = 1, HighPass = 2, Reverb = 3, Echo = 4, Compressor = 5, Gate = 6, Limiter = 7, Pitch = 8, Vibrato = 9, RingModulator = 10, DeHum = 11, Expander = 12, Clipper = 13, Chorus = 14, DeEsser = 15, EightD = 16 };
 
 int paramCount(int kind) {
     switch (kind) {
@@ -23,6 +23,11 @@ int paramCount(int kind) {
     case Vibrato: return 2;
     case RingModulator: return 1;
     case DeHum: return 2;
+    case Expander: return 4;
+    case Clipper: return 2;
+    case Chorus: return 3;
+    case DeEsser: return 3;
+    case EightD: return 2;
     default: return -1;
     }
 }
@@ -40,6 +45,11 @@ struct Unit {
     std::unique_ptr<dsp::Vibrato> vibrato;
     std::unique_ptr<dsp::RingModulator> ring;
     std::unique_ptr<dsp::DeHum> dehum;
+    std::unique_ptr<dsp::Expander> expander;
+    std::unique_ptr<dsp::Clipper> clipper;
+    std::unique_ptr<dsp::Chorus> chorus;
+    std::unique_ptr<dsp::DeEsser> deesser;
+    std::unique_ptr<dsp::EightD> eightD;
 };
 
 struct Rack {
@@ -70,6 +80,11 @@ bool attach(Rack& rack, Unit& unit) {
     case Vibrato: unit.vibrato = std::make_unique<dsp::Vibrato>(); return rack.chain.add(*unit.vibrato);
     case RingModulator: unit.ring = std::make_unique<dsp::RingModulator>(); return rack.chain.add(*unit.ring);
     case DeHum: unit.dehum = std::make_unique<dsp::DeHum>(); return rack.chain.add(*unit.dehum);
+    case Expander: unit.expander = std::make_unique<dsp::Expander>(); return rack.chain.add(*unit.expander);
+    case Clipper: unit.clipper = std::make_unique<dsp::Clipper>(); return rack.chain.add(*unit.clipper);
+    case Chorus: unit.chorus = std::make_unique<dsp::Chorus>(); return rack.chain.add(*unit.chorus);
+    case DeEsser: unit.deesser = std::make_unique<dsp::DeEsser>(); return rack.chain.add(*unit.deesser);
+    case EightD: unit.eightD = std::make_unique<dsp::EightD>(); return rack.chain.add(*unit.eightD);
     default: return false;
     }
 }
@@ -133,6 +148,31 @@ void apply(Unit& unit, const float* p) {
     case DeHum: {
         auto& h = unit.dehum->params;
         h.fundamental = p[0]; h.depth = p[1];
+        break;
+    }
+    case Expander: {
+        auto& e = unit.expander->params;
+        e.thresholdDb = p[0]; e.ratio = p[1]; e.attackMs = p[2]; e.releaseMs = p[3];
+        break;
+    }
+    case Clipper: {
+        auto& c = unit.clipper->params;
+        c.ceilingDb = p[0]; c.driveDb = p[1];
+        break;
+    }
+    case Chorus: {
+        auto& c = unit.chorus->params;
+        c.rateHz = p[0]; c.depth = p[1]; c.mix = p[2];
+        break;
+    }
+    case DeEsser: {
+        auto& d = unit.deesser->params;
+        d.frequencyHz = p[0]; d.thresholdDb = p[1]; d.amount = p[2];
+        break;
+    }
+    case EightD: {
+        auto& e = unit.eightD->params;
+        e.speedHz = p[0]; e.depth = p[1];
         break;
     }
     default: break;

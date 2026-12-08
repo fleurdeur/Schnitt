@@ -115,10 +115,61 @@ internal class GmUpscale private constructor(
         private const val IN = 128
         private const val OUT = 512
 
+        fun assetName(mode: EnhanceMode): String? = when (mode) {
+            EnhanceMode.GmAnime -> "goldmotion/gm_anime_x4.tflite"
+            EnhanceMode.GmSoul -> "goldmotion/gm_soul_x4.tflite"
+            else -> null
+        }
+
+        fun installedFile(context: Context, mode: EnhanceMode): java.io.File? {
+            val asset = assetName(mode) ?: return null
+            return java.io.File(java.io.File(context.applicationContext.filesDir, "goldmotion"), asset.substringAfterLast('/'))
+        }
+
+        fun isInstalled(context: Context, mode: EnhanceMode): Boolean {
+            val file = installedFile(context, mode) ?: return false
+            if (!file.isFile || file.length() <= 0L) return false
+            val expected = runCatching { context.assets.openFd(assetName(mode)!!).use { it.declaredLength } }.getOrDefault(0L)
+            return expected <= 0L || file.length() == expected
+        }
+
+        /**
+         * One-time setup: extracts the bundled model into app storage (once),
+         * verifies its size against the bundled asset, and returns the file.
+         * Later calls (and every later launch) reuse it — the model can no
+         * longer go "missing" between runs like a cache download can.
+         */
+        fun ensureInstalled(context: Context, mode: EnhanceMode): java.io.File? {
+            val appCtx = context.applicationContext
+            val file = installedFile(appCtx, mode) ?: return null
+            if (isInstalled(appCtx, mode)) return file
+            val asset = assetName(mode) ?: return null
+            return runCatching {
+                file.parentFile?.mkdirs()
+                val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+                appCtx.assets.open(asset).use { input ->
+                    tmp.outputStream().use { out -> input.copyTo(out) }
+                }
+                val expected = runCatching { appCtx.assets.openFd(asset).use { it.declaredLength } }.getOrDefault(tmp.length())
+                check(tmp.length() == expected && tmp.length() > 0L) { "GM model copy failed" }
+                if (file.exists()) file.delete()
+                check(tmp.renameTo(file)) { "GM model install failed" }
+                file
+            }.getOrNull()
+        }
+
         fun open(context: Context, mode: EnhanceMode): GmUpscale? {
             if (mode != EnhanceMode.GmAnime && mode != EnhanceMode.GmSoul) return null
-            val asset = if (mode == EnhanceMode.GmAnime) "goldmotion/gm_anime_x4.tflite" else "goldmotion/gm_soul_x4.tflite"
-            val model = runCatching { map(context, asset) }.getOrNull() ?: return null
+            val asset = assetName(mode) ?: return null
+            // Prefer the one-time-installed copy; fall back to the bundled asset.
+            val installed = ensureInstalled(context, mode)
+            val model = (installed?.let { f ->
+                runCatching {
+                    java.io.FileInputStream(f).use { stream ->
+                        stream.channel.map(FileChannel.MapMode.READ_ONLY, 0, f.length())
+                    }
+                }.getOrNull()
+            } ?: runCatching { map(context, asset) }.getOrNull()) ?: return null
             val options = Interpreter.Options().setNumThreads(max(2, min(6, Runtime.getRuntime().availableProcessors())))
             val interpreter = runCatching { Interpreter(model, options) }.getOrNull() ?: return null
             val inShape = interpreter.getInputTensor(0).shape()

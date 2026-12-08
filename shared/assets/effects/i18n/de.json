@@ -1066,6 +1066,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "neutralLuma": {
+          "label": "Neutrale Luminanz"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "hardEdges": {
+          "label": "Harte Kanten-Mischung"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "Position Z"
+        },
+        "depthTravel": {
+          "label": "Tiefenbewegung"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "wideBlend": {
+          "label": "Breite Mischung"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "Verengung"
+        },
+        "useStopAlpha": {
+          "label": "Stop-Alpha verwenden"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "Sättigung"
+        },
+        "centerCell": {
+          "label": "Mittlere Zelle"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "পূর্ণ",
             "সঠিক"
           ]
+        },
+        "symmetricFeather": {
+          "label": "Symmetrische weiche Kante"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "Größe"
+        },
+        "style": {
+          "label": "Stil",
+          "options": [
+            "Klassisch",
+            "Blockig"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "highlightRolloff": {
+          "label": "Lichter-Abstufung"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "Zuschnitt"
+        },
+        "sampleInset": {
+          "label": "Abtasteinzug"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "Intensität"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "Beleuchtet die Ebene mit einem verschiebbaren Glanzlicht und einer Auswahl von sechs Oberflächenstrukturen.",
+      "name": "Reliefkarte 2",
+      "params": {
+        "ambient": {
+          "label": "Umgebungslicht"
+        },
+        "coloring": {
+          "label": "Färbung",
+          "options": [
+            "Schwarz",
+            "Ebenenfarbe",
+            "Strukturfarbe"
+          ]
+        },
+        "height": {
+          "label": "Höhe"
+        },
+        "lightColor": {
+          "label": "Lichtfarbe"
+        },
+        "lightDepth": {
+          "label": "Lichttiefe"
+        },
+        "lightDirection": {
+          "label": "Lichtrichtung"
+        },
+        "lightIntensity": {
+          "label": "Lichtintensität"
+        },
+        "mirror": {
+          "label": "Spiegeln"
+        },
+        "shadingType": {
+          "label": "Schattierungsart",
+          "options": [
+            "Diffus",
+            "Diffus und spiegelnd"
+          ]
+        },
+        "shine": {
+          "label": "Glanz"
+        },
+        "shineColor": {
+          "label": "Glanzfarbe"
+        },
+        "smoothing": {
+          "label": "Glättung"
+        },
+        "spec": {
+          "label": "Spiegelung"
+        },
+        "texture": {
+          "label": "Struktur",
+          "options": [
+            "Keine",
+            "Leinwandgewebe",
+            "Zerknittertes Leder",
+            "Rissige Erde",
+            "Rauer Putz",
+            "Holzdielen",
+            "Stuck mit Paneelen",
+            "Ebenenhelligkeit"
+          ]
+        },
+        "textureAngle": {
+          "label": "Strukturwinkel"
+        },
+        "textureColor": {
+          "label": "Strukturfarbe"
+        },
+        "textureCrop": {
+          "label": "Strukturausschnitt"
+        },
+        "textureScale": {
+          "label": "Strukturgröße"
+        },
+        "textureStretch": {
+          "label": "Strukturstreckung"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }

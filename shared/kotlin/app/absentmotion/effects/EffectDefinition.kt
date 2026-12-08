@@ -7,6 +7,8 @@ import app.absentmotion.model.formatFloats
 import app.absentmotion.model.valueAt
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InputStream
+import java.util.Base64
 import java.util.Locale
 
 data class EffectParam(
@@ -219,13 +221,17 @@ data class EffectDefinition(
             images.map { (name, png) -> XmlNode("image", mapOf("name" to name, "png" to png)) }).toXml()
 
     companion object {
-        fun parse(json: JSONObject): EffectDefinition {
+        fun parse(json: JSONObject): EffectDefinition = parse(json, openImage = null)
+
+        fun parse(json: JSONObject, openImage: ((String) -> InputStream)?): EffectDefinition {
             val category = json.getString("category")
             require(category in EffectCatalog.Categories) { "${json.getString("id")}: unknown category $category" }
-            return parse(json, category)
+            return parse(json, category, openImage)
         }
 
-        internal fun parse(json: JSONObject, category: String?): EffectDefinition {
+        internal fun parse(json: JSONObject, category: String?): EffectDefinition = parse(json, category, null)
+
+        private fun parse(json: JSONObject, category: String?, openImage: ((String) -> InputStream)?): EffectDefinition {
             val key = json.getString("id")
             val params = json.optJSONArray("params") ?: JSONArray()
             val native = json.optBoolean("native")
@@ -247,7 +253,7 @@ data class EffectDefinition(
                 shaderIds.entries.fold(s) { acc, (uniform, paramId) -> acc.replace(Regex("\\b" + Regex.escape(uniform) + "\\b"), paramId) }
             }
             val boundSksl = bindUniforms(sksl?.let(::withoutVersion))
-            val stages = stages(key, json, parsed)
+            val stages = stages(key, json, parsed, openImage)
             val boundPasses = stages.passes.map { it.copy(sksl = bindUniforms(it.sksl?.let(::withoutVersion))) }
             val presets = json.optJSONArray("presets") ?: JSONArray()
             val shortcuts = json.optJSONArray("shortcuts") ?: JSONArray()
@@ -282,8 +288,9 @@ data class EffectDefinition(
 
         private class Stages(val passes: List<EffectPass>, val images: Map<String, String>, val repeat: String?, val condition: Pair<String, Float>?)
 
-        private fun stages(key: String, json: JSONObject, params: List<EffectParam>): Stages {
+        private fun stages(key: String, json: JSONObject, params: List<EffectParam>, openImage: ((String) -> InputStream)?): Stages {
             val name = Regex("[A-Za-z][A-Za-z0-9_]{0,31}")
+            val pngFile = Regex("[a-z0-9_-]+\\.png")
             val numbers = params.filter { it.kind == "float" || it.kind == "angle" || it.kind == "choice" || it.kind == "switch" }.map { it.id }.toSet()
             fun number(id: String) = id.also { require(it in numbers) { "$key: $it is not a number setting" } }
             fun condition(o: JSONObject?) = o?.let { number(it.getString("param")) to it.getDouble("above").toFloat() }
@@ -291,7 +298,10 @@ data class EffectDefinition(
             val pictures = json.optJSONObject("images")?.let { o ->
                 o.keys().asSequence().toList().associateWith { n ->
                     require(name.matches(n) && taken.add(n)) { "$key: image name $n" }
-                    o.getString(n).also { require(java.util.Base64.getDecoder().decode(it).isNotEmpty()) }
+                    val source = o.getString(n)
+                    if (openImage != null && pngFile.matches(source)) {
+                        openImage(source).use { Base64.getEncoder().encodeToString(it.readBytes()) }.also { require(it.isNotEmpty()) }
+                    } else source.also { require(Base64.getDecoder().decode(it).isNotEmpty()) }
                 }
             }.orEmpty()
             require(pictures.size <= 8) { "$key: too many images" }

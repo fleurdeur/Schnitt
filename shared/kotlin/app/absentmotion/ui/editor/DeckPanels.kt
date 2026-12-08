@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,14 +67,32 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.absentmotion.R
 import app.absentmotion.audio.AudioFx
+import app.absentmotion.audio.AudioPresets
 import app.absentmotion.audio.FxKind
+import app.absentmotion.audio.GainRef
 import app.absentmotion.audio.MAX_GAIN
+import app.absentmotion.audio.StereoLeftPanRef
+import app.absentmotion.audio.StereoRightPanRef
 import app.absentmotion.audio.audioEffects
 import app.absentmotion.audio.fits
 import app.absentmotion.audio.gain
+import app.absentmotion.audio.stereoMix
 import app.absentmotion.audio.withAudioEffects
+import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
+import app.absentmotion.editor.KeyTarget
+import app.absentmotion.editor.bookmarkTransients
+import app.absentmotion.editor.duckMusicUnderDialogue
 import app.absentmotion.editor.setGain
+import app.absentmotion.editor.split
+import app.absentmotion.editor.toggleKeyframe
+import app.absentmotion.editor.trimEnd
+import app.absentmotion.editor.trimStart
+import app.absentmotion.editor.withGainFades
+import app.absentmotion.editor.startTracking
+import app.absentmotion.editor.startStabilize
+import app.absentmotion.editor.maskBrush
+import app.absentmotion.editor.cutBrushMask
 import app.absentmotion.library.openableUri
 import app.absentmotion.media.openGrabber
 import app.absentmotion.model.Layer
@@ -243,6 +262,8 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
         Triple(IconNodes, "NODES", 10),
         Triple(IconLut, "LUT", 11),
         Triple(IconColorDrop, "LOOKS", 12),
+        Triple(IconMatch, "MATCH", 13),
+        Triple(IconMaskWindow, "MASK", 14),
     )
     // AE-style layout: a persistent tool rail on the left keeps every tool
     // one tap away at full size, and the selected tool's controls fill the
@@ -346,6 +367,8 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
                         10 -> NodeGraphPanel(state, layer, onJump = { panel = it })
                         11 -> LutPanel(state, layer)
                         12 -> CreatorPanel(state, layer)
+                        13 -> MatchPanel(state, layer)
+                        14 -> MaskPanel(state, layer)
                         else -> LutPanel(state, layer)
                     }
                     Spacer(Modifier.height(12.dp))
@@ -354,6 +377,231 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
         }
     }
 }
+
+
+private fun averageRgb(bitmap: Bitmap): FloatArray {
+    val w = bitmap.width
+    val h = bitmap.height
+    val px = IntArray(w * h)
+    bitmap.getPixels(px, 0, w, 0, 0, w, h)
+    var r = 0.0; var g = 0.0; var b = 0.0; var n = 0
+    for (c in px) {
+        r += (c shr 16 and 0xFF) / 255.0
+        g += (c shr 8 and 0xFF) / 255.0
+        b += (c and 0xFF) / 255.0
+        n++
+    }
+    if (n == 0) return floatArrayOf(0f, 0f, 0f)
+    return floatArrayOf((r / n).toFloat(), (g / n).toFloat(), (b / n).toFloat())
+}
+
+private fun gammaForChannel(src: Float, target: Float): Float {
+    if (src <= 0.01f || target <= 0.01f) return 1f
+    val g = kotlin.math.ln(target.coerceIn(0.01f, 0.99f)) / kotlin.math.ln(src.coerceIn(0.01f, 0.99f))
+    return if (g.isFinite()) g.coerceIn(0.5f, 2f) else 1f
+}
+
+/** Shot matching: balances this layer toward a reference layer (or to a
+ *  neutral gray-world balance of itself) via Channel Mixer gammas and an
+ *  Exposure stops trim, measured from the actual frames. */
+@Composable
+private fun MatchPanel(state: EditorState, layer: Layer) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val catalog by state.engine.effects.collectAsState()
+    var refId by remember(layer.id) { mutableStateOf<Long?>(null) }
+    var status by remember(layer.id) { mutableStateOf("") }
+    var busy by remember(layer.id) { mutableStateOf(false) }
+    val refs = state.scene.layers.filter { it.id != layer.id && it.mediaFill != null }
+    val reference = refs.firstOrNull { it.id == refId } ?: refs.firstOrNull()
+
+    fun applyBalance(srcAvg: FloatArray, targetAvg: FloatArray) {
+        fun ensureFx(cur: Layer, key: String): Pair<Layer, Int> {
+            val def = catalog.definitions.firstOrNull { it.key == key } ?: return cur to -1
+            val at = cur.effects.indexOfFirst { it["id"] == def.id }
+            if (at >= 0) return cur to at
+            val next = cur.addEffect(def.instance())
+            return next to next.effects.indexOfFirst { it["id"] == def.id }
+        }
+        state.editSelected { cur ->
+            if (cur.id != layer.id) cur else {
+                var next = cur
+                val (withMixer, mixerAt) = ensureFx(next, "channelmixer")
+                next = withMixer
+                if (mixerAt >= 0) {
+                    next = next.withEffect(mixerAt) { fx ->
+                        fx.withEffectProperty("gammaRed", "float", formatFloats(floatArrayOf(gammaForChannel(srcAvg[0], targetAvg[0]))), next.t, next.snap)
+                            .withEffectProperty("gammaGreen", "float", formatFloats(floatArrayOf(gammaForChannel(srcAvg[1], targetAvg[1]))), next.t, next.snap)
+                            .withEffectProperty("gammaBlue", "float", formatFloats(floatArrayOf(gammaForChannel(srcAvg[2], targetAvg[2]))), next.t, next.snap)
+                    }
+                }
+                val srcLuma = 0.2126f * srcAvg[0] + 0.7152f * srcAvg[1] + 0.0722f * srcAvg[2]
+                val tgtLuma = 0.2126f * targetAvg[0] + 0.7152f * targetAvg[1] + 0.0722f * targetAvg[2]
+                if (srcLuma > 0.01f && tgtLuma > 0.01f) {
+                    val stops = (kotlin.math.log2(tgtLuma / srcLuma)).coerceIn(-2f, 2f)
+                    val (withExp, expAt) = ensureFx(next, "exposure")
+                    next = withExp
+                    if (expAt >= 0) {
+                        next = next.withEffect(expAt) { fx ->
+                            fx.withEffectProperty("stops", "float", formatFloats(floatArrayOf(stops)), next.t, next.snap)
+                        }
+                    }
+                }
+                next
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        DeckSectionHeader("Shot Matching")
+        Spacer(Modifier.height(6.dp))
+        Text("Reference layer", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        if (refs.isEmpty()) {
+            Text("Add another media layer to match against it.", color = Am.HomeMid, fontSize = 12.sp)
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (ref in refs) {
+                    val on = reference?.id == ref.id
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
+                            .clickable { refId = ref.id }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(ref.label.ifBlank { ref.kind }, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill(if (busy) "Matching…" else "Auto-match to reference", false) {
+                val ref = reference ?: return@FairlightPill
+                busy = true
+                scope.launch(Dispatchers.IO) {
+                    val srcFill = layer.mediaFill
+                    val refFill = ref.mediaFill
+                    val srcAvg = srcFill?.let { grabFrameBitmap(context, it.uri, (it.inTime + (state.timeMs - layer.startTime)).coerceAtLeast(0)) }?.let(::averageRgb)
+                    val refTime = (refFill?.inTime ?: 0) + (state.timeMs - ref.startTime).coerceIn(0, (ref.endTime - ref.startTime).coerceAtLeast(0))
+                    val refAvg = refFill?.let { grabFrameBitmap(context, it.uri, refTime.coerceAtLeast(0)) }?.let(::averageRgb)
+                    withContext(Dispatchers.Main) {
+                        busy = false
+                        if (srcAvg != null && refAvg != null) {
+                            applyBalance(srcAvg, refAvg)
+                            status = "Matched to ${ref.label}: R %.2f G %.2f B %.2f".format(refAvg[0], refAvg[1], refAvg[2])
+                        } else {
+                            status = "Could not read frames to match"
+                        }
+                    }
+                }
+            }
+            FairlightPill(if (busy) "Balancing…" else "Auto balance (gray world)", false) {
+                busy = true
+                scope.launch(Dispatchers.IO) {
+                    val fill = layer.mediaFill
+                    val avg = fill?.let { grabFrameBitmap(context, it.uri, (it.inTime + (state.timeMs - layer.startTime)).coerceAtLeast(0)) }?.let(::averageRgb)
+                    withContext(Dispatchers.Main) {
+                        busy = false
+                        if (avg != null) {
+                            val mean = (avg[0] + avg[1] + avg[2]) / 3f
+                            applyBalance(avg, floatArrayOf(mean, mean, mean))
+                            status = "Balanced: R %.2f G %.2f B %.2f".format(avg[0], avg[1], avg[2])
+                        } else {
+                            status = "Could not read a frame to balance"
+                        }
+                    }
+                }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            "Matching measures both frames at the playhead and trims Channel Mixer gammas + exposure stops. Fine-tune afterwards in MIXER / HDR as usual.",
+            color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+/** Power windows (mask brush), tracking, stabilization and AI masks —
+ *  the secondary-correction tools, wired to the editor's real systems. */
+@Composable
+private fun MaskPanel(state: EditorState, layer: Layer) {
+    var status by remember(layer.id) { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth()) {
+        DeckSectionHeader("Power Windows & Tracking")
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill("Mask brush (power window)", false) {
+                state.maskBrush()
+                status = "Draw on the preview to paint the grading window; feather it in the Blending panel."
+            }
+            FairlightPill("Cut masked area to layer", false) {
+                state.cutBrushMask(layer.id)
+                status = "Masked area copied to a new layer."
+            }
+            FairlightPill("Track point…", false) {
+                state.startTracking()
+                status = "Place points on the preview, then run the track from the drawing tools."
+            }
+            FairlightPill("Stabilize clip…", false) {
+                state.startStabilize()
+                status = "Two-point lock against camera shake."
+            }
+            FairlightPill("Magic Mask (AI)…", false) {
+                state.playing = false
+                state.effectCategory = "ai"
+                state.effectBrowserOpen = true
+                status = "AI cutout / depth tools isolate the subject; track them with the tracker above."
+            }
+            FairlightPill("Resolve FX browser…", false) {
+                state.playing = false
+                state.effectBrowserOpen = true
+                status = "90+ GPU effects (grain, halation, glow, beauty, noise reduction) live in the effects browser."
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+private suspend fun readCameraMetadata(context: android.content.Context, uri: String): String =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val parts = mutableListOf<String>()
+            runCatching {
+                context.contentResolver.openInputStream(Uri.parse(openableUri(uri)))?.use { input ->
+                    val exif = android.media.ExifInterface(input)
+                    listOf(
+                        android.media.ExifInterface.TAG_MAKE to "Make",
+                        android.media.ExifInterface.TAG_MODEL to "Model",
+                        android.media.ExifInterface.TAG_ISO_SPEED_RATINGS to "ISO",
+                        android.media.ExifInterface.TAG_F_NUMBER to "f/",
+                        android.media.ExifInterface.TAG_EXPOSURE_TIME to "Exposure",
+                        android.media.ExifInterface.TAG_FOCAL_LENGTH to "Focal",
+                        android.media.ExifInterface.TAG_DATETIME_ORIGINAL to "Shot",
+                    ).forEach { (tag, label) ->
+                        exif.getAttribute(tag)?.takeIf { it.isNotBlank() }?.let { parts += "$label $it" }
+                    }
+                }
+            }
+            if (parts.isEmpty()) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(openableUri(uri), null)
+                    listOf(
+                        MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH to "W",
+                        MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT to "H",
+                        MediaMetadataRetriever.METADATA_KEY_BITRATE to "Bitrate",
+                        MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE to "FPS",
+                        MediaMetadataRetriever.METADATA_KEY_DATE to "Date",
+                    ).forEach { (key, label) ->
+                        retriever.extractMetadata(key)?.takeIf { it.isNotBlank() }?.let { parts += "$label $it" }
+                    }
+                } finally {
+                    retriever.release()
+                }
+            }
+            if (parts.isEmpty()) "No camera metadata in this file" else parts.joinToString(" · ")
+        }.getOrDefault("Metadata unavailable for this file")
+    }
 
 @Composable
 private fun HdrPanel(state: EditorState, layer: Layer) {
@@ -937,6 +1185,9 @@ private data class ScopeData(
     val histR: FloatArray, val histG: FloatArray, val histB: FloatArray,
     val lumaMin: FloatArray, val lumaMax: FloatArray,
     val xy: FloatArray = FloatArray(0),
+    val parRMin: FloatArray = FloatArray(0), val parRMax: FloatArray = FloatArray(0),
+    val parGMin: FloatArray = FloatArray(0), val parGMax: FloatArray = FloatArray(0),
+    val parBMin: FloatArray = FloatArray(0), val parBMax: FloatArray = FloatArray(0),
 )
 
 @Composable
@@ -966,6 +1217,8 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
         Text("…", color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
         return
     }
+    Text("Histogram · Waveform · CIE xy", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth().height(230.dp).padding(end = 110.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             drawRoundRect(Am.Card, Offset.Zero, size, CornerRadius(8.dp.toPx()))
@@ -1032,6 +1285,25 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
             }
         }
     }
+    if (data.parRMin.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text("RGB Parade", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.fillMaxWidth().height(110.dp).padding(end = 110.dp)) {
+            drawRoundRect(Am.Card, Offset.Zero, size, CornerRadius(8.dp.toPx()))
+            val cols = data.parRMin.size
+            fun channel(mins: FloatArray, maxs: FloatArray, color: Color) {
+                for (i in 0 until cols) {
+                    val x = 6.dp.toPx() + i * (size.width - 12.dp.toPx()) / cols
+                    val top = size.height - 6.dp.toPx() - maxs[i] * (size.height - 12.dp.toPx())
+                    val bottom = size.height - 6.dp.toPx() - mins[i] * (size.height - 12.dp.toPx())
+                    drawLine(color, Offset(x, top), Offset(x, bottom), strokeWidth = 2.dp.toPx())
+                }
+            }
+            channel(data.parRMin, data.parRMax, Color(0xFFE5484D))
+            channel(data.parGMin, data.parGMax, Color(0xFF35C759))
+            channel(data.parBMin, data.parBMax, Color(0xFF4E9BE6))
+        }
+    }
 }
 
 private fun computeScopes(bitmap: Bitmap): ScopeData {
@@ -1044,6 +1316,9 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
     val cols = 96
     val lumaMin = FloatArray(cols) { 1f }
     val lumaMax = FloatArray(cols)
+    val parRMin = FloatArray(cols) { 1f }; val parRMax = FloatArray(cols)
+    val parGMin = FloatArray(cols) { 1f }; val parGMax = FloatArray(cols)
+    val parBMin = FloatArray(cols) { 1f }; val parBMax = FloatArray(cols)
     val xy = ArrayList<Float>()
     for (y in 0 until h) {
         for (x in 0 until w) {
@@ -1058,6 +1333,12 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
             val luma = 0.299f * r + 0.587f * g + 0.114f * b
             if (luma < lumaMin[ci]) lumaMin[ci] = luma
             if (luma > lumaMax[ci]) lumaMax[ci] = luma
+            if (r < parRMin[ci]) parRMin[ci] = r
+            if (r > parRMax[ci]) parRMax[ci] = r
+            if (g < parGMin[ci]) parGMin[ci] = g
+            if (g > parGMax[ci]) parGMax[ci] = g
+            if (b < parBMin[ci]) parBMin[ci] = b
+            if (b > parBMax[ci]) parBMax[ci] = b
             if ((y * w + x) % 13 == 0) {
                 val lr = r.pow(2.2f); val lg = g.pow(2.2f); val lb = b.pow(2.2f)
                 val xx = lr * 0.4124f + lg * 0.3576f + lb * 0.1805f
@@ -1068,7 +1349,7 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
             }
         }
     }
-    return ScopeData(histR, histG, histB, lumaMin, lumaMax, xy.toFloatArray())
+    return ScopeData(histR, histG, histB, lumaMin, lumaMax, xy.toFloatArray(), parRMin, parRMax, parGMin, parGMax, parBMin, parBMax)
 }
 
 // ------------------------------------------------------------------ Audio
@@ -1109,7 +1390,7 @@ internal fun AudioDeck(state: EditorState, modifier: Modifier = Modifier, docked
                 }
             }
         }
-        MeterBridge(state)
+        MeterBridge(state, dockedRight)
         Spacer(Modifier.height(8.dp))
         when (tab) {
             1 -> Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1403,6 +1684,70 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
             DeckSliderRow("Exposure", deckValue(layer, logIndex, "exposure", 0f), -3f..3f) { deckSet(state, layer, logIndex, "exposure", "float", it) }
             Text("0 S-Log3 · 1 LogC3 · 2 RED Log3G10 · 3 V-Log · 4 DJI D-Log · 5 Apple Log", color = Am.Caption, fontSize = 10.sp)
         }
+        Spacer(Modifier.height(10.dp))
+        DeckSectionHeader("Color Space Transform (CST)")
+        val catalog by state.engine.effects.collectAsState()
+        fun applyCst(source: Float, toSpace: Float) {
+            fun ensureFx(cur: Layer, key: String): Pair<Layer, Int> {
+                val def = catalog.definitions.firstOrNull { it.key == key } ?: return cur to -1
+                val at = cur.effects.indexOfFirst { it["id"] == def.id }
+                if (at >= 0) return cur to at
+                val next = cur.addEffect(def.instance())
+                return next to next.effects.indexOfFirst { it["id"] == def.id }
+            }
+            state.editSelected { cur ->
+                if (cur.id != layer.id) cur else {
+                    var next = cur
+                    val (withLog, logAt) = ensureFx(next, "cameralog")
+                    next = withLog
+                    if (logAt >= 0) next = next.withEffect(logAt) { fx -> fx.withEffectProperty("source", "float", formatFloats(floatArrayOf(source)), next.t, next.snap) }
+                    val (withManage, manageAt) = ensureFx(next, "colormanage")
+                    next = withManage
+                    if (manageAt >= 0) {
+                        next = next.withEffect(manageAt) { fx ->
+                            fx.withEffectProperty("fromSpace", "float", formatFloats(floatArrayOf(0f)), next.t, next.snap)
+                                .withEffectProperty("toSpace", "float", formatFloats(floatArrayOf(toSpace)), next.t, next.snap)
+                        }
+                    }
+                    next
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill("CST S-Log3 → Rec.709", false) { applyCst(0f, 0f) }
+            FairlightPill("CST LogC3 → Rec.2020", false) { applyCst(1f, 2f) }
+            FairlightPill("CST RED Log3G10 → Rec.709", false) { applyCst(2f, 0f) }
+            FairlightPill("CST V-Log → Rec.709", false) { applyCst(3f, 0f) }
+            FairlightPill("CST Apple Log → Display P3", false) { applyCst(5f, 1f) }
+        }
+        Text(
+            "CST presets decode the camera log, then convert through the Rec.709 working space into the delivery space (Rec.709 / Display P3 / Rec.2020 wide gamut — the ACES-ready intermediate).",
+            color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        DeckSectionHeader("Camera Metadata (RAW info)")
+        Spacer(Modifier.height(6.dp))
+        run {
+            val context = LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var metaText by remember(layer.id) { mutableStateOf("") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                        .clickable {
+                            val fill = layer.mediaFill
+                            if (fill != null) {
+                                scope.launch(Dispatchers.IO) {
+                                    val text = readCameraMetadata(context.applicationContext, fill.uri)
+                                    withContext(Dispatchers.Main) { metaText = text }
+                                }
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    Alignment.Center,
+                ) { Text("Read metadata", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                if (metaText.isNotBlank()) Text(metaText, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(start = 10.dp), maxLines = 3)
+            }
+        }
     }
 }
 
@@ -1434,26 +1779,34 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
 /** Segmented L/R master meters driven by the engine mix levels, with peak
  *  hold and dB readouts — the Fairlight meter-bridge pattern. */
 @Composable
-private fun MeterBridge(state: EditorState) {
+private fun MeterBridge(state: EditorState, dockedRight: Boolean = false) {
     var levelL by remember { mutableStateOf(0f) }
     var levelR by remember { mutableStateOf(0f) }
     var peakL by remember { mutableStateOf(0f) }
     var peakR by remember { mutableStateOf(0f) }
-    LaunchedEffect(state) {
+    var mode by remember { mutableStateOf(0) }
+    LaunchedEffect(state, mode) {
         while (true) {
             val mix = state.engine.audio?.mix
             val l = if (state.playing) (mix?.masterLeft ?: 0f) else 0f
             val r = if (state.playing) (mix?.masterRight ?: 0f) else 0f
-            levelL = maxOf(l, levelL * 0.82f)
-            levelR = maxOf(r, levelR * 0.82f)
-            peakL = maxOf(peakL * 0.996f, l)
-            peakR = maxOf(peakR * 0.996f, r)
+            // Ballistics per meter type: Digital = fast peak, PPM = slow
+            // attack/slow fall, VU = averaged (both-way smoothing).
+            val (attack, release) = when (mode) {
+                1 -> 0.35f to 0.97f
+                2 -> 0.88f to 0.92f
+                else -> 1f to 0.82f
+            }
+            levelL = if (mode == 2) levelL * release + l * (1f - release) else maxOf(l * attack + levelL * (1f - attack), levelL * release)
+            levelR = if (mode == 2) levelR * release + r * (1f - release) else maxOf(r * attack + levelR * (1f - attack), levelR * release)
+            peakL = maxOf(peakL * 0.996f, levelL)
+            peakR = maxOf(peakR * 0.996f, levelR)
             delay(50)
         }
     }
     fun dbOf(v: Float): Float = if (v <= 0.001f) -60f else (20.0 * kotlin.math.log10(v.toDouble())).toFloat()
     Row(
-        Modifier.fillMaxWidth().padding(end = 110.dp, top = 2.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(end = if (dockedRight) 0.dp else 110.dp, top = 2.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SegmentMeter("L", levelL, peakL)
@@ -1463,6 +1816,16 @@ private fun MeterBridge(state: EditorState) {
         Column {
             Text("%.1f dB".format(dbOf(maxOf(levelL, levelR))), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("Peak %.1f dB".format(dbOf(maxOf(peakL, peakR))), color = Am.HomeMid, fontSize = 10.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        listOf("Digital", "PPM", "VU").forEachIndexed { index, label ->
+            val on = mode == index
+            Box(
+                Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50))
+                    .background(if (on) Am.Accent else Am.Card)
+                    .clickable { mode = index }.padding(horizontal = 10.dp, vertical = 5.dp),
+                Alignment.Center,
+            ) { Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false) }
         }
     }
 }
@@ -1583,68 +1946,250 @@ internal fun MixerStrips(state: EditorState) {
     }
 }
 
-// ---------------------------------------------------------------- Fairlight extras
+@Composable
+private fun FairlightPill(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (active) Am.Accent else Am.Card)
+            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 7.dp),
+        Alignment.Center,
+    ) {
+        Text(label, color = if (active) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
+    }
+}
 
 @Composable
 private fun FairlightExtras(state: EditorState) {
+    val context = LocalContext.current
     val track = state.selectedLayer?.takeIf { it.kind == "audio" || it.mediaFill?.video == true }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var status by remember(track?.id) { mutableStateOf("") }
+    var duckDepth by remember { mutableStateOf(0.65f) }
+    var trackPresets by remember {
+        mutableStateOf(
+            runCatching {
+                context.getSharedPreferences("fairlight_presets", android.content.Context.MODE_PRIVATE)
+                    .getStringSet("presets", emptySet()).orEmpty()
+            }.getOrDefault(emptySet()),
+        )
+    }
+    fun saveTrackPresets(next: Set<String>) {
+        trackPresets = next
+        runCatching {
+            context.getSharedPreferences("fairlight_presets", android.content.Context.MODE_PRIVATE)
+                .edit().putStringSet("presets", next).apply()
+        }
+    }
+
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        // ---- Recording & ADR -------------------------------------------------
+        DeckSectionHeader("Recording & ADR")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill("Record voiceover / ADR", false) {
+                state.playing = false
+                state.recordOpen = true
+            }
+            FairlightPill("Sound library", false) { state.addOpen = true }
+        }
+        Text(
+            "Recording adds a new audio layer at the playhead (the mic meter monitors input while the sheet is open). The sound library opens the Add panel's audio sources.",
+            color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+
+        // ---- Precision editing ----------------------------------------------
+        Spacer(Modifier.height(12.dp))
+        DeckSectionHeader("Precision editing — selected track")
+        Spacer(Modifier.height(6.dp))
+        if (track == null) {
+            Text("Select an audio or video track above", color = Am.HomeMid, fontSize = 12.sp)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FairlightPill("Razor split at playhead", false) { state.split() }
+                FairlightPill("Trim start to playhead", false) { state.trimStart() }
+                FairlightPill("Trim end to playhead", false) { state.trimEnd() }
+                FairlightPill("Fade in 0.25s", false) { state.editSelected { it.withGainFades(250, 0) } }
+                FairlightPill("Fade out 0.25s", false) { state.editSelected { it.withGainFades(0, 250) } }
+                FairlightPill("Crossfade in+out", false) { state.editSelected { it.withGainFades(250, 250) } }
+                FairlightPill("Detect transients", false) {
+                    status = "Scanning waveform…"
+                    scope.launch(Dispatchers.IO) {
+                        val added = runCatching { state.bookmarkTransients(context.applicationContext, track.id) }.getOrDefault(0)
+                        withContext(Dispatchers.Main) {
+                            status = if (added > 0) "Marked $added transients as bookmarks" else "No strong transients found"
+                        }
+                    }
+                }
+                FairlightPill("Next transient", false) {
+                    val next = state.scene.bookmarks.firstOrNull { it > state.sampleMs }
+                    if (next != null) state.frame = state.scene.frameAt(next)
+                }
+                FairlightPill("Time stretch / speed…", false) {
+                    state.timelineDeck = 0
+                    state.panel = EditorPanel.Speed
+                }
+            }
+            // Pan (stereo-mixer balance, keyframable like gain).
+            val mix = track.stereoMix
+            val pan = ((mix.leftPan + mix.rightPan) / 2f).coerceIn(-1f, 1f)
+            DeckSliderRow("Pan", pan, -1f..1f) { value ->
+                state.editSelected {
+                    it.withValue(StereoLeftPanRef, formatFloats(floatArrayOf(value)))
+                        .withValue(StereoRightPanRef, formatFloats(floatArrayOf(value)))
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FairlightPill("Keyframe gain at playhead", track.element(app.absentmotion.audio.GainRef)?.let { it.children.isNotEmpty() } == true) {
+                    state.keyTarget = KeyTarget(GainRef, "1.000000")
+                    state.toggleKeyframe()
+                }
+                FairlightPill("Volume automation…", false) {
+                    state.timelineDeck = 0
+                    state.volumeOpen = true
+                }
+            }
+        }
+        if (status.isNotBlank()) {
+            Text(status, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+
+        // ---- Repair, dialogue & ducking -------------------------------------
+        Spacer(Modifier.height(12.dp))
+        DeckSectionHeader("Repair & dialogue")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "De-Hum (mains hum), De-Esser (sibilance), Noise Gate and the AI clean-up tools below cover hiss, hum and harsh sibilance.",
+            color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill("AI audio tools…", false) {
+                state.playing = false
+                state.effectCategory = "ai"
+                state.effectBrowserOpen = true
+            }
+            FairlightPill("Dialogue Leveler", false) {
+                state.editSelected { layer ->
+                    var fx = layer.audioEffects
+                    if (fx.none { it.kind == FxKind.Compressor } && fx.fits(FxKind.Compressor)) fx = fx + AudioFx.of(FxKind.Compressor)
+                    layer.withAudioEffects(fx)
+                }
+            }
+            FairlightPill("Vocal Chain", false) {
+                state.editSelected { layer ->
+                    var fx = layer.audioEffects
+                    for (kind in listOf(FxKind.HighPass, FxKind.Compressor, FxKind.Eq, FxKind.DeEsser)) {
+                        if (fx.none { it.kind == kind } && fx.fits(kind)) fx = fx + AudioFx.of(kind)
+                    }
+                    layer.withAudioEffects(fx)
+                }
+            }
+        }
+        DeckSliderRow("Duck depth", duckDepth, 0f..0.95f) { duckDepth = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FairlightPill("Duck music under dialogue", false) {
+                val tracks = state.scene.layers.filter { it.kind == "audio" || it.mediaFill?.video == true }
+                val dialogue = tracks.firstOrNull {
+                    val l = it.label.lowercase()
+                    "dialog" in l || "voice" in l || "vocal" in l || "narration" in l
+                } ?: track
+                val music = tracks.filter { it.id != dialogue?.id && (dialogue != null) }.filter {
+                    val l = it.label.lowercase()
+                    "music" in l || "bed" in l || "background" in l || "bgm" in l
+                }.ifEmpty { tracks.filter { dialogue != null && it.id != dialogue.id } }
+                if (dialogue == null || music.isEmpty()) {
+                    status = "Select a dialogue track and at least one music track first"
+                } else {
+                    status = "Measuring dialogue…"
+                    scope.launch(Dispatchers.IO) {
+                        val touched = runCatching {
+                            state.duckMusicUnderDialogue(context.applicationContext, dialogue.id, music.map { it.id }, duckDepth)
+                        }.getOrDefault(0)
+                        withContext(Dispatchers.Main) {
+                            status = if (touched > 0) "Ducked ${music.size} music track(s) under dialogue" else "Ducking found nothing to do"
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Ducking writes gain keyframes measured from the dialogue audio (music drops while speech plays). Manual gain automation on those tracks is replaced.",
+            color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+
+        // ---- Full FX rack -----------------------------------------------------
+        Spacer(Modifier.height(12.dp))
         DeckSectionHeader("Fairlight FX — selected track")
         Spacer(Modifier.height(6.dp))
         if (track == null) {
             Text("Select an audio or video track above", color = Am.HomeMid, fontSize = 12.sp)
         } else {
             val current = track.audioEffects
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (kind in listOf(FxKind.Eq, FxKind.HighPass, FxKind.Compressor, FxKind.Gate, FxKind.Reverb, FxKind.Echo, FxKind.DeHum)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (kind in FxKind.entries) {
                     val on = current.any { it.kind == kind }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
-                            .clickable {
-                                state.editSelected { layer ->
-                                    val fx = layer.audioEffects
-                                    if (fx.any { it.kind == kind }) layer.withAudioEffects(fx.filterNot { it.kind == kind })
-                                    else if (fx.fits(kind)) layer.withAudioEffects(fx + AudioFx.of(kind))
-                                    else layer
-                                }
-                            }.padding(horizontal = 12.dp, vertical = 7.dp),
-                        Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(kind.label),
-                            color = if (on) Am.OnAccent else Am.HomeInk,
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1,
-                        )
+                    FairlightPill(stringResource(kind.label), on) {
+                        state.editSelected { layer ->
+                            val fx = layer.audioEffects
+                            if (fx.any { it.kind == kind }) layer.withAudioEffects(fx.filterNot { it.kind == kind })
+                            else if (fx.fits(kind)) layer.withAudioEffects(fx + AudioFx.of(kind))
+                            else layer
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((label, kinds) in listOf(
-                    "Dialogue Leveler" to listOf(FxKind.Compressor),
-                    "Vocal Chain" to listOf(FxKind.HighPass, FxKind.Compressor, FxKind.Eq),
-                )) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
-                            .clickable {
-                                state.editSelected { layer ->
-                                    var fx = layer.audioEffects
-                                    for (kind in kinds) if (fx.none { it.kind == kind } && fx.fits(kind)) fx = fx + AudioFx.of(kind)
-                                    layer.withAudioEffects(fx)
-                                }
-                            }.padding(horizontal = 12.dp, vertical = 7.dp),
-                        Alignment.Center,
-                    ) { Text(label, color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+            Text("Presets", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (preset in AudioPresets) {
+                    FairlightPill(stringResource(preset.name), false) {
+                        state.editSelected { it.withAudioEffects(preset.effects) }
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FairlightPill("Save track preset", false) {
+                    val fx = track.audioEffects
+                    if (fx.isNotEmpty()) {
+                        val xml = app.absentmotion.model.XmlNode("audioEffects", children = fx.map { it.node }).toXml()
+                        saveTrackPresets(trackPresets + ((track.label.ifBlank { "Track preset" }) + "|" + xml))
+                        status = "Saved track preset"
+                    }
+                }
+            }
+            for (saved in trackPresets.sorted()) {
+                val name = saved.substringBefore('|')
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = Am.HomeInk, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable {
+                            val root = runCatching { app.absentmotion.model.XmlNode.parse(saved.substringAfter('|')) }.getOrNull()
+                            val fx = root?.children?.filter { it.name == "fx" }?.map { AudioFx(it) }.orEmpty()
+                            if (fx.isNotEmpty()) state.editSelected { it.withAudioEffects(fx) }
+                        }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        Alignment.Center,
+                    ) { Text("Apply", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { saveTrackPresets(trackPresets - saved) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        Alignment.Center,
+                    ) { Text("Delete", color = Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text(
+                "Desktop VST/AU plug-ins cannot be hosted on Android; the rack above (EQ, dynamics, chorus, 8D, reverb…) plus imported effect packs covers the Fairlight FX slot.",
+                color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        // ---- Loudness (BS.1770) ----------------------------------------------
+        if (track != null) {
+            Spacer(Modifier.height(12.dp))
+            DeckSectionHeader("Loudness — selected track")
+            Spacer(Modifier.height(6.dp))
             var loudnessText by remember(track.id) { mutableStateOf("") }
             var analysing by remember(track.id) { mutableStateOf(false) }
-            val loudScope = androidx.compose.runtime.rememberCoroutineScope()
-            val loudContext = LocalContext.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
@@ -1652,10 +2197,10 @@ private fun FairlightExtras(state: EditorState) {
                             val fill = track.mediaFill
                             if (fill != null) {
                                 analysing = true
-                                loudScope.launch(Dispatchers.IO) {
+                                scope.launch(Dispatchers.IO) {
                                     val text = runCatching {
                                         app.absentmotion.audio.Loudness.analyseText(
-                                            loudContext,
+                                            context,
                                             Uri.parse(openableUri(fill.uri)),
                                         )
                                     }.getOrDefault("Loudness unavailable for this file")
@@ -1667,12 +2212,43 @@ private fun FairlightExtras(state: EditorState) {
                             }
                         }.padding(horizontal = 12.dp, vertical = 7.dp),
                     Alignment.Center,
-                ) { Text(if (analysing) "Analyzing…" else "Analyze loudness", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                ) { Text(if (analysing) "Analyzing…" else "Analyze LUFS", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
                 if (loudnessText.isNotBlank()) {
                     Text(loudnessText, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(start = 10.dp), maxLines = 2)
                 }
             }
         }
+
+        // ---- Project sounds (library / bins) ---------------------------------
+        Spacer(Modifier.height(12.dp))
+        DeckSectionHeader("Project sounds")
+        Spacer(Modifier.height(6.dp))
+        run {
+            val tracks = state.scene.layers.filter { it.kind == "audio" || it.mediaFill?.video == true }
+            if (tracks.isEmpty()) {
+                Text("No audio tracks yet — record or add one above.", color = Am.HomeMid, fontSize = 12.sp)
+            } else {
+                for (t in tracks) {
+                    val media = t.mediaFill?.let { state.scene.media(it.uri) }
+                    val durSec = (media?.duration ?: -1) / 1000
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .background(if (state.selectedId == t.id) Am.Card else Am.Card.copy(alpha = 0.65f))
+                            .clickable { state.selectedId = t.id }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t.label.ifBlank { "Track" }, color = Am.HomeInk, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(
+                            listOfNotNull(media?.title?.takeIf { it.isNotBlank() }, if (durSec > 0) "${durSec}s" else null).joinToString(" · "),
+                            color = Am.HomeMid, fontSize = 11.sp, maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
         BusSection(state)
         Spacer(Modifier.height(12.dp))
@@ -2155,6 +2731,39 @@ private fun LutPanel(state: EditorState, layer: Layer) {
                     }.padding(horizontal = 14.dp, vertical = 8.dp),
                 Alignment.Center,
             ) { Text("Apply LUT (${parsed.first}³)", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+        parsed?.let { (size, data) ->
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                    .clickable {
+                        scope.launch(Dispatchers.IO) {
+                            val text = buildString {
+                                append("LUT_3D_SIZE $size\n")
+                                var i = 0
+                                while (i + 2 < data.size) {
+                                    append("%.6f %.6f %.6f\n".format(data[i], data[i + 1], data[i + 2]))
+                                    i += 3
+                                }
+                            }
+                            val file = java.io.File(context.cacheDir, "schnitt-grade.cube")
+                            file.writeText(text)
+                            withContext(Dispatchers.Main) {
+                                runCatching {
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+                                    context.startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "application/octet-stream"
+                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Alignment.Center,
+            ) { Text("Export picked LUT as .cube", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
         Text(
             "Preview is a true trilinear evaluation of your .cube on the current frame; Apply writes a 33-style atlas (any size) the lutapply effect samples.",

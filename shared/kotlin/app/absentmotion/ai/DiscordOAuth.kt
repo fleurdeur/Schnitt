@@ -150,7 +150,9 @@ internal object DiscordOAuth {
 
     /**
      * A currently-valid OAuth access token, refreshing inline when expired.
-     * Returns null when signed out. Blocking — call from a background thread.
+     * Returns null when signed out or the refresh fails (an expired token
+     * must never be sent to the gateway — Discord rejects the identify and
+     * presence silently never shows). Blocking — background thread only.
      */
     fun validAccessTokenBlocking(context: Context, clientId: String): String? {
         val appCtx = context.applicationContext
@@ -159,19 +161,20 @@ internal object DiscordOAuth {
         val expiresAt = AgentSecrets.readSlot(appCtx, EXPIRES_SLOT).toLongOrNull() ?: 0L
         if (expiresAt == 0L || System.currentTimeMillis() + EXPIRY_SKEW_MS < expiresAt) return access
         val refresh = AgentSecrets.readSlot(appCtx, REFRESH_SLOT)
-        if (refresh.isBlank() || clientId.isBlank()) return access
+        val effective = effectiveClientId(clientId)
+        if (refresh.isBlank() || effective.isBlank()) return null
         return runCatching {
             val tokens = postForm(
                 TOKEN_ENDPOINT,
                 mapOf(
-                    "client_id" to clientId.trim(),
+                    "client_id" to effective,
                     "grant_type" to "refresh_token",
                     "refresh_token" to refresh,
                 ),
             )
             storeTokens(appCtx, tokens, fallbackRefresh = refresh)
-            tokens.optString("access_token").ifBlank { access }
-        }.getOrDefault(access)
+            tokens.optString("access_token").takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     fun clearSession(context: Context) {
@@ -208,6 +211,18 @@ internal object DiscordOAuth {
      */
     fun hasRequiredScopes(context: Context): Boolean =
         missingScopes(grantedScopes(context)).isEmpty()
+
+    /**
+     * Whether presence may attempt the gateway: false only when Discord
+     * positively granted a scope set without the presence scope. Unknown
+     * (legacy token with no stored scope) still attempts — Discord itself
+     * rejects the identify if the scope really is missing, and the
+     * gateway surfaces that instead of silently never showing.
+     */
+    fun presenceScopeGranted(context: Context): Boolean {
+        val granted = grantedScopes(context)
+        return granted.isEmpty() || PRESENCE_SCOPE in granted
+    }
 
     private fun storeTokens(context: Context, tokens: JSONObject, fallbackRefresh: String?) {
         val access = tokens.optString("access_token")

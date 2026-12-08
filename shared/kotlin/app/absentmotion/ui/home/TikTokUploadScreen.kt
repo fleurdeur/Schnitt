@@ -1554,8 +1554,22 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 // Low-bitrate HD sources get re-encoded at 4x bitrate: TikTok's
                 // ladder treats a starved file as low quality no matter how it
                 // is packaged, so feed it a full-rate encode instead.
-                lowBitrateBoost = srcKbps in 1..5999 && maxOf(full.width, full.height) >= 1080
-                boostBps = if (lowBitrateBoost) (srcKbps * 1000 * 4).coerceIn(4_000_000, 45_000_000) else 0
+                // Density-based too: a 4K file at 8 Mbps is as starved (bits
+                // per pixel-frame) as a 1080p file at 2 Mbps, and TikTok
+                // ladders both down (540p rung) — re-encode those at the
+                // ladder's own bitrate density for their native size.
+                val srcBps = srcKbps * 1000
+                val density = if (full.width > 0 && full.height > 0 && full.fps > 0) {
+                    srcBps.toDouble() / (full.width.toDouble() * full.height * full.fps)
+                } else 0.0
+                lowBitrateBoost = srcKbps > 0 && maxOf(full.width, full.height) >= 720 &&
+                    (srcKbps < 6000 || density < 0.07)
+                boostBps = if (lowBitrateBoost) {
+                    val ladderBps = if (full.width > 0 && full.height > 0 && full.fps > 0) {
+                        (full.width * full.height * minOf(full.fps, 60.0) * 0.18).toInt()
+                    } else 0
+                    maxOf(srcBps * 4, ladderBps).coerceIn(4_000_000, 45_000_000)
+                } else 0
                 val needsTranscode = full.width > 0 &&
                     (full.mime != "video/avc" || full.fps > 120.5 || lowBitrateBoost || full.rotation != 0 ||
                         (full.height > full.width && full.height > portraitLimit) ||
@@ -1773,7 +1787,8 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         val line = "TikTok serves ${served.width}×${served.height} · ${served.fps.toInt()} fps · ${served.kbps} kbps"
                         if (downgraded) {
                             settings.tiktokPreferDraft = true
-                            text = "$text\n$line — below your file, so Inbox draft is selected next time for full quality"
+                            withContext(Dispatchers.Main) { postMode = 2 }
+                            text = "$text\n$line — below your file, so Inbox draft is selected for full quality"
                         } else {
                             text = "$text\n$line"
                         }
@@ -1951,6 +1966,40 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     "Runs the GM neural upscale on this phone before optimizing — resolution, quality and bitrate go up first, then the file is packaged for TikTok.",
                     color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
                 )
+                val gmMode = if (upscaleChoice == 1) app.absentmotion.ai.EnhanceMode.GmAnime else app.absentmotion.ai.EnhanceMode.GmSoul
+                var gmReady by remember(gmMode) { mutableStateOf(false) }
+                var gmBusy by remember(gmMode) { mutableStateOf(false) }
+                LaunchedEffect(gmMode) {
+                    gmReady = withContext(Dispatchers.IO) { app.absentmotion.ai.GmUpscale.isInstalled(context, gmMode) }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (gmReady) {
+                    Text(
+                        stringResource(R.string.tiktok_gm_ready),
+                        color = Am.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Am.Accent)
+                            .clickable(enabled = !gmBusy && busy == null) {
+                                gmBusy = true
+                                scope.launch(Dispatchers.IO) {
+                                    val ok = app.absentmotion.ai.GmUpscale.ensureInstalled(context, gmMode) != null
+                                    withContext(Dispatchers.Main) {
+                                        gmBusy = false
+                                        gmReady = ok
+                                        if (!ok) error = context.getString(R.string.tiktok_gm_failed)
+                                    }
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(
+                            if (gmBusy) stringResource(R.string.tiktok_gm_preparing) else stringResource(R.string.tiktok_gm_prepare),
+                            color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
             Text("ENCODER PRESET (RE-ENCODE ONLY)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -2148,6 +2197,8 @@ private data class TikServed(
     val visibilityTitle: String = "",
     val visibilityDetail: String = "",
     val playCount: Long = 0,
+    val gear: String = "",
+    val ladder: List<String> = emptyList(),
 )
 
 /**
@@ -2242,7 +2293,7 @@ private fun extractRehydrationScript(html: String): String? =
  * compact summary the pane needs, so nothing huge crosses the JS bridge.
  */
 internal const val TIKTOK_SCRAPE_JS =
-    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0});}if(!streams.length){var fp=(typeof v.playAddr==='string'?v.playAddr:((v.playAddr&&v.playAddr.UrlList&&v.playAddr.UrlList[0])||(v.PlayAddr&&v.PlayAddr.UrlList&&v.PlayAddr.UrlList[0])||''));if(fp)streams.push({bitrate:v.bitrate||0,play:fp,w:v.width||0,h:v.height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',stats:it.stats||{},createTime:it.createTime||'',musicUnavailable:(it.music&&(it.music.unavailableReason||''))||'',streams:streams});}catch(e){return '';}})()"""
+    """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var root=JSON.parse(s.textContent);function find(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var r=find(n[k]);if(r)return r;}return null;}var it=find(root);if(!it||!it.video)return '';var v=it.video;var streams=[];var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var b=bi[i];var pa=b.PlayAddr||{};streams.push({bitrate:b.Bitrate||0,play:(pa.UrlList&&pa.UrlList[0])||'',w:pa.Width||0,h:pa.Height||0,gear:b.GearName||'',codec:b.CodecType||''});}if(!streams.length){var fp=(typeof v.playAddr==='string'?v.playAddr:((v.playAddr&&v.playAddr.UrlList&&v.playAddr.UrlList[0])||(v.PlayAddr&&v.PlayAddr.UrlList&&v.PlayAddr.UrlList[0])||''));if(fp)streams.push({bitrate:v.bitrate||0,play:fp,w:v.width||0,h:v.height||0});}return JSON.stringify({width:v.width||0,height:v.height||0,duration:v.duration||0,cover:v.cover||v.originCover||'',desc:it.desc||'',author:(it.author&&it.author.uniqueId)||'',stats:it.stats||{},createTime:it.createTime||'',musicUnavailable:(it.music&&(it.music.unavailableReason||''))||'',streams:streams});}catch(e){return '';}})()"""
 
 /** evaluateJavascript hands back a JSON-encoded string; unwrap it defensively. */
 internal fun parseWebSummary(raw: String?): JSONObject? {
@@ -2323,11 +2374,11 @@ private fun probeRemoteDownloaded(url: String, context: android.content.Context?
     val ctx = context ?: return null
     return runCatching {
         val conn = (URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
+            connectTimeout = 8_000
+            readTimeout = 15_000
             setRequestProperty("User-Agent", TIKTOK_UA)
             setRequestProperty("Referer", "https://www.tiktok.com/")
-            setRequestProperty("Range", "bytes=0-25165759")
+            setRequestProperty("Range", "bytes=0-8388607")
         }
         try {
             val tmp = java.io.File(ctx.cacheDir, "tiktok-probe-${url.hashCode()}.mp4")
@@ -2335,7 +2386,7 @@ private fun probeRemoteDownloaded(url: String, context: android.content.Context?
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     var total = 0L
-                    val cap = 24L * 1024 * 1024
+                    val cap = 8L * 1024 * 1024
                     while (total < cap) {
                         val n = input.read(buf)
                         if (n <= 0) break
@@ -2360,30 +2411,49 @@ private fun probeRemoteDownloaded(url: String, context: android.content.Context?
  * clients, which is why fps used to come back empty while the declared
  * JSON dimensions still showed), then a ranged-download local probe.
  */
+private fun <T> probeWithTimeout(ms: Long, work: () -> T?): T? {
+    val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "tiktok-probe").apply { isDaemon = true }
+    }
+    val future = executor.submit<T?> { work() }
+    return try {
+        future.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+        future.cancel(true)
+        null
+    } finally {
+        executor.shutdownNow()
+    }
+}
+
 private fun probeRemote(urls: List<String>, context: android.content.Context? = null): Triple<Int, Int, Double>? {
     val clean = urls.filter { it.isNotBlank() }.distinct().take(3)
     if (clean.isEmpty()) return null
-    val headerSets = listOf(
-        mapOf("User-Agent" to TIKTOK_UA, "Referer" to "https://www.tiktok.com/", "Origin" to "https://www.tiktok.com"),
-        mapOf("User-Agent" to TIKTOK_UA, "Referer" to "https://www.tiktok.com/"),
-        mapOf("User-Agent" to TIKTOK_UA),
+    val headers = mapOf(
+        "User-Agent" to TIKTOK_UA,
+        "Referer" to "https://www.tiktok.com/",
+        "Origin" to "https://www.tiktok.com",
     )
     var best: Triple<Int, Int, Double>? = null
-    for (url in clean) {
-        for (headers in headerSets) {
-            val probed = probeRemoteExtractor(url, headers) ?: continue
-            if (probed.third > 0.0) return probed
-            if (best == null) best = probed
-        }
-    }
-    for (url in clean) {
-        val probed = probeRemoteRetriever(url, headerSets[0]) ?: continue
+    // Fast path (the Haze-style budget: seconds, not minutes): one extractor
+    // attempt with full browser headers, bounded at 6s.
+    val first = probeWithTimeout(6_000) { probeRemoteExtractor(clean.first(), headers) }
+    if (first != null && first.third > 0.0) return first
+    if (first != null) best = first
+    // Ranged head download + local probe: TikTok MP4s are faststart, so the
+    // moov sits in the first megabytes and local extraction is reliable.
+    val downloaded = probeWithTimeout(10_000) { probeRemoteDownloaded(clean.first(), context) }
+    if (downloaded != null && downloaded.third > 0.0) return downloaded
+    if (downloaded != null) best = downloaded
+    // Remaining candidates, each bounded.
+    for (url in clean.drop(1)) {
+        val probed = probeWithTimeout(6_000) { probeRemoteExtractor(url, headers) } ?: continue
         if (probed.third > 0.0) return probed
         if (best == null) best = probed
     }
-    val downloaded = probeRemoteDownloaded(clean.first(), context)
-    if (downloaded != null && downloaded.third > 0.0) return downloaded
-    return downloaded ?: best
+    val retrieved = probeWithTimeout(5_000) { probeRemoteRetriever(clean.first(), headers) }
+    if (retrieved != null && retrieved.third > 0.0) return retrieved
+    return retrieved ?: best
 }
 
 private data class ServedSpecs(val width: Int, val height: Int, val fps: Double, val kbps: Int)
@@ -2395,8 +2465,12 @@ private data class ServedSpecs(val width: Int, val height: Int, val fps: Double,
  * and remembers when TikTok's current pipeline ladders API posts down.
  */
 private fun checkServedSpecs(url: String, context: android.content.Context? = null): ServedSpecs? {
-    val html = runCatching { tiktokFetchText(url) }.getOrDefault("")
-    if (html.length < 10_000 || "Please wait" in html) return null
+    var html = runCatching { tiktokFetchText(url) }.getOrDefault("")
+    if (html.length < 10_000 || "Please wait" in html) {
+        val videoId = Regex("""/(?:video|photo)/(\d+)""").find(url)?.groupValues?.get(1)
+        html = videoId?.let { runCatching { tiktokFetchText("https://www.tiktok.com/embed/v2/$it") }.getOrDefault("") } ?: ""
+        if (html.length < 10_000 || "Please wait" in html) return null
+    }
     val script = extractRehydrationScript(html) ?: return null
     val item = runCatching { findItemStruct(JSONObject(script)) }.getOrNull() ?: return null
     val video = item.optJSONObject("video") ?: return null
@@ -2503,8 +2577,8 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
         runCatching { view.loadUrl(url) }
         var found: JSONObject? = null
         var attempts = 0
-        while (found == null && attempts < 20) {
-            delay(1_200)
+        while (found == null && attempts < 16) {
+            delay(600)
             val raw = runCatching {
                 suspendCancellableCoroutine<String?> { cont ->
                     view.evaluateJavascript(TIKTOK_SCRAPE_JS) { value -> cont.resume(value) }
@@ -2518,7 +2592,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
 
     suspend fun fetchServedViaBrowser(url: String, visible: Boolean): JSONObject? {
         withContext(Dispatchers.Main) { scrapeVisible = visible }
-        val summary = withTimeoutOrNull(45_000) {
+        val summary = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine<JSONObject?> { cont ->
                 scrapeCallback = { result -> cont.resume(result) }
                 scrapeUrl = url
@@ -2573,6 +2647,11 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 val htmlDeferred = async(Dispatchers.IO) {
                     runCatching { tiktokFetchText(expanded) }.getOrDefault("")
                 }
+                // Embed page in parallel too: it is small, rarely walled, and
+                // carries the same rehydration JSON (the under-10s fast path).
+                val embedDeferred = async(Dispatchers.IO) {
+                    runCatching { tiktokFetchText("https://www.tiktok.com/embed/v2/$videoId") }.getOrDefault("")
+                }
                 val (oeTitle, oeAuthor, oeCover) = oembedDeferred.await()
                 oembedTitle = oeTitle; oembedAuthor = oeAuthor; oembedCover = oeCover
                 if (oembedTitle.isNotBlank()) {
@@ -2589,6 +2668,13 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     withContext(Dispatchers.Main) { log("page fetched (${html.length / 1024} KB), parsing embedded data…") }
                 }
                 var script = if (walled) null else extractRehydrationScript(html)
+                if (script == null) {
+                    val embedHtml = embedDeferred.await()
+                    if (embedHtml.isNotBlank()) {
+                        script = extractRehydrationScript(embedHtml)
+                        if (script != null) withContext(Dispatchers.Main) { log("video data read from the embed page") }
+                    }
+                }
                 if (script == null && !walled) {
                     withContext(Dispatchers.Main) { log("no embedded data on first fetch — retrying once…") }
                     delay(800)
@@ -2604,6 +2690,8 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 var bestBitrate = 0
                 var bestPlay: String? = null
                 val playCandidates = mutableListOf<Pair<Int, String>>()
+                var topGear = ""
+                val ladderLines = mutableListOf<String>()
                 var visTitle = ""
                 var visDetail = ""
                 var playCount = 0L
@@ -2627,11 +2715,17 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                             for (i in 0 until infos.length()) {
                                 val info = infos.optJSONObject(i) ?: continue
                                 val bitrate = info.optInt("Bitrate", 0)
-                                val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
+                                val pa = info.optJSONObject("PlayAddr")
+                                val play = pa?.optJSONArray("UrlList")?.optString(0)
+                                val gear = info.optString("GearName")
+                                if (gear.isNotBlank()) {
+                                    ladderLines += "$gear ${info.optString("CodecType")} ${pa?.optInt("Width", 0)}x${pa?.optInt("Height", 0)} @${bitrate / 1000}kbps"
+                                }
                                 if (!play.isNullOrBlank()) playCandidates += bitrate to play
                                 if (!play.isNullOrBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
+                                    topGear = gear
                                 }
                             }
                         }
@@ -2679,10 +2773,15 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 val stream = streams.optJSONObject(i) ?: continue
                                 val bitrate = stream.optInt("bitrate", 0)
                                 val play = stream.optString("play")
+                                val gear = stream.optString("gear")
+                                if (gear.isNotBlank()) {
+                                    ladderLines += "$gear ${stream.optString("codec")} ${stream.optInt("w", 0)}x${stream.optInt("h", 0)} @${bitrate / 1000}kbps"
+                                }
                                 if (play.isNotBlank()) playCandidates += bitrate to play
                                 if (play.isNotBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
+                                    topGear = gear
                                     val sw = stream.optInt("w", 0)
                                     val sh = stream.optInt("h", 0)
                                     if (sw > declaredW) declaredW = sw
@@ -2729,10 +2828,13 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     visibilityTitle = visTitle,
                     visibilityDetail = visDetail,
                     playCount = playCount,
+                    gear = topGear,
+                    ladder = ladderLines.distinct(),
                 )
                 withContext(Dispatchers.Main) {
                     served = result
                     checkProgress = 1f
+                    ladderLines.distinct().forEach { log("ladder: $it") }
                     log("served: ${result.width}x${result.height} @ ${result.fps}fps, ${result.bitrateKbps} kbps")
                     if (visTitle.isNotBlank()) log("visibility: $visTitle")
                     log("done")
@@ -2903,6 +3005,14 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     original?.let { "${it.durationMs / 1000}s" } ?: "—",
                     verdict = null,
                 )
+                if (s.gear.isNotBlank()) {
+                    CheckCompareRow(
+                        "Top served rung",
+                        s.gear,
+                        "—",
+                        verdict = null,
+                    )
+                }
             }
             Spacer(Modifier.height(18.dp))
             Text(stringResource(R.string.tiktok_check_logs), color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)

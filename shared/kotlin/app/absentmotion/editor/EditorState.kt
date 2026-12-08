@@ -503,6 +503,12 @@ class EditorState(
 
     var cropAspect by mutableStateOf<Float?>(null)
 
+    var cropPage by mutableIntStateOf(0)
+
+    var realCropBox by mutableStateOf(app.absentmotion.model.CropBox())
+
+    internal var cropAddedScene: Scene? = null
+
     private var shownChange by mutableStateOf<((Scene) -> Scene)?>(null)
 
     var previewChange: ((Scene) -> Scene)?
@@ -525,11 +531,15 @@ class EditorState(
 
     var easingOpen by mutableStateOf(false)
 
+    var loopOpen by mutableStateOf(false)
+
     var easingHint by mutableStateOf(false)
     var easingBetween by mutableStateOf(false)
+    var easingElsewhere by mutableStateOf<Int?>(null)
 
-    fun hintEasing(keys: Int) {
+    fun hintEasing(keys: Int, elsewhere: Int? = null) {
         easingBetween = keys >= 2
+        easingElsewhere = elsewhere
         easingHint = true
     }
 
@@ -561,7 +571,14 @@ class EditorState(
         if (previous != null && (step != previous.key || pivot != previous.pivotId)) endGesture()
         val before = scene
         val direct = change(before)
-        val changed = direct.withMattesFollowing(before).withOutlinesFollowing(before).withFacePathsFollowing().withStabPathsFollowing()
+        // Faster edits: matte/outline/face/stab following only runs when the
+        // changed scene actually contains those node kinds (editFlags walk).
+        val flags = direct.node.editFlags()
+        var changed = direct
+        if (flags and app.absentmotion.model.EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(before)
+        if (flags and app.absentmotion.model.EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
+        if (flags and app.absentmotion.model.EDIT_FLAG_FACE != 0) changed = changed.withFacePathsFollowing()
+        if (flags and app.absentmotion.model.EDIT_FLAG_STAB != 0) changed = changed.withStabPathsFollowing()
         if (direct.node !== before.node) lockRefusal(before, direct, groupPath.indices.any { root.focused(groupPath.take(it))?.layer(groupPath[it])?.locked == true })?.let { return hint(it) }
         if (playing) {
             val recording = liveRecording ?: LiveRecording(before, step, settings.overwriteRecording, pivot, ::normalizedPoint)

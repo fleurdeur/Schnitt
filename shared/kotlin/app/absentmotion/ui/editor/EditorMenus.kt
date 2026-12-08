@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import app.absentmotion.editor.PreviewCache
 import app.absentmotion.editor.resetTransform
 import app.absentmotion.ui.editor.panels.Turn
 import app.absentmotion.editor.EditorState
@@ -236,6 +237,21 @@ internal fun LayerMenu(state: EditorState, onDismiss: () -> Unit) {
                 onDismiss()
             }
             if (group) MenuRow(stringResource(R.string.layer_tool_ungroup), enabled = state.selectedLayer?.canUngroup == true, divider = true) { onDismiss(); state.askUngroup() }
+            if (group || state.inGroup) MenuRow(
+                stringResource(
+                    if (PreviewCache.phase == PreviewCache.Phase.Ready && !PreviewCache.automatic) R.string.prerender_again
+                    else R.string.prerender_hold_grouped,
+                ),
+                divider = true,
+            ) {
+                onDismiss()
+                state.playing = false
+                if (!state.inGroup) {
+                    val gid = state.selectedId
+                    if (gid != null && state.scene.layer(gid)?.isPlainGroup == true) state.enterGroup(gid)
+                }
+                PreviewCache.render(state, context, scope)
+            }
             MenuRow(stringResource(R.string.menu_convert_to_outline), enabled = state.selectedLayer?.let { it.kind == "text" || (it.kind == "shape" && (it.shape.isNotEmpty() || it.outlineShape != null)) } == true) {
                 scope.launch { state.convertToOutline(); onDismiss() }
             }

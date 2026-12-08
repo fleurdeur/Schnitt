@@ -67,8 +67,14 @@ internal fun PosePanel(state: EditorState, layer: Layer, modifier: Modifier = Mo
     val bones = rememberModelFacts(layer)?.bones.orEmpty()
     var chosen by remember(layer.id) { mutableIntStateOf(chosenBone[layer.id] ?: 0) }
     var axis by remember(layer.id) { mutableIntStateOf(chosenAxis[layer.id] ?: 2) }
-    SideEffect { chosenBone[layer.id] = chosen; chosenAxis[layer.id] = axis }
+    SideEffect {
+        if (chosenBone.size > 256) chosenBone.clear()
+        if (chosenAxis.size > 256) chosenAxis.clear()
+        chosenBone[layer.id] = chosen; chosenAxis[layer.id] = axis
+    }
     val bone = bones.getOrNull(chosen)
+    val keyRef = bone?.let { PropRef.shape(boneProperty(it.node, axis)) }
+    var dynamics by remember(layer.id) { mutableStateOf(false) }
     SideEffect { state.keyTarget = bone?.let { KeyTarget(PropRef.shape(boneProperty(it.node, axis)), "0") } }
     val revision by state.engine.mediaRevision.collectAsState()
     var joints by remember { mutableStateOf<FloatArray?>(null) }
@@ -108,8 +114,11 @@ internal fun PosePanel(state: EditorState, layer: Layer, modifier: Modifier = Mo
                 state.editSelected(if (gesture) "model-$id" else null) { it.withProp(id, "float", text) }
             }
         }
+        if (keyRef != null) AccentPill(stringResource(R.string.bone_dynamics), Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp),
+            primary = false) { dynamics = true }
         AccentPill(stringResource(R.string.model_reset_pose), Modifier.fillMaxWidth().height(40.dp).padding(top = 4.dp), enabled = layer.posed, primary = false) {
             state.editSelected { it.withoutPose() }
         }
     }
+    if (dynamics && keyRef != null) BoneDynamicsSheet(state, layer, keyRef) { dynamics = false }
 }

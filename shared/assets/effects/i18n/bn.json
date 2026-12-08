@@ -1066,6 +1066,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "neutralLuma": {
+          "label": "নিউট্রাল লুমিন্যান্স"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "hardEdges": {
+          "label": "হার্ড এজ মিক্স"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "পজিশন Z"
+        },
+        "depthTravel": {
+          "label": "ডেপথ ট্রাভেল"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "wideBlend": {
+          "label": "ওয়াইড ব্লেন্ড"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "স্কুইজ"
+        },
+        "useStopAlpha": {
+          "label": "স্টপ অ্যালফা ব্যবহার"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "স্যাচুরেশন"
+        },
+        "centerCell": {
+          "label": "সেন্টার সেল"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "পূর্ণ",
             "সঠিক"
           ]
+        },
+        "symmetricFeather": {
+          "label": "সিমেট্রিক ফেদার"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "সাইজ"
+        },
+        "style": {
+          "label": "স্টাইল",
+          "options": [
+            "ক্লাসিক",
+            "ব্লকি"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "ক্লাসিক",
             "স্ট্যান্ডার্ড"
           ]
+        },
+        "highlightRolloff": {
+          "label": "হাইলাইট রোলঅফ"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "ক্রপ"
+        },
+        "sampleInset": {
+          "label": "স্যাম্পলিং ইনসেট"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "তীব্রতা"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "একটি সরানো যায় এমন হাইলাইট ও ছয়টি সারফেস টেক্সচারের যেকোনো একটি দিয়ে লেয়ারে আলো দেয়।",
+      "name": "বাম্প ম্যাপ ২",
+      "params": {
+        "ambient": {
+          "label": "অ্যাম্বিয়েন্ট"
+        },
+        "coloring": {
+          "label": "কালারিং",
+          "options": [
+            "কালো",
+            "লেয়ারের কালার",
+            "টেক্সচারের কালার"
+          ]
+        },
+        "height": {
+          "label": "উচ্চতা"
+        },
+        "lightColor": {
+          "label": "আলোর কালার"
+        },
+        "lightDepth": {
+          "label": "আলোর গভীরতা"
+        },
+        "lightDirection": {
+          "label": "আলোর দিক"
+        },
+        "lightIntensity": {
+          "label": "আলোর তীব্রতা"
+        },
+        "mirror": {
+          "label": "মিরর"
+        },
+        "shadingType": {
+          "label": "শেডিং টাইপ",
+          "options": [
+            "ডিফিউজ",
+            "ডিফিউজ ও স্পেকুলার"
+          ]
+        },
+        "shine": {
+          "label": "শাইন"
+        },
+        "shineColor": {
+          "label": "শাইনের কালার"
+        },
+        "smoothing": {
+          "label": "মসৃণতা"
+        },
+        "spec": {
+          "label": "স্পেকুলার"
+        },
+        "texture": {
+          "label": "টেক্সচার",
+          "options": [
+            "কিছু না",
+            "ক্যানভাস বুনন",
+            "কোঁচকানো চামড়া",
+            "ফাটা মাটি",
+            "খসখসে প্লাস্টার",
+            "কাঠের তক্তা",
+            "প্যানেলযুক্ত স্টাকো",
+            "লেয়ারের ব্রাইটনেস"
+          ]
+        },
+        "textureAngle": {
+          "label": "টেক্সচারের কোণ"
+        },
+        "textureColor": {
+          "label": "টেক্সচারের কালার"
+        },
+        "textureCrop": {
+          "label": "টেক্সচার ক্রপ"
+        },
+        "textureScale": {
+          "label": "টেক্সচারের স্কেল"
+        },
+        "textureStretch": {
+          "label": "টেক্সচারের প্রসারণ"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }

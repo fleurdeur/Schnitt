@@ -1066,6 +1066,9 @@
             "کلاسیک",
             "استاندارد"
           ]
+        },
+        "neutralLuma": {
+          "label": "روشنایی خنثی"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "کلاسیک",
             "استاندارد"
           ]
+        },
+        "hardEdges": {
+          "label": "ترکیب لبه‌های سخت"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "موقعیت Z"
+        },
+        "depthTravel": {
+          "label": "حرکت عمق"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "کلاسیک",
             "استاندارد"
           ]
+        },
+        "wideBlend": {
+          "label": "ترکیب گسترده"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "فشردن"
+        },
+        "useStopAlpha": {
+          "label": "استفاده از آلفای توقف"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "اشباع"
+        },
+        "centerCell": {
+          "label": "سلول مرکزی"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "کامل",
             "دقیق"
           ]
+        },
+        "symmetricFeather": {
+          "label": "نرمی متقارن لبه"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "اندازه"
+        },
+        "style": {
+          "label": "سبک",
+          "options": [
+            "کلاسیک",
+            "بلوکی"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "کلاسیک",
             "استاندارد"
           ]
+        },
+        "highlightRolloff": {
+          "label": "افت هایلایت"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "برش"
+        },
+        "sampleInset": {
+          "label": "آفست نمونه‌برداری"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "شدت"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "لایه را با یک برجستگی نوری قابل جابه‌جایی و انتخابی از شش بافت سطحی روشن می‌کند.",
+      "name": "بامپ مپ ۲",
+      "params": {
+        "ambient": {
+          "label": "محیطی"
+        },
+        "coloring": {
+          "label": "رنگ‌آمیزی",
+          "options": [
+            "سیاه",
+            "رنگ لایه",
+            "رنگ بافت"
+          ]
+        },
+        "height": {
+          "label": "ارتفاع"
+        },
+        "lightColor": {
+          "label": "رنگ نور"
+        },
+        "lightDepth": {
+          "label": "عمق نور"
+        },
+        "lightDirection": {
+          "label": "جهت نور"
+        },
+        "lightIntensity": {
+          "label": "شدت نور"
+        },
+        "mirror": {
+          "label": "آینه"
+        },
+        "shadingType": {
+          "label": "نوع سایه‌زنی",
+          "options": [
+            "پخشی",
+            "پخشی و برق‌دار"
+          ]
+        },
+        "shine": {
+          "label": "درخشش"
+        },
+        "shineColor": {
+          "label": "رنگ درخشش"
+        },
+        "smoothing": {
+          "label": "هموارسازی"
+        },
+        "spec": {
+          "label": "بازتاب ویژه"
+        },
+        "texture": {
+          "label": "بافت",
+          "options": [
+            "هیچ",
+            "بافت بوم",
+            "چرم چروک‌خورده",
+            "زمین ترک‌خورده",
+            "گچ خشن",
+            "تخته‌های چوب",
+            "استوکوی پانلی",
+            "روشنایی لایه"
+          ]
+        },
+        "textureAngle": {
+          "label": "زاویه بافت"
+        },
+        "textureColor": {
+          "label": "رنگ بافت"
+        },
+        "textureCrop": {
+          "label": "برش بافت"
+        },
+        "textureScale": {
+          "label": "مقیاس بافت"
+        },
+        "textureStretch": {
+          "label": "کشش بافت"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }

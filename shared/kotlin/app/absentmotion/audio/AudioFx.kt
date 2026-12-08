@@ -92,6 +92,35 @@ enum class FxKind(val id: Int, val xml: String, @StringRes val label: Int, val p
         FxParam("fundamental", R.string.audio_param_fundamental, 40f, 70f, 60f, "Hz"),
         FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
     )),
+    Expander(12, "expander", R.string.audio_fx_expander, listOf(
+        FxParam("threshold", R.string.audio_param_threshold, -80f, 0f, -30f, "dB"),
+        FxParam("ratio", R.string.audio_param_ratio, 1f, 10f, 2f, ":1", log = true),
+        FxParam("attack", R.string.audio_param_attack, 0.1f, 200f, 10f, "ms", log = true),
+        FxParam("release", R.string.audio_param_release, 5f, 2000f, 120f, "ms", log = true),
+    )),
+    Clipper(13, "clipper", R.string.audio_fx_clipper, listOf(
+        FxParam("ceiling", R.string.audio_param_ceiling, -24f, 0f, -1f, "dB"),
+        FxParam("drive", R.string.audio_param_drive, 0f, 24f, 6f, "dB"),
+    )),
+    Chorus(14, "chorus", R.string.audio_fx_chorus, listOf(
+        FxParam("rate", R.string.audio_param_rate, 0.05f, 8f, 0.8f, "Hz", log = true),
+        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 0.5f, "%"),
+        FxParam("mix", R.string.audio_param_mix, 0f, 1f, 0.5f, "%"),
+    )),
+    DeEsser(15, "deesser", R.string.audio_fx_deesser, listOf(
+        FxParam("frequency", R.string.audio_param_frequency, 2000f, 12000f, 6500f, "Hz", log = true),
+        FxParam("threshold", R.string.audio_param_threshold, -60f, 0f, -24f, "dB"),
+        FxParam("amount", R.string.audio_param_amount, 0f, 1f, 0.7f, "%"),
+    )),
+    EightD(16, "eightd", R.string.audio_fx_eight_d, listOf(
+        FxParam("speed", R.string.audio_param_speed, 0.02f, 2f, 0.15f, "rev/s", log = true),
+        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
+    )),
+    Limiter(7, "limiter", R.string.audio_fx_limiter, listOf(
+        FxParam("lookahead", R.string.audio_param_lookahead, 1f, 5f, 3f, "ms"),
+        FxParam("ceiling", R.string.audio_param_ceiling, -12f, 0f, -1f, "dB"),
+        FxParam("release", R.string.audio_param_release, 5f, 2000f, 100f, "ms", log = true),
+    )),
 }
 
 private fun filter(cutoff: Float) = listOf(

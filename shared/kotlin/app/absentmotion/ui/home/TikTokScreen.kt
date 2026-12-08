@@ -307,8 +307,8 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         runCatching { view.loadUrl(url) }
         var found: List<TikTokItem> = emptyList()
         var attempts = 0
-        while (found.isEmpty() && attempts < 20) {
-            delay(1_200)
+        while (found.isEmpty() && attempts < 14) {
+            delay(600)
             val raw = runCatching {
                 suspendCancellableCoroutine<String?> { cont ->
                     view.evaluateJavascript(TIKTOK_SEARCH_JS) { value -> cont.resume(value) }
@@ -323,13 +323,13 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 }
             }
             attempts++
-            searchProgress = 0.05f + 0.55f * (attempts / 20f)
+            searchProgress = 0.05f + 0.55f * (attempts / 14f)
         }
         runCatching { scrapeCallback?.invoke(found) }
     }
 
     suspend fun searchViaWeb(query: String): List<TikTokItem> {
-        val found = withTimeoutOrNull(45_000) {
+        val found = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine<List<TikTokItem>> { cont ->
                 scrapeCallback = { result -> cont.resume(result) }
                 searchWebUrl = "https://www.tiktok.com/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")
@@ -349,11 +349,26 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         searchProgress = 0f
         searchStartedAt = System.currentTimeMillis()
         scope.launch {
-            // TikTok's own results first (rendered search page), search-engine
-            // link scraping only as the fallback when TikTok shows nothing.
-            var found = searchViaWeb(query)
-            if (found.isEmpty()) {
-                found = runCatching { TikTokWeb.search(query, 1) { fraction -> searchProgress = 0.6f + 0.4f * fraction } }.getOrDefault(emptyList())
+            // Race TikTok's own rendered search against the search-engine
+            // mirrors: whichever answers first wins (the WebView used to be
+            // awaited to a 45s timeout before the engines even started).
+            var found = kotlinx.coroutines.coroutineScope {
+                val web = async { searchViaWeb(query) }
+                val engine = async {
+                    runCatching { TikTokWeb.search(query, 1) { fraction -> searchProgress = 0.6f + 0.4f * fraction } }.getOrDefault(emptyList())
+                }
+                val first = withTimeoutOrNull(15_000) {
+                    while (!web.isCompleted && !engine.isCompleted) delay(120)
+                    if (web.isCompleted) web.await() else engine.await()
+                }
+                when {
+                    !first.isNullOrEmpty() -> {
+                        web.cancel(); engine.cancel()
+                        first
+                    }
+                    engine.isActive -> engine.await()
+                    else -> web.await()
+                }
             }
             searchProgress = 1f
             items = found.distinctBy { it.id }
@@ -368,13 +383,25 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         searchProgress = 0f
         searchStartedAt = System.currentTimeMillis()
         scope.launch {
-            val next = page + 1
-            val found = runCatching { TikTokWeb.search(query, next) { fraction -> searchProgress = fraction } }.getOrDefault(emptyList())
+            // Keep paging until a page actually adds new videos (engine
+            // offsets often repeat the same top results; stopping at the
+            // first duplicate page made Load more look broken). The page
+            // counter always advances, so retries reach further results.
+            var merged = items
+            var next = page
+            var anyFound = false
+            var tries = 0
+            while (merged.size == items.size && tries < 3 && next < 12) {
+                next++
+                tries++
+                val found = runCatching { TikTokWeb.search(query, next) { fraction -> searchProgress = fraction } }.getOrDefault(emptyList())
+                if (found.isNotEmpty()) anyFound = true
+                merged = (merged + found).distinctBy { it.id }
+            }
             searchProgress = 1f
-            val merged = (items + found).distinctBy { it.id }
-            hasMore = found.isNotEmpty() && merged.size > items.size
             items = merged
             page = next
+            hasMore = anyFound && next < 12
             moreLoading = false
         }
     }
@@ -720,9 +747,11 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
     var scanProgress by remember(item.id) { mutableStateOf(0.05f) }
     var scanStartedAt by remember(item.id) { mutableStateOf(0L) }
     val harvestWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
+    var fullDesc by remember(item.id) { mutableStateOf("") }
     LaunchedEffect(item.id) {
         scanStartedAt = System.currentTimeMillis()
         scanProgress = 0.15f
+        fullDesc = runCatching { TikTokWeb.description(item.url) }.getOrDefault("")
         commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
         scanProgress = 0.45f
         // TikTok's comment API is frequently blocked without a browser
@@ -734,7 +763,7 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
             scanProgress = 1f
         }
     }
-    val descLinks = remember(item.title) { scanLinks(item.title) }
+    val descLinks = remember(item.title, fullDesc) { scanLinks(item.title + "\n" + fullDesc) }
     val allLinks = remember(item.id, descLinks, commentLinks, harvestedLinks) {
         (descLinks + commentLinks + harvestedLinks).distinct()
     }
@@ -856,14 +885,14 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                                                     ) {}
                                                 }
                                                 delay(1200)
-                                                for (step in 0 until 7) {
+                                                for (step in 0 until 10) {
                                                     withContext(Dispatchers.Main) {
                                                         view.evaluateJavascript(
                                                             "(function(){try{var c=document.querySelector('[data-e2e=\"comment-list\"]');if(c){c.scrollTop+=1500;if(c.parentElement)c.parentElement.scrollTop+=1500;}window.scrollBy(0,1500);return 'ok';}catch(e){return 'err';}})()",
                                                         ) {}
-                                                        scanProgress = 0.45f + 0.5f * ((step + 1) / 7f)
+                                                        scanProgress = 0.45f + 0.5f * ((step + 1) / 10f)
                                                     }
-                                                    delay(1100)
+                                                    delay(900)
                                                 }
                                                 val found = withContext(Dispatchers.Main) {
                                                     suspendCancellableCoroutine<List<String>> { cont ->
@@ -1121,10 +1150,19 @@ private object TikTokWeb {
         commentTextsBlocking(videoId)
     }
 
+    /** Full caption text from the video page (oEmbed titles truncate). */
+    suspend fun description(url: String): String = withContext(Dispatchers.IO) {
+        runCatching {
+            val page = unescape(fetch(url) ?: return@withContext "")
+            val match = Regex(""""desc"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(page) ?: return@withContext ""
+            runCatching { JSONObject("{\"d\":\"${match.groupValues[1]}\"}").optString("d") }.getOrDefault(match.groupValues[1])
+        }.getOrDefault("")
+    }
+
     private fun commentTextsBlocking(videoId: String): List<String> {
         val texts = ArrayList<String>()
         var cursor = 0L
-        repeat(3) {
+        repeat(10) {
             val body = fetch(
                 "https://www.tiktok.com/api/comment/list/?aweme_id=$videoId&cursor=$cursor&count=50&aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc"
             ) ?: return texts
@@ -1197,7 +1235,7 @@ private object TikTokWeb {
             emptyList()
         }
         xmlIn(comments.joinToString("\n"))?.let { return@withContext it }
-        tryCandidates((extraLinks + comments.flatMap(::scanLinks)).distinct().filter { candidate ->
+        tryCandidates(resolveShortLinks((extraLinks + comments.flatMap(::scanLinks)).distinct()).filter { candidate ->
             candidate.contains(".xml", true) || candidate.contains("drive.google.com", true) ||
                 candidate.contains("drive.usercontent.google.com", true) || candidate.contains("dropbox.com", true) ||
                 candidate.contains("/file/d/", true)

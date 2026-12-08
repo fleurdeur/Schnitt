@@ -104,6 +104,7 @@
  "emboss",
  "smoothbevel",
  "bumpmap",
+ "bumpmap2",
  "roughenedges",
  "halftone",
  "halftonelines",
@@ -255,5 +256,6 @@
  "filmlook",
  "motionfx",
  "masterwheels",
- "creativelooks"
+ "creativelooks",
+ "lightsweep"
 ]

@@ -46,10 +46,13 @@ internal object DiscordPresence {
             clear()
             return
         }
-        val appId = settings.discordAppId
+        // The build-embedded Discord app is the effective ID (the Settings
+        // field is only a fallback): presence activities must carry it or
+        // Discord does not render the activity on the profile.
+        val appId = DiscordOAuth.effectiveClientId(settings.discordAppId)
         val oauthPresent = runCatching {
             AgentSecrets.readSlot(context.applicationContext, DiscordOAuth.ACCESS_SLOT).isNotBlank() &&
-                DiscordOAuth.hasRequiredScopes(context.applicationContext)
+                DiscordOAuth.presenceScopeGranted(context.applicationContext)
         }.getOrDefault(false)
         if (appId.isBlank() && !oauthPresent) {
             clear()
@@ -67,7 +70,10 @@ internal object DiscordPresence {
         }
         lastText = text
         lastSentAt = now
-        sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart / 1000 else 0L
+        // Discord activity timestamps are epoch MILLISECONDS (the preview's
+        // elapsed clock starts at discordSessionStart) — sending seconds
+        // put the start in 1970 and the activity never rendered.
+        sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart else 0L
         val force = forceNext
         forceNext = false
         if (oauthPresent) {

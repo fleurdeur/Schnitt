@@ -1066,6 +1066,9 @@
             "Klasik",
             "Standard"
           ]
+        },
+        "neutralLuma": {
+          "label": "Luminans Neutral"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "Klasik",
             "Standard"
           ]
+        },
+        "hardEdges": {
+          "label": "Campuran Tepi Keras"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "Kedudukan Z"
+        },
+        "depthTravel": {
+          "label": "Lencongan Kedalaman"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "Klasik",
             "Standard"
           ]
+        },
+        "wideBlend": {
+          "label": "Campuran Lebar"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "Himpit"
+        },
+        "useStopAlpha": {
+          "label": "Guna Alfa Henti"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "Ketepuan"
+        },
+        "centerCell": {
+          "label": "Sel Tengah"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "Penuh",
             "Tepat"
           ]
+        },
+        "symmetricFeather": {
+          "label": "Pelembutan Simetri"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "Saiz"
+        },
+        "style": {
+          "label": "Gaya",
+          "options": [
+            "Klasik",
+            "Berblok"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "Klasik",
             "Standard"
           ]
+        },
+        "highlightRolloff": {
+          "label": "Rolloff Sorotan"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "Pangkas"
+        },
+        "sampleInset": {
+          "label": "Inset Persampelan"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "Intensiti"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "Menerangi lapisan dengan sorotan boleh alih dan pilihan enam tekstur permukaan.",
+      "name": "Peta benjolan 2",
+      "params": {
+        "ambient": {
+          "label": "Ambien"
+        },
+        "coloring": {
+          "label": "Pewarnaan",
+          "options": [
+            "Hitam",
+            "Warna Lapisan",
+            "Warna Tekstur"
+          ]
+        },
+        "height": {
+          "label": "Tinggi"
+        },
+        "lightColor": {
+          "label": "Warna Cahaya"
+        },
+        "lightDepth": {
+          "label": "Kedalaman Cahaya"
+        },
+        "lightDirection": {
+          "label": "Arah Cahaya"
+        },
+        "lightIntensity": {
+          "label": "Keamatan Cahaya"
+        },
+        "mirror": {
+          "label": "Cermin"
+        },
+        "shadingType": {
+          "label": "Jenis Lorekan",
+          "options": [
+            "Resap",
+            "Resap dan Spekular"
+          ]
+        },
+        "shine": {
+          "label": "Kilauan"
+        },
+        "shineColor": {
+          "label": "Warna Kilauan"
+        },
+        "smoothing": {
+          "label": "Melicinkan"
+        },
+        "spec": {
+          "label": "Spekular"
+        },
+        "texture": {
+          "label": "Tekstur",
+          "options": [
+            "Tiada",
+            "Tenunan Kanvas",
+            "Kulit Berkedut",
+            "Tanah Retak",
+            "Plaster Kasar",
+            "Papan Kayu",
+            "Stuko Berpanel",
+            "Kecerahan Lapisan"
+          ]
+        },
+        "textureAngle": {
+          "label": "Sudut Tekstur"
+        },
+        "textureColor": {
+          "label": "Warna Tekstur"
+        },
+        "textureCrop": {
+          "label": "Pangkasan Tekstur"
+        },
+        "textureScale": {
+          "label": "Skala Tekstur"
+        },
+        "textureStretch": {
+          "label": "Regangan Tekstur"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }

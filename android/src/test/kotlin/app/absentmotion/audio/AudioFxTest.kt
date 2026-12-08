@@ -83,11 +83,12 @@ class AudioFxTest {
         assertTrue(reset.bypass)
     }
 
-    private val nativeCounts = mapOf(0 to 13, 1 to 4, 2 to 4, 3 to 6, 4 to 5, 5 to 6, 6 to 5, NativeFx.PITCH to 1, 9 to 2, 10 to 1, 11 to 2)
+    private val nativeCounts = mapOf(0 to 13, 1 to 4, 2 to 4, 3 to 6, 4 to 5, 5 to 6, 6 to 5, NativeFx.PITCH to 1, 9 to 2, 10 to 1, 11 to 2, 12 to 4, 13 to 2, 14 to 3, 15 to 3, 16 to 2, 7 to 3)
 
     @Test fun parameterLayoutMatchesTheNativeBridge() {
         val counts = mapOf(FxKind.Eq to 13, FxKind.LowPass to 3, FxKind.HighPass to 3, FxKind.Reverb to 6, FxKind.Echo to 5, FxKind.Compressor to 6, FxKind.Gate to 5,
-            FxKind.HighPitch to 1, FxKind.LowPitch to 1, FxKind.Voice to 9, FxKind.Vibrato to 2, FxKind.RingModulator to 1, FxKind.DeHum to 2)
+            FxKind.HighPitch to 1, FxKind.LowPitch to 1, FxKind.Voice to 9, FxKind.Vibrato to 2, FxKind.RingModulator to 1, FxKind.DeHum to 2,
+            FxKind.Expander to 4, FxKind.Clipper to 2, FxKind.Chorus to 3, FxKind.DeEsser to 3, FxKind.EightD to 2, FxKind.Limiter to 3)
         assertEquals(FxKind.entries.toSet(), counts.keys)
         for ((kind, count) in counts) {
             assertEquals(kind.xml, count, kind.params.size)
@@ -98,7 +99,7 @@ class AudioFxTest {
         for (kinds in FxKind.entries.partition { it != FxKind.Voice }.toList()) {
             val spec = kinds.map { AudioFx.of(it) }.spec()!!
             assertEquals(spec.kinds.sumOf { 2 + nativeCounts.getValue(it) }, spec.values.size)
-            assertEquals(kinds.sumOf { it.units }, spec.kinds.size)
+            assertEquals(minOf(kinds.sumOf { it.units }, MAX_AUDIO_FX), spec.kinds.size)
         }
         assertTrue((List(MAX_AUDIO_FX + 3) { AudioFx.of(FxKind.Eq) }).spec()!!.kinds.size == MAX_AUDIO_FX)
     }

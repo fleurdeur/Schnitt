@@ -267,7 +267,7 @@ internal fun isShownInCategory(effect: EffectDefinition) = effect.category != nu
             fun text(path: String) = open(path).bufferedReader().use { it.readText() }
             val keys = JSONArray(text("index.json"))
             val definitions = parallelEffectMap(List(keys.length()) { keys.getString(it) }) { key ->
-                runCatching { EffectDefinition.parse(JSONObject(text("$key.json"))) }.getOrNull()
+                runCatching { EffectDefinition.parse(JSONObject(text("$key.json")), open) }.getOrNull()
             }.filterNotNull().distinctBy { it.id }
             val releases = runCatching { JSONArray(text("releases.json")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
             val catalog = EffectCatalog(definitions, open = open, newest = (definitions.mapNotNull { it.since } + definitions.flatMap { it.shortcuts }.mapNotNull { it.since }).let { since -> newestLine(releases + since, since) })

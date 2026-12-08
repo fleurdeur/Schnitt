@@ -1235,26 +1235,27 @@ std::string EffectRuntime::load(const std::string& xml) {
             }
             return true;
         };
+        const auto fresh = [&](const char* s) {
+            return s && std::isalpha((unsigned char)*s) && std::strlen(s) <= 32 &&
+                   std::all_of(s, s + std::strlen(s), [](char c) { return std::isalnum((unsigned char)c) || c == '_'; }) &&
+                   !d.images.count(s) && std::find(inputs.begin(), inputs.end(), s) == inputs.end();
+        };
+        for (const auto& c : root->children) {
+            if (c->name != "image") continue;
+            const char* name = c->attr("name");
+            const char* png = c->attr("png");
+            if (!fresh(name) || !png || d.images.size() >= 8) return "shader error: bad image";
+            size_t size = 0;
+            if (SkBase64::Decode(png, std::strlen(png), nullptr, &size) != SkBase64::kNoError) return "shader error: bad image " + std::string(name);
+            sk_sp<SkData> data = SkData::MakeUninitialized(size);
+            if (SkBase64::Decode(png, std::strlen(png), data->writable_data(), &size) != SkBase64::kNoError) return "shader error: bad image " + std::string(name);
+            sk_sp<SkImage> image = SkImages::DeferredFromEncodedData(SkData::MakeSubset(data.get(), 0, size));
+            if (!image || image->width() > 1024 || image->height() > 1024) return "shader error: bad image " + std::string(name);
+            image = image->makeRasterImage();
+            if (!image) return "shader error: bad image " + std::string(name);
+            d.images[name] = std::move(image);
+        }
         if (added) {
-            const auto word = [](const char* s) {
-                return s && std::isalpha((unsigned char)*s) && std::strlen(s) <= 32 && std::all_of(s, s + std::strlen(s), [](char c) { return std::isalnum((unsigned char)c) || c == '_'; });
-            };
-            const auto fresh = [&](const char* s) { return word(s) && !d.images.count(s) && std::find(inputs.begin(), inputs.end(), s) == inputs.end(); };
-            for (const auto& c : root->children) {
-                if (c->name != "image") continue;
-                const char* name = c->attr("name");
-                const char* png = c->attr("png");
-                if (!fresh(name) || !png || d.images.size() >= 8) return "shader error: bad image";
-                size_t size = 0;
-                if (SkBase64::Decode(png, std::strlen(png), nullptr, &size) != SkBase64::kNoError) return "shader error: bad image " + std::string(name);
-                sk_sp<SkData> data = SkData::MakeUninitialized(size);
-                if (SkBase64::Decode(png, std::strlen(png), data->writable_data(), &size) != SkBase64::kNoError) return "shader error: bad image " + std::string(name);
-                sk_sp<SkImage> image = SkImages::DeferredFromEncodedData(SkData::MakeSubset(data.get(), 0, size));
-                if (!image || image->width() > 1024 || image->height() > 1024) return "shader error: bad image " + std::string(name);
-                image = image->makeRasterImage();
-                if (!image) return "shader error: bad image " + std::string(name);
-                d.images[name] = std::move(image);
-            }
             for (const auto& c : root->children) {
                 if (c->name != "pass") continue;
                 Pass p;
@@ -1281,7 +1282,7 @@ std::string EffectRuntime::load(const std::string& xml) {
         const std::string error = compile(sksl, &shader);
         if (!shader) return error;
         if (!shader->findChild("image")) return "shader error: no 'uniform shader image'";
-        if (added && !reads(*shader)) return "shader error: added effects can only read 'uniform shader image'";
+        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";
         d.brightPass = shader->findChild("bright") != nullptr;
         d.plainBlur = shader->findChild("blurred") != nullptr;
         d.wide = shader->findChild("wide") != nullptr && shader->findChild("wider") != nullptr;

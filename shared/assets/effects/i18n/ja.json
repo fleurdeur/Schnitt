@@ -1066,6 +1066,9 @@
             "クラシック",
             "標準"
           ]
+        },
+        "neutralLuma": {
+          "label": "ニュートラル輝度"
         }
       }
     },
@@ -2378,6 +2381,9 @@
             "クラシック",
             "標準"
           ]
+        },
+        "hardEdges": {
+          "label": "ハードエッジのミックス"
         }
       }
     },
@@ -2958,6 +2964,9 @@
         },
         "alZ": {
           "label": "位置 Z"
+        },
+        "depthTravel": {
+          "label": "奥行きの移動"
         }
       }
     },
@@ -3040,6 +3049,9 @@
             "クラシック",
             "標準"
           ]
+        },
+        "wideBlend": {
+          "label": "ワイドブレンド"
         }
       }
     },
@@ -3413,6 +3425,9 @@
         },
         "squeeze": {
           "label": "絞り"
+        },
+        "useStopAlpha": {
+          "label": "ストップのアルファを使用"
         }
       }
     },
@@ -5955,6 +5970,9 @@
         },
         "saturation": {
           "label": "彩度"
+        },
+        "centerCell": {
+          "label": "中心セル"
         }
       }
     },
@@ -6576,6 +6594,9 @@
             "整数",
             "端数あり"
           ]
+        },
+        "symmetricFeather": {
+          "label": "対称のぼかし"
         }
       }
     },
@@ -7487,6 +7508,13 @@
         },
         "starSize": {
           "label": "サイズ"
+        },
+        "style": {
+          "label": "スタイル",
+          "options": [
+            "クラシック",
+            "ブロック"
+          ]
         }
       }
     },
@@ -7613,6 +7641,9 @@
             "クラシック",
             "標準"
           ]
+        },
+        "highlightRolloff": {
+          "label": "ハイライトのロールオフ"
         }
       }
     },
@@ -9089,6 +9120,9 @@
         },
         "zoom": {
           "label": "クロップ"
+        },
+        "sampleInset": {
+          "label": "サンプリングのインセット"
         }
       }
     },
@@ -10794,6 +10828,106 @@
         },
         "intensity": {
           "label": "強度"
+        }
+      }
+    },
+    "bumpmap2": {
+      "description": "移動できるハイライトと6種類の表面テクスチャーから選んで、レイヤーに光を当てます。",
+      "name": "バンプマップ2",
+      "params": {
+        "ambient": {
+          "label": "環境光"
+        },
+        "coloring": {
+          "label": "着色",
+          "options": [
+            "黒",
+            "レイヤーの色",
+            "テクスチャーの色"
+          ]
+        },
+        "height": {
+          "label": "高さ"
+        },
+        "lightColor": {
+          "label": "光の色"
+        },
+        "lightDepth": {
+          "label": "光の深さ"
+        },
+        "lightDirection": {
+          "label": "光の方向"
+        },
+        "lightIntensity": {
+          "label": "光の強さ"
+        },
+        "mirror": {
+          "label": "ミラー"
+        },
+        "shadingType": {
+          "label": "シェーディングの種類",
+          "options": [
+            "拡散",
+            "拡散と鏡面"
+          ]
+        },
+        "shine": {
+          "label": "光沢"
+        },
+        "shineColor": {
+          "label": "光沢の色"
+        },
+        "smoothing": {
+          "label": "スムージング"
+        },
+        "spec": {
+          "label": "鏡面反射"
+        },
+        "texture": {
+          "label": "テクスチャー",
+          "options": [
+            "なし",
+            "キャンバスの織り目",
+            "しわの入った革",
+            "ひび割れた大地",
+            "粗いプラスター",
+            "木目の板",
+            "パネル状スタッコ",
+            "レイヤーの明るさ"
+          ]
+        },
+        "textureAngle": {
+          "label": "テクスチャーの角度"
+        },
+        "textureColor": {
+          "label": "テクスチャーの色"
+        },
+        "textureCrop": {
+          "label": "テクスチャーのクロップ"
+        },
+        "textureScale": {
+          "label": "テクスチャーのスケール"
+        },
+        "textureStretch": {
+          "label": "テクスチャーの伸縮"
+        }
+      }
+    },
+    "lightsweep": {
+      "name": "Light Sweep",
+      "description": "Sweeps a soft band of light across the layer.",
+      "params": {
+        "angle": {
+          "label": "Angle"
+        },
+        "width": {
+          "label": "Width"
+        },
+        "softness": {
+          "label": "Softness"
+        },
+        "intensity": {
+          "label": "Intensity"
         }
       }
     }
