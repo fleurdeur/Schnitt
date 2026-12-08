@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -273,6 +275,7 @@ private object ZernioClient {
         token: String, accountId: String, caption: String, publicUrl: String,
         privacy: String, allowComment: Boolean, allowDuet: Boolean, allowStitch: Boolean,
         draft: Boolean = false,
+        coverTimestampMs: Long? = null,
     ): Pair<String, String?> {
         val body = JSONObject()
             .put("content", caption)
@@ -287,7 +290,10 @@ private object ZernioClient {
                     .put("allow_stitch", allowStitch)
                     .put("content_preview_confirmed", true)
                     .put("express_consent_given", true)
-                    .apply { if (draft) put("draft", true) },
+                    .apply {
+                        if (draft) put("draft", true)
+                        coverTimestampMs?.let { put("video_cover_timestamp_ms", it) }
+                    },
             )
             .put("publishNow", true)
         val (status, text) = request("POST", "$BASE/posts", token, body)
@@ -315,6 +321,8 @@ private object ZernioClient {
 // atom to the front (faststart) so playback/posting starts instantly.
 // ---------------------------------------------------------------------------
 
+private fun fmtClock(ms: Long): String = "%d:%02d".format(ms / 60000, (ms / 1000) % 60)
+
 private fun probeVideo(file: File): Triple<Long, Int, Int> {
     val retriever = MediaMetadataRetriever()
     return try {
@@ -340,7 +348,49 @@ private data class TikProbeFull(
     val height: Int,
     val fps: Double,
     val mime: String,
+    val rotation: Int = 0,
 )
+
+/** Display rotation (0/90/180/270) from container metadata, 0 when absent. */
+private fun probeRotation(file: File): Int {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(file.absolutePath)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    } catch (_: Exception) {
+        0
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+/**
+ * Actual frame rate counted from real sample timestamps (the declared
+ * container rate is missing or wrong for many VFR/MKV/WebM files).
+ * Samples the first ~2 seconds / 400 frames. Returns 0 when uncountable.
+ */
+private fun countSampledFps(extractor: MediaExtractor, trackIndex: Int): Double {
+    var counted = 0.0
+    runCatching {
+        extractor.selectTrack(trackIndex)
+        var firstTs = -1L
+        var lastTs = 0L
+        var count = 0
+        while (count < 400) {
+            val ts = extractor.sampleTime
+            if (ts < 0) break
+            if (firstTs < 0L) firstTs = ts
+            if (ts - firstTs > 2_000_000L) break
+            count++
+            lastTs = ts
+            if (!extractor.advance()) break
+        }
+        if (count > 2 && lastTs > firstTs) {
+            counted = (count - 1) * 1_000_000.0 / (lastTs - firstTs)
+        }
+    }
+    return counted
+}
 
 private fun probeFull(file: File): TikProbeFull {
     val (durMs, w, h) = probeVideo(file)
@@ -354,7 +404,11 @@ private fun probeFull(file: File): TikProbeFull {
             val m = format.getString(MediaFormat.KEY_MIME) ?: continue
             if (m.startsWith("video")) {
                 mime = m
-                fps = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(0.0)
+                val declared = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(0.0)
+                // Actual rate from real sample timestamps wins over the
+                // container-declared value (missing/wrong for VFR files).
+                val counted = countSampledFps(extractor, i)
+                fps = if (counted > 0.0) counted else declared
                 break
             }
         }
@@ -362,7 +416,7 @@ private fun probeFull(file: File): TikProbeFull {
     } finally {
         runCatching { extractor.release() }
     }
-    return TikProbeFull(durMs, w, h, fps, mime)
+    return TikProbeFull(durMs, w, h, fps, mime, rotation = probeRotation(file))
 }
 
 /**
@@ -386,6 +440,36 @@ private data class EncPreset(
 
 private val EncPresets = listOf(
     EncPreset("Auto", 1920, 1080, 60, 0.18, 6_000_000, 45_000_000, 0, 0, 1f),
+    EncPreset(
+        "Camera Best", 3840, 2160, 60, 0.20, 25_000_000, 80_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51, 1f,
+    ),
+    EncPreset(
+        "iPhone 16 Pro 4K60", 3840, 2160, 60, 0.17, 25_000_000, 68_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51, 2f,
+    ),
+    EncPreset(
+        "iPhone 1080p60", 1920, 1080, 60, 0.17, 12_000_000, 30_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42, 2f,
+    ),
+    EncPreset(
+        "iPhone Cinematic 24p", 1920, 1080, 24, 0.16, 8_000_000, 20_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42, 2f,
+    ),
+    EncPreset(
+        "GoPro / Action 4K60", 3840, 2160, 60, 0.16, 30_000_000, 68_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51, 1f,
+    ),
+    EncPreset(
+        "Web 1080p60", 1920, 1080, 60, 0.15, 8_000_000, 25_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42, 2f,
+    ),
     EncPreset(
         "Apple 1080p60", 1920, 1080, 60, 0.16, 8_000_000, 25_000_000,
         android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
@@ -441,6 +525,12 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             val supported = mime == "video/avc" || mime == "video/hevc" || mime == "video/mp4v-es" ||
                 mime.startsWith("audio/mp4a") || mime == "audio/mpeg"
             if (!supported) continue
+            if (mime.startsWith("video")) {
+                // Keep display rotation as metadata explicitly: some
+                // extractors surface it, others do not.
+                val rot = probeRotation(input)
+                if (rot != 0) format.setInteger(MediaFormat.KEY_ROTATION, rot)
+            }
             try {
                 val track = muxer.addTrack(format)
                 trackMap[i] = track
@@ -549,13 +639,23 @@ private suspend fun transcodeToSpec(
     onProgress: (Float) -> Unit,
     preset: EncPreset? = null,
     bitrateOverrideBps: Int? = null,
+    rotationDegrees: Int = 0,
 ): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     val effects = androidx.media3.transformer.Effects(
         emptyList(),
-        listOf(
+        listOfNotNull(
+            // Bake display rotation into the pixels: Media3 preserves source
+            // rotation as metadata, which would rotate display-sized frames
+            // a second time in players that honor the matrix.
+            if (rotationDegrees != 0) {
+                androidx.media3.effect.ScaleAndRotateTransformation.Builder()
+                    .setRotationDegrees(rotationDegrees.toFloat()).build()
+            } else {
+                null
+            },
             androidx.media3.effect.Presentation.createForWidthAndHeight(
                 targetW, targetH, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT,
-            )
+            ),
         ),
     )
     val holder = androidx.media3.transformer.ProgressHolder()
@@ -1034,7 +1134,7 @@ private fun mp4DecodeSmoke(file: File): Boolean {
     }
 }
 
-private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): File {
+private fun applyContainerPatches(source: File, forceIdentityMatrix: Boolean = false, onProgress: (Float) -> Unit): File {
     val length = source.length()
     if (length < 16) return source
     val top = ArrayList<Mp4Box>()
@@ -1075,6 +1175,19 @@ private fun applyContainerPatches(source: File, onProgress: (Float) -> Unit): Fi
     for (trak in traks) {
         mp4ZeroTimes(trak.find("tkhd"))
         mp4ZeroTimes(trak.find("mdia", "mdhd"))
+    }
+    if (forceIdentityMatrix) {
+        // Rotation was baked into the pixels during transcode: force an
+        // identity tkhd matrix so no player rotates the frames again.
+        val tkhd = video.find("tkhd")
+        if (tkhd != null) {
+            val offset = if (tkhd.payload.isNotEmpty() && tkhd.payload[0].toInt() == 0) 40 else 52
+            if (tkhd.payload.size >= offset + 36) {
+                val buf = ByteBuffer.wrap(tkhd.payload).order(ByteOrder.BIG_ENDIAN)
+                val identity = intArrayOf(0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000)
+                identity.forEachIndexed { idx, v -> buf.putInt(offset + idx * 4, v) }
+            }
+        }
     }
     runCatching { mp4VideoElstPlusOne(video, mvhd) }
     // Reference outputs also carry an edit list on the audio track.
@@ -1282,6 +1395,24 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     var checkOpen by remember { mutableStateOf(false) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
     var previewPlaying by remember { mutableStateOf(true) }
+    var previewPosMs by remember { mutableStateOf(0L) }
+    var previewDurMs by remember { mutableStateOf(0L) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var coverMs by remember { mutableStateOf<Long?>(null) }
+    fun togglePreview() {
+        val v = videoView ?: return
+        if (v.isPlaying) { v.pause(); previewPlaying = false } else { v.start(); previewPlaying = true }
+    }
+    LaunchedEffect(videoView, previewPlaying) {
+        while (previewPlaying && !scrubbing) {
+            val v = videoView ?: break
+            runCatching {
+                previewPosMs = v.currentPosition.toLong()
+                if (v.duration > 0) previewDurMs = v.duration.toLong()
+            }
+            delay(300)
+        }
+    }
     var progress by remember { mutableFloatStateOf(0f) }
     var eta by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) } // optimize | upload
@@ -1426,7 +1557,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 lowBitrateBoost = srcKbps in 1..5999 && maxOf(full.width, full.height) >= 1080
                 boostBps = if (lowBitrateBoost) (srcKbps * 1000 * 4).coerceIn(4_000_000, 45_000_000) else 0
                 val needsTranscode = full.width > 0 &&
-                    (full.mime != "video/avc" || full.fps > 120.5 || lowBitrateBoost ||
+                    (full.mime != "video/avc" || full.fps > 120.5 || lowBitrateBoost || full.rotation != 0 ||
                         (full.height > full.width && full.height > portraitLimit) ||
                         (full.width >= full.height && full.width > 7680) ||
                         (preset != null && (maxOf(full.width, full.height) > preset.longEdge || full.fps > preset.fpsCap + 0.5)))
@@ -1464,6 +1595,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                             },
                             preset = preset,
                             bitrateOverrideBps = if (lowBitrateBoost && preset == null) boostBps else null,
+                            rotationDegrees = full.rotation,
                         )
                     } else {
                         // Lossless remux first; any muxer rejection (odd codecs,
@@ -1489,11 +1621,12 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                                 },
                                 preset = preset,
                                 bitrateOverrideBps = if (lowBitrateBoost && preset == null) boostBps else null,
+                                rotationDegrees = full.rotation,
                             )
                         }.getOrThrow()
                     }
                     val patched = runCatching {
-                        applyContainerPatches(base) { fraction -> progress = up0 + (0.55f + fraction * 0.35f) * (1f - up0) }
+                        applyContainerPatches(base, forceIdentityMatrix = full.rotation != 0) { fraction -> progress = up0 + (0.55f + fraction * 0.35f) * (1f - up0) }
                     }.getOrDefault(base)
                     if (patched.absolutePath != base.absolutePath) {
                         patched
@@ -1574,6 +1707,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                                 if (postMode == 1 && canPrivateDirect) "SELF_ONLY" else privacyOptions.getOrNull(privacyIndex)?.first ?: "PUBLIC_TO_EVERYONE",
                                 allowComment, allowDuet, allowStitch,
                                 draft = effectiveDraft,
+                                coverTimestampMs = coverMs,
                             )
                         } catch (e: Exception) {
                             // Accounts connected through TikTok's Business lane
@@ -1589,6 +1723,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                                     "PUBLIC_TO_EVERYONE",
                                     allowComment, allowDuet, allowStitch,
                                     draft = true,
+                                    coverTimestampMs = coverMs,
                                 )
                             } else {
                                 throw e
@@ -1702,7 +1837,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 Alignment.Center,
             ) {
                 if (busy != null) {
-                    CircularProgressIndicator(Modifier.height(20.dp), color = Am.OnAccent, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(20.dp), color = Am.OnAccent, strokeWidth = 2.dp)
                 } else {
                     Text(label, color = Am.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -1806,6 +1941,28 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 }
             }
         }
+        if (source != null) {
+            Spacer(Modifier.height(14.dp))
+            Text("UPSCALE FIRST (OPTIONAL)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Chips(listOf("Off", "GM Anime", "GM Soul"), upscaleChoice, busy == null) { upscaleChoice = it }
+            if (upscaleChoice > 0) {
+                Text(
+                    "Runs the GM neural upscale on this phone before optimizing — resolution, quality and bitrate go up first, then the file is packaged for TikTok.",
+                    color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("ENCODER PRESET (RE-ENCODE ONLY)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Chips(EncPresets.map { it.label }, encPreset, busy == null) { encPreset = it }
+            if (encPreset > 0) {
+                Text(
+                    "HandBrake-style preset: explicit bitrate, profile/level, keyframe interval and frame-rate cap on the hardware encoder. Applies when the file must be re-encoded, or does not fit the preset.",
+                    color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
         optimized?.let { file ->
             Spacer(Modifier.height(18.dp))
             SectionTitle(stringResource(R.string.tiktok_preview), "")
@@ -1834,6 +1991,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                             setVideoPath(file.absolutePath)
                             setOnPreparedListener {
                                 it.isLooping = true
+                                if (it.duration > 0) previewDurMs = it.duration.toLong()
                                 it.start()
                                 previewPlaying = true
                             }
@@ -1862,6 +2020,16 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         )
                     }
                 }
+                if (!previewPlaying) {
+                    Box(
+                        Modifier.align(Alignment.Center).size(60.dp).clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .clickable { togglePreview() },
+                        Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(32.dp), tint = Color.White)
+                    }
+                }
                 Box(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = 0.55f))
@@ -1873,9 +2041,48 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         },
                     Alignment.Center,
                 ) {
-                    Text(if (previewPlaying) "❚❚" else "▶", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Icon(if (previewPlaying) M3Pause else Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = Color.White)
                 }
             }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clickable { togglePreview() }, Alignment.Center) {
+                    Icon(if (previewPlaying) M3Pause else Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = Am.HomeInk)
+                }
+                androidx.compose.material3.Slider(
+                    value = if (previewDurMs > 0) (previewPosMs.toFloat() / previewDurMs).coerceIn(0f, 1f) else 0f,
+                    onValueChange = { f ->
+                        scrubbing = true
+                        if (videoView?.isPlaying == true) { videoView?.pause(); previewPlaying = false }
+                        val ms = (f * previewDurMs).toLong()
+                        previewPosMs = ms
+                        videoView?.seekTo(ms.toInt())
+                    },
+                    onValueChangeFinished = { scrubbing = false },
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    fmtClock(previewPosMs) + " / " + fmtClock(previewDurMs),
+                    color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.width(86.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chosen = coverMs
+                if (chosen == null) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { coverMs = previewPosMs }.padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center) {
+                        Text("Use frame as cover", color = Am.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center) {
+                        Text("Cover at " + fmtClock(chosen), color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable { coverMs = null }.padding(horizontal = 12.dp, vertical = 8.dp), Alignment.Center) {
+                        Text("Reset", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("Scrub to a frame, then set it as the post cover.", color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
             TikField(stringResource(R.string.tiktok_caption), caption) { caption = it.take(2200) }
@@ -1906,26 +2113,6 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Spacer(Modifier.height(12.dp))
-            Text("UPSCALE FIRST (OPTIONAL)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Chips(listOf("Off", "GM Anime", "GM Soul"), upscaleChoice, busy == null) { upscaleChoice = it }
-            if (upscaleChoice > 0) {
-                Text(
-                    "Runs the GM neural upscale on this phone before optimizing — resolution, quality and bitrate go up first, then the file is packaged for TikTok.",
-                    color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("ENCODER PRESET (RE-ENCODE ONLY)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Chips(EncPresets.map { it.label }, encPreset, busy == null) { encPreset = it }
-            if (encPreset > 0) {
-                Text(
-                    "HandBrake-style preset: explicit bitrate, profile/level, keyframe interval and frame-rate cap on the hardware encoder. Applies when the file must be re-encoded, or does not fit the preset.",
-                    color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
-                )
-            }
             Spacer(Modifier.height(8.dp))
             SwitchRow(stringResource(R.string.tiktok_allow_comments), allowComment, enabled = commentEnabled && busy == null) { allowComment = it }
             SwitchRow(stringResource(R.string.tiktok_allow_duet), allowDuet, enabled = duetEnabled && busy == null) { allowDuet = it }
@@ -2072,25 +2259,7 @@ private fun probeRemote(url: String): Triple<Int, Int, Double>? {
             val declaredFps = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrDefault(0.0)
             // Count real sample timestamps over the first two seconds:
             // served streams are VFR, so the declared rate alone misreports.
-            var countedFps = 0.0
-            runCatching {
-                extractor.selectTrack(i)
-                var firstTs = -1L
-                var lastTs = 0L
-                var count = 0
-                while (count < 400) {
-                    val ts = extractor.sampleTime
-                    if (ts < 0) break
-                    if (firstTs < 0L) firstTs = ts
-                    if (ts - firstTs > 2_000_000L) break
-                    count++
-                    lastTs = ts
-                    if (!extractor.advance()) break
-                }
-                if (count > 2 && lastTs > firstTs) {
-                    countedFps = (count - 1) * 1_000_000.0 / (lastTs - firstTs)
-                }
-            }
+            val countedFps = countSampledFps(extractor, i)
             val fps = countedFps.takeIf { it > 0.0 } ?: declaredFps
             if (w > 0 && h > 0) return Triple(w, h, fps)
         }

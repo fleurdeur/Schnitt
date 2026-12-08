@@ -66,24 +66,54 @@ internal val AppIconVariants = listOf(
 )
 
 internal object AppIconSwitcher {
-    /** Enables exactly one launcher alias, persists the choice, restarts. */
+    /**
+     * Finds the manifest activity-alias component for [alias]. The aliases are
+     * declared relative (`.IconOriginal`) under the manifest package
+     * (`app.absentmotion`), while the applicationId is `com.arch.schnitt`, so
+     * the component class is NOT "<applicationId>.IconOriginal". Probe the
+     * known forms, then fall back to discovering the alias from the package's
+     * activity list. Returns null when the alias truly is not declared.
+     */
+    private fun aliasComponent(pm: PackageManager, pkg: String, alias: String): ComponentName? {
+        for (cls in listOf("app.absentmotion.$alias", "$pkg.$alias")) {
+            val candidate = ComponentName(pkg, cls)
+            if (runCatching { pm.getActivityInfo(candidate, 0); true }.getOrDefault(false)) return candidate
+        }
+        val infos = runCatching {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES).activities
+        }.getOrNull() ?: return null
+        val found = infos.firstOrNull { it.name.endsWith(".$alias") } ?: return null
+        return ComponentName(pkg, found.name)
+    }
+
+    /** Enables exactly one launcher alias, persists the choice, restarts.
+     *  Every PackageManager call is guarded: a missing/renamed alias must
+     *  degrade to a no-op for that variant, never crash Settings. */
     fun apply(context: Context, settings: AppSettings, variant: AppIconVariant) {
         val pm = context.packageManager
         val pkg = context.packageName
+        var enabledChosen = false
         for (candidate in AppIconVariants) {
-            val component = ComponentName(pkg, "$pkg.${candidate.alias}")
-            pm.setComponentEnabledSetting(
-                component,
-                if (candidate.key == variant.key) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP,
-            )
+            val component = aliasComponent(pm, pkg, candidate.alias) ?: continue
+            val chosen = candidate.key == variant.key
+            val ok = runCatching {
+                pm.setComponentEnabledSetting(
+                    component,
+                    if (chosen) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+                true
+            }.getOrDefault(false)
+            if (chosen && ok) enabledChosen = true
         }
         settings.appIconVariant = variant.key
-        val launch = pm.getLaunchIntentForPackage(pkg)?.apply {
+        if (!enabledChosen) return
+        val launch = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        }
-        if (launch != null) context.startActivity(launch)
+        } ?: return
+        runCatching { context.startActivity(launch) }
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 350)
     }
 

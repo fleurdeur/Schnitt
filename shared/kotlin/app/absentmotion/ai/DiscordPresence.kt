@@ -12,15 +12,17 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
- * Discord Rich Presence over Discord's local IPC (the same transport the
- * Discord desktop app exposes to games). Needs only the user's free Discord
- * Application ID — no bot token, client secret or account password. When
- * Discord is not running or no ID is set, every call is a silent no-op.
+ * Discord Rich Presence over two transports, both best-effort no-ops when
+ * unavailable:
  *
- * On phones the Discord app does not expose a local IPC endpoint to other
- * apps, so presence shows where a Discord client listens locally (desktop
- * builds, emulators with a forwarded socket); the setting still controls
- * the desktop toggle exactly as before.
+ *  - Local IPC (this file): the transport the Discord desktop app exposes
+ *    to games. Needs only the user's free Discord Application ID — no bot
+ *    token, client secret or account password.
+ *  - Gateway ([DiscordGateway]): the Discord phone app exposes no local
+ *    IPC endpoint to other apps, so on phones presence goes through the
+ *    Discord Gateway WebSocket with the user's own token (entered in
+ *    Settings, encrypted on-device), the same method other Android RPC
+ *    apps use. Without a token it stays silent.
  */
 internal object DiscordPresence {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "discord-presence").apply { isDaemon = true } }
@@ -34,11 +36,21 @@ internal object DiscordPresence {
         override fun close() = closeables.forEach { runCatching { it.close() } }
     }
 
+    @Volatile private var forceNext = false
+
     /** Shows [details]/[state] if presence is enabled. Throttled to Discord's
      *  own rate limit and de-duplicated, so editor churn can call freely. */
     fun update(context: Context, details: String, state: String? = null) {
         val settings = runCatching { AppSettings(context.applicationContext) }.getOrNull() ?: return
-        if (!settings.discordStatus || settings.discordAppId.isBlank()) {
+        if (!settings.discordStatus) {
+            clear()
+            return
+        }
+        val appId = settings.discordAppId
+        val tokenPresent = runCatching {
+            AgentSecrets.readSlot(context.applicationContext, DiscordGateway.TOKEN_SLOT).isNotBlank()
+        }.getOrDefault(false)
+        if (appId.isBlank() && !tokenPresent) {
             clear()
             return
         }
@@ -55,18 +67,27 @@ internal object DiscordPresence {
         lastText = text
         lastSentAt = now
         sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart / 1000 else 0L
-        val appId = settings.discordAppId
-        worker.execute { setActivity(appId, details, state) }
+        val force = forceNext
+        forceNext = false
+        if (tokenPresent) {
+            DiscordGateway.update(context, details, state, sessionStartSec, force)
+        }
+        if (appId.isNotBlank()) {
+            worker.execute { setActivity(appId, details, state) }
+        }
     }
 
-    /** Re-reads settings now (toggle / app-id change) instead of waiting. */
+    /** Re-reads settings now (toggle / app-id / token change) instead of waiting. */
     fun refresh(context: Context, details: String, state: String? = null) {
         lastText = ""
         lastSentAt = 0
+        forceNext = true
         update(context, details, state)
     }
 
     fun clear() {
+        forceNext = false
+        DiscordGateway.clear()
         lastText = ""
         worker.execute {
             val current = link ?: return@execute

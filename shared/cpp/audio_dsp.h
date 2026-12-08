@@ -19,7 +19,7 @@ struct Ramp {
     double next() noexcept;
 };
 
-enum class Shape { LowShelf, Peak, HighShelf, LowPass, HighPass };
+enum class Shape { LowShelf, Peak, HighShelf, LowPass, HighPass, Notch };
 
 struct Biquad {
     std::array<Ramp, 5> coefficients;
@@ -101,6 +101,24 @@ private:
     std::array<detail::Biquad, 2> low_;
     std::array<detail::Biquad, 2> high_;
     detail::Ramp lowMix_, highMix_, secondMix_;
+    void configure(int samples) noexcept;
+};
+
+struct DeHum {
+    struct Params {
+        float fundamental = 60.0f;
+        float depth = 1.0f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    std::array<detail::Biquad, 12> bank_;
+    int count_ = 0;
+    detail::Ramp depth_;
     void configure(int samples) noexcept;
 };
 

@@ -88,6 +88,10 @@ enum class FxKind(val id: Int, val xml: String, @StringRes val label: Int, val p
     RingModulator(10, "ringmod", R.string.audio_fx_ring_modulator, listOf(
         FxParam("freq", R.string.audio_param_frequency, 5f, 5000f, 100f, "Hz", log = true),
     )),
+    DeHum(11, "dehum", R.string.audio_fx_dehum, listOf(
+        FxParam("fundamental", R.string.audio_param_fundamental, 40f, 70f, 60f, "Hz"),
+        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
+    )),
 }
 
 private fun filter(cutoff: Float) = listOf(

@@ -35,7 +35,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.media.MediaMetadataRetriever
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -84,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -179,7 +182,9 @@ private fun TikTokCard(item: TikTokItem, onOpen: () -> Unit) {
             when {
                 item.cover != null -> coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 thumbFile != null -> coil3.compose.AsyncImage(thumbFile, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("▶", color = Am.HomeAccent, fontSize = 22.sp) }
+                else -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(30.dp), tint = Am.HomeAccent)
+                }
             }
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
@@ -356,9 +361,9 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             moreLoading = false
         }
     }
-    fun importXml(item: TikTokItem) {
+    fun importXml(item: TikTokItem, extraLinks: List<String> = emptyList()) {
         scope.launch {
-            val xml = runCatching { TikTokWeb.xml(item.url) }.getOrNull()
+            val xml = runCatching { TikTokWeb.xml(item.url, extraLinks) }.getOrNull()
             if (xml == null) notice = context.getString(R.string.tiktok_no_xml)
             else {
                 val file = File(context.cacheDir, "tiktok-${item.id}.xml")
@@ -478,7 +483,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             }
         }
     }
-    open?.let { item -> TikTokPlayer(item, onClose = { open = null }, onXml = { importXml(item) }, onAudio = { importAudio(item) }) }
+    open?.let { item -> TikTokPlayer(item, onClose = { open = null }, onXml = { links -> importXml(item, links) }, onAudio = { importAudio(item) }) }
 }
 
 @Composable
@@ -515,7 +520,14 @@ private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
             Text("@" + info.author.removePrefix("@"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(title, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             if (info.plays > 0) {
-                Text("▶ " + compactCount(info.plays), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(
+                    Modifier.padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(12.dp), tint = Color.White.copy(alpha = 0.75f))
+                    Text(compactCount(info.plays), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+                }
             }
         }
     }
@@ -524,13 +536,18 @@ private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
 @Composable
 private fun TikTokRailButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit = {}) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
-        Icon(icon, null, Modifier.size(34.dp), tint = Color.White)
-        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)),
+            Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(26.dp), tint = Color.White)
+        }
+        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
 @Composable
-private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Unit, onAudio: () -> Unit) {
+private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<String>) -> Unit, onAudio: () -> Unit) {
     val context = LocalContext.current
     var direct by remember(item.id) { mutableStateOf<String?>(null) }
     var failed by remember(item.id) { mutableStateOf(false) }
@@ -680,15 +697,25 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     }
     val uriHandler = LocalUriHandler.current
     var commentLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
+    var harvestedLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
+    var harvest by remember(item.id) { mutableStateOf(false) }
+    val harvestWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
     LaunchedEffect(item.id) {
         commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
+        // TikTok's comment API is frequently blocked without a browser
+        // session; fall back to harvesting the rendered page's comments.
+        if (commentLinks.isEmpty()) harvest = true
     }
     val descLinks = remember(item.title) { scanLinks(item.title) }
-    val allLinks = remember(item.id, descLinks, commentLinks) { (descLinks + commentLinks).distinct() }
+    val allLinks = remember(item.id, descLinks, commentLinks, harvestedLinks) {
+        (descLinks + commentLinks + harvestedLinks).distinct()
+    }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(52.dp).background(Am.HomeBg), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clickable(onClick = onClose), Alignment.Center) { Text("×", color = Am.Navy, fontSize = 22.sp) }
+                Box(Modifier.size(52.dp).clickable(onClick = onClose), Alignment.Center) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.action_close), Modifier.size(24.dp), tint = Am.Navy)
+                }
                 Text(item.title, Modifier.weight(1f), color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
@@ -716,7 +743,7 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                         Box(
                             Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
                             Alignment.Center,
-                        ) { Text("▶", color = Color.White, fontSize = 26.sp) }
+                        ) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(34.dp), tint = Color.White) }
                     }
                 }
                 info?.let { TikTokOverlay(it, item.title, item.url) }
@@ -777,19 +804,78 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                 }
                 if (loading) androidx.compose.material3.CircularProgressIndicator(color = Am.Accent)
             }
+            if (harvest) {
+                // Hidden page load: scroll the comments and harvest their text
+                // for links (used when TikTok blocks the comments API).
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            harvestWeb[0] = this
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.userAgentString = UA
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (view == null) return
+                                    playerScope.launch {
+                                        runCatching {
+                                            withTimeoutOrNull(35_000) {
+                                                repeat(4) {
+                                                    withContext(Dispatchers.Main) {
+                                                        view.evaluateJavascript(
+                                                            "(function(){try{var c=document.querySelector('[data-e2e=\"comment-list\"]');if(c){c.scrollTop+=1500;if(c.parentElement)c.parentElement.scrollTop+=1500;}window.scrollBy(0,1500);return 'ok';}catch(e){return 'err';}})()",
+                                                        ) {}
+                                                    }
+                                                    delay(900)
+                                                }
+                                                val found = withContext(Dispatchers.Main) {
+                                                    suspendCancellableCoroutine<List<String>> { cont ->
+                                                        view.evaluateJavascript(
+                                                            "(function(){try{var els=document.querySelectorAll('[data-e2e=\"comment-level-1\"],[data-e2e=\"comment-level-2\"]');var out=[];els.forEach(function(e){var t=e.innerText||'';if(t)out.push(t);});if(out.length===0){out.push((document.body&&document.body.innerText||'').slice(0,30000));}return JSON.stringify(out);}catch(e){return '[]';}})()",
+                                                        ) { value ->
+                                                            val links = runCatching {
+                                                                val inner = JSONTokener(value ?: "[]").nextValue() as? String ?: "[]"
+                                                                val arr = JSONArray(inner)
+                                                                (0 until arr.length()).flatMap { scanLinks(arr.optString(it)) }
+                                                            }.getOrDefault(emptyList())
+                                                            cont.resume(links.distinct())
+                                                        }
+                                                    }
+                                                }
+                                                withContext(Dispatchers.Main) { harvestedLinks = found }
+                                            }
+                                        }
+                                        harvest = false
+                                        runCatching { harvestWeb[0]?.destroy() }
+                                        harvestWeb[0] = null
+                                    }
+                                }
+                            }
+                            loadUrl(item.url)
+                        }
+                    },
+                    modifier = Modifier.size(1.dp).graphicsLayer { alpha = 0f },
+                )
+            }
             val drives = driveLinksOf(allLinks)
             val alights = alightLinksOf(allLinks)
-            if (drives.isNotEmpty() || alights.isNotEmpty()) {
+            val xmlLinks = allLinks.filter { it.contains(".xml", true) }
+            val otherLink = allLinks.firstOrNull { it !in drives && it !in alights && it !in xmlLinks }
+            if (drives.isNotEmpty() || alights.isNotEmpty() || xmlLinks.isNotEmpty() || otherLink != null) {
                 Row(
                     Modifier.fillMaxWidth().background(Am.HomeBg).padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     drives.firstOrNull()?.let { url -> LinkPill("Drive", Color(0xFF2E9E63)) { uriHandler.openUri(url) } }
                     alights.firstOrNull()?.let { url -> LinkPill("Alight", Am.Accent) { uriHandler.openUri(url) } }
+                    if (xmlLinks.isNotEmpty() || drives.isNotEmpty()) {
+                        LinkPill("XML", Am.Accent) { onXml(allLinks) }
+                    }
+                    otherLink?.let { url -> LinkPill("Link", Am.Card) { uriHandler.openUri(url) } }
                 }
             }
             Row(Modifier.fillMaxWidth().background(Am.HomeBg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable(onClick = onXml), Alignment.Center) {
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable { onXml(allLinks) }, Alignment.Center) {
                     Text(stringResource(R.string.tiktok_import_xml), color = Am.OnNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).clickable(onClick = onAudio), Alignment.Center) {
@@ -802,6 +888,8 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
         onDispose {
             runCatching { fallbackWeb[0]?.destroy() }
             fallbackWeb[0] = null
+            runCatching { harvestWeb[0]?.destroy() }
+            harvestWeb[0] = null
         }
     }
 }
@@ -895,14 +983,32 @@ private object TikTokWeb {
 
     /** Links mentioned in the video's comments (top-level, best effort). */
     suspend fun commentLinks(videoId: String): List<String> = withContext(Dispatchers.IO) {
-        val text = fetch(
-            "https://www.tiktok.com/api/comment/list/?aweme_id=$videoId&cursor=0&count=50&aid=1988&app_language=en&app_name=tiktok_web"
-        ) ?: return@withContext emptyList()
-        val arr = runCatching { JSONObject(text).optJSONArray("comments") }.getOrNull()
-            ?: return@withContext emptyList()
-        (0 until arr.length()).flatMap { i ->
-            arr.optJSONObject(i)?.optString("text")?.let(::scanLinks).orEmpty()
-        }.distinct()
+        commentTextsBlocking(videoId).flatMap(::scanLinks).distinct()
+    }
+
+    /** Comment texts (creators pin XML/Drive links here, not in the description). */
+    suspend fun commentTexts(videoId: String): List<String> = withContext(Dispatchers.IO) {
+        commentTextsBlocking(videoId)
+    }
+
+    private fun commentTextsBlocking(videoId: String): List<String> {
+        val texts = ArrayList<String>()
+        var cursor = 0L
+        repeat(3) {
+            val body = fetch(
+                "https://www.tiktok.com/api/comment/list/?aweme_id=$videoId&cursor=$cursor&count=50&aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc"
+            ) ?: return texts
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: return texts
+            val arr = json.optJSONArray("comments") ?: return texts
+            if (arr.length() == 0) return texts
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }?.let(texts::add)
+            }
+            val next = json.optLong("cursor", -1L)
+            if (next <= cursor) return texts
+            cursor = next
+        }
+        return texts
     }
 
     private suspend fun item(url: String, metadata: Boolean = true): TikTokItem? {
@@ -919,22 +1025,43 @@ private object TikTokWeb {
         return TikTokItem(id, url, title, "@$author", cover)
     }
 
-    suspend fun xml(url: String): String? = withContext(Dispatchers.IO) {
+    suspend fun xml(url: String, extraLinks: List<String> = emptyList()): String? = withContext(Dispatchers.IO) {
         val oembed = fetch("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(url, "UTF-8"))
         val page = fetch(url)
         val text = unescape(listOfNotNull(oembed, page).joinToString(" "))
         xmlIn(text)?.let { return@withContext it }
-        val candidates = Regex("""https?://[^\s"'<>]+""").findAll(text).map { it.value.trimEnd('.', ',', ')', ']', '}') }
-            .filter { candidate ->
-                candidate.contains("drive.google.com", true) || candidate.contains("drive.usercontent.google.com", true) ||
-                    candidate.contains("dropbox.com", true) || candidate.contains(".xml", true) || candidate.contains("/file/d/", true)
-            }.distinct().take(8).toList()
-        for (candidate in candidates) {
-            val direct = driveDirect(candidate) ?: candidate.replace("?dl=0", "?dl=1")
-            val bytes = fetchBytes(direct) ?: continue
-            xmlIn(bytes.toString(Charsets.UTF_8))?.let { return@withContext it }
-            xmlIn(zipText(bytes))?.let { return@withContext it }
+        fun xmlCandidates(source: String): List<String> =
+            Regex("""https?://[^\s"'<>]+""").findAll(source).map { it.value.trimEnd('.', ',', ')', ']', '}') }
+                .filter { candidate ->
+                    candidate.contains("drive.google.com", true) || candidate.contains("drive.usercontent.google.com", true) ||
+                        candidate.contains("dropbox.com", true) || candidate.contains(".xml", true) || candidate.contains("/file/d/", true)
+                }.distinct().take(8).toList()
+        suspend fun tryCandidates(candidates: List<String>): String? {
+            for (candidate in candidates) {
+                val direct = driveDirect(candidate) ?: candidate.replace("?dl=0", "?dl=1")
+                val bytes = fetchBytes(direct) ?: continue
+                xmlIn(bytes.toString(Charsets.UTF_8))?.let { return it }
+                xmlIn(zipText(bytes))?.let { return it }
+            }
+            return null
         }
+        tryCandidates(xmlCandidates(text))?.let { return@withContext it }
+        // Creators usually pin the XML/Drive link in the comments, not the
+        // description: scan comment texts (and any links the player already
+        // harvested from the rendered page) before giving up.
+        val videoId = Regex("""/video/(\d+)""").find(url)?.groupValues?.get(1)
+        val comments = if (videoId != null) {
+            runCatching { commentTexts(videoId) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        xmlIn(comments.joinToString("\n"))?.let { return@withContext it }
+        tryCandidates((extraLinks + comments.flatMap(::scanLinks)).distinct().filter { candidate ->
+            candidate.contains(".xml", true) || candidate.contains("drive.google.com", true) ||
+                candidate.contains("drive.usercontent.google.com", true) || candidate.contains("dropbox.com", true) ||
+                candidate.contains("/file/d/", true)
+        })?.let { return@withContext it }
+        tryCandidates(extraLinks)?.let { return@withContext it }
         null
     }
 

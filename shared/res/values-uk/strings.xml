@@ -3628,7 +3628,7 @@
     <string name="part_none_found">На цьому зображенні немає людини для розділення</string>
     <string name="part_group_name">Розділення · %1$s</string>
     <string name="discord_app_id">ID застосунку Discord</string>
-    <string name="discord_app_id_hint">Створіть безкоштовний застосунок на discord.com/developers/applications і вставте його ID сюди. Токен бота чи секрет не потрібні.</string>
+    <string name="discord_app_id_hint">Створіть безкоштовну програму на discord.com/developers/applications і вставте її ID програми сюди для присутності на робочому столі. На телефоні натомість додайте свій маркер Discord нижче — сама програма Discord для телефону не надає локальної присутності іншим програмам.</string>
     <string name="collab_title">Спільне редагування в реальному часі</string>
     <string name="collab_on">Наживо — правки синхронізуються з усіма в кімнаті</string>
     <string name="collab_off">Вимкнено</string>
@@ -3660,4 +3660,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Токен Discord (наявність телефону)</string>
+    <string name="discord_token_hint">Телефони не мають локального IPC Discord, тому присутність на цьому телефоні з’єднується через шлюз Discord із вашим маркером — той самий метод, який використовують інші програми Android RPC. Зашифровано на цьому пристрої, ніколи не ділиться. Автоматизація власного маркера може порушувати Умови обслуговування Discord; використовуйте на свій страх і ризик і ніколи нікому не діліться своїм маркером.</string>
+    <string name="audio_fx_dehum">Де-Хум</string>
+    <string name="audio_param_fundamental">Фундаментальний</string>
 </resources>

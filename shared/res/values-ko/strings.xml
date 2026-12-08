@@ -3499,7 +3499,7 @@
     <string name="part_none_found">이 이미지에는 나눌 사람이 없습니다</string>
     <string name="part_group_name">분할 · %1$s</string>
     <string name="discord_app_id">Discord 애플리케이션 ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications에서 무료 앱을 만들고 애플리케이션 ID를 여기에 붙여넣으세요. 봇 토큰이나 비밀키는 필요 없습니다.</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications에서 무료 앱을 만들고 데스크톱에 표시되도록 여기에 애플리케이션 ID를 붙여넣습니다. 전화에서는 대신 아래에 Discord 토큰을 추가하세요. 전화 Discord 앱 자체는 다른 앱에 로컬 존재를 노출하지 않습니다.</string>
     <string name="collab_title">실시간 협업</string>
     <string name="collab_on">실시간 — 편집이 룸의 모든 사람과 동기화됩니다</string>
     <string name="collab_off">꺼짐</string>
@@ -3531,4 +3531,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Discord 토큰(전화 존재)</string>
+    <string name="discord_token_hint">휴대폰에는 로컬 Discord IPC가 없으므로 이 휴대폰의 존재는 Discord의 게이트웨이를 통해 토큰으로 연결됩니다. 이는 다른 Android RPC 앱에서 사용하는 것과 동일한 방법입니다. 이 기기에서 암호화되었으며 공유되지 않았습니다. 셀프 토큰 자동화는 Discord의 서비스 약관을 위반할 수 있습니다. 사용에 따른 책임은 본인에게 있으며 절대로 누구와도 토큰을 공유하지 마세요.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">기본</string>
 </resources>

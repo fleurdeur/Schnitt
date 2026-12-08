@@ -338,6 +338,32 @@ internal fun EditorRows(settings: AppSettings) {
             }
         }
         Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
+        var discordToken by remember { mutableStateOf(app.absentmotion.ai.AgentSecrets.readSlot(discordContext, app.absentmotion.ai.DiscordGateway.TOKEN_SLOT)) }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.discord_token_label), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+            Box(
+                Modifier.width(170.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = discordToken,
+                    onValueChange = {
+                        discordToken = it
+                        app.absentmotion.ai.AgentSecrets.writeSlot(discordContext, app.absentmotion.ai.DiscordGateway.TOKEN_SLOT, it)
+                    },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Text(stringResource(R.string.discord_token_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
         DiscordTextRow(stringResource(R.string.discord_details_label), settings.discordDetails) { settings.discordDetails = it }
         DiscordTextRow(stringResource(R.string.discord_state_label), settings.discordStateText) { settings.discordStateText = it }
         SwitchRow(stringResource(R.string.discord_elapsed), settings.discordElapsed, enabled = true) { settings.discordElapsed = it }

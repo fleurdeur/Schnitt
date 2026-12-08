@@ -123,6 +123,14 @@ void Biquad::set(Shape shape, double sampleRate, double frequency, double gain, 
         a1 = -2.0 * cosine;
         a2 = 1.0 - alpha;
         break;
+    case Shape::Notch:
+        b0 = 1.0;
+        b1 = -2.0 * cosine;
+        b2 = 1.0;
+        a0 = 1.0 + alpha;
+        a1 = -2.0 * cosine;
+        a2 = 1.0 - alpha;
+        break;
     }
     const std::array<double, 5> values{{b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0}};
     for (std::size_t i = 0; i < values.size(); ++i) coefficients[i].set(values[i], configured ? samples : 0);
@@ -237,6 +245,46 @@ void Equalizer::process(float* data, int frames) noexcept {
             double value = clean(data[2 * frame + channel]);
             for (auto& filter : filters_) value = filter.run(value, channel);
             data[2 * frame + channel] = output(value);
+        }
+    }
+}
+
+void DeHum::prepare(double sampleRate, int) {
+    sampleRate_ = rate(sampleRate);
+    rampSamples_ = rampLength(sampleRate_);
+    reset();
+}
+
+void DeHum::configure(int samples) noexcept {
+    const double fundamental = bound(params.fundamental, 40.0, 70.0, 60.0);
+    count_ = 0;
+    for (int harmonic = 1; harmonic <= 12; ++harmonic) {
+        const double frequency = fundamental * harmonic;
+        if (frequency >= sampleRate_ * 0.45) break;
+        bank_[static_cast<std::size_t>(count_++)].set(detail::Shape::Notch, sampleRate_, frequency, 0.0, 20.0, samples);
+    }
+    depth_.set(bound(params.depth, 0.0, 1.0, 1.0), samples);
+}
+
+void DeHum::reset() noexcept {
+    for (auto& filter : bank_) filter.clear();
+    depth_.reset(bound(params.depth, 0.0, 1.0, 1.0));
+    configure(0);
+}
+
+void DeHum::process(float* data, int frames) noexcept {
+    if (!data || frames <= 0) return;
+    configure(rampSamples_);
+    for (int frame = 0; frame < frames; ++frame) {
+        for (auto& filter : bank_) filter.tick();
+        const double depth = depth_.next();
+        for (int channel = 0; channel < 2; ++channel) {
+            const double dry = clean(data[static_cast<std::size_t>(2 * frame + channel)]);
+            double wet = dry;
+            for (int i = 0; i < count_; ++i) {
+                wet = bank_[static_cast<std::size_t>(i)].run(wet, channel);
+            }
+            data[static_cast<std::size_t>(2 * frame + channel)] = output(dry * (1.0 - depth) + wet * depth);
         }
     }
 }

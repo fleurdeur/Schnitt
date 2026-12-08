@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Walang taong mahahati sa larawang ito</string>
     <string name="part_group_name">Hati · %1$s</string>
     <string name="discord_app_id">Discord Application ID</string>
-    <string name="discord_app_id_hint">Gumawa ng libreng app sa discord.com/developers/applications at i-paste ang Application ID nito dito. Hindi kailangan ng bot token o secret.</string>
+    <string name="discord_app_id_hint">Gumawa ng libreng app sa discord.com/developers/applications at i-paste ang Application ID nito dito para sa presensya sa desktop. Sa isang telepono, idagdag ang iyong Discord token sa ibaba — ang mismong Discord app ng telepono ay hindi naglalantad ng lokal na presensya sa iba pang mga app.</string>
     <string name="collab_title">Real-time pakikipagtulungan</string>
     <string name="collab_on">Live — nagsi-sync ang mga edit sa lahat sa room</string>
     <string name="collab_off">Naka-off</string>
@@ -3574,4 +3574,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Discord token (presensya sa telepono)</string>
+    <string name="discord_token_hint">Walang lokal na Discord IPC ang mga telepono, kaya kumokonekta ang presensya sa teleponong ito sa pamamagitan ng gateway ng Discord gamit ang iyong token — ang parehong paraan na ginagamit ng iba pang Android RPC app. Naka-encrypt sa device na ito, hindi kailanman ibinahagi. Maaaring labagin ng self-token automation ang Mga Tuntunin ng Serbisyo ng Discord; gamitin sa iyong sariling peligro at huwag kailanman ibahagi ang iyong token sa sinuman.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Pangunahin</string>
 </resources>

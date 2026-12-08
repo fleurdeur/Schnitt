@@ -3628,7 +3628,7 @@
     <string name="part_none_found">Nie znaleziono osoby do podzielenia na tym obrazie</string>
     <string name="part_group_name">Podział · %1$s</string>
     <string name="discord_app_id">ID aplikacji Discord</string>
-    <string name="discord_app_id_hint">Utwórz darmową aplikację na discord.com/developers/applications i wklej jej ID tutaj. Nie jest potrzebny token bota ani sekret.</string>
+    <string name="discord_app_id_hint">Utwórz bezpłatną aplikację na discord.com/developers/applications i wklej tutaj jej identyfikator aplikacji, aby była widoczna na komputerze. Zamiast tego na telefonie dodaj swój token Discord poniżej — sama aplikacja Discord na telefonie nie udostępnia innym aplikacjom żadnej lokalnej obecności.</string>
     <string name="collab_title">Współpraca w czasie rzeczywistym</string>
     <string name="collab_on">Na żywo — edycje synchronizują się ze wszystkimi w pokoju</string>
     <string name="collab_off">Wyłączone</string>
@@ -3660,4 +3660,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Token Discorda (obecność telefonu)</string>
+    <string name="discord_token_hint">Telefony nie mają lokalnego IPC Discord, więc obecność na tym telefonie łączy się przez bramę Discord z Twoim tokenem — w ten sam sposób, jakiego używają inne aplikacje RPC na Androida. Zaszyfrowane na tym urządzeniu, nigdy nie udostępniane. Automatyzacja samodzielnego tokenu może naruszyć Warunki korzystania z usługi Discord; korzystasz na własne ryzyko i nigdy nie udostępniaj nikomu swojego tokena.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Podstawowe</string>
 </resources>

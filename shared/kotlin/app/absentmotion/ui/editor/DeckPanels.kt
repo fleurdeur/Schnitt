@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -102,7 +104,7 @@ import kotlin.math.sqrt
  * Disable it in Settings (timelineDeckSwitch) to get the classic timeline.
  */
 @Composable
-internal fun TimelineDeckContent(state: EditorState, modifier: Modifier = Modifier, layers: @Composable () -> Unit) {
+internal fun TimelineDeckContent(state: EditorState, modifier: Modifier = Modifier, showBar: Boolean = true, layers: @Composable () -> Unit) {
     if (!state.settings.timelineDeckSwitch) {
         layers()
         return
@@ -113,7 +115,7 @@ internal fun TimelineDeckContent(state: EditorState, modifier: Modifier = Modifi
             2 -> AudioDeck(state, Modifier.fillMaxSize())
             else -> layers()
         }
-        TimelineDeckBar(state, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp))
+        if (showBar) TimelineDeckBar(state, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp))
     }
 }
 
@@ -168,7 +170,7 @@ private val ColorNodePanels = mapOf(
 private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
     var panel by remember { mutableStateOf(0) }
     val layer = state.selectedLayer
-    Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+    Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp).verticalScroll(rememberScrollState())) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 120.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -675,7 +677,7 @@ private data class ScopeData(
 )
 
 @Composable
-private fun ScopesPanel(state: EditorState, layer: Layer) {
+internal fun ScopesPanel(state: EditorState, layer: Layer) {
     val context = LocalContext.current
     val fill = layer.mediaFill
     if (fill == null) {
@@ -701,7 +703,7 @@ private fun ScopesPanel(state: EditorState, layer: Layer) {
         Text("…", color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
         return
     }
-    Row(Modifier.fillMaxSize().padding(end = 110.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().height(230.dp).padding(end = 110.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             drawRoundRect(Am.Card, Offset.Zero, size, CornerRadius(8.dp.toPx()))
             val bins = data.histR.size
@@ -882,8 +884,8 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
                     ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            FairlightExtras(state)
         }
-        FairlightExtras(state)
     }
 }
 
@@ -1041,6 +1043,74 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
     }
 }
 
+// ---------------------------------------------------------------- Mixer strips (landscape)
+
+/** Vertical channel strips for the landscape Audio page: one fader + mute
+ *  per capable track, wired to the same gain state as the Audio deck. */
+@Composable
+internal fun MixerStrips(state: EditorState) {
+    val tracks = state.scene.layers.filter { it.kind == "audio" || it.mediaFill?.video == true }
+    var previousGain by remember { mutableStateOf<Map<Long, Float>>(emptyMap()) }
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(IconMixer, null, Modifier.size(18.dp), tint = Am.Accent)
+            Spacer(Modifier.width(6.dp))
+            Text("Mixer", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (tracks.isEmpty()) {
+            Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+            return@Column
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            tracks.forEachIndexed { index, track ->
+                val selected = state.selectedId == track.id
+                val gain = track.gain
+                Column(
+                    Modifier.width(66.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.65f))
+                        .border(if (selected) 1.dp else 0.dp, if (selected) Am.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+                        .clickable { state.selectedId = track.id }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("A${index + 1}", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        track.label.ifBlank { "A${index + 1}" },
+                        color = Am.HomeInk, fontSize = 10.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Box(Modifier.height(168.dp).width(40.dp), Alignment.Center) {
+                        androidx.compose.material3.Slider(
+                            value = gain.coerceIn(0f, MAX_GAIN),
+                            onValueChange = { if (state.selectedId == track.id) state.setGain(it) },
+                            valueRange = 0f..MAX_GAIN,
+                            modifier = Modifier.rotate(-90f).width(160.dp),
+                        )
+                    }
+                    Text("${(gain * 100).roundToInt()}%", color = Am.HomeMid, fontSize = 10.sp)
+                    val muted = gain <= 0f
+                    Box(
+                        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp))
+                            .background(if (muted) Color(0xFFE5484D) else Am.HomeBg)
+                            .clickable {
+                                state.selectedId = track.id
+                                if (muted) state.setGain(previousGain[track.id] ?: 1f)
+                                else {
+                                    previousGain = previousGain + (track.id to gain)
+                                    state.setGain(0f)
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 4.dp),
+                        Alignment.Center,
+                    ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Fairlight extras
 
 @Composable
@@ -1057,7 +1127,7 @@ private fun FairlightExtras(state: EditorState) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (kind in listOf(FxKind.Eq, FxKind.HighPass, FxKind.Compressor, FxKind.Gate, FxKind.Reverb, FxKind.Echo)) {
+                for (kind in listOf(FxKind.Eq, FxKind.HighPass, FxKind.Compressor, FxKind.Gate, FxKind.Reverb, FxKind.Echo, FxKind.DeHum)) {
                     val on = current.any { it.kind == kind }
                     Box(
                         Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
@@ -1096,6 +1166,38 @@ private fun FairlightExtras(state: EditorState) {
                             }.padding(horizontal = 12.dp, vertical = 7.dp),
                         Alignment.Center,
                     ) { Text(label, color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            var loudnessText by remember(track.id) { mutableStateOf("") }
+            var analysing by remember(track.id) { mutableStateOf(false) }
+            val loudScope = androidx.compose.runtime.rememberCoroutineScope()
+            val loudContext = LocalContext.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                        .clickable(enabled = !analysing) {
+                            val fill = track.mediaFill
+                            if (fill != null) {
+                                analysing = true
+                                loudScope.launch(Dispatchers.IO) {
+                                    val text = runCatching {
+                                        app.absentmotion.audio.Loudness.analyseText(
+                                            loudContext,
+                                            Uri.parse(openableUri(fill.uri)),
+                                        )
+                                    }.getOrDefault("Loudness unavailable for this file")
+                                    withContext(Dispatchers.Main) {
+                                        analysing = false
+                                        loudnessText = text
+                                    }
+                                }
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    Alignment.Center,
+                ) { Text(if (analysing) "Analysing…" else "Analyse loudness", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                if (loudnessText.isNotBlank()) {
+                    Text(loudnessText, color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(start = 10.dp), maxLines = 2)
                 }
             }
         }

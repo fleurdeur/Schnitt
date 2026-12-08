@@ -23,10 +23,16 @@ object AgentSecrets {
     private const val ALIAS = "schnitt.agent.gemini"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun read(context: Context): String {
+    fun read(context: Context): String = readSlot(context, CIPHER)
+
+    fun write(context: Context, value: String) = writeSlot(context, CIPHER, value)
+
+    /** Reads another named secret (e.g. the Discord gateway token) stored
+     *  under the same Keystore key. The slot name is its prefs key. */
+    fun readSlot(context: Context, slot: String): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val encoded = prefs.getString(CIPHER, null) ?: return ""
-        val iv = prefs.getString(IV, null) ?: return ""
+        val encoded = prefs.getString(slot, null) ?: return ""
+        val iv = prefs.getString(slot + "_iv", null) ?: return ""
         return runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key() ?: return "", GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
@@ -34,11 +40,11 @@ object AgentSecrets {
         }.getOrDefault("")
     }
 
-    fun write(context: Context, value: String) {
+    fun writeSlot(context: Context, slot: String, value: String) {
         val clean = value.trim()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (clean.isEmpty()) {
-            clear(context)
+            prefs.edit().remove(slot).remove(slot + "_iv").apply()
             return
         }
         val secret = key() ?: return
@@ -47,14 +53,16 @@ object AgentSecrets {
             cipher.init(Cipher.ENCRYPT_MODE, secret)
             val encrypted = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
             prefs.edit()
-                .putString(CIPHER, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                .putString(IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .putString(slot, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .putString(slot + "_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .apply()
         }
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        // Only the Gemini slot: other secrets (e.g. the Discord token) survive.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(CIPHER).remove(IV).apply()
     }
 
     fun present(context: Context): Boolean = read(context).isNotBlank()

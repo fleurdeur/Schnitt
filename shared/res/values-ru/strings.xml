@@ -3628,7 +3628,7 @@
     <string name="part_none_found">На этом изображении нет человека для разделения</string>
     <string name="part_group_name">Разделение · %1$s</string>
     <string name="discord_app_id">ID приложения Discord</string>
-    <string name="discord_app_id_hint">Создайте бесплатное приложение на discord.com/developers/applications и вставьте его ID сюда. Токен бота и секрет не нужны.</string>
+    <string name="discord_app_id_hint">Создайте бесплатное приложение на странице discord.com/developers/applications и вставьте сюда его идентификатор приложения для присутствия на рабочем столе. Вместо этого на телефоне добавьте свой токен Discord ниже — само приложение Discord на телефоне не предоставляет другим приложениям локального присутствия.</string>
     <string name="collab_title">Совместное редактирование в реальном времени</string>
     <string name="collab_on">В эфире — правки синхронизируются со всеми в комнате</string>
     <string name="collab_off">Выключено</string>
@@ -3660,4 +3660,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Токен Discord (присутствие телефона)</string>
+    <string name="discord_token_hint">На телефонах нет локального IPC Discord, поэтому присутствие на этом телефоне подключается через шлюз Discord с вашим токеном — тот же метод, который используют другие приложения Android RPC. Зашифровано на этом устройстве, никогда не передается. Автоматизация самостоятельных токенов может нарушить Условия обслуживания Discord; используйте на свой страх и риск и никогда никому не делитесь своим токеном.</string>
+    <string name="audio_fx_dehum">Де-Хум</string>
+    <string name="audio_param_fundamental">Фундаментальный</string>
 </resources>

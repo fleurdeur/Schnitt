@@ -3585,7 +3585,7 @@
     <string name="part_none_found">Nessuna persona da dividere in questa immagine</string>
     <string name="part_group_name">Diviso · %1$s</string>
     <string name="discord_app_id">ID applicazione Discord</string>
-    <string name="discord_app_id_hint">Crea un’app gratuita su discord.com/developers/applications e incolla qui il suo ID applicazione. Nessun token bot o segreto necessario.</string>
+    <string name="discord_app_id_hint">Crea un\'app gratuita su discord.com/developers/applications e incolla qui il suo ID applicazione per la presenza sul desktop. Su un telefono, aggiungi invece il tuo token Discord di seguito: l\'app Discord del telefono stessa non espone alcuna presenza locale ad altre app.</string>
     <string name="collab_title">Collaborazione in tempo reale</string>
     <string name="collab_on">Live — le modifiche si sincronizzano con tutti nella stanza</string>
     <string name="collab_off">Disattivato</string>
@@ -3617,4 +3617,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Token Discord (presenza telefonica)</string>
+    <string name="discord_token_hint">I telefoni non hanno Discord IPC locale, quindi la presenza su questo telefono si connette tramite il gateway Discord con il tuo token, lo stesso metodo utilizzato da altre app RPC Android. Crittografato su questo dispositivo, mai condiviso. L\'automazione del self-token può violare i Termini di servizio di Discord; usalo a tuo rischio e pericolo e non condividere mai il tuo token con nessuno.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Fondamentale</string>
 </resources>

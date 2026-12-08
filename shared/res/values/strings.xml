@@ -1834,7 +1834,9 @@
     <string name="part_none_found">No person found to split in this image</string>
     <string name="part_group_name">Split · %1$s</string>
     <string name="discord_app_id">Discord Application ID</string>
-    <string name="discord_app_id_hint">Create a free app at discord.com/developers/applications and paste its Application ID here. No bot token or secret is needed. Presence shows through the Discord desktop app; the phone Discord app does not expose local presence to other apps yet.</string>
+    <string name="discord_app_id_hint">Create a free app at discord.com/developers/applications and paste its Application ID here for desktop presence. On a phone, add your Discord token below instead — the phone Discord app itself exposes no local presence to other apps.</string>
+    <string name="discord_token_label">Discord token (phone presence)</string>
+    <string name="discord_token_hint">Phones have no local Discord IPC, so presence on this phone connects through Discord\'s gateway with your token — the same method other Android RPC apps use. Encrypted on this device, never shared. Self-token automation can violate Discord\'s Terms of Service; use at your own risk and never share your token with anyone.</string>
     <string name="collab_title">Realtime Collab</string>
     <string name="collab_on">Live — edits sync with everyone in the room</string>
     <string name="collab_off">Off</string>
@@ -3412,6 +3414,8 @@
 <string name="audio_param_frequency">Frequency</string>
 <string name="audio_fx_vibrato">Vibrato</string>
 <string name="audio_fx_ring_modulator">Ring Modulator</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Fundamental</string>
 <string name="easing_linear">Linear</string>
 <string name="easing_ease_in">Ease In</string>
 <string name="easing_ease_out">Ease Out</string>

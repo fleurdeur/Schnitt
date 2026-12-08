@@ -3542,7 +3542,7 @@
     <string name="part_none_found">شخصی برای تقسیم در این تصویر یافت نشد</string>
     <string name="part_group_name">تقسیم · %1$s</string>
     <string name="discord_app_id">شناسه برنامه Discord</string>
-    <string name="discord_app_id_hint">یک برنامه رایگان در discord.com/developers/applications بسازید و شناسه آن را اینجا بچسبانید. نیازی به توکن بات یا راز نیست.</string>
+    <string name="discord_app_id_hint">یک برنامه رایگان در discord.com/developers/applications ایجاد کنید و شناسه برنامه آن را برای حضور دسکتاپ در اینجا قرار دهید. در تلفن، به جای آن، کد Discord خود را در زیر اضافه کنید - برنامه Discord تلفن خود هیچ حضور محلی را در معرض برنامه‌های دیگر قرار نمی‌دهد.</string>
     <string name="collab_title">همکاری بلادرنگ</string>
     <string name="collab_on">زنده — ویرایش‌ها با همه اعضای اتاق همگام می‌شوند</string>
     <string name="collab_off">خاموش</string>
@@ -3574,4 +3574,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">توکن Discord (حضور تلفن)</string>
+    <string name="discord_token_hint">تلفن‌ها فاقد Discord IPC محلی هستند، بنابراین حضور در این تلفن از طریق دروازه Discord با توکن شما متصل می‌شود - همان روشی که سایر برنامه‌های RPC Android از آن استفاده می‌کنند. در این دستگاه رمزگذاری شده است، هرگز به اشتراک گذاشته نشده است. اتوماسیون خودتوکن می تواند شرایط خدمات Discord را نقض کند. با مسئولیت خود استفاده کنید و هرگز توکن خود را با کسی به اشتراک نگذارید.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">اساسی</string>
 </resources>

@@ -3542,7 +3542,7 @@
     <string name="part_none_found">इस इमेज में बाँटने के लिए कोई व्यक्ति नहीं मिला</string>
     <string name="part_group_name">विभाजन · %1$s</string>
     <string name="discord_app_id">Discord एप्लिकेशन ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications पर मुफ़्त ऐप बनाकर उसकी एप्लिकेशन ID यहाँ पेस्ट करें। बॉट टोकन या सीक्रेट की ज़रूरत नहीं है।</string>
+    <string name="discord_app_id_hint">Discord.com/developers/applications पर एक निःशुल्क ऐप बनाएं और डेस्कटॉप उपस्थिति के लिए इसकी एप्लिकेशन आईडी यहां पेस्ट करें। फ़ोन पर, इसके बजाय नीचे अपना डिस्कॉर्ड टोकन जोड़ें - फ़ोन डिस्कॉर्ड ऐप स्वयं अन्य ऐप्स के लिए कोई स्थानीय उपस्थिति नहीं दिखाता है।</string>
     <string name="collab_title">रीयलटाइम सहयोग</string>
     <string name="collab_on">लाइव — संपादन रूम के सभी लोगों के साथ सिंक होते हैं</string>
     <string name="collab_off">बंद</string>
@@ -3574,4 +3574,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">कलह टोकन (फ़ोन उपस्थिति)</string>
+    <string name="discord_token_hint">फ़ोन में कोई स्थानीय डिस्कॉर्ड आईपीसी नहीं है, इसलिए इस फ़ोन पर उपस्थिति डिस्कॉर्ड के गेटवे के माध्यम से आपके टोकन से जुड़ती है - वही विधि जो अन्य एंड्रॉइड आरपीसी ऐप्स उपयोग करते हैं। इस डिवाइस पर एन्क्रिप्ट किया गया, कभी साझा नहीं किया गया. स्व-टोकन स्वचालन डिस्कॉर्ड की सेवा की शर्तों का उल्लंघन कर सकता है; अपने जोखिम पर उपयोग करें और कभी भी अपना टोकन किसी के साथ साझा न करें।</string>
+    <string name="audio_fx_dehum">डी-हम</string>
+    <string name="audio_param_fundamental">मौलिक</string>
 </resources>

@@ -3499,7 +3499,7 @@
     <string name="part_none_found">此圖片中沒有可拆分的人物</string>
     <string name="part_group_name">拆分 · %1$s</string>
     <string name="discord_app_id">Discord 應用程式 ID</string>
-    <string name="discord_app_id_hint">在 discord.com/developers/applications 建立免費應用程式，並將應用程式 ID 貼到這裡。無需機器人權杖或祕密。</string>
+    <string name="discord_app_id_hint">在discord.com/developers/applications 創建一個免費應用程序，並將其應用程式 ID 貼到此處以供桌面使用。在手機上，請在下方新增您的 Discord 令牌 - 手機 Discord 應用程式本身不會向其他應用程式公開任何本地存在。</string>
     <string name="collab_title">即時協作</string>
     <string name="collab_on">直播中 — 編輯會與房間內所有人同步</string>
     <string name="collab_off">已關閉</string>
@@ -3531,4 +3531,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Discord 令牌（電話狀態）</string>
+    <string name="discord_token_hint">手机没有本地 Discord IPC，因此手机上的存在通过 Discord 网关与您的令牌连接 - 与其他 Android RPC 应用程序使用的方法相同。在此裝置上加密，從未共用。自令牌自動化可能違反 Discord 的服務條款；使用風險由您自行承擔，切勿與任何人分享您的代幣。</string>
+    <string name="audio_fx_dehum">消除嗡嗡聲</string>
+    <string name="audio_param_fundamental">基礎</string>
 </resources>

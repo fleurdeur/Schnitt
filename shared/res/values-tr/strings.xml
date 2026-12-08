@@ -3542,7 +3542,7 @@
     <string name="part_none_found">Bu görüntüde ayrılacak kişi bulunamadı</string>
     <string name="part_group_name">Ayrıldı · %1$s</string>
     <string name="discord_app_id">Discord Uygulama Kimliği</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications adresinde ücretsiz bir uygulama oluşturup Uygulama Kimliği\'ni buraya yapıştırın. Bot tokenı veya gizli anahtar gerekmez.</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications adresinden ücretsiz bir uygulama oluşturun ve masaüstünde yer almak için Uygulama Kimliğini buraya yapıştırın. Telefonda bunun yerine Discord jetonunuzu aşağıya ekleyin; telefonun Discord uygulamasının kendisi diğer uygulamalara yerel bir varlık göstermez.</string>
     <string name="collab_title">Gerçek zamanlı işbirliği</string>
     <string name="collab_on">Canlı — düzenlemeler odadaki herkesle eşitlenir</string>
     <string name="collab_off">Kapalı</string>
@@ -3574,4 +3574,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Discord jetonu (telefon varlığı)</string>
+    <string name="discord_token_hint">Telefonların yerel Discord IPC\'si yoktur, bu nedenle bu telefondaki varlığınız, Discord\'un ağ geçidi üzerinden jetonunuza bağlanır; diğer Android RPC uygulamalarının kullandığı yöntemle aynıdır. Bu cihazda şifrelendi, asla paylaşılmadı. Kendi kendine belirteç otomasyonu Discord\'un Hizmet Koşullarını ihlal edebilir; riski size ait olmak üzere kullanın ve jetonunuzu asla kimseyle paylaşmayın.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Temel</string>
 </resources>

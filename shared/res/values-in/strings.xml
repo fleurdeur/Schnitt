@@ -3499,7 +3499,7 @@
     <string name="part_none_found">Tidak ada orang yang bisa dipisahkan di gambar ini</string>
     <string name="part_group_name">Terpisah · %1$s</string>
     <string name="discord_app_id">ID Aplikasi Discord</string>
-    <string name="discord_app_id_hint">Buat aplikasi gratis di discord.com/developers/applications dan tempel ID Aplikasinya di sini. Tidak perlu token bot atau rahasia.</string>
+    <string name="discord_app_id_hint">Buat aplikasi gratis di discord.com/developers/applications dan tempelkan ID Aplikasinya di sini untuk kehadiran desktop. Di ponsel, tambahkan token Discord Anda di bawah ini — aplikasi Discord ponsel itu sendiri tidak memaparkan kehadiran lokal ke aplikasi lain.</string>
     <string name="collab_title">Kolaborasi real-time</string>
     <string name="collab_on">Live — edit tersinkron dengan semua orang di room</string>
     <string name="collab_off">Nonaktif</string>
@@ -3531,4 +3531,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">Token perselisihan (keberadaan telepon)</string>
+    <string name="discord_token_hint">Ponsel tidak memiliki IPC Discord lokal, jadi kehadiran di ponsel ini terhubung melalui gateway Discord dengan token Anda — metode yang sama digunakan oleh aplikasi RPC Android lainnya. Dienkripsi di perangkat ini, tidak pernah dibagikan. Otomatisasi token mandiri dapat melanggar Ketentuan Layanan Discord; gunakan dengan risiko Anda sendiri dan jangan pernah membagikan token Anda kepada siapa pun.</string>
+    <string name="audio_fx_dehum">De-Hum</string>
+    <string name="audio_param_fundamental">Mendasar</string>
 </resources>

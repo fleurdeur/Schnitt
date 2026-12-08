@@ -79,7 +79,7 @@
         <!-- App icon variants (Settings > Editor > App icons). Exactly one
              alias is enabled at a time; the rest stay hidden from launchers. -->
         <activity-alias
-            android:name=".IconOriginal"
+            android:name="app.absentmotion.IconOriginal"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="true"
@@ -91,7 +91,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconVanilla"
+            android:name="app.absentmotion.IconVanilla"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -103,7 +103,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconChristmas"
+            android:name="app.absentmotion.IconChristmas"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -115,7 +115,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconAlya"
+            android:name="app.absentmotion.IconAlya"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -127,7 +127,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconSakura"
+            android:name="app.absentmotion.IconSakura"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
@@ -139,7 +139,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconOcean"
+            android:name="app.absentmotion.IconOcean"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"

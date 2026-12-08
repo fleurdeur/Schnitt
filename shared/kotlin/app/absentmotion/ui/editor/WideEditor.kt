@@ -82,7 +82,9 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
         val wideMaxHeight = maxHeight
         val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
-        val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
+        // Color/Audio decks own layer selection: no layer inspector beside them.
+        val decksActive = state.settings.timelineDeckSwitch && state.timelineDeck != 0
+        val side = !decksActive && (textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active))
         val reserve = if (side) SideWidth else 0.dp
         Column(Modifier.fillMaxSize().then(if (side) Modifier else Modifier.imePadding())) {
             EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true))
@@ -123,18 +125,20 @@ internal val LeftRailWidth = 55.dp
 private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary, timeline: Dp, dock: Dp?) {
     val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
     val textUi = remember { TextEditUi() }
-    val layerSide = textEdit || state.drawing is app.absentmotion.editor.PointMode || MultiSelect.active || (state.selectedId != null && !state.addOpen)
+    // Color/Audio decks: hide both the layer inspector and the add frame.
+    val decksActive = state.settings.timelineDeckSwitch && state.timelineDeck != 0
+    val layerSide = !decksActive && (textEdit || state.drawing is app.absentmotion.editor.PointMode || MultiSelect.active || (state.selectedId != null && !state.addOpen))
     val effectiveTimeline = state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: timeline
     SideEffect { if (state.previewPanelOpen) state.previewPanelOpen = false }
     Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().padding(end = if (dock == null) SideWidth + SideRailWidth else SideRailWidth)) {
+        Row(Modifier.fillMaxSize().padding(end = if (decksActive) 0.dp else if (dock == null) SideWidth + SideRailWidth else SideRailWidth)) {
             Column(Modifier.width(LeftRailWidth).fillMaxHeight().background(Am.TopBar).tutorialGuard(any = true)) {
                 BarButton(ChromeIcons.Exit, stringResource(R.string.topbar_exit_to_project_list), Modifier.fillMaxWidth().height(42.dp)) { onExit() }
                 PreviewModePanel(state, Modifier.weight(1f))
                 BarButton(ChromeIcons.Undo, stringResource(R.string.play_undo), Modifier.fillMaxWidth().height(46.dp).tutorialTarget("undo"), enabled = state.canUndo) { state.undo() }
                 BarButton(ChromeIcons.Redo, stringResource(R.string.play_redo), Modifier.fillMaxWidth().height(46.dp).tutorialTarget("redo"), enabled = state.canRedo) { state.redo() }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dock ?: 0.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = if (decksActive) 0.dp else dock ?: 0.dp)) {
                 EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true), BarPlace.Project)
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"))
@@ -158,8 +162,8 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                 }
             }
         }
-        if (!layerSide) AddPopup(state, library = addLibrary) { content, rail -> SideFrame(dock, "add", content, rail) }
-        else SideFrame(dock, "side_panel", {
+        if (!decksActive && !layerSide) AddPopup(state, library = addLibrary) { content, rail -> SideFrame(dock, "add", content, rail) }
+        else if (!decksActive) SideFrame(dock, "side_panel", {
             Column(Modifier.fillMaxSize()) {
                 EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).tutorialGuard(any = true), BarPlace.Layer)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {

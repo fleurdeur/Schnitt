@@ -3714,7 +3714,7 @@
     <string name="part_none_found">لم يتم العثور على شخص لتقسيمه في هذه الصورة</string>
     <string name="part_group_name">تقسيم · %1$s</string>
     <string name="discord_app_id">معرّف تطبيق Discord</string>
-    <string name="discord_app_id_hint">أنشئ تطبيقًا مجانيًا في discord.com/developers/applications والصق معرّف التطبيق هنا. لا يلزم رمز بوت أو سر.</string>
+    <string name="discord_app_id_hint">قم بإنشاء تطبيق مجاني على discord.com/developers/applications والصق معرف التطبيق الخاص به هنا للتواجد على سطح المكتب. على الهاتف، أضف رمز Discord الخاص بك أدناه بدلاً من ذلك - لا يكشف تطبيق Discord للهاتف نفسه عن أي تواجد محلي للتطبيقات الأخرى.</string>
     <string name="collab_title">تعاون مباشر</string>
     <string name="collab_on">مباشر — تتزامن التعديلات مع الجميع في الغرفة</string>
     <string name="collab_off">متوقف</string>
@@ -3746,4 +3746,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">رمز الخلاف (وجود الهاتف)</string>
+    <string name="discord_token_hint">لا تحتوي الهواتف على Discord IPC محلي، لذا فإن التواجد على هذا الهاتف يتصل عبر بوابة Discord بالرمز المميز الخاص بك - وهي نفس الطريقة التي تستخدمها تطبيقات Android RPC الأخرى. مشفر على هذا الجهاز، ولم تتم مشاركته مطلقًا. يمكن أن تنتهك أتمتة الرمز الذاتي شروط خدمة Discord؛ استخدمه على مسؤوليتك الخاصة ولا تشارك أبدًا الرمز المميز الخاص بك مع أي شخص.</string>
+    <string name="audio_fx_dehum">دي هوم</string>
+    <string name="audio_param_fundamental">الأساسية</string>
 </resources>

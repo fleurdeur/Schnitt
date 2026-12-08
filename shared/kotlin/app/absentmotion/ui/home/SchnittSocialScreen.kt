@@ -144,6 +144,28 @@ internal val M3ChatBubble: androidx.compose.ui.graphics.vector.ImageVector by la
     ).build()
 }
 
+/** Material pause glyph (filled): two vertical bars. */
+internal val M3Pause: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Pause",
+        defaultWidth = 24.dp, defaultHeight = 24.dp,
+        viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        androidx.compose.ui.graphics.vector.PathData {
+            moveTo(6f, 19f)
+            lineTo(6f, 5f)
+            lineTo(10f, 5f)
+            lineTo(10f, 19f)
+            close()
+            moveTo(14f, 5f)
+            lineTo(18f, 5f)
+            lineTo(18f, 19f)
+            lineTo(14f, 19f)
+            close()
+        },
+    ).build()
+}
+
 // ---------------------------------------------------------------- hub
 
 @Composable

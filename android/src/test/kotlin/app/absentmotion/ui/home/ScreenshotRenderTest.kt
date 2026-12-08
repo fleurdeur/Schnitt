@@ -226,6 +226,14 @@ class ScreenshotRenderTest {
     @Test
     fun audioDeck() = deckShot(2, "audio-deck")
 
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    @Test
+    fun colorDeckLandscape() = deckShot(1, "color-deck-land")
+
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    @Test
+    fun audioDeckLandscape() = deckShot(2, "audio-deck-land")
+
     @Config(qualifiers = "w411dp-h640dp-xhdpi")
     @Test
     fun tiktokTool() {

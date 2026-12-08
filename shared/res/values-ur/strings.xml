@@ -3542,7 +3542,7 @@
     <string name="part_none_found">اس تصویر میں تقسیم کے لیے کوئی شخص نہیں ملا</string>
     <string name="part_group_name">تقسیم · %1$s</string>
     <string name="discord_app_id">ڈسکارڈ ایپلیکیشن ID</string>
-    <string name="discord_app_id_hint">discord.com/developers/applications پر مفت ایپ بنائیں اور اس کا ایپلیکیشن ID یہاں پیسٹ کریں۔ بوٹ ٹوکن یا خفیہ کلید کی ضرورت نہیں۔</string>
+    <string name="discord_app_id_hint">discord.com/developers/applications پر ایک مفت ایپ بنائیں اور ڈیسک ٹاپ کی موجودگی کے لیے اس کی Application ID کو یہاں چسپاں کریں۔ فون پر، اس کے بجائے نیچے اپنا ڈسکارڈ ٹوکن شامل کریں — فون ڈسکارڈ ایپ بذات خود دیگر ایپس میں مقامی موجودگی کو ظاہر نہیں کرتی ہے۔</string>
     <string name="collab_title">ریئل ٹائم اشتراک</string>
     <string name="collab_on">لائیو — ترامیم روم میں سب کے ساتھ ہم آہنگ ہوتی ہیں</string>
     <string name="collab_off">بند</string>
@@ -3574,4 +3574,8 @@
     <string name="app_icon_alya">Alya</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_ocean">Ocean</string>
+    <string name="discord_token_label">ڈسکارڈ ٹوکن (فون کی موجودگی)</string>
+    <string name="discord_token_hint">فونز میں کوئی مقامی Discord IPC نہیں ہے، لہذا اس فون پر موجودگی Discord کے گیٹ وے کے ذریعے آپ کے ٹوکن کے ساتھ جڑ جاتی ہے — وہی طریقہ جو دیگر Android RPC ایپس استعمال کرتے ہیں۔ اس آلہ پر خفیہ کردہ، کبھی اشتراک نہیں کیا گیا۔ خود ٹوکن آٹومیشن Discord کی سروس کی شرائط کی خلاف ورزی کر سکتی ہے۔ اپنی ذمہ داری پر استعمال کریں اور اپنا ٹوکن کسی کے ساتھ شیئر نہ کریں۔</string>
+    <string name="audio_fx_dehum">ڈی ہم</string>
+    <string name="audio_param_fundamental">بنیادی</string>
 </resources>

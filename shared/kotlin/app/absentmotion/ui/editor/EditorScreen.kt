@@ -297,6 +297,10 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             val available = maxHeight
             val shown = remember { state.bodyShown }
             SideEffect { state.bodyShown = true }
+            if (maxWidth > maxHeight * 1.12f) {
+                LandscapeEditorBody(state, onExit, addLibrary)
+                return@BoxWithConstraints
+            }
             Column(Modifier.fillMaxSize()) {
                 EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade(skip = shown).tutorialGuard(any = true))
                 Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
@@ -319,7 +323,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 LaunchedEffect(scroll) { androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
                 TimelineResizeHandle(state, lower, (available * 0.62f).coerceAtLeast(320.dp))
-                Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted)) {
+                Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted && !(state.settings.timelineDeckSwitch && state.timelineDeck != 0))) {
                     Box(Modifier.fillMaxWidth().height(wanted)) {
                         TimelineDeckContent(state, Modifier.fillMaxSize()) { Timeline(state, Modifier.fillMaxSize()) }
                         LowerPanels(state, addLibrary)
@@ -384,6 +388,9 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.sculptOpen && state.sculptSession != null -> "sculpt"
             state.puppetOpen -> "puppet"
             MultiSelect.active -> "multi"
+            // Color/Audio decks own layer selection (filmstrip/tracks): the
+            // layer workspace (Transform/Fill/Color...) only shows in Layers.
+            state.settings.timelineDeckSwitch && state.timelineDeck != 0 -> "deck"
             state.selectedId == null -> "button"
             state.panel == EditorPanel.Tools -> if (state.volumeOpen) "volume" to state.easingOpen else "tools"
             else -> state.panel to state.easingOpen
@@ -403,6 +410,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.puppetOpen -> PuppetPanel(state, lower.height(AddPopupHeight))
             state.sculptOpen && state.sculptSession != null -> app.absentmotion.ui.editor.panels.MotionSculptPanel(state, lower.height(PanelHeight))
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
+            state.settings.timelineDeckSwitch && state.timelineDeck != 0 -> Box(Modifier.fillMaxSize())
             state.selectedId == null -> {
                 if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
                 AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"))

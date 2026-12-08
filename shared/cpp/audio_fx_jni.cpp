@@ -8,7 +8,7 @@
 
 namespace {
 
-enum Kind { Eq = 0, LowPass = 1, HighPass = 2, Reverb = 3, Echo = 4, Compressor = 5, Gate = 6, Limiter = 7, Pitch = 8, Vibrato = 9, RingModulator = 10 };
+enum Kind { Eq = 0, LowPass = 1, HighPass = 2, Reverb = 3, Echo = 4, Compressor = 5, Gate = 6, Limiter = 7, Pitch = 8, Vibrato = 9, RingModulator = 10, DeHum = 11 };
 
 int paramCount(int kind) {
     switch (kind) {
@@ -22,6 +22,7 @@ int paramCount(int kind) {
     case Pitch: return 1;
     case Vibrato: return 2;
     case RingModulator: return 1;
+    case DeHum: return 2;
     default: return -1;
     }
 }
@@ -38,6 +39,7 @@ struct Unit {
     std::unique_ptr<dsp::PitchShifter> pitch;
     std::unique_ptr<dsp::Vibrato> vibrato;
     std::unique_ptr<dsp::RingModulator> ring;
+    std::unique_ptr<dsp::DeHum> dehum;
 };
 
 struct Rack {
@@ -67,6 +69,7 @@ bool attach(Rack& rack, Unit& unit) {
     case Pitch: unit.pitch = std::make_unique<dsp::PitchShifter>(); return rack.chain.add(*unit.pitch);
     case Vibrato: unit.vibrato = std::make_unique<dsp::Vibrato>(); return rack.chain.add(*unit.vibrato);
     case RingModulator: unit.ring = std::make_unique<dsp::RingModulator>(); return rack.chain.add(*unit.ring);
+    case DeHum: unit.dehum = std::make_unique<dsp::DeHum>(); return rack.chain.add(*unit.dehum);
     default: return false;
     }
 }
@@ -127,6 +130,11 @@ void apply(Unit& unit, const float* p) {
     case RingModulator:
         unit.ring->params.frequencyHz = p[0];
         break;
+    case DeHum: {
+        auto& h = unit.dehum->params;
+        h.fundamental = p[0]; h.depth = p[1];
+        break;
+    }
     default: break;
     }
 }
