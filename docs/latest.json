@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.8",
-  "name": "Schnitt 5.27.8",
-  "published": "2026-12-08T07:50:56Z",
-  "notes": "# What's new in 5.27.8\n\nA focused crash fix for Settings, found while re-rendering the README screenshots at high quality.\n\n## Fixes\n\n- **Settings no longer crashes on the App icons row** - the Original icon preview used the adaptive launcher icon resource, which Compose cannot load as a picture (the same root cause as the Discord preview crash fixed in 5.27.7). Icon previews now rasterize the launcher drawable, so the App icons section in Settings opens safely and every variant shows correctly.\n- The whole codebase was audited for the same pattern; the two spots found are the only ones, and both are fixed.\n",
+  "tag": "v5.27.9",
+  "name": "Schnitt 5.27.9",
+  "published": "2026-12-08T08:50:28Z",
+  "notes": "# What's new in 5.27.9\n\nCrash fixes for Settings, Discord presence that finally reaches phones, a Resolve-style landscape editor, BS.1770 loudness and De-Hum, and a much more honest TikTok optimizer.\n\n## Fixes\n\n- **Settings no longer crashes** - both the Discord preview (5.27.7 crash) and the App icons row (5.27.8 crash) loaded the adaptive launcher icon through a picture loader that only accepts vectors and rasters. Both now rasterize the real launcher drawable. Every picture-resource call in the app was audited; these were the only two bad spots.\n- **App icon switching works** - the switcher addressed the aliases under the applicationId while the manifest declares them under the manifest package, so switching threw. It now discovers the real alias components and every step is guarded: a missing alias degrades silently instead of crashing.\n- **Discord presence reaches phones** - on a phone there is no local Discord IPC, so presence now also goes through Discord's gateway WebSocket when you paste your Discord token in Settings (encrypted on-device with the Android Keystore, never shared; self-token automation can violate Discord's Terms, so it is optional and off until you add a token). Desktop IPC with just an Application ID works exactly as before. Reconnects are automatic with backoff.\n- **Color/Audio decks no longer pop the layer panel** - tapping layers in the Color filmstrip or Audio track list no longer opens the old Transform/Fill/Color workspace over the deck; that layout only shows in the Layers workspace now.\n- **Decks scroll** - the Color deck scrolls vertically, Fairlight FX/buses/MIDI are inside the Audio deck scroll (previously clipped away), and the timeline area stops fighting the deck for scrolls.\n\n## Landscape editor\n\n- A Resolve-style landscape layout for phones: Media Pool bin on the left, viewer with transport in the center, timeline or deck below, and a right inspector column - layer properties in Layers, scopes in Color, mixer channel strips with vertical faders and mute in Audio. Page tabs (Layers / Color / Audio) sit along the bottom like Resolve's pages, with a recreated icon set drawn in Schnitt's style. It adapts to smaller landscape screens by collapsing to an inspector card.\n\n## Audio\n\n- **BS.1770 loudness analysis** - the Audio deck's Analyse loudness button decodes the selected track and measures Integrated LUFS, Short-term loudness and Loudness Range per ITU-R BS.1770 (K-weighting, 400 ms gating blocks, two-stage gate). The meter design follows FilmCraft's open-source implementation (MIT/Apache-2.0), reimplemented in Schnitt.\n- **De-Hum effect** - a notch-bank hum remover (fundamental 40-70 Hz plus harmonics, depth mix) in the native audio DSP, also following FilmCraft's restoration design. Available in Fairlight FX chips and the effects browser.\n\n## TikTok tool and upload\n\n- Real Material icons everywhere: play/pause buttons, the plays stat, and the comments button (with a backdrop so it reads on any video). No more text glyphs.\n- **XML hunting in comments** - creators pin XML/Drive links in comments, not descriptions. The tool now scans comments (API, with a rendered-page harvest fallback when TikTok blocks the API) for Drive, Alight, XML and other links, and the player shows an XML import pill when one is found.\n- **Preview tap controls and cover frame** - tap the upload preview to play/pause, scrub with the seek bar, and set any frame as the post cover (sent as the cover timestamp TikTok/Zernio understand).\n- **Orientation-safe optimization** - rotated sources are now baked to their display orientation during re-encode (with an identity rotation matrix written afterwards), so optimized videos keep their original direction and resolution instead of ending up inverted or sideways.\n- **Real frame-rate detection** - fps is counted from actual sample timestamps for local files too, not just the container-declared value that is often missing or wrong.\n- **Upscale and encoder presets are visible before optimizing** (right after picking a video), plus new presets: Camera Best, iPhone 16 Pro 4K60, iPhone 1080p60, iPhone Cinematic 24p, GoPro/Action 4K60 and Web 1080p60.\n- The optimizing spinner renders at its proper size again.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 149805822,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/app-arm64-v8a.apk"
+      "size": 149878158,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 145243953,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/app-armeabi-v7a.apk"
+      "size": 145315745,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 133362754,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/app-compatible-arm64-v8a.apk"
+      "size": 133438702,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 128766801,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/app-compatible-armeabi-v7a.apk"
+      "size": 128841813,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 168161712,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/app-universal.apk"
+      "size": 168235160,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.8-compatible-32bit.apk",
-      "size": 128766801,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/Schnitt-5.27.8-compatible-32bit.apk"
+      "name": "Schnitt-5.27.9-compatible-32bit.apk",
+      "size": 128841813,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/Schnitt-5.27.9-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.8-compatible.apk",
-      "size": 133362754,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/Schnitt-5.27.8-compatible.apk"
+      "name": "Schnitt-5.27.9-compatible.apk",
+      "size": 133438702,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/Schnitt-5.27.9-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.8-foss.apk",
-      "size": 168161712,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.8/Schnitt-5.27.8-foss.apk"
+      "name": "Schnitt-5.27.9-foss.apk",
+      "size": 168235160,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.9/Schnitt-5.27.9-foss.apk"
     }
   ]
 }
