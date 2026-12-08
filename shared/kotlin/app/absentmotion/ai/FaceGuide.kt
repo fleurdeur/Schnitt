@@ -207,6 +207,12 @@ internal object FaceGuides {
         val pixels = IntArray(w * h)
         small.getPixels(pixels, 0, w, 0, 0, w, h)
         if (small !== rgb) small.recycle()
+        return animeEyesPixels(pixels, w, h)
+    }
+
+    /** Pixel-array core of the eye-pair reference (real + drawn faces). */
+    internal fun animeEyesPixels(pixels: IntArray, w: Int, h: Int): FaceGuide? {
+        if (w < 40 || h < 40 || pixels.size < w * h) return null
         val luma = FloatArray(w * h) { i ->
             val c = pixels[i]
             (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF))
@@ -228,13 +234,37 @@ internal object FaceGuides {
         val spacing = spacingPx / w
         val lineY = ((a.cy + b.cy) / 2f) / h
         val midX = ((a.cx + b.cx) / 2f) / w
-        // Drawn-face evidence: anime eyes are tall ovals, and drawn portraits
-        // carry a solid hair mass above the eye line.
+        // Face evidence. Drawn faces: tall eye ovals and/or a hair mass above
+        // the eye line. Real faces the mesh missed: small round eyes over a
+        // solid real-skin band below the eye line (photo skin test fraction).
         val tall = max(a.bh, b.bh) > max(a.bw, b.bw) * 1.25f
         val big = max(a.area, b.area) > w * h / 500
         val hair = hairMass(pixels, luma, w, h, midX * w, ((a.cy + b.cy) / 2f), spacingPx)
-        if (!tall && !big && hair.first < 0.3f) return null
-        val confidence = (0.35f + (if (tall) 0.25f else 0f) + (if (big) 0.1f else 0f) + hair.first * 0.3f).coerceIn(0.3f, 0.95f)
+        val eyeYPx = (a.cy + b.cy) / 2f
+        val skinReal = skinFraction(pixels, w, h, midX * w, eyeYPx, spacingPx, real = true)
+        // Kind: tall drawn eyes win Anime; otherwise a solid real-skin band
+        // under the eye line means a photo face (hair mass alone proves
+        // nothing — real heads have hair too).
+        val realEvidence = skinReal > 0.35f && !tall
+        val drawnEvidence = tall || big || hair.first >= 0.3f
+        if (!drawnEvidence && !realEvidence) return null
+        val confidence = (0.35f + (if (tall) 0.25f else 0f) + (if (big) 0.1f else 0f) + hair.first * 0.3f + if (realEvidence) 0.2f else 0f).coerceIn(0.3f, 0.95f)
+        if (realEvidence) {
+            // Photo proportions from FaceGuide defaults (eye line mid-face).
+            val foreheadY = (lineY - spacing * 2.1f).coerceIn(0f, 1f)
+            val chinY = (lineY + spacing * 4.7f).coerceIn(0f, 1f)
+            val faceH = (chinY - foreheadY).coerceAtLeast(spacing)
+            return FaceGuide(
+                centreX = midX, centreY = lineY, eyeSpacing = spacing,
+                foreheadY = foreheadY, chinY = chinY,
+                faceLeft = (midX - spacing * 1.4f).coerceIn(0f, 1f),
+                faceRight = (midX + spacing * 1.4f).coerceIn(0f, 1f),
+                kind = FaceKind.Real, confidence = confidence,
+                hairRootX = midX, hairRootY = foreheadY,
+                hairTipX = midX, hairTipY = (chinY + faceH * 0.9f).coerceIn(0f, 1f),
+                hairWidth = (spacing * 3.8f).coerceIn(0.05f, 1f),
+            )
+        }
         // Anime proportions from FaceReferences: pick the profile by eye
         // tallness (shoujo tall eyes / standard / chibi-round), then derive
         // forehead, chin and hair from that profile instead of one fixed guess.
@@ -253,6 +283,21 @@ internal object FaceGuides {
             hairTipX = midX, hairTipY = (chinY + faceH * profile.hairTipFaceHeights).coerceIn(0f, 1f),
             hairWidth = (spacing * if (hair.second > 0f) hair.second else profile.hairWidthTimesSpacing).coerceIn(0.05f, 1f),
         )
+    }
+
+    /** Fraction of skin-coloured pixels in the band just below the eye line. */
+    private fun skinFraction(pixels: IntArray, w: Int, h: Int, cx: Float, eyeY: Float, spacingPx: Float, real: Boolean): Float {
+        val top = (eyeY + spacingPx * 0.3f).toInt().coerceIn(0, h - 1)
+        val bottom = (eyeY + spacingPx * 1.2f).toInt().coerceIn(top + 1, h)
+        val x0 = (cx - spacingPx).toInt().coerceAtLeast(0)
+        val x1 = (cx + spacingPx).toInt().coerceAtMost(w - 1)
+        var skin = 0; var total = 0
+        for (y in top until bottom) for (x in x0..x1) {
+            total++
+            val c = pixels[y * w + x]
+            if (if (real) isRealSkin(c) else isAnimeSkin(c)) skin++
+        }
+        return if (total == 0) 0f else skin.toFloat() / total
     }
 
     /** Fraction of the band above the eyes that is hair (darker or more

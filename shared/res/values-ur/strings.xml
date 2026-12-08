@@ -3559,4 +3559,19 @@
     <string name="deck_audio">آڈیو</string>
     <string name="deck_select_layer">درجہ بندی کے لیے ایک تہ منتخب کریں</string>
     <string name="deck_no_audio">اس پراجیکٹ میں کوئی آڈیو ٹریک نہیں</string>
+    <string name="discord_details_label">سرگرمی کا عنوان</string>
+    <string name="discord_state_label">اسٹیٹس متن</string>
+    <string name="discord_elapsed">گزرا وقت دکھائیں</string>
+    <string name="discord_preview">پیش منظر</string>
+    <string name="discord_apply">لاگو کریں</string>
+    <string name="settings_app_icons">ایپ آئیکنز</string>
+    <string name="app_icon_original">اصل</string>
+    <string name="app_icon_vanilla">ونیلا</string>
+    <string name="app_icon_christmas">کرسمس</string>
+    <string name="app_icon_custom">کسٹم</string>
+    <string name="app_icon_custom_added">کسٹم شارٹ کٹ شامل — ہوم اسکرین دیکھیں</string>
+    <string name="app_icon_custom_note">کسٹم تصاویر ہوم اسکرین شارٹ کٹ بن جاتی ہیں: اینڈرائیڈ صرف پیک شدہ وسائل کو اصل لانچر آئیکن کے طور پر اجازت دیتا ہے۔</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

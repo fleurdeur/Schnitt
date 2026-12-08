@@ -3602,4 +3602,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Sélectionnez un calque à étalonner</string>
     <string name="deck_no_audio">Aucune piste audio dans ce projet</string>
+    <string name="discord_details_label">Titre d’activité</string>
+    <string name="discord_state_label">Texte de statut</string>
+    <string name="discord_elapsed">Afficher le temps écoulé</string>
+    <string name="discord_preview">Aperçu</string>
+    <string name="discord_apply">Appliquer</string>
+    <string name="settings_app_icons">Icônes de l’app</string>
+    <string name="app_icon_original">Original</string>
+    <string name="app_icon_vanilla">Vanille</string>
+    <string name="app_icon_christmas">Noël</string>
+    <string name="app_icon_custom">Personnalisé</string>
+    <string name="app_icon_custom_added">Raccourci personnalisé ajouté — vérifiez votre écran d’accueil</string>
+    <string name="app_icon_custom_note">Les images personnalisées deviennent un raccourci épinglé sur l’écran d’accueil : Android n’autorise que les ressources intégrées comme vraie icône de lanceur.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

@@ -59,8 +59,75 @@ def native_names() -> set:
     return names
 
 
+def draw_portrait() -> Image.Image:
+    """Flat anime-style portrait drawn with PIL (no external art): silver-pink
+    hair, blue eyes, red ribbon — a representative face for effect previews.
+    If testdata/media/portrait.jpg exists it is used instead (see load_base)."""
+    from PIL import ImageDraw as D
+
+    s = 512
+    grad = np.zeros((s, s, 3), np.float32)
+    left = np.array([246, 239, 230], np.float32)
+    right = np.array([176, 205, 224], np.float32)
+    for x in range(s):
+        grad[:, x] = left + (right - left) * (x / s)
+    im = Image.fromarray(grad.astype(np.uint8))
+    d = D.Draw(im, "RGBA")
+    skin, skin_shadow = (255, 234, 217), (243, 205, 180)
+    hair, hair_dark = (227, 215, 228), (203, 184, 204)
+    # shoulders + neck
+    d.polygon([(80, 512), (150, 428), (362, 428), (432, 512)], fill=(239, 230, 218))
+    d.rounded_rectangle([224, 320, 288, 410], 18, fill=skin_shadow)
+    # hair mass behind the head
+    d.ellipse([52, 24, 460, 470], fill=hair)
+    d.rounded_rectangle([52, 200, 124, 512], 30, fill=hair)
+    d.rounded_rectangle([388, 200, 460, 512], 30, fill=hair)
+    # face
+    d.ellipse([134, 118, 378, 428], fill=skin)
+    d.ellipse([122, 258, 152, 308], fill=skin)
+    d.ellipse([360, 258, 390, 308], fill=skin)
+    # bangs + strand shading
+    d.polygon([(134, 118), (378, 118), (378, 196), (332, 226), (292, 192), (256, 232), (220, 192), (180, 226), (134, 196)], fill=hair)
+    for x in (92, 420):
+        for i in range(5):
+            d.line([(x + i * 8, 210), (x - 6 + i * 8, 470)], fill=hair_dark, width=5)
+    for cx, cy in ((188, 268), (324, 268)):
+        # anime eye: white, tall blue iris, highlights, thick upper lash
+        d.ellipse([cx - 27, cy - 34, cx + 27, cy + 30], fill=(255, 255, 255))
+        d.ellipse([cx - 18, cy - 26, cx + 18, cy + 26], fill=(111, 182, 232))
+        d.ellipse([cx - 18, cy + 2, cx + 18, cy + 26], fill=(46, 127, 196))
+        d.ellipse([cx - 8, cy - 10, cx + 8, cy + 10], fill=(24, 52, 96))
+        d.ellipse([cx - 12, cy - 18, cx - 2, cy - 8], fill=(255, 255, 255))
+        d.ellipse([cx + 4, cy + 10, cx + 12, cy + 18], fill=(255, 255, 255, 200))
+        d.arc([cx - 30, cy - 40, cx + 30, cy + 26], start=180, end=405, fill=(74, 44, 40), width=8)
+        d.arc([cx - 44, cy - 52, cx + 44, cy - 18], start=200, end=340, fill=(150, 96, 84), width=5)
+    d.line([(252, 318), (246, 334), (256, 338)], fill=(214, 150, 128), width=4)
+    d.arc([238, 338, 274, 364], start=15, end=165, fill=(196, 102, 116), width=5)
+    for cx in (168, 344):
+        d.ellipse([cx - 26, 300, cx + 26, 326], fill=(255, 150, 160, 90))
+    # red side ribbon like the reference portrait
+    d.polygon([(92, 252), (44, 222), (52, 272)], fill=(232, 75, 95))
+    d.polygon([(92, 252), (140, 222), (132, 272)], fill=(232, 75, 95))
+    d.polygon([(84, 262), (66, 338), (88, 330), (96, 282)], fill=(232, 75, 95))
+    d.polygon([(102, 262), (118, 338), (98, 330), (92, 282)], fill=(214, 58, 80))
+    d.ellipse([80, 240, 104, 264], fill=(196, 44, 64))
+    # collar + bow tie
+    d.polygon([(200, 428), (256, 492), (224, 512), (176, 452)], fill=(255, 255, 255))
+    d.polygon([(312, 428), (256, 492), (288, 512), (336, 452)], fill=(255, 255, 255))
+    d.polygon([(250, 468), (204, 446), (208, 492)], fill=(220, 60, 78))
+    d.polygon([(262, 468), (308, 446), (304, 492)], fill=(220, 60, 78))
+    d.rounded_rectangle([244, 458, 268, 480], 5, fill=(180, 36, 54))
+    return im
+
+
 def load_base() -> Image.Image:
-    im = Image.open(BASE).convert("RGB")
+    portrait = None
+    for ext in ("jpg", "jpeg", "png", "webp"):
+        candidate = ROOT / "testdata" / "media" / f"portrait.{ext}"
+        if candidate.exists():
+            portrait = candidate
+            break
+    im = Image.open(portrait).convert("RGB") if portrait else draw_portrait()
     w, h = im.size
     side = min(w, h)
     im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
@@ -383,6 +450,28 @@ def main():
         tile.save(out_path, "WEBP", quality=82)
         made += 1
         print("thumb", key, name)
+    # Eye Blink + Hair Flow tiles come from the portrait guides too: closed-eye
+    # crease lines and hair-region sway, split before/after like the rest.
+    from PIL import ImageDraw as D
+
+    def split_tile(effected: Image.Image) -> Image.Image:
+        right = effected.resize((SIZE, SIZE))
+        tile = Image.new("RGB", (SIZE, SIZE))
+        tile.paste(base.crop((0, 0, base.width // 2, base.height)).resize((SIZE // 2, SIZE)), (0, 0))
+        tile.paste(right.crop((right.width // 2, 0, right.width, right.height)), (SIZE // 2, 0))
+        return tile
+
+    blinked = base.copy()
+    bd = D.Draw(blinked)
+    for cx in (base.width * 0.367, base.width * 0.633):
+        cy = base.height * 0.524
+        bd.line([(cx - 26, cy - 6), (cx, cy + 8), (cx + 26, cy - 6)], fill=(74, 44, 40), width=5)
+        bd.line([(cx - 20, cy - 16), (cx, cy - 6), (cx + 20, cy - 16)], fill=(150, 96, 84), width=3)
+    split_tile(blinked).save(THUMB / "eyeblink.webp", "WEBP", quality=82)
+    print("thumb eyeblink (guide)")
+    hair_wave = warp(base, lambda xs, ys: (xs + 0.045 * np.sin(2 * np.pi * 3 * xs + ys * 9) * np.clip(1.4 - ys * 1.8, 0, 1), ys))
+    split_tile(hair_wave).save(THUMB / "hairflow.webp", "WEBP", quality=82)
+    print("thumb hairflow (guide)")
     print("generated", made)
 
 

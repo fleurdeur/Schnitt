@@ -3559,4 +3559,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Selecteer een laag om te graden</string>
     <string name="deck_no_audio">Geen audiotracks in dit project</string>
+    <string name="discord_details_label">Activiteitstitel</string>
+    <string name="discord_state_label">Statustekst</string>
+    <string name="discord_elapsed">Verstreken tijd tonen</string>
+    <string name="discord_preview">Voorbeeld</string>
+    <string name="discord_apply">Toepassen</string>
+    <string name="settings_app_icons">App-pictogrammen</string>
+    <string name="app_icon_original">Origineel</string>
+    <string name="app_icon_vanilla">Vanille</string>
+    <string name="app_icon_christmas">Kerstmis</string>
+    <string name="app_icon_custom">Aangepast</string>
+    <string name="app_icon_custom_added">Aangepaste snelkoppeling toegevoegd — controleer je startscherm</string>
+    <string name="app_icon_custom_note">Aangepaste afbeeldingen worden een vastgezette snelkoppeling op het startscherm: Android staat alleen verpakte bronnen toe als echt launcherpictogram.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

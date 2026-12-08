@@ -599,13 +599,24 @@ internal object CollabSession {
         return target
     }
 
-    private fun stageFromUri(context: Context, uri: String): File? = runCatching {
+    private fun stageFromUri(context: Context, uri: String): File? {
+        // Content URIs resolve through the provider; plain paths and file://
+        // URIs (common for imported media) go through File directly. The old
+        // provider-only path silently failed for those, so their media never
+        // reached the other phone.
         val tmp = File(mediaDir(context), "collab-stage-${UUID.randomUUID()}.tmp")
-        context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
-            tmp.outputStream().use { input.copyTo(it) }
-        } ?: return null
-        tmp
-    }.getOrNull()
+        fun copyFrom(input: java.io.InputStream): Boolean = runCatching {
+            input.use { tmp.outputStream().use { out -> it.copyTo(out) } }
+            tmp.length() > 0
+        }.getOrDefault(false)
+        val opened = runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull()
+        if (opened != null && copyFrom(opened)) return tmp
+        val path = runCatching { Uri.parse(uri).path }.getOrNull() ?: uri
+        val file = File(path)
+        if (file.isFile && runCatching { copyFrom(file.inputStream()) }.getOrDefault(false)) return tmp
+        tmp.delete()
+        return null
+    }
 
     private fun sha256File(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

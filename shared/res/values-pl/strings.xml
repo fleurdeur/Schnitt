@@ -3645,4 +3645,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Wybierz warstwę do korekcji</string>
     <string name="deck_no_audio">Brak ścieżek audio w tym projekcie</string>
+    <string name="discord_details_label">Tytuł aktywności</string>
+    <string name="discord_state_label">Tekst statusu</string>
+    <string name="discord_elapsed">Pokaż upływający czas</string>
+    <string name="discord_preview">Podgląd</string>
+    <string name="discord_apply">Zastosuj</string>
+    <string name="settings_app_icons">Ikony aplikacji</string>
+    <string name="app_icon_original">Oryginalna</string>
+    <string name="app_icon_vanilla">Waniliowa</string>
+    <string name="app_icon_christmas">Boże Narodzenie</string>
+    <string name="app_icon_custom">Niestandardowa</string>
+    <string name="app_icon_custom_added">Dodano niestandardowy skrót — sprawdź ekran główny</string>
+    <string name="app_icon_custom_note">Niestandardowe obrazy stają się przypiętym skrótem na ekranie głównym: Android pozwala tylko na zasoby z pakietu jako prawdziwą ikonę launchera.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

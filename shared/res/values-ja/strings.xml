@@ -3516,4 +3516,19 @@
     <string name="deck_audio">オーディオ</string>
     <string name="deck_select_layer">グレーディングするレイヤーを選択</string>
     <string name="deck_no_audio">このプロジェクトにオーディオトラックはありません</string>
+    <string name="discord_details_label">アクティビティタイトル</string>
+    <string name="discord_state_label">ステータステキスト</string>
+    <string name="discord_elapsed">経過時間を表示</string>
+    <string name="discord_preview">プレビュー</string>
+    <string name="discord_apply">適用</string>
+    <string name="settings_app_icons">アプリアイコン</string>
+    <string name="app_icon_original">オリジナル</string>
+    <string name="app_icon_vanilla">バニラ</string>
+    <string name="app_icon_christmas">クリスマス</string>
+    <string name="app_icon_custom">カスタム</string>
+    <string name="app_icon_custom_added">カスタムショートカットを追加しました — ホーム画面を確認してください</string>
+    <string name="app_icon_custom_note">カスタム画像はピン留めされたホーム画面ショートカットになります。実際のランチャーアイコンには同梱リソースのみ使用できます。</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

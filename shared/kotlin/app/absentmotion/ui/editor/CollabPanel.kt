@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.R
+import app.absentmotion.ai.CollabDiscovery
 import app.absentmotion.ai.CollabLan
 import app.absentmotion.ai.CollabMode
 import app.absentmotion.ai.CollabRole
@@ -80,20 +81,41 @@ internal object CollabRuntime {
     private var lanServer: CollabLan.Server? = null
     private var relayClient: CollabWsClient? = null
     private var guestClient: CollabWsClient? = null
+    private var advertiser: CollabDiscovery.Advertiser? = null
+    var discovered by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var editJob: Job? = null
     private var presenceJob: Job? = null
     private var activeState: EditorState? = null
+
+    @Volatile private var pendingRemote: String? = null
+    @Volatile private var remoteApplying = false
 
     fun attach(state: EditorState, context: android.content.Context) {
         activeState = state
         CollabSession.attachContext(context.applicationContext)
         CollabSession.onApplyRemote = { xml ->
-            scope.launch {
-                val current = activeState ?: return@launch
-                val parsed = runCatching { XmlNode.parse(xml, XmlNode.PROJECT_NODES) }.getOrNull() ?: return@launch
-                if (current.groupPath.isNotEmpty()) current.leaveGroups()
-                current.edit { Scene(parsed) }
-                CollabSession.noteApplied(current.project.node.toXml())
+            // Coalesce bursts (transform drags): apply at most ~20/s, always
+            // ending on the latest scene instead of dropping or jumping.
+            pendingRemote = xml
+            if (!remoteApplying) {
+                remoteApplying = true
+                scope.launch {
+                    while (true) {
+                        val next = pendingRemote ?: break
+                        pendingRemote = null
+                        val current = activeState ?: break
+                        val parsed = runCatching { XmlNode.parse(next, XmlNode.PROJECT_NODES) }.getOrNull()
+                        if (parsed != null) {
+                            if (current.groupPath.isNotEmpty()) current.leaveGroups()
+                            if (current.project.node.toXml() != parsed.toXml()) {
+                                current.edit { Scene(parsed) }
+                            }
+                            CollabSession.noteApplied(current.project.node.toXml())
+                        }
+                        kotlinx.coroutines.delay(50)
+                    }
+                    remoteApplying = false
+                }
             }
         }
     }
@@ -102,12 +124,38 @@ internal object CollabRuntime {
         editJob?.cancel()
         presenceJob?.cancel()
         editJob = scope.launch {
+            // Throttle-first (not debounce): during a transform drag the first
+            // frames go out immediately every ~80 ms and the latest trailing
+            // frame is flushed after, so the other side moves in realtime
+            // instead of jumping once at drag end.
+            var lastSentAt = 0L
+            var pendingXml: String? = null
+            var trailing: Job? = null
             snapshotFlow { state.project.node }
                 .distinctUntilChanged()
-                .collectLatest { node ->
-                    delay(150) // collectLatest cancellation debounces rapid edits
+                .collect { node ->
                     val xml = node.toXml()
-                    withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, xml) }
+                    val now = System.currentTimeMillis()
+                    if (now - lastSentAt >= 80) {
+                        lastSentAt = now
+                        pendingXml = null
+                        withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, xml) }
+                    } else {
+                        pendingXml = xml
+                        if (trailing?.isActive != true) {
+                            trailing = scope.launch {
+                                while (true) {
+                                    val wait = 80 - (System.currentTimeMillis() - lastSentAt)
+                                    if (wait > 0) delay(wait)
+                                    val next = pendingXml ?: break
+                                    pendingXml = null
+                                    lastSentAt = System.currentTimeMillis()
+                                    withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, next) }
+                                    if (pendingXml == null) break
+                                }
+                            }
+                        }
+                    }
                 }
         }
         presenceJob = scope.launch {
@@ -145,6 +193,10 @@ internal object CollabRuntime {
             onText = { CollabSession.onText(it) },
             onGone = { CollabSession.transportClosed("A guest left") },
         )
+        advertiser = CollabDiscovery.Advertiser(
+            context, "Schnitt · " + name.ifBlank { "Host" }, token,
+            runCatching { app.absentmotion.ai.LocalTls.certificateSha256(context) }.getOrNull(),
+        ).also { it.start() }
         CollabSession.startHosting(
             url = if (relay != null) "$url\n$relay" else url,
             name = name,
@@ -187,7 +239,32 @@ internal object CollabRuntime {
         presenceJob = null
     }
 
+    private var browser: CollabDiscovery.Browser? = null
+
+    fun discover(context: android.content.Context) {
+        discovered = emptyList()
+        browser?.close()
+        val found = mutableListOf<Pair<String, String>>()
+        browser = CollabDiscovery.Browser(context) { name, url ->
+            scope.launch {
+                if (found.none { it.second == url }) {
+                    found += name to url
+                    discovered = found.toList()
+                }
+            }
+        }.also { it.start() }
+        scope.launch {
+            delay(12_000)
+            browser?.close()
+            browser = null
+        }
+    }
+
     private fun stopTransports() {
+        runCatching { advertiser?.close() }
+        advertiser = null
+        runCatching { browser?.close() }
+        browser = null
         runCatching { lanServer?.close() }
         runCatching { relayClient?.close() }
         runCatching { guestClient?.close() }
@@ -294,6 +371,24 @@ internal fun CollabPanel(state: EditorState) {
                         Text(lanUrl, color = Am.Accent, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                     Spacer(Modifier.height(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("NEARBY HOSTS", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                                .clickable { CollabRuntime.discover(context) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                            Alignment.Center,
+                        ) { Text("Refresh", color = Am.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    for ((deviceName, deviceUrl) in CollabRuntime.discovered) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
+                                .clickable { joinUrl = deviceUrl; CollabRuntime.join(state, context, name.ifBlank { "Editor" }, deviceUrl) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            Text(deviceName, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                     Text(stringResource(R.string.collab_join), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     CollabField(joinUrl, hint = stringResource(R.string.collab_join_url)) { joinUrl = it }

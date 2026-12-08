@@ -3602,4 +3602,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Seleziona un livello da correggere</string>
     <string name="deck_no_audio">Nessuna traccia audio in questo progetto</string>
+    <string name="discord_details_label">Titolo attività</string>
+    <string name="discord_state_label">Testo di stato</string>
+    <string name="discord_elapsed">Mostra tempo trascorso</string>
+    <string name="discord_preview">Anteprima</string>
+    <string name="discord_apply">Applica</string>
+    <string name="settings_app_icons">Icone app</string>
+    <string name="app_icon_original">Originale</string>
+    <string name="app_icon_vanilla">Vaniglia</string>
+    <string name="app_icon_christmas">Natale</string>
+    <string name="app_icon_custom">Personalizzata</string>
+    <string name="app_icon_custom_added">Collegamento personalizzato aggiunto — controlla la schermata Home</string>
+    <string name="app_icon_custom_note">Le immagini personalizzate diventano un collegamento bloccato sulla schermata Home: Android consente solo risorse integrate come vera icona del launcher.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

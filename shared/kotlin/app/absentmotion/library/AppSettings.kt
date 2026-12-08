@@ -13,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -222,6 +223,39 @@ class AppSettings(private val context: Context) {
     var discordAppId: String
         get() = discordAppIdState
         set(value) { discordAppIdState = value.trim(); prefs.edit().putString("discordAppId", value.trim()).apply() }
+
+    private var discordDetailsState by mutableStateOf(prefs.getString("discordDetails", "") ?: "")
+
+    /** Custom Discord activity title; blank uses the default. */
+    var discordDetails: String
+        get() = discordDetailsState
+        set(value) { discordDetailsState = value; prefs.edit().putString("discordDetails", value).apply() }
+
+    private var discordStateTextState by mutableStateOf(prefs.getString("discordStateText", "") ?: "")
+
+    /** Custom Discord activity state line; blank uses the project title. */
+    var discordStateText: String
+        get() = discordStateTextState
+        set(value) { discordStateTextState = value; prefs.edit().putString("discordStateText", value).apply() }
+
+    private var discordElapsedState by mutableStateOf(prefs.getBoolean("discordElapsed", true))
+
+    var discordElapsed: Boolean
+        get() = discordElapsedState
+        set(value) { discordElapsedState = value; prefs.edit().putBoolean("discordElapsed", value).apply() }
+
+    private var discordSessionStartState by mutableLongStateOf(prefs.getLong("discordSessionStart", 0L))
+
+    /** When presence was first enabled (elapsed-time base). */
+    var discordSessionStart: Long
+        get() = discordSessionStartState
+        set(value) { discordSessionStartState = value; prefs.edit().putLong("discordSessionStart", value).apply() }
+
+    private var appIconVariantState by mutableStateOf(prefs.getString("appIconVariant", "original") ?: "original")
+
+    var appIconVariant: String
+        get() = appIconVariantState
+        set(value) { appIconVariantState = value; prefs.edit().putString("appIconVariant", value).apply() }
 
     private var collabNameState by mutableStateOf(prefs.getString("collabName", "") ?: "")
 

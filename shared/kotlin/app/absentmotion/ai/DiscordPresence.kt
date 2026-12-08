@@ -24,7 +24,6 @@ import java.util.concurrent.Executors
  */
 internal object DiscordPresence {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "discord-presence").apply { isDaemon = true } }
-    private val startedAt = System.currentTimeMillis() / 1000
 
     @Volatile private var clientId = ""
     @Volatile private var link: Link? = null
@@ -43,6 +42,9 @@ internal object DiscordPresence {
             clear()
             return
         }
+        if (settings.discordSessionStart <= 0L) {
+            settings.discordSessionStart = System.currentTimeMillis()
+        }
         val text = details + "\n" + (state ?: "")
         val now = System.currentTimeMillis()
         if (text == lastText && now - lastSentAt < 60_000) return
@@ -52,6 +54,7 @@ internal object DiscordPresence {
         }
         lastText = text
         lastSentAt = now
+        sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart / 1000 else 0L
         val appId = settings.discordAppId
         worker.execute { setActivity(appId, details, state) }
     }
@@ -78,12 +81,14 @@ internal object DiscordPresence {
         }
     }
 
+    @Volatile private var sessionStartSec: Long = 0
+
     private fun setActivity(appId: String, details: String, state: String?) {
         val current = link?.takeIf { clientId == appId } ?: connect(appId)?.also { link = it; clientId = appId } ?: return
         val activity = JSONObject()
             .put("details", details.take(128))
-            .put("timestamps", JSONObject().put("start", startedAt))
             .put("instance", true)
+        if (sessionStartSec > 0) activity.put("timestamps", JSONObject().put("start", sessionStartSec))
         if (!state.isNullOrBlank()) activity.put("state", state.take(128))
         val payload = JSONObject()
             .put("cmd", "SET_ACTIVITY")

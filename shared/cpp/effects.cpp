@@ -1520,7 +1520,9 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
         std::map<std::string, sk_sp<SkImageFilter>> buffers;
         for (const Pass& p : d.passes) {
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
-            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
+            // Decal crop: samples outside the layer bounds stay transparent
+            // instead of smearing edge pixels into stretch lines.
+            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, SkTileMode::kDecal, run(p.shader, f, buffers, p.downsample));
             else if (on(p.when, p.above)) {
                 char* end = nullptr;
                 const float fixed = std::strtof(p.blur.c_str(), &end);

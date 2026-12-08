@@ -460,7 +460,17 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
         var videoCount = 0
         var firstVideoPtsUs = 0L
         var lastVideoPtsUs = 0L
-        val countBuffer = ByteBuffer.allocate(256 * 1024)
+        // Buffer must hold the largest sample (4K keyframes exceed 1 MB):
+        // size from the track's declared max input, clamped sane.
+        val maxSample = run {
+            var max = 1024 * 1024
+            for (i in 0 until extractor.trackCount) {
+                val candidate = runCatching { extractor.getTrackFormat(i).getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) }.getOrDefault(0)
+                if (candidate > max) max = candidate
+            }
+            max.coerceIn(1024 * 1024, 16 * 1024 * 1024)
+        }
+        val countBuffer = ByteBuffer.allocate(maxSample)
         while (true) {
             val ti = extractor.sampleTrackIndex
             if (ti < 0) break
@@ -480,9 +490,10 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             else -> 0L
         }
         muxer.start()
-        val buffer = ByteBuffer.allocate(1024 * 1024)
+        val buffer = ByteBuffer.allocate(maxSample)
         var index = 0
         var videoSeen = 0L
+        val lastPtsByTrack = HashMap<Int, Long>()
         while (true) {
             val trackIndex = extractor.sampleTrackIndex
             if (trackIndex < 0) break
@@ -492,11 +503,16 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             if (muxTrack != null) {
                 buffer.position(0)
                 buffer.limit(sampleSize)
-                val ptsUs = if (trackIndex == videoExtractorIndex && videoCount > 0 && durationUs > 0) {
+                var ptsUs = if (trackIndex == videoExtractorIndex && videoCount > 0 && durationUs > 0) {
                     firstVideoPtsUs + videoSeen * durationUs / videoCount
                 } else {
                     (extractor.sampleTime - firstVideoPtsUs).coerceAtLeast(0)
                 }
+                // MediaMuxer rejects backwards timestamps per track (one cause
+                // of the IllegalArgumentException failures): clamp monotonic.
+                val last = lastPtsByTrack[muxTrack] ?: Long.MIN_VALUE
+                if (ptsUs <= last) ptsUs = last + 1
+                lastPtsByTrack[muxTrack] = ptsUs
                 if (trackIndex == videoExtractorIndex) videoSeen++
                 muxer.writeSampleData(muxTrack, buffer, MediaCodec.BufferInfo().apply {
                     presentationTimeUs = ptsUs
@@ -532,6 +548,7 @@ private suspend fun transcodeToSpec(
     sourceFps: Double,
     onProgress: (Float) -> Unit,
     preset: EncPreset? = null,
+    bitrateOverrideBps: Int? = null,
 ): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     val effects = androidx.media3.transformer.Effects(
         emptyList(),
@@ -558,7 +575,7 @@ private suspend fun transcodeToSpec(
     // AAC. Media3's defaults undershoot this.
     val fpsCap = preset?.fpsCap ?: 60
     val targetFps = minOf(sourceFps.coerceAtLeast(1.0), fpsCap.toDouble())
-    val targetBitrate = if (preset != null) {
+    val targetBitrate = bitrateOverrideBps?.coerceIn(1_000_000, 68_000_000) ?: if (preset != null) {
         (targetW * targetH * targetFps * preset.bitsPerPixel).toInt().coerceIn(preset.minBps, preset.maxBps)
     } else {
         (targetW * targetH * targetFps * 0.18).toInt().coerceIn(6_000_000, 45_000_000)
@@ -1365,6 +1382,9 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             var failureMessage: String? = null
             var wasTranscode = false
+            var lowBitrateBoost = false
+            var boostBps = 0
+            var srcKbps = 0
             val result = runCatching {
                 val out = File(context.cacheDir, "tiktok-optimized-${System.currentTimeMillis()}.mp4")
                 val dur = probe?.first ?: 0L
@@ -1399,15 +1419,21 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     (postMode == 1 && privacyOptions.none { it.first == "SELF_ONLY" })
                 val portraitLimit = if (draftRoute) 1920 else 7680
                 val preset = EncPresets.getOrNull(encPreset)?.takeIf { encPreset > 0 }
+                srcKbps = if (full.durationMs > 0) (working.length() * 8 / (full.durationMs / 1000) / 1000).toInt() else 0
+                // Low-bitrate HD sources get re-encoded at 4x bitrate: TikTok's
+                // ladder treats a starved file as low quality no matter how it
+                // is packaged, so feed it a full-rate encode instead.
+                lowBitrateBoost = srcKbps in 1..5999 && maxOf(full.width, full.height) >= 1080
+                boostBps = if (lowBitrateBoost) (srcKbps * 1000 * 4).coerceIn(4_000_000, 45_000_000) else 0
                 val needsTranscode = full.width > 0 &&
-                    (full.mime != "video/avc" || full.fps > 120.5 ||
+                    (full.mime != "video/avc" || full.fps > 120.5 || lowBitrateBoost ||
                         (full.height > full.width && full.height > portraitLimit) ||
                         (full.width >= full.height && full.width > 7680) ||
                         (preset != null && (maxOf(full.width, full.height) > preset.longEdge || full.fps > preset.fpsCap + 0.5)))
                 wasTranscode = needsTranscode
-                val srcKbps = if (full.durationMs > 0) (working.length() * 8 / (full.durationMs / 1000) / 1000).toInt() else 0
                 optimizeStatus = "Analyzed ${full.width}×${full.height} · ${full.fps.toInt()} fps · $srcKbps kbps — " +
-                    if (needsTranscode) "re-encoding to TikTok spec…" else "packaging at native resolution (no re-encode)…"
+                    if (lowBitrateBoost) "low bitrate — re-encoding at 4× (${boostBps / 1000} kbps)…"
+                    else if (needsTranscode) "re-encoding to TikTok spec…" else "packaging at native resolution (no re-encode)…"
                 // Full OQM pipeline: patch the ORIGINAL packets directly when
                 // the file is patch-ready (no remux at all); remux or
                 // transcode first only when the source needs it, then patch.
@@ -1437,12 +1463,34 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                                 eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
                             },
                             preset = preset,
+                            bitrateOverrideBps = if (lowBitrateBoost && preset == null) boostBps else null,
                         )
                     } else {
-                        remuxCopy(working, out, dur) { fraction ->
-                            progress = up0 + fraction * 0.55f * (1f - up0)
-                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
-                        }
+                        // Lossless remux first; any muxer rejection (odd codecs,
+                        // MKV/WebM sources…) falls back to a spec transcode
+                        // instead of failing the whole optimize step.
+                        runCatching {
+                            remuxCopy(working, out, dur) { fraction ->
+                                progress = up0 + fraction * 0.55f * (1f - up0)
+                                eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                            }
+                        }.recoverCatching {
+                            runCatching { out.delete() }
+                            val (tw, th) = if (preset != null) {
+                                fitPresetSize(full.width, full.height, preset.longEdge, preset.shortEdge)
+                            } else {
+                                tiktokFitSize(full.width, full.height)
+                            }
+                            transcodeToSpec(
+                                context, working, out, tw, th, full.fps,
+                                onProgress = { fraction ->
+                                    progress = up0 + fraction * 0.55f * (1f - up0)
+                                    eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                                },
+                                preset = preset,
+                                bitrateOverrideBps = if (lowBitrateBoost && preset == null) boostBps else null,
+                            )
+                        }.getOrThrow()
                     }
                     val patched = runCatching {
                         applyContainerPatches(base) { fraction -> progress = up0 + (0.55f + fraction * 0.35f) * (1f - up0) }
@@ -1466,7 +1514,8 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val p = probeFull(result)
                 val kbps = if (p.durationMs > 0) (result.length() * 8 / (p.durationMs / 1000) / 1000).toInt() else 0
                 readyStatus = "Ready: ${p.width}×${p.height} · ${p.fps.toInt()} fps · $kbps kbps" +
-                    if (wasTranscode) " · re-encoded to spec, verified" else " · packaged lossless, verified"
+                    if (lowBitrateBoost) " · bitrate boosted 4× from $srcKbps kbps, verified"
+                    else if (wasTranscode) " · re-encoded to spec, verified" else " · packaged lossless, verified"
                 if (kbps in 1..5999 && maxOf(p.width, p.height) >= 1080) {
                     context.getString(R.string.tiktok_low_bitrate_note, kbps)
                 } else {

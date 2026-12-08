@@ -3645,4 +3645,19 @@
     <string name="deck_audio">Аудіо</string>
     <string name="deck_select_layer">Виберіть шар для корекції кольору</string>
     <string name="deck_no_audio">У цьому проєкті немає аудіодоріжок</string>
+    <string name="discord_details_label">Заголовок активності</string>
+    <string name="discord_state_label">Текст статусу</string>
+    <string name="discord_elapsed">Показувати минулий час</string>
+    <string name="discord_preview">Попередній перегляд</string>
+    <string name="discord_apply">Застосувати</string>
+    <string name="settings_app_icons">Значки застосунку</string>
+    <string name="app_icon_original">Оригінал</string>
+    <string name="app_icon_vanilla">Ваніль</string>
+    <string name="app_icon_christmas">Різдво</string>
+    <string name="app_icon_custom">Власна</string>
+    <string name="app_icon_custom_added">Додано власний ярлик — перевірте головний екран</string>
+    <string name="app_icon_custom_note">Власні зображення стають закріпленим ярликом на головному екрані: Android дозволяє як справжній значок лише ресурси з пакета.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

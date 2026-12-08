@@ -11,6 +11,7 @@ import app.absentmotion.platform.readAtMost
 import app.absentmotion.export.formatBytes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -336,6 +337,10 @@ internal fun EditorRows(settings: AppSettings) {
             }
         }
         Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
+        DiscordTextRow(stringResource(R.string.discord_details_label), settings.discordDetails) { settings.discordDetails = it }
+        DiscordTextRow(stringResource(R.string.discord_state_label), settings.discordStateText) { settings.discordStateText = it }
+        SwitchRow(stringResource(R.string.discord_elapsed), settings.discordElapsed, enabled = true) { settings.discordElapsed = it }
+        DiscordPreview(settings)
     }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {
@@ -389,6 +394,7 @@ internal fun EditorRows(settings: AppSettings) {
             }
         }
     }
+    AppIconsSection(settings)
 }
 
 @Composable
@@ -907,6 +913,104 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChan
 @Composable
 internal fun RefSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) =
     ThinSwitch(checked, enabled = enabled, offTrack = Am.SwitchOff, onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
+
+@Composable
+private fun DiscordTextRow(label: String, value: String, onValue: (String) -> Unit) {
+    var draft by remember(value) { mutableStateOf(value) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+        Box(
+            Modifier.width(170.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = draft,
+                onValueChange = { draft = it; onValue(it) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Live mock of the Discord activity card, with the same values that are sent. */
+@Composable
+private fun DiscordPreview(settings: AppSettings) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val start = settings.discordSessionStart.takeIf { it > 0 } ?: now
+    val elapsedSec = ((now - start) / 1000).coerceAtLeast(0)
+    val elapsed = "%d:%02d:%02d".format(elapsedSec / 3600, (elapsedSec % 3600) / 60, elapsedSec % 60)
+    val wiggle = androidx.compose.animation.core.rememberInfiniteTransition(label = "discordWiggle")
+    val wiggleX by wiggle.animateFloat(
+        initialValue = 0.08f, targetValue = 0.92f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "wiggle",
+    )
+    Column(Modifier.padding(horizontal = 15.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.discord_preview), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF111214)).padding(12.dp)) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
+                        contentDescription = null,
+                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Schnitt", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            settings.discordDetails.ifBlank { "Editing in Schnitt" },
+                            color = Color(0xFFDBDEE1), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            settings.discordStateText.ifBlank { "—" },
+                            color = Color(0xFFB5BAC1), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (settings.discordElapsed) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B2D31))) {
+                        Box(
+                            Modifier.fillMaxHeight().fillMaxWidth(wiggleX.coerceIn(0.02f, 1f))
+                                .clip(RoundedCornerShape(2.dp)).background(Color(0xFF5865F2)),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(elapsed, color = Color(0xFFB5BAC1), fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
+                app.absentmotion.ai.DiscordPresence.refresh(
+                    context,
+                    settings.discordDetails.ifBlank { "Editing in Schnitt" },
+                    settings.discordStateText.ifBlank { null },
+                )
+            }.padding(horizontal = 16.dp, vertical = 9.dp),
+            Alignment.Center,
+        ) { Text(stringResource(R.string.discord_apply), color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    }
+}
 
 @Composable
 private fun DurationRow(settings: AppSettings) {

@@ -3559,4 +3559,19 @@
     <string name="deck_audio">Ses</string>
     <string name="deck_select_layer">Derecelendirmek için bir katman seç</string>
     <string name="deck_no_audio">Bu projede ses parçası yok</string>
+    <string name="discord_details_label">Etkinlik başlığı</string>
+    <string name="discord_state_label">Durum metni</string>
+    <string name="discord_elapsed">Geçen süreyi göster</string>
+    <string name="discord_preview">Önizleme</string>
+    <string name="discord_apply">Uygula</string>
+    <string name="settings_app_icons">Uygulama simgeleri</string>
+    <string name="app_icon_original">Orijinal</string>
+    <string name="app_icon_vanilla">Vanilya</string>
+    <string name="app_icon_christmas">Yılbaşı</string>
+    <string name="app_icon_custom">Özel</string>
+    <string name="app_icon_custom_added">Özel kısayol eklendi — ana ekranınızı kontrol edin</string>
+    <string name="app_icon_custom_note">Özel görseller sabitlenmiş bir ana ekran kısayoluna dönüşür: Android gerçek başlatıcı simgesi olarak yalnızca paketlenmiş kaynaklara izin verir.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

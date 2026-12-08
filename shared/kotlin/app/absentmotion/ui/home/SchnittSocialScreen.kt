@@ -54,6 +54,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -118,6 +120,29 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Material 3 chat_bubble glyph (filled), defined inline: the extended
+ *  icons artifact is not worth its size for a handful of glyphs. */
+internal val M3ChatBubble: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "ChatBubble",
+        defaultWidth = 24.dp, defaultHeight = 24.dp,
+        viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        androidx.compose.ui.graphics.vector.PathData {
+            moveTo(20f, 2f)
+            lineTo(4f, 2f)
+            curveTo(2.9f, 2f, 2f, 2.9f, 2f, 4f)
+            lineTo(2f, 22f)
+            lineTo(6f, 18f)
+            lineTo(20f, 18f)
+            curveTo(21.1f, 18f, 22f, 17.1f, 22f, 16f)
+            lineTo(22f, 4f)
+            curveTo(22f, 2.9f, 21.1f, 2f, 20f, 2f)
+            close()
+        },
+    ).build()
+}
 
 // ---------------------------------------------------------------- hub
 
@@ -471,7 +496,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
                         for ((key, res) in listOf("newest" to R.string.social_sort_newest, "popular" to R.string.social_sort_popular, "oldest" to R.string.social_sort_oldest)) {
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(res)) },
+                                text = { Text(stringResource(res), color = Am.HomeInk) },
                                 onClick = { sort = key; sortOpen = false },
                             )
                         }
@@ -1074,21 +1099,21 @@ private fun PostCard(
                 Icon(HomeIcons.More, null, Modifier.size(20.dp).clickable { menuOpen = true }.padding(horizontal = 4.dp, vertical = 4.dp), tint = Am.HomeMid)
                 androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }, containerColor = Am.Card) {
                   CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; share() })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Share", color = Am.HomeInk) }, onClick = { menuOpen = false; share() })
                     if (post.media != null) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.social_save_to_gallery)) },
+                        text = { Text(stringResource(R.string.social_save_to_gallery), color = Am.HomeInk) },
                         onClick = { menuOpen = false; saveMediaToGallery() },
                     )
                     if (post.asset != null) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.social_download)) },
+                        text = { Text(stringResource(R.string.social_download), color = Am.HomeInk) },
                         onClick = { menuOpen = false; downloadAssetFile() },
                     )
                     if (staff) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.social_edit_post)) },
+                        text = { Text(stringResource(R.string.social_edit_post), color = Am.HomeInk) },
                         onClick = { menuOpen = false; editOpen = true },
                     )
                     if (staff && post.status == "published") androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(if (post.pinned) R.string.social_unpin else R.string.social_pin)) },
+                        text = { Text(stringResource(if (post.pinned) R.string.social_unpin else R.string.social_pin), color = Am.HomeInk) },
                         onClick = {
                             menuOpen = false
                             scope.launch(Dispatchers.IO) {
@@ -1121,7 +1146,7 @@ private fun PostCard(
                         },
                     )
                     if (!mine) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.social_report)) },
+                        text = { Text(stringResource(R.string.social_report), color = Am.HomeInk) },
                         onClick = { menuOpen = false; reportOpen = true },
                     )
                   }
@@ -1129,7 +1154,9 @@ private fun PostCard(
             }
         }
         if (post.body.isNotBlank()) {
-            Text(post.body, color = Am.HomeInk, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+            Box(Modifier.padding(top = 10.dp)) {
+                SocialMarkdown(post.body, Am.HomeInk, 15)
+            }
         }
         if (post.tags.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(
@@ -1183,14 +1210,14 @@ private fun PostCard(
                 }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null, Modifier.size(19.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale }, tint = if (liked) Color(0xFFE5484D) else Am.HomeMid)
+                Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(19.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale }, tint = if (liked) Color(0xFFE5484D) else Am.HomeMid)
                 Text("$likeCount", color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 14.sp)
             }
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { onComments() }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(HomeIcons.Comment, null, Modifier.size(18.dp), tint = Am.HomeMid)
+                Icon(M3ChatBubble, null, Modifier.size(18.dp), tint = Am.HomeMid)
                 Text("${post.comments}", color = Am.HomeMid, fontSize = 14.sp)
             }
             Row(
@@ -1430,7 +1457,9 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                 if (comment.replyName != null) {
                                     Text("Replying to @${comment.replyName}", color = Am.Accent, fontSize = 11.sp)
                                 }
-                                Text(comment.body, color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.padding(top = 3.dp))
+                                Box(Modifier.padding(top = 3.dp)) {
+                                    SocialMarkdown(comment.body, Am.HomeInk, 14)
+                                }
                                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Row(
                                         Modifier.clip(RoundedCornerShape(8.dp)).clickable {
@@ -1455,7 +1484,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Icon(
-                                            if (liked) HomeIcons.Heart else HomeIcons.HeartOutline, null,
+                                            if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null,
                                             Modifier.size(16.dp),
                                             tint = if (liked) Color(0xFFE5484D) else Am.HomeMid,
                                         )
@@ -1485,7 +1514,7 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                         )
                                     } else {
                                         androidx.compose.material3.DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.social_report)) },
+                                            text = { Text(stringResource(R.string.social_report), color = Am.HomeInk) },
                                             onClick = { menu = false },
                                         )
                                     }

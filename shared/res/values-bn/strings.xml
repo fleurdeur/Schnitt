@@ -3559,4 +3559,19 @@
     <string name="deck_audio">অডিও</string>
     <string name="deck_select_layer">গ্রেড করতে একটি স্তর নির্বাচন করুন</string>
     <string name="deck_no_audio">এই প্রজেক্টে কোনো অডিও ট্র্যাক নেই</string>
+    <string name="discord_details_label">কার্যকলাপের শিরোনাম</string>
+    <string name="discord_state_label">স্ট্যাটাস টেক্সট</string>
+    <string name="discord_elapsed">অতিবাহিত সময় দেখান</string>
+    <string name="discord_preview">পূর্বরূপ</string>
+    <string name="discord_apply">প্রয়োগ করুন</string>
+    <string name="settings_app_icons">অ্যাপ আইকন</string>
+    <string name="app_icon_original">মূল</string>
+    <string name="app_icon_vanilla">ভ্যানিলা</string>
+    <string name="app_icon_christmas">বড়দিন</string>
+    <string name="app_icon_custom">কাস্টম</string>
+    <string name="app_icon_custom_added">কাস্টম শর্টকাট যোগ করা হয়েছে — হোম স্ক্রিন দেখুন</string>
+    <string name="app_icon_custom_note">কাস্টম ছবি একটি পিন করা হোম-স্ক্রিন শর্টকাট হয়ে যায়: Android প্রকৃত লঞ্চার আইকন হিসেবে শুধু প্যাকেজ করা রিসোর্স অনুমোদন করে।</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

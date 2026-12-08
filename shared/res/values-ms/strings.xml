@@ -3516,4 +3516,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Pilih lapisan untuk digred</string>
     <string name="deck_no_audio">Tiada trek audio dalam projek ini</string>
+    <string name="discord_details_label">Tajuk aktiviti</string>
+    <string name="discord_state_label">Teks status</string>
+    <string name="discord_elapsed">Tunjukkan masa berlalu</string>
+    <string name="discord_preview">Pratonton</string>
+    <string name="discord_apply">Gunakan</string>
+    <string name="settings_app_icons">Ikon aplikasi</string>
+    <string name="app_icon_original">Asal</string>
+    <string name="app_icon_vanilla">Vanila</string>
+    <string name="app_icon_christmas">Krismas</string>
+    <string name="app_icon_custom">Tersuai</string>
+    <string name="app_icon_custom_added">Pintasan tersuai ditambah — semak skrin utama</string>
+    <string name="app_icon_custom_note">Imej tersuai menjadi pintasan skrin utama yang dipin: Android hanya membenarkan sumber berpakej sebagai ikon pelancar sebenar.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

@@ -3559,4 +3559,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Wähle eine Ebene zum Graden</string>
     <string name="deck_no_audio">Keine Audiospuren in diesem Projekt</string>
+    <string name="discord_details_label">Aktivitätstitel</string>
+    <string name="discord_state_label">Statustext</string>
+    <string name="discord_elapsed">Verstrichene Zeit anzeigen</string>
+    <string name="discord_preview">Vorschau</string>
+    <string name="discord_apply">Anwenden</string>
+    <string name="settings_app_icons">App-Symbole</string>
+    <string name="app_icon_original">Original</string>
+    <string name="app_icon_vanilla">Vanilla</string>
+    <string name="app_icon_christmas">Weihnachten</string>
+    <string name="app_icon_custom">Benutzerdefiniert</string>
+    <string name="app_icon_custom_added">Benutzerdefinierte Verknüpfung hinzugefügt — prüfe den Startbildschirm</string>
+    <string name="app_icon_custom_note">Eigene Bilder werden eine angeheftete Startbildschirm-Verknüpfung: Android erlaubt als echtes Launcher-Symbol nur verpackte Ressourcen.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

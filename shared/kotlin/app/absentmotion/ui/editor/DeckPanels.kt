@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +69,7 @@ import app.absentmotion.model.addEffect
 import app.absentmotion.model.effectProperty
 import app.absentmotion.model.effects
 import app.absentmotion.model.formatFloats
+import app.absentmotion.model.removeEffect
 import app.absentmotion.model.valueAt
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.withEffectProperty
@@ -121,7 +123,7 @@ private fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
                 labels.forEachIndexed { index, res ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(res) + if (state.timelineDeck == index) "  ✓" else "") },
+                        text = { Text(stringResource(res) + if (state.timelineDeck == index) "  ✓" else "", color = Am.HomeInk) },
                         onClick = { state.timelineDeck = index; open = false },
                     )
                 }
@@ -132,6 +134,14 @@ private fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ Color
 
+private val ColorNodePanels = mapOf(
+    "absent.colorwheels" to (0 to "WHEELS"),
+    "absent.levels" to (1 to "LEVELS"),
+    "absent.channelmixer" to (2 to "MIXER"),
+    "absent.exposure" to (3 to "HDR"),
+    "absent.chromakey" to (4 to "KEY"),
+)
+
 @Composable
 private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
     var panel by remember { mutableStateOf(0) }
@@ -141,29 +151,174 @@ private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 120.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val names = listOf("WHEELS", "LEVELS", "MIXER", "SCOPES")
+            val names = listOf("WHEELS", "LEVELS", "MIXER", "HDR", "KEY", "SCOPES")
             names.forEachIndexed { index, name ->
                 val on = panel == index
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
                         .clickable { panel = index }.padding(horizontal = 14.dp, vertical = 8.dp),
                     Alignment.Center,
-                ) { Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false) }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        // Filmstrip: every layer in the project; tap one to grade it.
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, end = 120.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            state.scene.layers.forEachIndexed { layerIndex, item ->
+                val on = item.id == layer?.id
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Card)
+                        .clickable { state.selectedId = item.id }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    Alignment.Center,
+                ) {
+                    Text(
+                        "V${layerIndex + 1} " + item.label.ifBlank { item.kind },
+                        color = if (on) Am.OnAccent else Am.HomeInk,
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
+                    )
+                }
+            }
+        }
         if (layer == null) {
             Text(stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
             return@Column
         }
+        // Serial node strip: the layer's color effects in chain order.
+        val nodes = layer.effects.mapIndexedNotNull { effectIndex, effect ->
+            ColorNodePanels[effect["id"]]?.let { (panelIndex, label) -> Triple(effectIndex, panelIndex, label) }
+        }
+        if (nodes.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, end = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("NODES", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                nodes.forEach { (effectIndex, panelIndex, label) ->
+                    val on = panel == panelIndex
+                    Row(
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Card),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.clickable { panel = panelIndex }.padding(start = 10.dp, top = 5.dp, bottom = 5.dp),
+                            Alignment.Center,
+                        ) {
+                            Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                        }
+                        Box(
+                            Modifier.clickable {
+                                state.editSelected { current ->
+                                    if (current.id == layer.id) current.removeEffect(effectIndex) else current
+                                }
+                            }.padding(horizontal = 7.dp, vertical = 5.dp),
+                            Alignment.Center,
+                        ) { Text("×", color = if (on) Am.OnAccent else Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            Text("Tap a node to edit it; × removes it from the chain.", color = Am.Caption, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.height(8.dp))
         when (panel) {
             0 -> WheelsPanel(state, layer)
             1 -> LevelsPanel(state, layer)
             2 -> MixerPanel(state, layer)
+            3 -> HdrPanel(state, layer)
+            4 -> QualifierPanel(state, layer)
             else -> ScopesPanel(state, layer)
         }
     }
 }
+
+@Composable
+private fun HdrPanel(state: EditorState, layer: Layer) {
+    val (index, definition) = deckEffectIndex(state, layer, "exposure")
+    if (!EnsureEffectRow(state, layer, index, definition, "Exposure / Gamma (HDR)")) return
+    Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        DeckSliderRow("Stops", deckValue(layer, index, "stops", 0.7f), -3f..3f) { deckSet(state, layer, index, "stops", "float", it) }
+        DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -1f..1f) { deckSet(state, layer, index, "offset", "float", it) }
+        DeckSliderRow("Gamma", deckValue(layer, index, "gamma", 1f), 0.1f..3f) { deckSet(state, layer, index, "gamma", "float", it) }
+        val soft = layer.effects.getOrNull(index)?.effectProperty("soft")?.valueAt(layer.t) == "true"
+        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Soft clip", color = Am.HomeInk, fontSize = 12.sp, modifier = Modifier.width(92.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(if (soft) Am.Accent else Am.Card)
+                    .clickable {
+                        state.editSelected { current ->
+                            if (current.id != layer.id) current
+                            else current.withEffect(index) { it.withEffectProperty("soft", "bool", (!soft).toString(), current.t, current.snap) }
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 5.dp),
+                Alignment.Center,
+            ) { Text(if (soft) "ON" else "OFF", color = if (soft) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun QualifierPanel(state: EditorState, layer: Layer) {
+    val (index, definition) = deckEffectIndex(state, layer, "chromakey")
+    val context = LocalContext.current
+    val fill = layer.mediaFill
+    var picked by remember(layer.id, index) { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth()) {
+        if (fill != null && index >= 0) {
+            val mediaTime = (fill.inTime + (state.timeMs - layer.startTime)).coerceAtLeast(0)
+            val frame by produceState<Bitmap?>(null, fill.uri, mediaTime / 1000, layer.id) {
+                value = withContext(Dispatchers.IO) { grabFrameBitmap(context, fill.uri, mediaTime) }
+            }
+            val bmp = frame
+            if (bmp != null) {
+                Text("Tap the frame to pick the key color", color = Am.HomeMid, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)) {
+                    androidx.compose.foundation.Image(
+                        bmp.asImageBitmap(), null,
+                        Modifier.fillMaxSize().pointerInput(bmp, index) {
+                            detectTapGestures { at ->
+                                val x = (at.x / size.width * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                                val y = (at.y / size.height * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+                                val c = bmp.getPixel(x, y)
+                                val hex = "#%02x%02x%02x%02x".format(
+                                    android.graphics.Color.alpha(c), android.graphics.Color.red(c),
+                                    android.graphics.Color.green(c), android.graphics.Color.blue(c),
+                                )
+                                picked = hex
+                                state.editSelected { current ->
+                                    if (current.id != layer.id) current
+                                    else current.withEffect(index) { it.withEffectProperty("key", "color", hex, current.t, current.snap) }
+                                }
+                            }
+                        },
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                }
+                if (picked != null) Text("Key $picked", color = Am.Accent, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        if (!EnsureEffectRow(state, layer, index, definition, "Chroma Key")) return
+        DeckSliderRow("Tolerance", deckValue(layer, index, "tolerance", 0.25f), 0f..1f) { deckSet(state, layer, index, "tolerance", "float", it) }
+        DeckSliderRow("Softness", deckValue(layer, index, "softness", 0.1f), 0f..1f) { deckSet(state, layer, index, "softness", "float", it) }
+        DeckSliderRow("Luma", deckValue(layer, index, "luma", 0.25f), 0f..1f) { deckSet(state, layer, index, "luma", "float", it) }
+    }
+}
+
+private suspend fun grabFrameBitmap(context: android.content.Context, uri: String, timeMs: Int): Bitmap? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val grabber = openGrabber(context, Uri.parse(openableUri(uri)))
+            try {
+                grabber.scaledFrame(timeMs.toLong() * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, 256, 144)
+            } finally {
+                grabber.release()
+            }
+        }.getOrNull()
+    }
 
 /** Finds (or offers to add) the deck's effect on [layer]; returns its index. */
 @Composable
@@ -424,7 +579,9 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
 
 @Composable
 private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
-    val tracks = state.scene.layers.filter { it.kind == "audio" || it.mediaFill?.video == true }
+    // Every layer is listed (like Resolve's track headers); only audio/video
+    // layers carry a gain fader, the rest are shown disabled.
+    val tracks = state.scene.layers
     var previousGain by remember { mutableStateOf<Map<Long, Float>>(emptyMap()) }
     Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 110.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -443,6 +600,7 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
         ) {
             tracks.forEachIndexed { index, track ->
                 val selected = state.selectedId == track.id
+                val capable = track.kind == "audio" || track.mediaFill?.video == true
                 val gain = track.gain
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -461,19 +619,25 @@ private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
                         color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         modifier = Modifier.width(130.dp),
                     )
-                    DeckSlider(
-                        value = gain,
-                        range = 0f..MAX_GAIN,
-                        onChange = { if (state.selectedId == track.id) state.setGain(it) },
-                        modifier = Modifier.weight(1f).height(26.dp),
-                    )
+                    if (capable) {
+                        DeckSlider(
+                            value = gain,
+                            range = 0f..MAX_GAIN,
+                            onChange = { if (state.selectedId == track.id) state.setGain(it) },
+                            modifier = Modifier.weight(1f).height(26.dp),
+                        )
+                    } else {
+                        Box(Modifier.weight(1f).height(26.dp), Alignment.Center) {
+                            Text("—", color = Am.HomeMid, fontSize = 12.sp)
+                        }
+                    }
                     Text(
                         "${(gain * 100).roundToInt()}%",
                         color = Am.HomeMid, fontSize = 11.sp,
                         modifier = Modifier.width(46.dp).wrapContentWidth(Alignment.End),
                     )
                     val muted = gain <= 0f
-                    Box(
+                    if (capable) Box(
                         Modifier.clip(RoundedCornerShape(4.dp)).background(if (muted) Color(0xFFE5484D) else Am.HomeBg)
                             .clickable {
                                 state.selectedId = track.id

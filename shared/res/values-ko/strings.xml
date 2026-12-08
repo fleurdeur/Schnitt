@@ -3516,4 +3516,19 @@
     <string name="deck_audio">오디오</string>
     <string name="deck_select_layer">등급을 지정할 레이어를 선택하세요</string>
     <string name="deck_no_audio">이 프로젝트에는 오디오 트랙이 없습니다</string>
+    <string name="discord_details_label">활동 제목</string>
+    <string name="discord_state_label">상태 텍스트</string>
+    <string name="discord_elapsed">경과 시간 표시</string>
+    <string name="discord_preview">미리보기</string>
+    <string name="discord_apply">적용</string>
+    <string name="settings_app_icons">앱 아이콘</string>
+    <string name="app_icon_original">원본</string>
+    <string name="app_icon_vanilla">바닐라</string>
+    <string name="app_icon_christmas">크리스마스</string>
+    <string name="app_icon_custom">사용자 지정</string>
+    <string name="app_icon_custom_added">사용자 지정 바로가기가 추가되었습니다 — 홈 화면을 확인하세요</string>
+    <string name="app_icon_custom_note">사용자 지정 이미지는 홈 화면에 고정되는 바로가기가 됩니다. 실제 런처 아이콘은 패키징된 리소스만 허용됩니다.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

@@ -3516,4 +3516,19 @@
     <string name="deck_audio">Âm thanh</string>
     <string name="deck_select_layer">Chọn lớp để chỉnh màu</string>
     <string name="deck_no_audio">Không có bản nhạc nào trong dự án này</string>
+    <string name="discord_details_label">Tiêu đề hoạt động</string>
+    <string name="discord_state_label">Văn bản trạng thái</string>
+    <string name="discord_elapsed">Hiển thị thời gian đã trôi qua</string>
+    <string name="discord_preview">Xem trước</string>
+    <string name="discord_apply">Áp dụng</string>
+    <string name="settings_app_icons">Biểu tượng ứng dụng</string>
+    <string name="app_icon_original">Gốc</string>
+    <string name="app_icon_vanilla">Vanilla</string>
+    <string name="app_icon_christmas">Giáng sinh</string>
+    <string name="app_icon_custom">Tùy chỉnh</string>
+    <string name="app_icon_custom_added">Đã thêm phím tắt tùy chỉnh — kiểm tra màn hình chính</string>
+    <string name="app_icon_custom_note">Hình ảnh tùy chỉnh trở thành lối tắt được ghim trên màn hình chính: Android chỉ cho phép tài nguyên đóng gói làm biểu tượng trình khởi chạy thật.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

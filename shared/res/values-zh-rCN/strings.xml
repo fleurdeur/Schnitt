@@ -3516,4 +3516,19 @@
     <string name="deck_audio">音频</string>
     <string name="deck_select_layer">选择要调色的图层</string>
     <string name="deck_no_audio">此项目没有音频轨道</string>
+    <string name="discord_details_label">活动标题</string>
+    <string name="discord_state_label">状态文本</string>
+    <string name="discord_elapsed">显示经过时间</string>
+    <string name="discord_preview">预览</string>
+    <string name="discord_apply">应用</string>
+    <string name="settings_app_icons">应用图标</string>
+    <string name="app_icon_original">原始</string>
+    <string name="app_icon_vanilla">香草</string>
+    <string name="app_icon_christmas">圣诞</string>
+    <string name="app_icon_custom">自定义</string>
+    <string name="app_icon_custom_added">已添加自定义快捷方式 — 请查看主屏幕</string>
+    <string name="app_icon_custom_note">自定义图片会成为固定的主屏幕快捷方式：Android 仅允许打包资源作为真正的启动器图标。</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

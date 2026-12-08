@@ -3731,4 +3731,19 @@
     <string name="deck_audio">الصوت</string>
     <string name="deck_select_layer">حدّد طبقة للتلوين</string>
     <string name="deck_no_audio">لا توجد مسارات صوتية في هذا المشروع</string>
+    <string name="discord_details_label">عنوان النشاط</string>
+    <string name="discord_state_label">نص الحالة</string>
+    <string name="discord_elapsed">إظهار الوقت المنقضي</string>
+    <string name="discord_preview">معاينة</string>
+    <string name="discord_apply">تطبيق</string>
+    <string name="settings_app_icons">أيقونات التطبيق</string>
+    <string name="app_icon_original">الأصلي</string>
+    <string name="app_icon_vanilla">فانيليا</string>
+    <string name="app_icon_christmas">عيد الميلاد</string>
+    <string name="app_icon_custom">مخصص</string>
+    <string name="app_icon_custom_added">تمت إضافة الاختصار المخصص — تحقق من الشاشة الرئيسية</string>
+    <string name="app_icon_custom_note">تصبح الصور المخصصة اختصارًا مثبتًا على الشاشة الرئيسية: يسمح Android فقط بالموارد المضمّنة كأيقونة مشغّل حقيقية.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

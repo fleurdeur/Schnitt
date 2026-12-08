@@ -3602,4 +3602,19 @@
     <string name="deck_audio">Áudio</string>
     <string name="deck_select_layer">Selecione uma camada para graduar</string>
     <string name="deck_no_audio">Nenhuma faixa de áudio neste projeto</string>
+    <string name="discord_details_label">Título da atividade</string>
+    <string name="discord_state_label">Texto de status</string>
+    <string name="discord_elapsed">Mostrar tempo decorrido</string>
+    <string name="discord_preview">Pré-visualização</string>
+    <string name="discord_apply">Aplicar</string>
+    <string name="settings_app_icons">Ícones do app</string>
+    <string name="app_icon_original">Original</string>
+    <string name="app_icon_vanilla">Baunilha</string>
+    <string name="app_icon_christmas">Natal</string>
+    <string name="app_icon_custom">Personalizado</string>
+    <string name="app_icon_custom_added">Atalho personalizado adicionado — verifique sua tela inicial</string>
+    <string name="app_icon_custom_note">Imagens personalizadas viram um atalho fixado na tela inicial: o Android só permite recursos empacotados como ícone real do lançador.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

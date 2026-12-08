@@ -3559,4 +3559,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Pumili ng layer na i-grade</string>
     <string name="deck_no_audio">Walang audio track sa proyektong ito</string>
+    <string name="discord_details_label">Pamagat ng aktibidad</string>
+    <string name="discord_state_label">Tekstong status</string>
+    <string name="discord_elapsed">Ipakita ang lumipas na oras</string>
+    <string name="discord_preview">Preview</string>
+    <string name="discord_apply">Ilapat</string>
+    <string name="settings_app_icons">Mga icon ng app</string>
+    <string name="app_icon_original">Original</string>
+    <string name="app_icon_vanilla">Vanilla</string>
+    <string name="app_icon_christmas">Pasko</string>
+    <string name="app_icon_custom">Custom</string>
+    <string name="app_icon_custom_added">Naidagdag ang custom shortcut — tingnan ang home screen</string>
+    <string name="app_icon_custom_note">Ang mga custom na larawan ay nagiging naka-pin na home-screen shortcut: pinapayagan lang ng Android ang mga naka-package na resource bilang tunay na launcher icon.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

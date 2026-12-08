@@ -3559,4 +3559,19 @@
     <string name="deck_audio">صدا</string>
     <string name="deck_select_layer">برای درجه‌بندی یک لایه انتخاب کنید</string>
     <string name="deck_no_audio">هیچ ترک صوتی در این پروژه نیست</string>
+    <string name="discord_details_label">عنوان فعالیت</string>
+    <string name="discord_state_label">متن وضعیت</string>
+    <string name="discord_elapsed">نمایش زمان سپری‌شده</string>
+    <string name="discord_preview">پیش‌نمایش</string>
+    <string name="discord_apply">اعمال</string>
+    <string name="settings_app_icons">آیکون‌های برنامه</string>
+    <string name="app_icon_original">اصلی</string>
+    <string name="app_icon_vanilla">وانیلی</string>
+    <string name="app_icon_christmas">کریسمس</string>
+    <string name="app_icon_custom">سفارشی</string>
+    <string name="app_icon_custom_added">میانبر سفارشی اضافه شد — صفحه اصلی را بررسی کنید</string>
+    <string name="app_icon_custom_note">تصاویر سفارشی به یک میانبر سنجاق‌شده در صفحه اصلی تبدیل می‌شوند: اندروید فقط منابع بسته‌بندی‌شده را به‌عنوان آیکون واقعی لانچر می‌پذیرد.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

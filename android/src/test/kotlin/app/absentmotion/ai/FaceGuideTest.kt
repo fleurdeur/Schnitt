@@ -91,6 +91,30 @@ class FaceGuideTest {
         assertEquals(PartKind.Topwear, partAt(0.5f, 0.8f, skin = false, guide = null))
     }
 
+    @Test fun eyePairReferenceFindsRealFaceFromPixels() {
+        // 160x160 synthetic photo face: skin everywhere, dark hair band on
+        // top, two small round dark eyes, small mouth.
+        val w = 160; val h = 160
+        val pixels = IntArray(w * h) { argb(232, 184, 152) }
+        fun px(x: Int, y: Int) = y * w + x
+        for (y in 0 until 34) for (x in 0 until w) pixels[px(x, y)] = argb(42, 32, 26)
+        fun eye(cx: Int, cy: Int) {
+            for (y in cy - 6..cy + 6) for (x in cx - 9..cx + 9) {
+                val dx = (x - cx) / 9f; val dy = (y - cy) / 6f
+                if (dx * dx + dy * dy <= 1f) pixels[px(x, y)] = argb(28, 20, 18)
+            }
+        }
+        eye(58, 74); eye(102, 74)
+        for (x in 74..86) pixels[px(x, 116)] = argb(150, 84, 76)
+        val guide = FaceGuides.animeEyesPixels(pixels, w, h)
+        assertTrue(guide != null)
+        guide!!
+        assertEquals(FaceKind.Real, guide.kind)
+        assertEquals(0.5f, guide.centreX, 0.08f)
+        assertEquals(74f / 160f, guide.centreY, 0.06f)
+        assertTrue(guide.eyeSpacing in 0.2f..0.36f)
+    }
+
     @Test fun silhouetteGuideFitsHeadAndNeckDip() {
         // 100x200 mask: round head (rows 20..80, wide), narrow neck (80..95),
         // wide shoulders (95..190).

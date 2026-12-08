@@ -3645,4 +3645,19 @@
     <string name="deck_audio">Аудио</string>
     <string name="deck_select_layer">Выберите слой для цветокоррекции</string>
     <string name="deck_no_audio">В этом проекте нет аудиодорожек</string>
+    <string name="discord_details_label">Заголовок активности</string>
+    <string name="discord_state_label">Текст статуса</string>
+    <string name="discord_elapsed">Показывать прошедшее время</string>
+    <string name="discord_preview">Предпросмотр</string>
+    <string name="discord_apply">Применить</string>
+    <string name="settings_app_icons">Значки приложения</string>
+    <string name="app_icon_original">Оригинал</string>
+    <string name="app_icon_vanilla">Ваниль</string>
+    <string name="app_icon_christmas">Рождество</string>
+    <string name="app_icon_custom">Своя</string>
+    <string name="app_icon_custom_added">Пользовательский ярлык добавлен — проверьте главный экран</string>
+    <string name="app_icon_custom_note">Пользовательские изображения становятся закреплённым ярлыком на главном экране: Android разрешает как настоящий значок только ресурсы из пакета.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

@@ -3516,4 +3516,19 @@
     <string name="deck_audio">Audio</string>
     <string name="deck_select_layer">Pilih layer untuk diberi warna</string>
     <string name="deck_no_audio">Tidak ada trek audio di proyek ini</string>
+    <string name="discord_details_label">Judul aktivitas</string>
+    <string name="discord_state_label">Teks status</string>
+    <string name="discord_elapsed">Tampilkan waktu berlalu</string>
+    <string name="discord_preview">Pratinjau</string>
+    <string name="discord_apply">Terapkan</string>
+    <string name="settings_app_icons">Ikon aplikasi</string>
+    <string name="app_icon_original">Asli</string>
+    <string name="app_icon_vanilla">Vanilla</string>
+    <string name="app_icon_christmas">Natal</string>
+    <string name="app_icon_custom">Kustom</string>
+    <string name="app_icon_custom_added">Pintasan kustom ditambahkan — periksa layar utama</string>
+    <string name="app_icon_custom_note">Gambar kustom menjadi pintasan layar utama yang disematkan: Android hanya mengizinkan resource terpaket sebagai ikon peluncur sebenarnya.</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

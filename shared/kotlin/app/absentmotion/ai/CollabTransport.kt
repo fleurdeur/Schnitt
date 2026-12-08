@@ -195,6 +195,91 @@ internal object CollabLan {
     }
 }
 
+/**
+ * LAN auto-discovery (mDNS/NSD): the host advertises `_schnittcollab._tcp`
+ * with the room token + certificate fingerprint as TXT records; guests see
+ * nearby hosts and join by tapping one. Best-effort — paste-link joining
+ * always remains available.
+ */
+internal object CollabDiscovery {
+    const val TYPE = "_schnittcollab._tcp."
+
+    class Advertiser(context: Context, private val name: String, private val token: String, private val fingerprint: String?) : Closeable {
+        private val manager = runCatching {
+            context.getSystemService(android.net.nsd.NsdManager::class.java)
+        }.getOrNull()
+        private var registration: android.net.nsd.NsdManager.RegistrationListener? = null
+
+        fun start() {
+            val mgr = manager ?: return
+            val info = android.net.nsd.NsdServiceInfo().apply {
+                serviceName = name
+                serviceType = TYPE
+                setPort(CollabLan.PORT)
+                setAttribute("room", token)
+                fingerprint?.let { setAttribute("fp", it) }
+            }
+            val listener = object : android.net.nsd.NsdManager.RegistrationListener {
+                override fun onServiceRegistered(serviceInfo: android.net.nsd.NsdServiceInfo?) {}
+                override fun onRegistrationFailed(serviceInfo: android.net.nsd.NsdServiceInfo?, errorCode: Int) {}
+                override fun onServiceUnregistered(serviceInfo: android.net.nsd.NsdServiceInfo?) {}
+                override fun onUnregistrationFailed(serviceInfo: android.net.nsd.NsdServiceInfo?, errorCode: Int) {}
+            }
+            registration = listener
+            runCatching { mgr.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener) }
+        }
+
+        override fun close() {
+            val mgr = manager ?: return
+            registration?.let { runCatching { mgr.unregisterService(it) } }
+            registration = null
+        }
+    }
+
+    @Suppress("DEPRECATION") // legacy resolveService/host: the API-34 callbacks exclude compat (minSdk 26)
+    class Browser(context: Context, private val onFound: (name: String, url: String) -> Unit) : Closeable {
+        private val manager = runCatching {
+            context.getSystemService(android.net.nsd.NsdManager::class.java)
+        }.getOrNull()
+        private var listener: android.net.nsd.NsdManager.DiscoveryListener? = null
+        private val seen = ConcurrentHashMap<String, Boolean>()
+
+        fun start() {
+            val mgr = manager ?: return
+            val resolveListener = object : android.net.nsd.NsdManager.ResolveListener {
+                override fun onResolveFailed(serviceInfo: android.net.nsd.NsdServiceInfo?, errorCode: Int) {}
+                override fun onServiceResolved(serviceInfo: android.net.nsd.NsdServiceInfo?) {
+                    val info = serviceInfo ?: return
+                    val room = info.attributes?.get("room")?.let { String(it, Charsets.UTF_8) } ?: return
+                    val fp = info.attributes?.get("fp")?.let { String(it, Charsets.UTF_8) }
+                    val host = info.host?.hostAddress ?: return
+                    val scheme = if (fp != null) "wss" else "ws"
+                    val url = "$scheme://$host:${info.port}/collab?room=$room" + (fp?.let { "#$it" } ?: "")
+                    if (seen.putIfAbsent(info.serviceName, true) == null) onFound(info.serviceName, url)
+                }
+            }
+            val discovery = object : android.net.nsd.NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(serviceType: String?) {}
+                override fun onDiscoveryStopped(serviceType: String?) {}
+                override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+                override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+                override fun onServiceFound(serviceInfo: android.net.nsd.NsdServiceInfo?) {
+                    runCatching { mgr.resolveService(serviceInfo, resolveListener) }
+                }
+                override fun onServiceLost(serviceInfo: android.net.nsd.NsdServiceInfo?) {}
+            }
+            listener = discovery
+            runCatching { mgr.discoverServices(TYPE, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, discovery) }
+        }
+
+        override fun close() {
+            val mgr = manager ?: return
+            listener?.let { runCatching { mgr.stopServiceDiscovery(it) } }
+            listener = null
+        }
+    }
+}
+
 /** OkHttp WebSocket client used for guests and for the host's outbound
  *  connection to a relay server. */
 internal class CollabWsClient(

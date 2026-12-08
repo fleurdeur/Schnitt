@@ -33,6 +33,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,6 +84,25 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 private data class TikTokItem(val id: String, val url: String, val title: String, val author: String, val cover: String? = null)
+
+/** Creator + engagement counts shown in the preview overlay. */
+private data class TikTokInfo(
+    val author: String,
+    val avatar: String? = null,
+    val likes: Long = 0,
+    val comments: Long = 0,
+    val shares: Long = 0,
+    val plays: Long = 0,
+)
+
+internal fun compactCount(value: Long): String = when {
+    value <= 0L -> "0"
+    value < 1_000L -> value.toString()
+    value < 10_000L -> "%.1fK".format(value / 1_000.0).trimEnd('0').trimEnd('.')
+    value < 1_000_000L -> "${value / 1_000}K"
+    value < 10_000_000L -> "%.1fM".format(value / 1_000_000.0).trimEnd('0').trimEnd('.')
+    else -> "${value / 1_000_000}M"
+}
 
 private fun parseSearchSummary(raw: String?): Pair<List<TikTokItem>, Boolean>? {
     if (raw.isNullOrBlank() || raw == "null") return null
@@ -386,6 +409,54 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
 }
 
 @Composable
+private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (info.avatar != null) {
+                coil3.compose.AsyncImage(
+                    info.avatar, null,
+                    Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            } else {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), Alignment.Center) {
+                    Text(info.author.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            TikTokRailButton(Icons.Filled.Favorite, compactCount(info.likes))
+            TikTokRailButton(M3ChatBubble, compactCount(info.comments))
+            TikTokRailButton(Icons.Filled.Share, compactCount(info.shares)) {
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, url)
+                }
+                context.startActivity(android.content.Intent.createChooser(intent, null))
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 92.dp, bottom = 14.dp)) {
+            Text("@" + info.author.removePrefix("@"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(title, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (info.plays > 0) {
+                Text("▶ " + compactCount(info.plays), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TikTokRailButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit = {}) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+        Icon(icon, null, Modifier.size(34.dp), tint = Color.White)
+        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Unit, onAudio: () -> Unit) {
     val context = LocalContext.current
     var direct by remember(item.id) { mutableStateOf<String?>(null) }
@@ -394,6 +465,11 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     val fallbackWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
     var playing by remember(item.id) { mutableStateOf(false) }
     var buffering by remember(item.id) { mutableStateOf(true) }
+    var info by remember(item.id) { mutableStateOf<TikTokInfo?>(null) }
+    var localFile by remember(item.id) { mutableStateOf<File?>(null) }
+    var triedFile by remember(item.id) { mutableStateOf(false) }
+    val playerScope = rememberCoroutineScope()
+    LaunchedEffect(item.id) { info = runCatching { TikTokWeb.itemInfo(item) }.getOrNull() }
     LaunchedEffect(item.id) {
         direct = runCatching { TikTokWeb.playUrl(item) }.getOrNull()
         failed = direct == null
@@ -401,29 +477,74 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     }
     // Custom viewer: ExoPlayer with TikTok's referer/UA headers (the CDN
     // refuses bare requests), tap to play/pause, buffering + error states.
-    val player = remember(item.id, direct) {
-        val url = direct ?: return@remember null
+    val player = remember(item.id, direct, localFile) {
+        val file = localFile
+        val url = direct
+        if (file == null && url == null) return@remember null
         runCatching {
-            val dataSource = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-                .setUserAgent(UA)
-                .setAllowCrossProtocolRedirects(true)
-                .setDefaultRequestProperties(mapOf("Referer" to "https://www.tiktok.com/"))
-            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dataSource)
-                .createMediaSource(androidx.media3.common.MediaItem.fromUri(Uri.parse(url)))
+            val mediaItem = if (file != null) {
+                androidx.media3.common.MediaItem.fromUri(Uri.fromFile(file))
+            } else {
+                val dataSource = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                    .setUserAgent(UA)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(mapOf("Referer" to "https://www.tiktok.com/"))
+                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dataSource)
+                    .createMediaSource(androidx.media3.common.MediaItem.fromUri(Uri.parse(url!!)))
+                return@runCatching androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+                    setMediaSource(source)
+                    repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                    playWhenReady = true
+                    prepare()
+                }
+            }
             androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-                setMediaSource(source)
+                setMediaItem(mediaItem)
                 repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
                 playWhenReady = true
-                addListener(object : androidx.media3.common.Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-                    override fun onPlaybackStateChanged(state: Int) {
-                        buffering = state == androidx.media3.common.Player.STATE_BUFFERING
-                    }
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true }
-                })
                 prepare()
             }
         }.getOrNull()
+    }
+    LaunchedEffect(player) {
+        player?.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == androidx.media3.common.Player.STATE_BUFFERING
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Stream refused/expired: download once with headers and play the file.
+                val url = direct
+                if (localFile == null && !triedFile && url != null) {
+                    triedFile = true
+                    playerScope.launch(Dispatchers.IO) {
+                        val dest = File(context.cacheDir, "tiktok-${item.id}.mp4")
+                        val ok = runCatching {
+                            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 20_000
+                                readTimeout = 60_000
+                                setRequestProperty("User-Agent", UA)
+                                setRequestProperty("Referer", "https://www.tiktok.com/")
+                                instanceFollowRedirects = true
+                            }
+                            check(conn.responseCode in 200..299)
+                            conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+                            dest.length() > 0
+                        }.getOrDefault(false)
+                        withContext(Dispatchers.Main) {
+                            if (ok) {
+                                localFile = dest
+                                failed = false
+                            } else {
+                                failed = true
+                            }
+                        }
+                    }
+                } else {
+                    failed = true
+                }
+            }
+        })
     }
     DisposableEffect(player) {
         onDispose { runCatching { player?.release() } }
@@ -475,18 +596,14 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                 if (player != null && !failed) {
                     AndroidView(
                         factory = { ctx ->
-                            android.view.SurfaceView(ctx).apply {
-                                holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-                                        runCatching { player.setVideoSurface(holder.surface) }
-                                    }
-                                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
-                                        runCatching { player.clearVideoSurface() }
-                                    }
-                                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
-                                })
+                            androidx.media3.ui.PlayerView(ctx).apply {
+                                this.player = player
+                                useController = false
+                                setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_NEVER)
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
                         },
+                        update = { it.player = player },
                         modifier = Modifier.fillMaxSize().clickable {
                             if (player.isPlaying) player.pause() else player.play()
                         },
@@ -499,6 +616,25 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                             Alignment.Center,
                         ) { Text("▶", color = Color.White, fontSize = 26.sp) }
                     }
+                }
+                info?.let { TikTokOverlay(it, item.title, item.url) }
+                if (failed && player != null) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                            .clip(RoundedCornerShape(50)).background(Am.Accent)
+                            .clickable {
+                                triedFile = false
+                                localFile = null
+                                failed = false
+                                loading = true
+                                playerScope.launch {
+                                    direct = withContext(Dispatchers.IO) { runCatching { TikTokWeb.playUrl(item) }.getOrNull() }
+                                    failed = direct == null
+                                    loading = false
+                                }
+                            }.padding(horizontal = 18.dp, vertical = 10.dp),
+                        Alignment.Center,
+                    ) { Text("Retry", color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
                 if (player == null || failed) {
                     AndroidView(
@@ -592,6 +728,28 @@ private object TikTokWeb {
         val result = links.take(80).mapIndexedNotNull { index, link -> item(link, metadata = index < 24) }
         if (result.isNotEmpty()) cache[cacheKey] = System.currentTimeMillis() to result
         result
+    }
+
+    /** Creator + counts for the preview overlay (oEmbed author + page stats). */
+    suspend fun itemInfo(item: TikTokItem): TikTokInfo? = withContext(Dispatchers.IO) {
+        fun count(html: String, key: String): Long =
+            Regex(""""$key"\s*:\s*"?(\d+)"?""").find(html)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val page = unescape(fetch(item.url) ?: return@withContext null)
+        val oembed = runCatching {
+            fetch("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(item.url, "UTF-8"))?.let { JSONObject(it) }
+        }.getOrNull()
+        val author = oembed?.optString("author_name")?.takeIf { it.isNotBlank() }
+            ?: item.author.substringAfter("@").ifBlank { item.author }
+        val avatar = Regex(""""avatarThumb"\s*:\s*\{\s*"urlList"\s*:\s*\["(https:[^"]+)""")
+            .find(page)?.groupValues?.get(1)?.takeIf { it.startsWith("http") }
+        TikTokInfo(
+            author = author,
+            avatar = avatar,
+            likes = count(page, "diggCount"),
+            comments = count(page, "commentCount"),
+            shares = count(page, "shareCount"),
+            plays = count(page, "playCount"),
+        )
     }
 
     suspend fun playUrl(item: TikTokItem): String? = withContext(Dispatchers.IO) {

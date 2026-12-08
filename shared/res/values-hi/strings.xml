@@ -3559,4 +3559,19 @@
     <string name="deck_audio">ऑडियो</string>
     <string name="deck_select_layer">ग्रेड करने के लिए एक लेयर चुनें</string>
     <string name="deck_no_audio">इस प्रोजेक्ट में कोई ऑडियो ट्रैक नहीं है</string>
+    <string name="discord_details_label">गतिविधि शीर्षक</string>
+    <string name="discord_state_label">स्थिति टेक्स्ट</string>
+    <string name="discord_elapsed">बीता समय दिखाएँ</string>
+    <string name="discord_preview">पूर्वावलोकन</string>
+    <string name="discord_apply">लागू करें</string>
+    <string name="settings_app_icons">ऐप आइकन</string>
+    <string name="app_icon_original">मूल</string>
+    <string name="app_icon_vanilla">Vanilla</string>
+    <string name="app_icon_christmas">क्रिसमस</string>
+    <string name="app_icon_custom">कस्टम</string>
+    <string name="app_icon_custom_added">कस्टम शॉर्टकट जोड़ा गया — होम स्क्रीन देखें</string>
+    <string name="app_icon_custom_note">कस्टम छवियाँ पिन किए गए होम-स्क्रीन शॉर्टकट बन जाती हैं: Android असली लॉन्चर आइकन के रूप में केवल पैकेज किए गए संसाधन स्वीकार करता है।</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

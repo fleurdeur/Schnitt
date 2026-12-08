@@ -3516,4 +3516,19 @@
     <string name="deck_audio">เสียง</string>
     <string name="deck_select_layer">เลือกเลเยอร์เพื่อเกรดสี</string>
     <string name="deck_no_audio">ไม่มีแทร็กเสียงในโปรเจกต์นี้</string>
+    <string name="discord_details_label">ชื่อกิจกรรม</string>
+    <string name="discord_state_label">ข้อความสถานะ</string>
+    <string name="discord_elapsed">แสดงเวลาที่ผ่านไป</string>
+    <string name="discord_preview">ตัวอย่าง</string>
+    <string name="discord_apply">ใช้</string>
+    <string name="settings_app_icons">ไอคอนแอป</string>
+    <string name="app_icon_original">ต้นฉบับ</string>
+    <string name="app_icon_vanilla">วานิลลา</string>
+    <string name="app_icon_christmas">คริสต์มาส</string>
+    <string name="app_icon_custom">กำหนดเอง</string>
+    <string name="app_icon_custom_added">เพิ่มทางลัดกำหนดเองแล้ว — ตรวจสอบหน้าจอหลัก</string>
+    <string name="app_icon_custom_note">รูปภาพกำหนดเองจะกลายเป็นทางลัดบนหน้าจอหลักแบบปักหมุด: Android อนุญาตเฉพาะทรัพยากรที่บรรจุในแพ็กเกจเป็นไอคอนตัวเปิดจริง</string>
+    <string name="app_icon_alya">Alya</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_ocean">Ocean</string>
 </resources>

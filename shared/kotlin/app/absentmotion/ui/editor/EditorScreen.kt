@@ -137,11 +137,11 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
     }
     val discordContext = LocalContext.current
     val discordTitle = state.project.node["title"]
-    LaunchedEffect(discordTitle) {
+    LaunchedEffect(discordTitle, state.settings.discordDetails, state.settings.discordStateText) {
         app.absentmotion.ai.DiscordPresence.update(
             discordContext,
-            "Editing in Schnitt",
-            discordTitle?.takeIf { it.isNotBlank() },
+            state.settings.discordDetails.ifBlank { "Editing in Schnitt" },
+            state.settings.discordStateText.ifBlank { discordTitle?.takeIf { it.isNotBlank() } ?: "" },
         )
     }
     if (!deskLayout && !wide && state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text") {
