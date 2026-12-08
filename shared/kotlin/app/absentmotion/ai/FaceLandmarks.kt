@@ -75,7 +75,23 @@ internal object FaceLandmarks {
                 spacing in 0.03f..0.55f && faceWidth in 0.08f..0.95f &&
                 chinY > foreheadY + 0.08f && abs(eyeLeftY - eyeRightY) < 0.08f &&
                 abs(centreX - faceCentre) < faceWidth * 0.3f
-            if (!sane) null else FaceGuide(centreX, centreY, spacing, foreheadY, chinY, faceLeft, faceRight)
+            if (!sane) null else {
+                // Real-face evidence: a mesh that passes sanity AND lands on
+                // photo proportions (eye spacing ~43% of face width, eye line
+                // mid-face) is a real face; drawn faces rarely pass both.
+                val faceH = (chinY - foreheadY).coerceAtLeast(0.001f)
+                val ratio = spacing / faceWidth.coerceAtLeast(0.001f)
+                val eyeLevel = ((centreY - foreheadY) / faceH).coerceIn(0f, 1f)
+                val confidence = (1f - abs(ratio - 0.43f) * 1.8f - abs(eyeLevel - 0.5f) * 1.1f).coerceIn(0.35f, 1f)
+                FaceGuide(
+                    centreX = centreX, centreY = centreY, eyeSpacing = spacing,
+                    foreheadY = foreheadY, chinY = chinY, faceLeft = faceLeft, faceRight = faceRight,
+                    kind = FaceKind.Real, confidence = confidence,
+                    hairRootX = centreX, hairRootY = (foreheadY - faceH * 0.05f).coerceIn(0f, 1f),
+                    hairTipX = centreX, hairTipY = (chinY + faceH * 0.9f).coerceIn(0f, 1f),
+                    hairWidth = (faceWidth * 1.35f).coerceIn(0.02f, 1f),
+                )
+            }
         }.getOrNull()
     }
 }

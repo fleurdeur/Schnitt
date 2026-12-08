@@ -278,7 +278,11 @@ object McpServer {
             if (method != "POST" || (path != "/mcp" && path != "/")) return reply(socket, 404, JSONObject().put("error", "not found"))
             val auth = lines.firstOrNull { it.startsWith("Authorization:", true) }?.substringAfter(':')?.trim()
             val queryToken = form(query)["token"] ?: form(query)["access_token"]
-            if (token.isNotBlank() && auth != "Bearer $token" && queryToken != token) {
+            // Constant-time token compares: a LAN prober gets no timing oracle.
+            fun tokenMatches(candidate: String?): Boolean = candidate != null && token.isNotBlank() &&
+                java.security.MessageDigest.isEqual(candidate.toByteArray(Charsets.UTF_8), token.toByteArray(Charsets.UTF_8))
+            val headerMatches = auth?.removePrefix("Bearer ")?.let(::tokenMatches) ?: false
+            if (token.isNotBlank() && !headerMatches && !tokenMatches(queryToken)) {
                 return reply(socket, 401, JSONObject().put("error", "unauthorized"),
                     "WWW-Authenticate: Bearer resource_metadata=\"$base/.well-known/oauth-protected-resource\"\r\n")
             }

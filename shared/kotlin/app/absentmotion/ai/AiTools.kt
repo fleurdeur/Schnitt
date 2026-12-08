@@ -39,7 +39,7 @@ import kotlin.math.sqrt
 
 enum class AiAction(@StringRes val title: Int) {
     Background(R.string.ai_remove_background), Noise(R.string.ai_reduce_noise), Video(R.string.ai_remove_background_video), Smooth(R.string.smooth_clip),
-    Enhance(R.string.ai_enhance), Reverse(R.string.speed_reverse), Remove(R.string.ai_remove_object);
+    Enhance(R.string.ai_enhance), Reverse(R.string.speed_reverse), Remove(R.string.ai_remove_object), SplitParts(R.string.ai_split_parts);
 
     val offered: Boolean get() = when (this) {
         Noise -> true
@@ -47,6 +47,7 @@ enum class AiAction(@StringRes val title: Int) {
         Remove -> true
         Video -> BackgroundRemoval.AVAILABLE
         Background -> BackgroundRemoval.AVAILABLE
+        SplitParts -> BackgroundRemoval.AVAILABLE
         Smooth, Reverse -> false
     }
 
@@ -73,6 +74,7 @@ enum class AiAction(@StringRes val title: Int) {
             else if (marks.any { it.kind == AiKind.Remove }) txt(R.string.speed_reverse_remove_object) else null
         }
         Video -> videoReason(layer, null) ?: if (layer?.shape.isNullOrEmpty()) txt(R.string.ai_select_video_layer) else null
+        SplitParts -> if (layer?.mediaFill?.video != false) txt(R.string.ai_split_parts_unavailable) else null
     }
 
     private fun videoReason(layer: Layer?, kind: AiKind?): UiText? = when {
@@ -256,6 +258,25 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                 .withAiMark(AiKind.Remove, it.node[attribute], output.declaration.uri, quality.name.lowercase(), media, extra = if (image) mapOf("attribute" to attribute) else emptyMap())
                         }.withMedia(output.declaration)
                     }
+                } else if (action == AiAction.SplitParts) {
+                    val mark = layer.backgroundMark
+                    val source = mark?.original ?: layer.node["fillImage"]!!
+                    val original = state.scene.media(source) ?: mark?.media
+                    val parts = withContext(Dispatchers.IO) {
+                        PartSplit.run(context, source, original, state.engine.maxPictureSize(), report)
+                    }
+                    result = parts.firstOrNull()?.second
+                    ensureActive()
+                    check(state.scene.layer(layer.id) == layer) { AppText.get(R.string.ai_layer_changed) }
+                    val groupId = Layer.newId()
+                    val next = try {
+                        state.scene.withPartsSplit(layer, parts, groupId)
+                    } catch (e: Exception) {
+                        partFiles(parts)
+                        throw e
+                    }
+                    state.edit { next }
+                    state.selectedId = groupId
                 } else if (action == AiAction.Video) {
                     val media = checkNotNull(state.scene.media(layer.mediaFill!!.uri)) { AppText.get(R.string.ai_video_missing) }
                     val keep = subject

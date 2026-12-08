@@ -240,6 +240,12 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
                 Icon(PanelIcons.Bot, null, Modifier.size(24.dp), tint = if (state.settings.mcpEnabled) Am.Accent else Am.OnDark)
             }
         }
+        item(key = "collab") {
+            val live = app.absentmotion.ai.CollabSession.mode != app.absentmotion.ai.CollabMode.Off
+            ToolTile("Collab", tint = if (live) Am.Accent else Am.OnDark, onClick = { state.addOpen = false; state.collabOpen = true }) {
+                Icon(PanelIcons.Link, null, Modifier.size(24.dp), tint = if (live) Am.Accent else Am.OnDark)
+            }
+        }
         items(tools, key = { it }) { id ->
             val tool = app.absentmotion.ui.home.toolInfo(id)
             ToolTile(stringResource(tool.title), onClick = { state.openTool(id, importLink) }) {

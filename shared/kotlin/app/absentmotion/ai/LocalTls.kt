@@ -43,6 +43,13 @@ internal object LocalTls {
         }
     }.getOrNull()
 
+    /** SHA-256 fingerprint (hex) of the LAN certificate, for pinning in invite links. */
+    fun certificateSha256(context: Context): String? = runCatching {
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity(context).certificate.encoded)
+            .joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
     fun certificatePem(context: Context): String? = runCatching {
         val cert = identity(context).certificate
         val encoded = Base64.encodeToString(cert.encoded, Base64.NO_WRAP)

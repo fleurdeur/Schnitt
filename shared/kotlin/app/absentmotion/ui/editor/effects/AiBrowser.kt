@@ -162,6 +162,12 @@ internal fun AiBackdrop(modifier: Modifier, action: AiAction? = null) {
                 }, Color.White.copy(alpha = 0.35f))
                 drawLine(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.26f, cy + unit * 0.26f), Offset(cx + unit * 0.26f, cy - unit * 0.26f), unit * 0.05f, StrokeCap.Round)
             }
+            AiAction.SplitParts -> {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.025f)
+                drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.22f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f))
+                drawRect(Color.White.copy(alpha = 0.65f), Offset(cx - unit * 0.22f, cy - unit * 0.05f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f))
+                drawRect(Color.White.copy(alpha = 0.45f), Offset(cx - unit * 0.22f, cy + unit * 0.12f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f), style = stroke)
+            }
             AiAction.Smooth, AiAction.Reverse, null -> Unit
         }
     }

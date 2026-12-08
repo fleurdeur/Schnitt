@@ -209,6 +209,19 @@ class AppSettings(private val context: Context) {
         get() = discordStatusState
         set(value) { discordStatusState = value; prefs.edit().putBoolean("discordStatus", value).apply() }
 
+    private var discordAppIdState by mutableStateOf(prefs.getString("discordAppId", "") ?: "")
+
+    /** Discord Application ID for Rich Presence (no bot token/secret). Empty disables. */
+    var discordAppId: String
+        get() = discordAppIdState
+        set(value) { discordAppIdState = value.trim(); prefs.edit().putString("discordAppId", value.trim()).apply() }
+
+    private var collabNameState by mutableStateOf(prefs.getString("collabName", "") ?: "")
+
+    var collabName: String
+        get() = collabNameState
+        set(value) { collabNameState = value.trim(); prefs.edit().putString("collabName", value.trim()).apply() }
+
     private var christmasSnowState by mutableStateOf(prefs.getBoolean("christmasSnow", true))
 
     var christmasSnow: Boolean

@@ -307,7 +307,30 @@ internal fun EditorRows(settings: AppSettings) {
     SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it }
     SwitchRow(stringResource(R.string.settings_show_touches), settings.showTouches, enabled = true) { settings.showTouches = it }
     if (DESK && app.absentmotion.platform.PlatformFeatures.dragPastEdge) SwitchRow(stringResource(R.string.settings_drag_past_edge), settings.dragPastEdge, enabled = true) { settings.dragPastEdge = it }
-    if (DESK) SwitchRow(stringResource(R.string.settings_discord_status), settings.discordStatus, enabled = true) { settings.discordStatus = it }
+    val discordContext = LocalContext.current
+    SwitchRow(stringResource(R.string.settings_discord_status), settings.discordStatus, enabled = true) { on ->
+        settings.discordStatus = on
+        app.absentmotion.ai.DiscordPresence.refresh(discordContext, "Editing in Schnitt")
+    }
+    if (settings.discordStatus) {
+        var appId by remember { mutableStateOf(settings.discordAppId) }
+        Text(stringResource(R.string.discord_app_id), color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+        Box(
+            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp))
+                .background(Am.PanelInset).padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = appId,
+                onValueChange = { appId = it; settings.discordAppId = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+    }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {
         Choices(listOf(R.string.settings_emoji_system, R.string.settings_emoji_android, R.string.settings_emoji_custom), settings.emojiStyle) { settings.emojiStyle = it }

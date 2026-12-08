@@ -117,6 +117,7 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             Presence(state.fullColor != null) { color?.let { PhoneScreen(onDismiss = { state.endGesture(); state.fullColor = null }, title = stringResource(R.string.color), onConfirm = { state.endGesture(); state.fullColor = null }) { Box(Modifier.fillMaxSize().presence(rise = 16.dp)) { FullColorPicker(state, it) } } } }
             if (state.cameraOpen) EditorCamera(state, scope)
             if (state.mcpOpen) McpPanel(state)
+            if (state.collabOpen) CollabPanel(state)
             if (state.captionsOpen) CaptionsSheet(state) { state.captionsOpen = false }
             if (state.recordOpen) RecordSheet(state, { state.recordOpen = false })
             if (deskLayout) SourcePickBar(state, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
@@ -133,6 +134,15 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) state.endGesture() }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
+    }
+    val discordContext = LocalContext.current
+    val discordTitle = state.project.node["title"]
+    LaunchedEffect(discordTitle) {
+        app.absentmotion.ai.DiscordPresence.update(
+            discordContext,
+            "Editing in Schnitt",
+            discordTitle?.takeIf { it.isNotBlank() },
+        )
     }
     if (!deskLayout && !wide && state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text") {
         PhoneScreen(plain = true) { TextEditor(state) }

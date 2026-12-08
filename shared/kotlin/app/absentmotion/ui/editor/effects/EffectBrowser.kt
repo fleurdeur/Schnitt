@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.ai.AiAction
 import app.absentmotion.ai.AiTools
+import app.absentmotion.ai.applyToEffect
 import app.absentmotion.ai.QUICK_SHARPEN
 import app.absentmotion.audio.AudioFx
 import app.absentmotion.audio.FxKind
@@ -78,6 +79,7 @@ import app.absentmotion.effects.recommendedEffects
 import app.absentmotion.ui.editor.rightClick
 import app.absentmotion.model.Layer
 import app.absentmotion.model.addEffect
+import app.absentmotion.model.withEffect
 import app.absentmotion.model.canAnimate
 import app.absentmotion.model.effectTargets
 import app.absentmotion.model.effects
@@ -268,6 +270,28 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         habits = habits.used(kinds, effect.id, System.currentTimeMillis()).ignored(kinds, shownRecommended[0] - effect.id)
         history.edit().putString("habits", habits.encode()).apply()
     }
+    /** Aims Eye Blink / Hair Flow at the detected face (real landmarks first,
+     *  anime eye-pair reference otherwise) instead of leaving frame-centre
+     *  defaults. Best-effort: no confident face keeps the defaults untouched. */
+    fun aimGuide(effect: EffectDefinition) {
+        val plainId = effect.id.removePrefix("absent.")
+        if (plainId != "eyeblink" && plainId != "hairflow") return
+        val target = state.selectedLayer ?: return
+        val fill = target.mediaFill ?: return
+        val uri = fill.uri
+        val mediaTime = (fill.inTime + (state.timeMs - target.startTime)).coerceAtLeast(0)
+        val layerId = target.id
+        scope.launch {
+            val guide = app.absentmotion.ai.FaceGuides.detect(context, uri, mediaTime) ?: return@launch
+            state.editSelected { layer ->
+                if (layer.id != layerId) layer else {
+                    val index = layer.effects.indexOfLast { it["id"] == effect.id }
+                    if (index < 0) layer else layer.withEffect(index) { guide.applyToEffect(it) }
+                }
+            }
+        }
+    }
+
     fun add(effect: EffectDefinition, preset: EffectPreset? = null) {
         if (!effect.usable(blocked)) return
         app.absentmotion.library.CrashLogs.note("added effect ${effect.id}")
@@ -278,6 +302,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
             recent = (listOf(effect.id) + recent.filterNot { it == effect.id }).take(40)
             history.edit().putString("recent", recent.joinToString("|")).apply()
             close()
+            aimGuide(effect)
             return
         }
         learn(effect)
@@ -286,6 +311,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         history.edit().putString("recent", recent.joinToString("|")).apply()
         state.effectIndex = (state.selected?.effects?.size ?: 0) - 1
         close()
+        aimGuide(effect)
     }
     fun pick(effect: EffectDefinition) { if (!effect.isAdded && effect.usable(blocked)) add(effect) else detail = effect }
     fun editAudio(index: Int) {

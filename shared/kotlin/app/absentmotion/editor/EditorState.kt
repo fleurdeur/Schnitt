@@ -290,6 +290,7 @@ class EditorState(
     var puppetOpen by mutableStateOf(false)
     var recordingTransform by mutableStateOf(false)
     var mcpOpen by mutableStateOf(false)
+    var collabOpen by mutableStateOf(false)
 
     var expressionOpen by mutableStateOf(false)
     var expressionRef by mutableStateOf<PropRef?>(null)

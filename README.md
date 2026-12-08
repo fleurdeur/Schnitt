@@ -155,6 +155,9 @@ Schnitt runs its editing AI on the phone. A project, its media and its keyframes
 - **Dead-frame removal** that keeps timing and sound while skipping repeated frames.
 - **Home → Tools → AI video** puts Twixtor, Dead frame remover, GM Anime and GM Soul on their own cards with a full picker, options, progress, cancel, preview, save and share screen.
 - **Cloud upscale (optional)** — GM Anime and GM Soul can run on your own GPU server instead of the phone (Local/Cloud choice with server URL and token). A ready-to-deploy server with tiled neural inference lives in [`server/upscale`](server/upscale); on-device upscale stays the default.
+- **Split into Parts** — one tap turns a photo layer into grouped Hair, Face, Neck, Hands, Accessories, Topwear and Body layers (original kept underneath), using the cutout matte plus real/anime face guides. Hair Flow and Eye Blink also auto-aim at the detected face.
+- **Realtime collab** — host a room over pinned-TLS LAN WebSocket or a free relay ([`server/collab-relay`](server/collab-relay)); media, effects, keyframes and easing sync as layer patches, files transfer by content hash, the host enforces Editor/Viewer roles, and every message is HMAC-signed with replay protection.
+- **Discord presence (optional)** — paste a free Discord Application ID in Settings to show "Editing in Schnitt" via Discord's local IPC. No bot token or secret.
 
     </td>
   </tr>
@@ -390,6 +393,7 @@ shared/res/         Translations and Android resources
 shared/assets/      Effects, Gold effect packs, GM models, shapes, preset metadata, fonts
 tools/              Build, verification and quality checks
 server/upscale/     Optional self-hosted GPU upscale server for cloud AI upscale
+server/collab-relay/ Optional free Cloudflare Worker relay for internet collab rooms
 experimental/       Opt-in experiments kept out of the main build
 testdata/           Test scenes and media samples
 docs/               Repository artwork and the public site
