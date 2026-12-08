@@ -573,7 +573,7 @@ sk_sp<SkImageFilter> OutsideComposite(sk_sp<SkImageFilter> top, sk_sp<SkImageFil
         " half4 t = image.eval(c); half4 b = below.eval(c); return t + b * (1.0 - t.a); }");
     if (!fx) return top;
     SkRuntimeShaderBuilder b(fx);
-    const char* names[] = {"image", "below"};
+    std::string_view names[] = {"image", "below"};
     sk_sp<SkImageFilter> inputs[] = {std::move(top), std::move(below)};
     return SkImageFilters::RuntimeShader(b, 0, names, inputs, 2);
 }
