@@ -365,6 +365,55 @@ private fun probeFull(file: File): TikProbeFull {
     return TikProbeFull(durMs, w, h, fps, mime)
 }
 
+/**
+ * HandBrake-style encoder presets for the re-encode path: fit box, frame-rate
+ * cap, bitrate density and profile/level. HandBrake itself is a desktop
+ * x264/x265 application and cannot run on Android; these presets carry the
+ * same knobs onto the hardware encoder (Auto keeps the size-based picks).
+ */
+private data class EncPreset(
+    val label: String,
+    val longEdge: Int,
+    val shortEdge: Int,
+    val fpsCap: Int,
+    val bitsPerPixel: Double,
+    val minBps: Int,
+    val maxBps: Int,
+    val profile: Int,
+    val level: Int,
+    val iFrameSeconds: Float,
+)
+
+private val EncPresets = listOf(
+    EncPreset("Auto", 1920, 1080, 60, 0.18, 6_000_000, 45_000_000, 0, 0, 1f),
+    EncPreset(
+        "Apple 1080p60", 1920, 1080, 60, 0.16, 8_000_000, 25_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42, 2f,
+    ),
+    EncPreset(
+        "Apple 4K60", 3840, 2160, 60, 0.15, 20_000_000, 68_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51, 2f,
+    ),
+    EncPreset(
+        "Web 720p", 1280, 720, 30, 0.14, 3_000_000, 10_000_000,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+        android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42, 2f,
+    ),
+)
+
+/** Fits into a preset box (long/short edge by orientation); never upscales. */
+internal fun fitPresetSize(w: Int, h: Int, longEdge: Int, shortEdge: Int): Pair<Int, Int> {
+    fun even(v: Float) = ((v / 2).toInt().coerceAtLeast(8)) * 2
+    if (w <= 0 || h <= 0) return if (longEdge >= shortEdge) longEdge to shortEdge else shortEdge to longEdge
+    val portrait = h >= w
+    val maxW = if (portrait) shortEdge else longEdge
+    val maxH = if (portrait) longEdge else shortEdge
+    val scale = minOf(maxW.toFloat() / w, maxH.toFloat() / h, 1f)
+    return even(w * scale) to even(h * scale)
+}
+
 /** Fits a video into TikTok's delivery box (1080x1920 portrait, 1920x1080
  *  landscape) preserving aspect; never upscales. */
 internal fun tiktokFitSize(w: Int, h: Int): Pair<Int, Int> {
@@ -482,6 +531,7 @@ private suspend fun transcodeToSpec(
     targetH: Int,
     sourceFps: Double,
     onProgress: (Float) -> Unit,
+    preset: EncPreset? = null,
 ): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     val effects = androidx.media3.transformer.Effects(
         emptyList(),
@@ -502,27 +552,36 @@ private suspend fun transcodeToSpec(
             if (cont.isActive) cont.resumeWithException(exception)
         }
     }
-    // FFmpeg-style encode config (what the reference tools use): VBR at
-    // roughly CRF 14-16 equivalent (~0.18 bits/pixel, clamped 6-45 Mbps),
-    // 1-second keyframes, 192 kbps AAC. Media3's defaults undershoot this.
-    val targetFps = if (sourceFps > 60.5) 60.0 else sourceFps.coerceAtLeast(1.0)
-    val targetBitrate = (targetW * targetH * targetFps * 0.18).toInt().coerceIn(6_000_000, 45_000_000)
+    // FFmpeg/HandBrake-style encode config (what the reference tools use):
+    // VBR at roughly CRF 14-16 equivalent, explicit keyframe interval,
+    // High-profile level by output size (or the chosen preset's), 192 kbps
+    // AAC. Media3's defaults undershoot this.
+    val fpsCap = preset?.fpsCap ?: 60
+    val targetFps = minOf(sourceFps.coerceAtLeast(1.0), fpsCap.toDouble())
+    val targetBitrate = if (preset != null) {
+        (targetW * targetH * targetFps * preset.bitsPerPixel).toInt().coerceIn(preset.minBps, preset.maxBps)
+    } else {
+        (targetW * targetH * targetFps * 0.18).toInt().coerceIn(6_000_000, 45_000_000)
+    }
     val videoSettings = androidx.media3.transformer.VideoEncoderSettings.Builder()
         .setBitrate(targetBitrate)
-        .setiFrameIntervalSeconds(1f)
-    // High profile at the level the output size needs, like an x264
-    // profile/level pick; smaller outputs keep encoder defaults.
-    val pixelsPerSecond = targetW.toLong() * targetH * targetFps
-    if (pixelsPerSecond >= 3840L * 2160 * 60) {
-        videoSettings.setEncodingProfileLevel(
-            android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-            android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51,
-        )
-    } else if (pixelsPerSecond >= 1920L * 1080 * 30) {
-        videoSettings.setEncodingProfileLevel(
-            android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-            android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42,
-        )
+        .setiFrameIntervalSeconds(preset?.iFrameSeconds ?: 1f)
+    if (preset != null && preset.profile != 0) {
+        videoSettings.setEncodingProfileLevel(preset.profile, preset.level)
+    } else {
+        // High profile at the level the output size needs; smaller keep defaults.
+        val pixelsPerSecond = targetW.toLong() * targetH * targetFps
+        if (pixelsPerSecond >= 3840L * 2160 * 60) {
+            videoSettings.setEncodingProfileLevel(
+                android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+                android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51,
+            )
+        } else if (pixelsPerSecond >= 1920L * 1080 * 30) {
+            videoSettings.setEncodingProfileLevel(
+                android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+                android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel42,
+            )
+        }
     }
     val encoderFactory = androidx.media3.transformer.DefaultEncoderFactory.Builder(context)
         .setRequestedVideoEncoderSettings(videoSettings.build())
@@ -542,7 +601,7 @@ private suspend fun transcodeToSpec(
             val builder = androidx.media3.transformer.EditedMediaItem.Builder(
                 androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(input))
             ).setEffects(effects)
-            if (sourceFps > 60.5) builder.setFrameRate(60)
+            if (sourceFps > fpsCap + 0.5) builder.setFrameRate(fpsCap)
             val item = builder.build()
             transformer.start(item, output.absolutePath)
             // Media3 1.6 has no progress callback: poll the holder instead.
@@ -1191,6 +1250,8 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     var postMode by remember { mutableIntStateOf(if (settings.tiktokPreferDraft) 2 else 1) }
     // Optional pre-upscale: 0 = off, 1 = GM Anime, 2 = GM Soul (on-device).
     var upscaleChoice by remember { mutableIntStateOf(0) }
+    // Encoder preset for the re-encode path (HandBrake-style knobs).
+    var encPreset by remember { mutableIntStateOf(0) }
     var optimizeNote by remember { mutableStateOf("") }
     var optimizeStatus by remember { mutableStateOf("") }
     var allowComment by remember { mutableStateOf(true) }
@@ -1337,10 +1398,12 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val draftRoute = postMode == 2 ||
                     (postMode == 1 && privacyOptions.none { it.first == "SELF_ONLY" })
                 val portraitLimit = if (draftRoute) 1920 else 7680
+                val preset = EncPresets.getOrNull(encPreset)?.takeIf { encPreset > 0 }
                 val needsTranscode = full.width > 0 &&
                     (full.mime != "video/avc" || full.fps > 120.5 ||
                         (full.height > full.width && full.height > portraitLimit) ||
-                        (full.width >= full.height && full.width > 7680))
+                        (full.width >= full.height && full.width > 7680) ||
+                        (preset != null && (maxOf(full.width, full.height) > preset.longEdge || full.fps > preset.fpsCap + 0.5)))
                 wasTranscode = needsTranscode
                 val srcKbps = if (full.durationMs > 0) (working.length() * 8 / (full.durationMs / 1000) / 1000).toInt() else 0
                 optimizeStatus = "Analyzed ${full.width}×${full.height} · ${full.fps.toInt()} fps · $srcKbps kbps — " +
@@ -1362,11 +1425,19 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     direct
                 } else {
                     val base = if (needsTranscode) {
-                        val (tw, th) = tiktokFitSize(full.width, full.height)
-                        transcodeToSpec(context, working, out, tw, th, full.fps) { fraction ->
-                            progress = up0 + fraction * 0.55f * (1f - up0)
-                            eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                        val (tw, th) = if (preset != null) {
+                            fitPresetSize(full.width, full.height, preset.longEdge, preset.shortEdge)
+                        } else {
+                            tiktokFitSize(full.width, full.height)
                         }
+                        transcodeToSpec(
+                            context, working, out, tw, th, full.fps,
+                            onProgress = { fraction ->
+                                progress = up0 + fraction * 0.55f * (1f - up0)
+                                eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
+                            },
+                            preset = preset,
+                        )
                     } else {
                         remuxCopy(working, out, dur) { fraction ->
                             progress = up0 + fraction * 0.55f * (1f - up0)
@@ -1793,6 +1864,16 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             if (upscaleChoice > 0) {
                 Text(
                     "Runs the GM neural upscale on this phone before optimizing — resolution, quality and bitrate go up first, then the file is packaged for TikTok.",
+                    color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("ENCODER PRESET (RE-ENCODE ONLY)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Chips(EncPresets.map { it.label }, encPreset, busy == null) { encPreset = it }
+            if (encPreset > 0) {
+                Text(
+                    "HandBrake-style preset: explicit bitrate, profile/level, keyframe interval and frame-rate cap on the hardware encoder. Applies when the file must be re-encoded, or does not fit the preset.",
                     color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
                 )
             }
