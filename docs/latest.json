@@ -1,48 +1,48 @@
 {
-  "tag": "v5.27.12",
-  "name": "Schnitt 5.27.12",
-  "published": "2026-12-08T13:07:27Z",
-  "notes": "# What's new in 5.27.12\n\nThe Color and Audio decks no longer hide their controls under a small scrolling strip, and Discord sign-in tells you exactly what it needs.\n\n## Fixes\n\n- **Decks dock to the side in landscape** - the Color and Audio pages now fill the right panel at full height (the timeline stays visible underneath), with a dock/undock button in the panel header so you can switch back to the classic bottom strip layout any time. The layout choice is remembered.\n- **Color tools on a left rail** - Wheels, Levels, Mixer, HDR, Key, Curves, Warp, Space, Film, Scopes, Nodes, LUT and Looks stay pinned on a vertical rail at full size instead of a scrolling tab strip; the selected tool fills the panel. The four color wheels switch to a 2x2 grid on narrow panels so none of them is cut off.\n- **Audio deck tabs** - Tracks (gain and mute per track), Mixer (vertical strips) and FX (per-track effects, buses, loudness analysis, MIDI) are now separate tabs with the level meters pinned above them, instead of one long scroll.\n- **No more landscape toast** - rotating the phone while editing no longer pops a \"Landscape unlocked\" message over the editor.\n- **Landscape layer panel stays tappable** - the inspector column is wider, the selected-layer panel fills its full height instead of a short portrait-height strip, and panel controls are no longer scaled down into tiny tap targets on narrow screens.\n- **Discord sign-in setup, explained** - tapping Sign in with Discord without an Application ID now shows a message telling you to enter it first instead of doing nothing. A new Copy redirect URI button copies the exact redirect URI (discord-<ApplicationID>:/oauth/callback, the only custom scheme Discord supports for native apps) so it can be pasted into your Discord app under OAuth2 Redirects - Discord rejects sign-in until that exact URI is registered there. Sign-in also copies the redirect URI to the clipboard automatically before opening Discord, ready to paste into the developer portal.\n- **OAuth scopes are checked automatically** - Schnitt records the scopes Discord actually granted and verifies the presence permission is among them. If it is missing (for example an older authorization), the button becomes Reconnect Discord, sign-in always shows Discord's full consent screen, and presence only connects once every required scope is granted.\n- **Community fixes** - the comment button icon on posts renders again (and Reply buttons in comments now carry the same icon), and Search people no longer fails with a server error: the server now answers with a lightweight profile shape and one bad profile can no longer break the whole search.\n- **TikTok tool finds more project links** - links typed without https:// (drive.google.com/…, www.alight.link/…) are now recognized, shortened links (bit.ly and friends) are followed to their real destination before classification, and the comment harvest opens the comments panel before scrolling so pinned links are actually read. The preview shows scanning progress (or a clear \"no links found\" with a Retry scan button) and the Alight button appears in the preview whenever an Alight link is found in the description or comments.\n- **Check a video reads the real frame rate** - the checker now probes the actual served stream candidates with TikTok browser headers (and a ranged-download fallback) and counts frames from real sample timestamps, instead of showing dimensions from page data with an empty fps. Upscale-ladder verdicts use the same measured rate.\n- **Faster TikTok flows, with progress** - search metadata, XML candidate downloads, and preview link scanning run in parallel where they used to queue one-by-one, and both the TikTok tool and Check a video show a live percentage with an estimated time remaining.\n",
+  "tag": "v5.28.0",
+  "name": "Schnitt 5.28.0",
+  "published": "2026-12-08T23:40:06Z",
+  "notes": "# What's new in 5.28.0\n\nA big fixes-and-features release: the landscape preview stays visible, Fairlight and Color decks show and wire their full toolsets, Discord presence actually reaches your profile, TikTok tools get faster with real frame-rate probing, and the AbsentMotion 5.5.2-5.5.4 features land (real crop, keyframe loops, beat link, bone dynamics, Star/Polygon/Multifoil shapes, Bump Map 2).\n\n## Fixes\n\n- **Landscape preview no longer disappears** - on phone-height landscape the timeline, play bar and tab bar shrink compactly, side panels narrow, and the preview always keeps a usable height and width instead of being squeezed away.\n- **Discord presence shows on your profile** - activity timestamps are now sent in the milliseconds Discord expects (seconds put the start in 1970 and the activity never rendered), the activity always carries the embedded Discord app id, the gateway identify matches proven social-layer clients, and Settings shows the live connection state (Connecting / Showing on your Discord profile / rejected reason) under the preview so failures are visible instead of silent. Expired sign-ins now prompt Reconnect instead of retrying a dead token.\n- **Announcement popup follows the theme** - the popup is now a themed green card with readable text and proper Open/Close actions instead of the stock dialog look.\n- **TikTok tool loads faster and Load more works** - web search and search-engine mirrors now race each other, Load more keeps paging until it actually finds new videos, captions are read from the full page description, and comments are paged through fully (API up to 10 pages, plus the browser harvest opens the comments panel first). Shortened links are followed before Drive/Alight classification.\n- **Check a video is fast and reads real fps** - probing is time-bounded (seconds, not minutes), the embed page is tried in parallel, the browser scrape polls faster, and the result shows TikTok's actual ladder rungs (gear names like lower_540_0 / adapt_lower_720_1) with fps counted from real stream timestamps.\n- **TikTok upload GM upscaler model fixed** - GM Anime/Soul were opening downloadable models instead of the bundled ones and reporting them missing. They now run on the bundled models with a one-time on-device install (Prepare button in the upload tool, then ready forever). Starved sources are also re-encoded at TikTok ladder bitrate density, and a detected downgrade switches you to the Inbox draft lane immediately.\n- **Group Pre-render on the group itself** - the layer menu for a group (or while editing inside one) now has a Pre-render action that bakes the group into the playback cache; editing afterwards invalidates only the changed ranges.\n\n## Fairlight deck, completed\n\n- Recording & ADR button, precision editing (razor split, trims, fade/crossfade gain keys, transient detection with bookmarks), time-stretch entry, pan slider, gain keyframe automation, dialogue ducking measured from the dialogue audio, the full FX rack (now including Limiter, Expander, Clipper, Chorus, De-Esser and 8D Audio rotation), every built-in preset, saveable track presets, BS.1770 loudness, Digital/PPM/VU meter ballistics, project sounds list, buses and MIDI.\n\n## Color deck, completed\n\n- New MATCH tab: shot matching to a reference layer and gray-world auto balance, measured from the actual frames.\n- New MASK tab: power-window mask brush, cut-to-layer, point tracker, stabilizer, Magic Mask (AI) and the full Resolve FX browser, all wired to their real tools.\n- SPACE gains CST presets (S-Log3/LogC3/RED/V-Log/Apple Log into Rec.709, Display P3 or Rec.2020), camera metadata reading (EXIF/RAW info), and the LUT panel can export the picked .cube back out. Scopes gain an RGB Parade under the histogram, waveform and CIE plots.\n\n## From AbsentMotion 5.5.2 - 5.5.4\n\n- **Real crop** in the Crop tool (destructive picture crop for image/video shape layers, alongside the classic crop effect).\n- **Keyframe loops**: repeat / ping-pong / pause looping on any keyframed property, live without baking keys.\n- **Cyclic easing** Repeat and Ping-Pong chips in the easing graph.\n- **Beat Link**: audio-reactive keyframes generated exactly on beats (with Unlink to remove only those).\n- **Bone Dynamics**: spring follow-through for rigged model bones, with stiffness/damping/delay and bake.\n- **More shapes**: Star 4/6/8/12, Polygon Triangle/Pentagon/Octagon/Decagon, Multifoil 3/6/12.\n- **Bump Map 2** with six surface textures, **Light Sweep**, plus fixes for Chroma Key, Contour Gradient, Radial Wipe, Tiles sampling inset, Flip depth travel, and closer Alight Motion import (Noise Fade, VHS Distort, Lens Blur presets; prefer-rule and texture-aware conversions).\n- **Time stretch to playhead** buttons in the Speed panel, faster editor scene scans and easing (cached parses, flag-gated matte following), and smaller graph/text handles.\n\n## 8D Audio\n\n- New 8D Audio effect: slow constant-power rotation around the listener's head with adjustable speed and depth, in the Fairlight rack, the full audio FX panel, and exports.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 149950113,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-arm64-v8a.apk"
+      "size": 152478620,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 145387700,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-armeabi-v7a.apk"
+      "size": 147918247,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 133524417,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-compatible-arm64-v8a.apk"
+      "size": 136052576,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 128927528,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-compatible-armeabi-v7a.apk"
+      "size": 131457095,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 168307119,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/app-universal.apk"
+      "size": 170842266,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.27.12-compatible-32bit.apk",
-      "size": 128927528,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-compatible-32bit.apk"
+      "name": "Schnitt-5.28.0-compatible-32bit.apk",
+      "size": 131457095,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.27.12-compatible.apk",
-      "size": 133524417,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-compatible.apk"
+      "name": "Schnitt-5.28.0-compatible.apk",
+      "size": 136052576,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-compatible.apk"
     },
     {
-      "name": "Schnitt-5.27.12-foss.apk",
-      "size": 149950113,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.27.12/Schnitt-5.27.12-foss.apk"
+      "name": "Schnitt-5.28.0-foss.apk",
+      "size": 152478620,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-foss.apk"
     }
   ]
 }
