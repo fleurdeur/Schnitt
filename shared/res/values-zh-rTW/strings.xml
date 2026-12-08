@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">重新排序</string>
     <string name="speed_freeze_frame">定格</string>
     <string name="speed_keep_pitch">保持音調</string>
-    <string name="landscape_unlocked">已解鎖橫向</string>
     <string name="gpu_software_fallback">上次啟動時顯示卡驅動程式當機，因此 Schnitt 現在不使用顯示卡繪製（較慢）。更新顯示卡驅動程式可能會解決此問題。</string>
     <string name="gpu_lost_software">一分鐘內顯示卡兩次停止回應，因此 Schnitt 在下次啟動前不使用顯示卡繪製（較慢）。更新顯示卡驅動程式可能會解決此問題。</string>
     <string name="speed_reverse">倒放</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">使用 Discord 登入</string>
     <string name="discord_signout">退出 Discord</string>
     <string name="discord_signed_in">已以 %1$s 登入 — 點擊即可登出</string>
-    <string name="discord_signin_hint">建議用於手機：登入時使用上面的 Discord 應用程式 ID 並獲得 Discord 的官方 OAuth 同意（無需手動令牌）。在您的應用程式中（discord.com/developers/applications），在其 OAuth2 設定下新增此重定向 URI：schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">建議用於手機：登入使用 Discord 的官方 OAuth 同意（無需手動令牌）。在 discord.com/developers/applications 上的 Schnitt Discord 應用程式中，此重定向 URI 必須在 OAuth2 重定向下註冊：discord-&lt;ApplicationID&gt;:/oauth/callback — 複製重定向 URI 按鈕會為您填寫。</string>
+    <string name="discord_signin_need_appid">首先在上面輸入您的 Discord 應用程式 ID，然後再次點擊「登入」。</string>
+    <string name="discord_signin_failed">無法開啟 Discord 登入頁面。檢查是否安裝了瀏覽器。</string>
+    <string name="discord_copy_redirect">複製重定向 URI</string>
+    <string name="discord_redirect_copied">重定向 URI 已复制 — 将其粘贴到您的 Discord 应用程序中的 OAuth2 → 重定向下</string>
+    <string name="discord_reconnect">重新連接不和諧</string>
+    <string name="discord_scopes_missing">Discord 並未授予存在權限。點選重新連線 Discord 並批准所有權限。</string>
 </resources>

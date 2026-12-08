@@ -1597,7 +1597,6 @@
     <string name="effects_reorder">Reorder</string>
     <string name="speed_freeze_frame">Freeze Frame</string>
     <string name="speed_keep_pitch">Keep Pitch</string>
-    <string name="landscape_unlocked">Landscape unlocked</string>
     <string name="gpu_software_fallback">The last start crashed in the graphics driver, so Schnitt now draws without the graphics card (slower). Updating the graphics driver may fix this.</string>
     <string name="gpu_lost_software">The graphics card stopped responding twice in a minute, so Schnitt draws without it until the next start (slower). Updating the graphics driver may fix this.</string>
     <string name="speed_reverse">Reverse</string>
@@ -1839,7 +1838,13 @@
     <string name="discord_signin">Sign in with Discord</string>
     <string name="discord_signout">Sign out of Discord</string>
     <string name="discord_signed_in">Signed in as %1$s — tap to sign out</string>
-    <string name="discord_signin_hint">Recommended for phones: sign-in uses your Discord Application ID above with Discord\'s official OAuth consent (no manual token needed). In your app at discord.com/developers/applications, add this redirect URI under its OAuth2 settings: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Recommended for phones: sign-in uses Discord\'s official OAuth consent (no manual token needed). In the Schnitt Discord app at discord.com/developers/applications, this redirect URI must be registered under OAuth2 Redirects: discord-&lt;ApplicationID&gt;:/oauth/callback — the Copy redirect URI button fills it in for you.</string>
+    <string name="discord_signin_need_appid">Enter your Discord Application ID above first, then tap Sign in again.</string>
+    <string name="discord_signin_failed">Could not open the Discord sign-in page. Check that a browser is installed.</string>
+    <string name="discord_copy_redirect">Copy redirect URI</string>
+    <string name="discord_redirect_copied">Redirect URI copied — paste it into your Discord app under OAuth2 → Redirects</string>
+    <string name="discord_reconnect">Reconnect Discord</string>
+    <string name="discord_scopes_missing">Discord did not grant the presence permission. Tap Reconnect Discord and approve all permissions.</string>
     <string name="collab_title">Realtime Collab</string>
     <string name="collab_on">Live — edits sync with everyone in the room</string>
     <string name="collab_off">Off</string>

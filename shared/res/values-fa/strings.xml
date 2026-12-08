@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">تغییر ترتیب</string>
     <string name="speed_freeze_frame">فریز فریم</string>
     <string name="speed_keep_pitch">حفظ زیر و بمی</string>
-    <string name="landscape_unlocked">حالت افقی باز شد</string>
     <string name="gpu_software_fallback">اجرای قبلی در درایور گرافیک از کار افتاد، برای همین Schnitt اکنون بدون کارت گرافیک ترسیم می‌کند (کندتر). به‌روزرسانی درایور گرافیک ممکن است مشکل را حل کند.</string>
     <string name="gpu_lost_software">کارت گرافیک دو بار در یک دقیقه پاسخ نداد، پس Schnitt تا شروع بعدی بدون آن ترسیم می‌کند (کندتر). به‌روزرسانی درایور گرافیک ممکن است این مشکل را حل کند.</string>
     <string name="speed_reverse">معکوس</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">با Discord وارد شوید</string>
     <string name="discord_signout">از Discord خارج شوید</string>
     <string name="discord_signed_in">به‌عنوان %1$s وارد شده‌اید — برای خروج از سیستم ضربه بزنید</string>
-    <string name="discord_signin_hint">برای تلفن‌ها توصیه می‌شود: ورود به سیستم از شناسه برنامه Discord شما در بالا با رضایت رسمی OAuth Discord استفاده می‌کند (بدون نیاز به کد دستی). در برنامه خود در discord.com/developers/applications، این URI تغییر مسیر را در تنظیمات OAuth2 آن اضافه کنید: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">برای تلفن‌ها توصیه می‌شود: ورود به سیستم از رضایت رسمی OAuth Discord استفاده می‌کند (بدون نیاز به کد دستی). در برنامه Schnitt Discord در discord.com/developers/applications، این URI تغییر مسیر باید در OAuth2 Redirects ثبت شود: discord-&lt;ApplicationID&gt;:/oauth/callback — دکمه Copy redirect URI آن را برای شما پر می کند.</string>
+    <string name="discord_signin_need_appid">ابتدا شناسه برنامه Discord خود را در بالا وارد کنید، سپس دوباره روی Sign in ضربه بزنید.</string>
+    <string name="discord_signin_failed">صفحه ورود به سیستم Discord باز نشد. بررسی کنید که یک مرورگر نصب شده باشد.</string>
+    <string name="discord_copy_redirect">URI تغییر مسیر را کپی کنید</string>
+    <string name="discord_redirect_copied">Redirect URI کپی شد - آن را در برنامه Discord خود در زیر OAuth2 → Redirects قرار دهید</string>
+    <string name="discord_reconnect">Discord را دوباره وصل کنید</string>
+    <string name="discord_scopes_missing">Discord اجازه حضور را نداد. روی Reconnect Discord ضربه بزنید و همه مجوزها را تأیید کنید.</string>
 </resources>

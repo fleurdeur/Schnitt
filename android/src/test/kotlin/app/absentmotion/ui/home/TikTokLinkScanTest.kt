@@ -29,6 +29,20 @@ class TikTokLinkScanTest {
         assertEquals(listOf(links[2]), alightLinksOf(links))
     }
 
+    @Test fun findsBareAndShortenedLinks() {
+        val links = scanLinks("xml at drive.google.com/file/d/xyz/view or www.alight.link/abc123, short https://bit.ly/3xyz")
+        assertEquals(
+            listOf(
+                "https://drive.google.com/file/d/xyz/view",
+                "https://www.alight.link/abc123",
+                "https://bit.ly/3xyz",
+            ),
+            links,
+        )
+        assertEquals(listOf("https://drive.google.com/file/d/xyz/view"), driveLinksOf(links))
+        assertEquals(listOf("https://www.alight.link/abc123"), alightLinksOf(links))
+    }
+
     @Test fun mergedSourcesStayDeduplicated() {
         val desc = scanLinks("files https://drive.google.com/file/d/one/view")
         val comments = scanLinks("mirror https://drive.google.com/file/d/one/view and https://drive.google.com/file/d/two/view")

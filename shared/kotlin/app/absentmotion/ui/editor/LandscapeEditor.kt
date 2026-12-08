@@ -62,6 +62,10 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val deck = if (deckSwitchOn) state.timelineDeck else 0
         val showBin = deck == 0 && screenW >= 760.dp
         val showRight = screenW >= 700.dp && (deck != 0 || state.selectedId != null)
+        // Changeable deck layout: docked decks live full-height in the right
+        // panel (bottom stays the timeline); undocked decks keep the old
+        // bottom-strip + scopes/mixer right panel.
+        val rightDocked = deck != 0 && showRight && state.settings.deckDockRight
         val timelineH = (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
             .coerceIn(140.dp, (screenH * 0.55f).coerceAtLeast(140.dp))
         val textEdit = state.panel == EditorPanel.EditText &&
@@ -112,17 +116,19 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                     }
                     TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
                     Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
-                        TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false) {
+                        TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
                             Timeline(state, Modifier.fillMaxSize())
                         }
                     }
                 }
                 if (showRight) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
-                    Column(Modifier.width(if (deck == 0) 296.dp else 304.dp).fillMaxHeight().background(Am.Panel)) {
+                    Column(Modifier.width(if (deck == 0) 348.dp else if (rightDocked) 348.dp else 304.dp).fillMaxHeight().background(Am.Panel)) {
                         when (deck) {
-                            1 -> {
-                                LandscapeRightHeader(IconScopes, "Scopes")
+                            1 -> if (rightDocked) {
+                                ColorDeck(state, Modifier.fillMaxSize(), dockedRight = true)
+                            } else {
+                                LandscapeRightHeader(IconScopes, "Scopes", IconDockRight) { state.settings.deckDockRight = true }
                                 val layer = state.selectedLayer
                                 if (layer != null) {
                                     ScopesPanel(state, layer)
@@ -134,7 +140,12 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                                     )
                                 }
                             }
-                            2 -> MixerStrips(state)
+                            2 -> if (rightDocked) {
+                                AudioDeck(state, Modifier.fillMaxSize(), dockedRight = true)
+                            } else {
+                                LandscapeRightHeader(IconMixer, "Mixer", IconDockRight) { state.settings.deckDockRight = true }
+                                MixerStrips(state)
+                            }
                             else -> LandscapeInspector(state, addLibrary, textEdit, textUi)
                         }
                     }
@@ -147,7 +158,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             Box(
                 Modifier.align(Alignment.CenterEnd)
                     .padding(top = 50.dp, end = 8.dp, bottom = 96.dp)
-                    .width(272.dp).fillMaxHeight()
+                    .width(320.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                     .pointerInput(Unit) {}.tutorialTarget("side_panel"),
             ) {
@@ -158,7 +169,12 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
 }
 
 @Composable
-private fun LandscapeRightHeader(icon: ImageVector, title: String) {
+private fun LandscapeRightHeader(
+    icon: ImageVector,
+    title: String,
+    actionIcon: ImageVector? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -166,6 +182,16 @@ private fun LandscapeRightHeader(icon: ImageVector, title: String) {
         Icon(icon, null, Modifier.size(18.dp), tint = Am.Accent)
         Spacer(Modifier.width(6.dp))
         Text(title, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        if (actionIcon != null && onAction != null) {
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                    .clickable { onAction() },
+                Alignment.Center,
+            ) {
+                Icon(actionIcon, "Dock deck right", Modifier.size(17.dp), tint = Am.HomeInk)
+            }
+        }
     }
 }
 

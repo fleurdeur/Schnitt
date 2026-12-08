@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">순서 변경</string>
     <string name="speed_freeze_frame">프레임 고정</string>
     <string name="speed_keep_pitch">피치 유지</string>
-    <string name="landscape_unlocked">가로 모드 잠금 해제됨</string>
     <string name="gpu_software_fallback">지난번 시작할 때 그래픽 드라이버에서 충돌이 발생해 Schnitt이 이제 그래픽 카드 없이 그립니다(느림). 그래픽 드라이버를 업데이트하면 해결될 수 있습니다.</string>
     <string name="gpu_lost_software">1분 안에 그래픽 카드가 두 번 응답하지 않아, 다음 시작 때까지 그래픽 카드 없이 그립니다(느림). 그래픽 드라이버를 업데이트하면 해결될 수 있습니다.</string>
     <string name="speed_reverse">역방향</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">디스코드로 로그인</string>
     <string name="discord_signout">디스코드에서 로그아웃</string>
     <string name="discord_signed_in">%1$s(으)로 로그인했습니다. 로그아웃하려면 탭하세요.</string>
-    <string name="discord_signin_hint">휴대폰에 권장됨: 로그인 시 Discord의 공식 OAuth 동의를 받아 위의 Discord 애플리케이션 ID를 사용합니다(수동 토큰이 필요하지 않음). discord.com/developers/applications의 앱에서 OAuth2 설정 아래에 다음 리디렉션 URI를 추가하세요: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">휴대폰에 권장: 로그인 시 Discord의 공식 OAuth 동의를 사용합니다(수동 토큰이 필요하지 않음). discord.com/developers/applications의 Schnitt Discord 앱에서 이 리디렉션 URI는 OAuth2 리디렉션: discord-&lt;ApplicationID&gt;:/oauth/callback에 등록되어야 합니다. 리디렉션 URI 복사 버튼이 이를 채워줍니다.</string>
+    <string name="discord_signin_need_appid">먼저 위에 Discord 애플리케이션 ID를 입력한 후 다시 로그인을 탭하세요.</string>
+    <string name="discord_signin_failed">Discord 로그인 페이지를 열 수 없습니다. 브라우저가 설치되어 있는지 확인하세요.</string>
+    <string name="discord_copy_redirect">리디렉션 URI 복사</string>
+    <string name="discord_redirect_copied">리디렉션 URI가 복사되었습니다. OAuth2 → 리디렉션 아래의 Discord 앱에 붙여넣으세요.</string>
+    <string name="discord_reconnect">불일치를 다시 연결</string>
+    <string name="discord_scopes_missing">Discord에서 출석 권한을 부여하지 않았습니다. Discord 다시 연결을 누르고 모든 권한을 승인하세요.</string>
 </resources>

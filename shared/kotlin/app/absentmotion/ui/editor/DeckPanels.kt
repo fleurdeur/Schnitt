@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -106,18 +107,28 @@ import kotlin.math.sqrt
  * Disable it in Settings (timelineDeckSwitch) to get the classic timeline.
  */
 @Composable
-internal fun TimelineDeckContent(state: EditorState, modifier: Modifier = Modifier, showBar: Boolean = true, layers: @Composable () -> Unit) {
+internal fun TimelineDeckContent(
+    state: EditorState,
+    modifier: Modifier = Modifier,
+    showBar: Boolean = true,
+    rightDocked: Boolean = false,
+    layers: @Composable () -> Unit,
+) {
     if (!state.settings.timelineDeckSwitch) {
         layers()
         return
     }
     Box(modifier.background(Am.TimelineBg)) {
-        when (state.timelineDeck) {
-            1 -> ColorDeck(state, Modifier.fillMaxSize())
-            2 -> AudioDeck(state, Modifier.fillMaxSize())
+        // When the deck is docked into the landscape right panel (see
+        // LandscapeEditorBody), this bottom area always shows the timeline
+        // itself, so grading/mixing never covers the tracks up.
+        when {
+            rightDocked -> layers()
+            state.timelineDeck == 1 -> ColorDeck(state, Modifier.fillMaxSize())
+            state.timelineDeck == 2 -> AudioDeck(state, Modifier.fillMaxSize())
             else -> layers()
         }
-        if (showBar) TimelineDeckBar(state, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp))
+        if (showBar && !rightDocked) TimelineDeckBar(state, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp))
     }
 }
 
@@ -214,107 +225,132 @@ private fun FilmstripThumb(state: EditorState, item: Layer, index: Int, selected
 }
 
 @Composable
-private fun ColorDeck(state: EditorState, modifier: Modifier = Modifier) {
+internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, dockedRight: Boolean = false) {
     var panel by remember { mutableStateOf(0) }
     val layer = state.selectedLayer
-    Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp).verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 120.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val endPad = if (dockedRight) 0.dp else 120.dp
+    val tabs = listOf(
+        Triple(IconWheel, "WHEELS", 0),
+        Triple(IconLevels, "LEVELS", 1),
+        Triple(IconMixer, "MIXER", 2),
+        Triple(IconColorDrop, "HDR", 3),
+        Triple(IconQualifier, "KEY", 4),
+        Triple(IconCurve, "CURVES", 5),
+        Triple(IconWarp, "WARP", 6),
+        Triple(IconMediaGrid, "SPACE", 7),
+        Triple(IconFilm, "FILM", 8),
+        Triple(IconScopes, "SCOPES", 9),
+        Triple(IconNodes, "NODES", 10),
+        Triple(IconLut, "LUT", 11),
+        Triple(IconColorDrop, "LOOKS", 12),
+    )
+    // AE-style layout: a persistent tool rail on the left keeps every tool
+    // one tap away at full size, and the selected tool's controls fill the
+    // remaining panel (scrolling only inside the panel when needed).
+    Row(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Column(
+            Modifier.width(74.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val tabs = listOf(
-                Triple(IconWheel, "WHEELS", 0),
-                Triple(IconLevels, "LEVELS", 1),
-                Triple(IconMixer, "MIXER", 2),
-                Triple(IconColorDrop, "HDR", 3),
-                Triple(IconQualifier, "KEY", 4),
-                Triple(IconCurve, "CURVES", 5),
-                Triple(IconWarp, "WARP", 6),
-                Triple(IconMediaGrid, "SPACE", 7),
-                Triple(IconFilm, "FILM", 8),
-                Triple(IconScopes, "SCOPES", 9),
-                Triple(IconNodes, "NODES", 10),
-                Triple(IconLut, "LUT", 11),
-                Triple(IconColorDrop, "LOOKS", 12),
-            )
+            if (dockedRight) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                        .clickable { state.settings.deckDockRight = false }.padding(vertical = 7.dp),
+                    Alignment.Center,
+                ) {
+                    Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(19.dp), tint = Am.HomeInk)
+                }
+            }
             tabs.forEach { (icon, name, index) ->
                 val on = panel == index
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) Am.Accent else Am.Card)
-                        .clickable { panel = index }.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .background(if (on) Am.Accent else Am.Card)
+                        .clickable { panel = index }.padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(icon, null, Modifier.size(15.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
-                    Spacer(Modifier.width(5.dp))
-                    Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    Icon(icon, null, Modifier.size(19.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
+                    Spacer(Modifier.height(2.dp))
+                    Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false)
                 }
             }
         }
-        // Filmstrip: every layer in the project; tap one to grade it.
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, end = 120.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            state.scene.layers.forEachIndexed { layerIndex, item ->
-                FilmstripThumb(state, item, layerIndex, selected = item.id == layer?.id)
-            }
-        }
-        if (layer == null) {
-            Text(stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
-            return@Column
-        }
-        // Serial node strip: the layer's color effects in chain order.
-        val nodes = layer.effects.mapIndexedNotNull { effectIndex, effect ->
-            ColorNodePanels[effect["id"]]?.let { (panelIndex, label) -> Triple(effectIndex, panelIndex, label) }
-        }
-        if (nodes.isNotEmpty()) {
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine.copy(alpha = 0.5f)))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            // Filmstrip: every layer in the project; tap one to grade it.
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, end = 120.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = endPad),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("NODES", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                nodes.forEach { (effectIndex, panelIndex, label) ->
-                    val on = panel == panelIndex
-                    Row(
-                        Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Card),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.clickable { panel = panelIndex }.padding(start = 10.dp, top = 5.dp, bottom = 5.dp),
-                            Alignment.Center,
+                state.scene.layers.forEachIndexed { layerIndex, item ->
+                    FilmstripThumb(state, item, layerIndex, selected = item.id == layer?.id)
+                }
+            }
+            if (layer == null) {
+                Text(stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
+                return@Column
+            }
+            // Serial node strip: the layer's color effects in chain order.
+            val nodes = layer.effects.mapIndexedNotNull { effectIndex, effect ->
+                ColorNodePanels[effect["id"]]?.let { (panelIndex, label) -> Triple(effectIndex, panelIndex, label) }
+            }
+            if (nodes.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp, end = endPad),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("NODES", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    nodes.forEach { (effectIndex, panelIndex, label) ->
+                        val on = panel == panelIndex
+                        Row(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Card),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                            Box(
+                                Modifier.clickable { panel = panelIndex }.padding(start = 10.dp, top = 5.dp, bottom = 5.dp),
+                                Alignment.Center,
+                            ) {
+                                Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                            }
+                            Box(
+                                Modifier.clickable {
+                                    state.editSelected { current ->
+                                        if (current.id == layer.id) current.removeEffect(effectIndex) else current
+                                    }
+                                }.padding(horizontal = 7.dp, vertical = 5.dp),
+                                Alignment.Center,
+                            ) { Text("×", color = if (on) Am.OnAccent else Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         }
-                        Box(
-                            Modifier.clickable {
-                                state.editSelected { current ->
-                                    if (current.id == layer.id) current.removeEffect(effectIndex) else current
-                                }
-                            }.padding(horizontal = 7.dp, vertical = 5.dp),
-                            Alignment.Center,
-                        ) { Text("×", color = if (on) Am.OnAccent else Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
-            Text("Tap a node to edit it; × removes it from the chain.", color = Am.Caption, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        when (panel) {
-            0 -> WheelsPanel(state, layer)
-            1 -> LevelsPanel(state, layer)
-            2 -> MixerPanel(state, layer)
-            3 -> HdrPanel(state, layer)
-            4 -> QualifierPanel(state, layer)
-            5 -> CurvesPanel(state, layer)
-            6 -> WarperPanel(state, layer)
-            7 -> SpacePanel(state, layer)
-            8 -> FilmPanel(state, layer)
-            9 -> ScopesPanel(state, layer)
-            10 -> NodeGraphPanel(state, layer, onJump = { panel = it })
-            11 -> LutPanel(state, layer)
-            12 -> CreatorPanel(state, layer)
-            else -> LutPanel(state, layer)
+            Box(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(8.dp))
+                    when (panel) {
+                        0 -> WheelsPanel(state, layer)
+                        1 -> LevelsPanel(state, layer)
+                        2 -> MixerPanel(state, layer)
+                        3 -> HdrPanel(state, layer)
+                        4 -> QualifierPanel(state, layer)
+                        5 -> CurvesPanel(state, layer)
+                        6 -> WarperPanel(state, layer)
+                        7 -> SpacePanel(state, layer)
+                        8 -> FilmPanel(state, layer)
+                        9 -> ScopesPanel(state, layer)
+                        10 -> NodeGraphPanel(state, layer, onJump = { panel = it })
+                        11 -> LutPanel(state, layer)
+                        12 -> CreatorPanel(state, layer)
+                        else -> LutPanel(state, layer)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
         }
     }
 }
@@ -690,6 +726,34 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
 }
 
 @Composable
+private fun DeckWheelItem(state: EditorState, layer: Layer, index: Int, prefix: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        ColorWheel(
+            hue = deckValue(layer, index, prefix + "Hue", if (prefix == "lift") 210f else if (prefix == "gain") 35f else 0f),
+            amount = deckValue(layer, index, prefix + "Amount", if (prefix == "lift" || prefix == "gain") 0.3f else 0f),
+            onChange = { hue, amount ->
+                deckSet(state, layer, index, prefix + "Hue", "angle", hue)
+                deckSet(state, layer, index, prefix + "Amount", "float", amount)
+            },
+        )
+        Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            "%.0f° · %.2f".format(
+                deckValue(layer, index, prefix + "Hue", 0f),
+                deckValue(layer, index, prefix + "Amount", 0f),
+            ),
+            color = Am.HomeMid, fontSize = 9.sp,
+        )
+        DeckSlider(
+            value = deckValue(layer, index, prefix + "Level", 0f),
+            range = -1f..1f,
+            onChange = { deckSet(state, layer, index, prefix + "Level", "float", it) },
+            modifier = Modifier.width(84.dp).height(22.dp),
+        )
+    }
+}
+
+@Composable
 private fun WheelsPanel(state: EditorState, layer: Layer) {
     val (index, definition) = deckEffectIndex(state, layer, "colorwheels")
     if (!EnsureEffectRow(state, layer, index, definition, "Color Tune")) return
@@ -700,31 +764,30 @@ private fun WheelsPanel(state: EditorState, layer: Layer) {
         Triple("gain", "Gain", Color(0xFFE8D29A)),
         Triple("offset", "Offset", Color(0xFFD8D8D8)),
     )
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        for ((prefix, label, _) in wheels) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ColorWheel(
-                    hue = deckValue(layer, index, prefix + "Hue", if (prefix == "lift") 210f else if (prefix == "gain") 35f else 0f),
-                    amount = deckValue(layer, index, prefix + "Amount", if (prefix == "lift" || prefix == "gain") 0.3f else 0f),
-                    onChange = { hue, amount ->
-                        deckSet(state, layer, index, prefix + "Hue", "angle", hue)
-                        deckSet(state, layer, index, prefix + "Amount", "float", amount)
-                    },
-                )
-                Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                Text(
-                    "%.0f° · %.2f".format(
-                        deckValue(layer, index, prefix + "Hue", 0f),
-                        deckValue(layer, index, prefix + "Amount", 0f),
-                    ),
-                    color = Am.HomeMid, fontSize = 9.sp,
-                )
-                DeckSlider(
-                    value = deckValue(layer, index, prefix + "Level", 0f),
-                    range = -1f..1f,
-                    onChange = { deckSet(state, layer, index, prefix + "Level", "float", it) },
-                    modifier = Modifier.width(84.dp).height(22.dp),
-                )
+    // Wide panels show all four wheels in a row; narrow ones (portrait,
+    // right-docked) get a 2x2 grid so no wheel is hidden off-edge.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 430.dp) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                wheels.chunked(2).forEach { pair ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    ) {
+                        pair.forEach { (prefix, label, _) ->
+                            DeckWheelItem(state, layer, index, prefix, label)
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                for ((prefix, label, _) in wheels) {
+                    DeckWheelItem(state, layer, index, prefix, label)
+                }
             }
         }
     }
@@ -829,7 +892,7 @@ private fun DeckSectionHeader(title: String) {
 
 @Composable
 private fun DeckSliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Am.HomeInk, fontSize = 12.sp, modifier = Modifier.width(92.dp))
         DeckSlider(value, range, onChange, Modifier.weight(1f).fillMaxHeight())
         Box(
@@ -1011,85 +1074,121 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
 // ------------------------------------------------------------------ Audio
 
 @Composable
-private fun AudioDeck(state: EditorState, modifier: Modifier = Modifier) {
-    // Every layer is listed (like Resolve's track headers); only audio/video
-    // layers carry a gain fader, the rest are shown disabled.
+internal fun AudioDeck(state: EditorState, modifier: Modifier = Modifier, dockedRight: Boolean = false) {
+    // Fairlight-style tabs: Tracks (gain/mute per track), Mixer (vertical
+    // strips) and FX (per-track effects, buses, loudness, MIDI). The meter
+    // bridge stays pinned above the tabs so levels are always visible.
     val tracks = state.scene.layers
     var previousGain by remember { mutableStateOf<Map<Long, Float>>(emptyMap()) }
+    var tab by remember { mutableStateOf(0) }
+    val endPad = if (dockedRight) 0.dp else 110.dp
     Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(end = 110.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(end = endPad), verticalAlignment = Alignment.CenterVertically) {
             Text("FAIRLIGHT", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.deck_audio), color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            listOf("Tracks", "Mixer", "FX").forEachIndexed { index, label ->
+                val on = tab == index
+                Box(
+                    Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) Am.Accent else Am.Card)
+                        .clickable { tab = index }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    Alignment.Center,
+                ) {
+                    Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                }
+            }
+            if (dockedRight) {
+                Box(
+                    Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(Am.Card)
+                        .clickable { state.settings.deckDockRight = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    Alignment.Center,
+                ) {
+                    Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(16.dp), tint = Am.HomeInk)
+                }
+            }
         }
         MeterBridge(state)
         Spacer(Modifier.height(8.dp))
-        if (tracks.isEmpty()) {
-            Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
-            return@Column
-        }
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            tracks.forEachIndexed { index, track ->
-                val selected = state.selectedId == track.id
-                val capable = track.kind == "audio" || track.mediaFill?.video == true
-                val gain = track.gain
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.65f))
-                        .border(if (selected) 1.dp else 0.dp, if (selected) Am.Accent else Color.Transparent, RoundedCornerShape(8.dp))
-                        .clickable { state.selectedId = track.id }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(width = 22.dp, height = 18.dp).clip(RoundedCornerShape(4.dp)).background(Am.AudioBar), Alignment.Center) {
-                        Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (capable) {
-                        Box(Modifier.width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(Am.AudioBar))
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        track.label.ifBlank { "A${index + 1}" },
-                        color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.width(130.dp),
-                    )
-                    if (capable) {
-                        DeckSlider(
-                            value = gain,
-                            range = 0f..MAX_GAIN,
-                            onChange = { if (state.selectedId == track.id) state.setGain(it) },
-                            modifier = Modifier.weight(1f).height(26.dp),
-                        )
-                    } else {
-                        Box(Modifier.weight(1f).height(26.dp), Alignment.Center) {
-                            Text("—", color = Am.HomeMid, fontSize = 12.sp)
-                        }
-                    }
-                    Text(
-                        "${(gain * 100).roundToInt()}%",
-                        color = Am.HomeMid, fontSize = 11.sp,
-                        modifier = Modifier.width(46.dp).wrapContentWidth(Alignment.End),
-                    )
-                    val muted = gain <= 0f
-                    if (capable) Box(
-                        Modifier.clip(RoundedCornerShape(4.dp)).background(if (muted) Color(0xFFE5484D) else Am.HomeBg)
-                            .clickable {
-                                state.selectedId = track.id
-                                if (muted) state.setGain(previousGain[track.id] ?: 1f)
-                                else {
-                                    previousGain = previousGain + (track.id to gain)
-                                    state.setGain(0f)
+        when (tab) {
+            1 -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                MixerStrips(state)
+            }
+            2 -> Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
+                FairlightExtras(state)
+            }
+            else -> {
+                if (tracks.isEmpty()) {
+                    Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
+                } else {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        tracks.forEachIndexed { index, track ->
+                            val selected = state.selectedId == track.id
+                            val capable = track.kind == "audio" || track.mediaFill?.video == true
+                            val gain = track.gain
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.65f))
+                                    .border(if (selected) 1.dp else 0.dp, if (selected) Am.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+                                    .clickable { state.selectedId = track.id }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(width = 22.dp, height = 18.dp).clip(RoundedCornerShape(4.dp)).background(Am.AudioBar), Alignment.Center) {
+                                    Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
-                            }.padding(horizontal = 8.dp, vertical = 4.dp),
-                        Alignment.Center,
-                    ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                Spacer(Modifier.width(8.dp))
+                                if (capable) {
+                                    Box(Modifier.width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(Am.AudioBar))
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    track.label.ifBlank { "A${index + 1}" },
+                                    color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    modifier = Modifier.width(130.dp),
+                                )
+                                if (capable) {
+                                    DeckSlider(
+                                        value = gain,
+                                        range = 0f..MAX_GAIN,
+                                        onChange = { if (state.selectedId == track.id) state.setGain(it) },
+                                        modifier = Modifier.weight(1f).height(26.dp),
+                                    )
+                                } else {
+                                    Box(Modifier.weight(1f).height(26.dp), Alignment.Center) {
+                                        Text("—", color = Am.HomeMid, fontSize = 12.sp)
+                                    }
+                                }
+                                Text(
+                                    "${(gain * 100).roundToInt()}%",
+                                    color = Am.HomeMid, fontSize = 11.sp,
+                                    modifier = Modifier.width(46.dp).wrapContentWidth(Alignment.End),
+                                )
+                                val muted = gain <= 0f
+                                if (capable) Box(
+                                    Modifier.clip(RoundedCornerShape(4.dp)).background(if (muted) Color(0xFFE5484D) else Am.HomeBg)
+                                        .clickable {
+                                            state.selectedId = track.id
+                                            if (muted) state.setGain(previousGain[track.id] ?: 1f)
+                                            else {
+                                                previousGain = previousGain + (track.id to gain)
+                                                state.setGain(0f)
+                                            }
+                                        }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    Alignment.Center,
+                                ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
             }
-            FairlightExtras(state)
         }
     }
 }

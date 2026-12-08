@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">Sắp xếp lại</string>
     <string name="speed_freeze_frame">Đóng băng khung hình</string>
     <string name="speed_keep_pitch">Giữ cao độ</string>
-    <string name="landscape_unlocked">Đã mở khóa chế độ ngang</string>
     <string name="gpu_software_fallback">Lần mở trước bị lỗi trong trình điều khiển đồ họa, nên Schnitt giờ vẽ không dùng card đồ họa (chậm hơn). Cập nhật trình điều khiển đồ họa có thể khắc phục.</string>
     <string name="gpu_lost_software">Card đồ họa đã ngừng phản hồi hai lần trong một phút, nên Schnitt vẽ không dùng card cho đến lần mở tiếp theo (chậm hơn). Cập nhật trình điều khiển đồ họa có thể khắc phục.</string>
     <string name="speed_reverse">Đảo ngược</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">Đăng nhập bằng Discord</string>
     <string name="discord_signout">Đăng xuất khỏi Discord</string>
     <string name="discord_signed_in">Đã đăng nhập với tư cách %1$s — nhấn để đăng xuất</string>
-    <string name="discord_signin_hint">Được khuyến nghị cho điện thoại: đăng nhập sử dụng ID ứng dụng Discord của bạn ở trên với sự đồng ý OAuth chính thức của Discord (không cần mã thông báo thủ công). Trong ứng dụng của bạn tại discord.com/developers/applications, hãy thêm URI chuyển hướng này trong cài đặt OAuth2 của nó: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Được khuyến nghị cho điện thoại: đăng nhập sử dụng sự đồng ý OAuth chính thức của Discord (không cần mã thông báo thủ công). Trong ứng dụng Schnitt Discord tại discord.com/developers/applications, URI chuyển hướng này phải được đăng ký trong Chuyển hướng OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — nút Sao chép URI chuyển hướng sẽ điền vào cho bạn.</string>
+    <string name="discord_signin_need_appid">Trước tiên hãy nhập ID ứng dụng Discord của bạn ở trên, sau đó nhấn Đăng nhập lại.</string>
+    <string name="discord_signin_failed">Không thể mở trang đăng nhập Discord. Kiểm tra xem trình duyệt đã được cài đặt chưa.</string>
+    <string name="discord_copy_redirect">Sao chép URI chuyển hướng</string>
+    <string name="discord_redirect_copied">Đã sao chép URI chuyển hướng — dán nó vào ứng dụng Discord của bạn trong OAuth2 → Chuyển hướng</string>
+    <string name="discord_reconnect">Kết nối lại Discord</string>
+    <string name="discord_scopes_missing">Discord không cấp quyền hiện diện. Nhấn vào Kết nối lại Discord và phê duyệt tất cả các quyền.</string>
 </resources>

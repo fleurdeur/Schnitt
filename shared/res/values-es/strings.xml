@@ -1682,7 +1682,6 @@
     <string name="effects_reorder">Reordenar</string>
     <string name="speed_freeze_frame">Congelar fotograma</string>
     <string name="speed_keep_pitch">Mantener tono</string>
-    <string name="landscape_unlocked">Horizontal desbloqueado</string>
     <string name="gpu_software_fallback">El último inicio falló en el controlador gráfico, así que Schnitt dibuja ahora sin la tarjeta gráfica (más lento). Actualizar el controlador gráfico puede solucionarlo.</string>
     <string name="gpu_lost_software">La tarjeta gráfica dejó de responder dos veces en un minuto, así que Schnitt dibuja sin ella hasta el próximo inicio (más lento). Actualizar el controlador gráfico puede solucionarlo.</string>
     <string name="speed_reverse">Invertir</string>
@@ -3623,5 +3622,11 @@
     <string name="discord_signin">Iniciar sesión con discordia</string>
     <string name="discord_signout">Cerrar sesión en Discord</string>
     <string name="discord_signed_in">Iniciaste sesión como %1$s: toca para cerrar sesión</string>
-    <string name="discord_signin_hint">Recomendado para teléfonos: el inicio de sesión utiliza su ID de aplicación de Discord anterior con el consentimiento oficial de OAuth de Discord (no se necesita token manual). En su aplicación en discord.com/developers/applications, agregue este URI de redireccionamiento en su configuración de OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Recomendado para teléfonos: el inicio de sesión utiliza el consentimiento OAuth oficial de Discord (no se necesita token manual). En la aplicación Schnitt Discord en discord.com/developers/applications, este URI de redireccionamiento debe registrarse en Redirecciones OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback; el botón Copiar URI de redireccionamiento lo completa por usted.</string>
+    <string name="discord_signin_need_appid">Primero ingrese su ID de aplicación de Discord arriba, luego toque Iniciar sesión nuevamente.</string>
+    <string name="discord_signin_failed">No se pudo abrir la página de inicio de sesión de Discord. Compruebe que haya un navegador instalado.</string>
+    <string name="discord_copy_redirect">Copiar URI de redireccionamiento</string>
+    <string name="discord_redirect_copied">URI de redireccionamiento copiado: pégalo en tu aplicación Discord en OAuth2 → Redirecciones</string>
+    <string name="discord_reconnect">Reconectar la discordia</string>
+    <string name="discord_scopes_missing">Discord no otorgó el permiso de presencia. Toque Reconectar Discord y apruebe todos los permisos.</string>
 </resources>

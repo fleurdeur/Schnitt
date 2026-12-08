@@ -1682,7 +1682,6 @@
     <string name="effects_reorder">Réorganiser</string>
     <string name="speed_freeze_frame">Arrêt sur image</string>
     <string name="speed_keep_pitch">Conserver la hauteur</string>
-    <string name="landscape_unlocked">Paysage déverrouillé</string>
     <string name="gpu_software_fallback">Le dernier démarrage a planté dans le pilote graphique, Schnitt dessine donc sans la carte graphique (plus lent). Mettre à jour le pilote graphique peut régler le problème.</string>
     <string name="gpu_lost_software">La carte graphique a cessé de répondre deux fois en une minute, Schnitt dessine donc sans elle jusqu’au prochain démarrage (plus lent). Mettre à jour le pilote graphique peut régler le problème.</string>
     <string name="speed_reverse">Inverser</string>
@@ -3623,5 +3622,11 @@
     <string name="discord_signin">Connectez-vous avec Discord</string>
     <string name="discord_signout">Se déconnecter de Discord</string>
     <string name="discord_signed_in">Connecté en tant que %1$s — appuyez pour vous déconnecter</string>
-    <string name="discord_signin_hint">Recommandé pour les téléphones : la connexion utilise votre identifiant d\'application Discord ci-dessus avec le consentement OAuth officiel de Discord (aucun jeton manuel n\'est nécessaire). Dans votre application sur discord.com/developers/applications, ajoutez cet URI de redirection sous ses paramètres OAuth2 : schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Recommandé pour les téléphones : la connexion utilise le consentement OAuth officiel de Discord (aucun jeton manuel n\'est nécessaire). Dans l\'application Schnitt Discord sur discord.com/developers/applications, cet URI de redirection doit être enregistré sous OAuth2 Redirects : discord-&lt;ApplicationID&gt;:/oauth/callback — le bouton Copier l\'URI de redirection le remplit pour vous.</string>
+    <string name="discord_signin_need_appid">Entrez d’abord votre identifiant d’application Discord ci-dessus, puis appuyez à nouveau sur Se connecter.</string>
+    <string name="discord_signin_failed">Impossible d\'ouvrir la page de connexion Discord. Vérifiez qu\'un navigateur est installé.</string>
+    <string name="discord_copy_redirect">Copier l\'URI de redirection</string>
+    <string name="discord_redirect_copied">URI de redirection copié — collez-le dans votre application Discord sous OAuth2 → Redirections</string>
+    <string name="discord_reconnect">Reconnecter la discorde</string>
+    <string name="discord_scopes_missing">Discord n\'a pas accordé l\'autorisation de présence. Appuyez sur Reconnecter Discord et approuvez toutes les autorisations.</string>
 </resources>

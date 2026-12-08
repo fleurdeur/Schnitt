@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">रीऑर्डर</string>
     <string name="speed_freeze_frame">फ़्रीज़ फ़्रेम</string>
     <string name="speed_keep_pitch">पिच बनाए रखें</string>
-    <string name="landscape_unlocked">लैंडस्केप अनलॉक हुआ</string>
     <string name="gpu_software_fallback">पिछली बार शुरू होते समय ग्राफ़िक्स ड्राइवर क्रैश हुआ, इसलिए Schnitt अब ग्राफ़िक्स कार्ड के बिना ड्रॉ करता है (धीमा)। ग्राफ़िक्स ड्राइवर अपडेट करने से यह ठीक हो सकता है।</string>
     <string name="gpu_lost_software">एक मिनट में दो बार ग्राफ़िक्स कार्ड ने जवाब देना बंद कर दिया, इसलिए अगली बार शुरू होने तक Schnitt उसके बिना चित्र बनाता है (धीमा)। ग्राफ़िक्स ड्राइवर अपडेट करने से यह ठीक हो सकता है।</string>
     <string name="speed_reverse">रिवर्स</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">डिस्कोर्ड के साथ साइन इन करें</string>
     <string name="discord_signout">कलह से साइन आउट करें</string>
     <string name="discord_signed_in">%1$s के रूप में साइन इन करें - साइन आउट करने के लिए टैप करें</string>
-    <string name="discord_signin_hint">फ़ोन के लिए अनुशंसित: साइन-इन डिस्कॉर्ड की आधिकारिक OAuth सहमति (कोई मैन्युअल टोकन की आवश्यकता नहीं) के साथ उपरोक्त आपकी डिस्कॉर्ड एप्लिकेशन आईडी का उपयोग करता है। अपने ऐप में discord.com/developers/applications पर, इस रीडायरेक्ट URI को इसकी OAuth2 सेटिंग्स के अंतर्गत जोड़ें: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">फ़ोन के लिए अनुशंसित: साइन-इन डिस्कॉर्ड की आधिकारिक OAuth सहमति का उपयोग करता है (कोई मैन्युअल टोकन की आवश्यकता नहीं है)। Discord.com/developers/applications पर Schnitt Discord ऐप में, इस रीडायरेक्ट URI को OAuth2 रीडायरेक्ट के तहत पंजीकृत किया जाना चाहिए: discord-&lt;ApplicationID&gt;:/oauth/callback - कॉपी रीडायरेक्ट URI बटन इसे आपके लिए भरता है।</string>
+    <string name="discord_signin_need_appid">पहले ऊपर अपनी डिस्कॉर्ड एप्लिकेशन आईडी दर्ज करें, फिर साइन इन पर दोबारा टैप करें।</string>
+    <string name="discord_signin_failed">डिस्कॉर्ड साइन-इन पृष्ठ नहीं खुल सका. जांचें कि ब्राउज़र इंस्टॉल है.</string>
+    <string name="discord_copy_redirect">रीडायरेक्ट यूआरआई कॉपी करें</string>
+    <string name="discord_redirect_copied">रीडायरेक्ट यूआरआई कॉपी किया गया - इसे OAuth2 → रीडायरेक्ट के तहत अपने डिस्कॉर्ड ऐप में पेस्ट करें</string>
+    <string name="discord_reconnect">कलह को पुनः कनेक्ट करें</string>
+    <string name="discord_scopes_missing">कलह ने उपस्थिति की अनुमति नहीं दी. डिस्कॉर्ड को पुनः कनेक्ट करें पर टैप करें और सभी अनुमतियों को स्वीकृत करें।</string>
 </resources>

@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">จัดลำดับ</string>
     <string name="speed_freeze_frame">ฟรีซเฟรม</string>
     <string name="speed_keep_pitch">คงระดับเสียง</string>
-    <string name="landscape_unlocked">ปลดล็อกแนวนอนแล้ว</string>
     <string name="gpu_software_fallback">การเปิดครั้งล่าสุดเกิดข้อขัดข้องในไดรเวอร์กราฟิก Schnitt จึงวาดโดยไม่ใช้การ์ดกราฟิก (ช้าลง) การอัปเดตไดรเวอร์กราฟิกอาจแก้ปัญหานี้ได้</string>
     <string name="gpu_lost_software">การ์ดจอหยุดตอบสนองสองครั้งภายในหนึ่งนาที Schnitt จึงวาดโดยไม่ใช้การ์ดจอจนกว่าจะเปิดครั้งถัดไป (ช้าลง) การอัปเดตไดรเวอร์กราฟิกอาจแก้ปัญหานี้ได้</string>
     <string name="speed_reverse">ย้อนกลับ</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">ลงชื่อเข้าใช้ด้วย Discord</string>
     <string name="discord_signout">ออกจากระบบ Discord</string>
     <string name="discord_signed_in">ลงชื่อเข้าใช้ด้วย %1$s — แตะเพื่อออกจากระบบ</string>
-    <string name="discord_signin_hint">แนะนำสำหรับโทรศัพท์: การลงชื่อเข้าใช้จะใช้ ID แอปพลิเคชัน Discord ของคุณด้านบนโดยได้รับความยินยอม OAuth อย่างเป็นทางการของ Discord (ไม่ต้องใช้โทเค็นด้วยตนเอง) ในแอปของคุณที่ discord.com/developers/applications ให้เพิ่ม URI การเปลี่ยนเส้นทางนี้ภายใต้การตั้งค่า OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">แนะนำสำหรับโทรศัพท์: การลงชื่อเข้าใช้ใช้ความยินยอม OAuth อย่างเป็นทางการของ Discord (ไม่ต้องใช้โทเค็นด้วยตนเอง) ในแอป Schnitt Discord ที่ discord.com/developers/applications URI การเปลี่ยนเส้นทางนี้จะต้องลงทะเบียนภายใต้การเปลี่ยนเส้นทาง OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — ปุ่มคัดลอก URI การเปลี่ยนเส้นทางจะเติมให้คุณ</string>
+    <string name="discord_signin_need_appid">ป้อน ID แอปพลิเคชัน Discord ของคุณด้านบนก่อน จากนั้นแตะลงชื่อเข้าใช้อีกครั้ง</string>
+    <string name="discord_signin_failed">ไม่สามารถเปิดหน้าลงชื่อเข้าใช้ Discord ได้ ตรวจสอบว่าได้ติดตั้งเบราว์เซอร์แล้ว</string>
+    <string name="discord_copy_redirect">คัดลอก URI การเปลี่ยนเส้นทาง</string>
+    <string name="discord_redirect_copied">คัดลอก URI เปลี่ยนเส้นทางแล้ว — วางลงในแอป Discord ของคุณภายใต้ OAuth2 → เปลี่ยนเส้นทาง</string>
+    <string name="discord_reconnect">เชื่อมต่อ Discord อีกครั้ง</string>
+    <string name="discord_scopes_missing">Discord ไม่อนุญาตให้แสดงตน แตะเชื่อมต่อ Discord อีกครั้ง และอนุมัติการอนุญาตทั้งหมด</string>
 </resources>

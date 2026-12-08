@@ -1682,7 +1682,6 @@
     <string name="effects_reorder">Riordina</string>
     <string name="speed_freeze_frame">Blocca fotogramma</string>
     <string name="speed_keep_pitch">Mantieni intonazione</string>
-    <string name="landscape_unlocked">Orizzontale sbloccato</string>
     <string name="gpu_software_fallback">L\'ultimo avvio si è bloccato nel driver grafico, quindi Schnitt ora disegna senza la scheda grafica (più lento). Aggiornare il driver grafico può risolvere.</string>
     <string name="gpu_lost_software">La scheda grafica ha smesso di rispondere due volte in un minuto, quindi Schnitt disegna senza di essa fino al prossimo avvio (più lento). Aggiornare il driver grafico può risolvere.</string>
     <string name="speed_reverse">Inverti</string>
@@ -3623,5 +3622,11 @@
     <string name="discord_signin">Accedi con Discord</string>
     <string name="discord_signout">Esci da Discord</string>
     <string name="discord_signed_in">Accesso effettuato come %1$s: tocca per uscire</string>
-    <string name="discord_signin_hint">Consigliato per i telefoni: l\'accesso utilizza l\'ID applicazione Discord riportato sopra con il consenso OAuth ufficiale di Discord (non è necessario alcun token manuale). Nella tua app su discord.com/developers/applications, aggiungi questo URI di reindirizzamento nelle impostazioni OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Consigliato per i telefoni: l\'accesso utilizza il consenso OAuth ufficiale di Discord (non è necessario alcun token manuale). Nell\'app Schnitt Discord su discord.com/developers/applications, questo URI di reindirizzamento deve essere registrato in Reindirizzamenti OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback: il pulsante Copia URI di reindirizzamento lo compila automaticamente.</string>
+    <string name="discord_signin_need_appid">Inserisci prima l\'ID dell\'applicazione Discord qui sopra, quindi tocca di nuovo Accedi.</string>
+    <string name="discord_signin_failed">Impossibile aprire la pagina di accesso a Discord. Verificare che sia installato un browser.</string>
+    <string name="discord_copy_redirect">Copia l\'URI di reindirizzamento</string>
+    <string name="discord_redirect_copied">URI di reindirizzamento copiato: incollalo nella tua app Discord in OAuth2 → Reindirizzamenti</string>
+    <string name="discord_reconnect">Riconnetti la discordia</string>
+    <string name="discord_scopes_missing">Discord non ha concesso il permesso di presenza. Tocca Riconnetti Discord e approva tutte le autorizzazioni.</string>
 </resources>

@@ -141,6 +141,7 @@ internal val M3ChatBubble: androidx.compose.ui.graphics.vector.ImageVector by la
             curveTo(22f, 2.9f, 21.1f, 2f, 20f, 2f)
             close()
         },
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
     ).build()
 }
 
@@ -163,6 +164,7 @@ internal val M3Pause: androidx.compose.ui.graphics.vector.ImageVector by lazy {
             lineTo(14f, 19f)
             close()
         },
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
     ).build()
 }
 
@@ -1512,10 +1514,13 @@ private fun CommentsSheet(post: SchnittPost, myProfileId: String?, onClose: () -
                                         )
                                         Text("$likeCount", color = if (liked) Color(0xFFE5484D) else Am.HomeMid, fontSize = 12.sp)
                                     }
-                                    Text(
-                                        stringResource(R.string.social_reply), color = Am.HomeMid, fontSize = 12.sp,
-                                        modifier = Modifier.clickable { replyTo = comment }.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    )
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { replyTo = comment }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(M3ChatBubble, null, Modifier.size(14.dp), tint = Am.HomeMid)
+                                        Text(stringResource(R.string.social_reply), color = Am.HomeMid, fontSize = 12.sp)
+                                    }
                                 }
                             }
                             Box {

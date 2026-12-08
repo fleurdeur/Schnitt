@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">ری آرڈر</string>
     <string name="speed_freeze_frame">فریز فریم</string>
     <string name="speed_keep_pitch">پچ برقرار رکھیں</string>
-    <string name="landscape_unlocked">لینڈ اسکیپ ان لاک ہو گیا</string>
     <string name="gpu_software_fallback">پچھلی بار شروع کرتے وقت گرافکس ڈرائیور کریش ہو گیا، اس لیے Schnitt اب گرافکس کارڈ کے بغیر ڈرا کرتا ہے (سست)۔ گرافکس ڈرائیور اپ ڈیٹ کرنے سے یہ ٹھیک ہو سکتا ہے۔</string>
     <string name="gpu_lost_software">ایک منٹ میں دو بار گرافکس کارڈ جواب دینا بند کر گیا، اس لیے Schnitt اگلی بار شروع ہونے تک اس کے بغیر ڈرا کرتا ہے (سست)۔ گرافکس ڈرائیور اپ ڈیٹ کرنے سے یہ ٹھیک ہو سکتا ہے۔</string>
     <string name="speed_reverse">ریورس</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">Discord کے ساتھ سائن ان کریں۔</string>
     <string name="discord_signout">Discord سے سائن آؤٹ کریں۔</string>
     <string name="discord_signed_in">%1$s کے بطور سائن ان ہوا — سائن آؤٹ کرنے کے لیے تھپتھپائیں۔</string>
-    <string name="discord_signin_hint">فونز کے لیے تجویز کردہ: سائن ان Discord کی آفیشل OAuth رضامندی کے ساتھ اوپر آپ کی Discord Application ID کا استعمال کرتا ہے (دستی ٹوکن کی ضرورت نہیں)۔ discord.com/developers/applications پر اپنی ایپ میں، اس ری ڈائریکٹ URI کو اس کی OAuth2 ترتیبات کے تحت شامل کریں: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">فونز کے لیے تجویز کردہ: سائن ان Discord کی آفیشل OAuth رضامندی کا استعمال کرتا ہے (دستی ٹوکن کی ضرورت نہیں)۔ discord.com/developers/applications پر Schnitt Discord ایپ میں، اس ری ڈائریکٹ URI کو OAuth2 ری ڈائریکٹ کے تحت رجسٹر کیا جانا چاہیے: discord-&lt;ApplicationID&gt;:/oauth/callback — کاپی ری ڈائریکٹ URI بٹن آپ کے لیے اسے بھر دیتا ہے۔</string>
+    <string name="discord_signin_need_appid">پہلے اوپر اپنی Discord Application ID درج کریں، پھر دوبارہ سائن ان پر ٹیپ کریں۔</string>
+    <string name="discord_signin_failed">Discord سائن ان صفحہ نہیں کھول سکا۔ چیک کریں کہ براؤزر انسٹال ہے۔</string>
+    <string name="discord_copy_redirect">ری ڈائریکٹ URI کاپی کریں۔</string>
+    <string name="discord_redirect_copied">ری ڈائریکٹ URI کاپی ہو گیا — اسے OAuth2 کے تحت اپنی Discord ایپ میں پیسٹ کریں → ری ڈائریکٹ</string>
+    <string name="discord_reconnect">ڈسکارڈ کو دوبارہ جوڑیں۔</string>
+    <string name="discord_scopes_missing">ڈسکارڈ نے موجودگی کی اجازت نہیں دی۔ ڈسکارڈ کو دوبارہ جوڑیں پر ٹیپ کریں اور تمام اجازتوں کو منظور کریں۔</string>
 </resources>

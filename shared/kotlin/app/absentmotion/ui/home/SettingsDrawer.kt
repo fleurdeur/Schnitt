@@ -340,6 +340,7 @@ internal fun EditorRows(settings: AppSettings) {
         Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
         var signedIn by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.signedIn(discordContext)) }
         var accountName by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.accountName(discordContext)) }
+        var scopesOk by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.hasRequiredScopes(discordContext)) }
         LaunchedEffect(Unit) {
             // OAuth sign-in is the only Discord credential now; delete any
             // manually pasted account token left by an older build.
@@ -350,31 +351,71 @@ internal fun EditorRows(settings: AppSettings) {
                 }
                 signedIn = app.absentmotion.ai.DiscordOAuth.signedIn(discordContext)
                 accountName = app.absentmotion.ai.DiscordOAuth.accountName(discordContext)
-                if (signedIn) {
+                scopesOk = app.absentmotion.ai.DiscordOAuth.hasRequiredScopes(discordContext)
+                if (signedIn && scopesOk) {
                     app.absentmotion.ai.DiscordPresence.refresh(
                         discordContext,
                         settings.discordDetails.ifBlank { "Editing in Schnitt" },
                         settings.discordStateText.ifBlank { null },
                     )
+                } else if (signedIn) {
+                    Toast.makeText(
+                        discordContext,
+                        discordContext.getString(R.string.discord_scopes_missing),
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (signedIn) Am.Card else Am.Accent)
+                Modifier.clip(RoundedCornerShape(50)).background(if (signedIn && scopesOk) Am.Card else Am.Accent)
                     .clickable {
-                        if (signedIn) {
+                        if (signedIn && scopesOk) {
                             app.absentmotion.ai.DiscordOAuth.clearSession(discordContext)
                             signedIn = false
                             accountName = ""
+                            scopesOk = false
                             app.absentmotion.ai.DiscordPresence.clear()
                         } else {
-                            val session = app.absentmotion.ai.DiscordOAuth.createSession(discordContext, settings.discordAppId)
-                            if (session != null) {
+                            val session = runCatching {
+                                app.absentmotion.ai.DiscordOAuth.createSession(discordContext, settings.discordAppId)
+                            }.getOrNull()
+                            if (session == null) {
+                                // Empty Application ID: say so instead of
+                                // silently doing nothing (the usual cause).
+                                Toast.makeText(
+                                    discordContext,
+                                    discordContext.getString(R.string.discord_signin_need_appid),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            } else {
+                                // Automatically fill the clipboard with the
+                                // redirect URI (selected ready to paste into
+                                // the Discord developer portal), then open
+                                // the generated Discord authorization URL.
                                 runCatching {
+                                    val clipboard = discordContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("Discord redirect URI", app.absentmotion.ai.DiscordOAuth.redirectUri(app.absentmotion.ai.DiscordOAuth.effectiveClientId(settings.discordAppId))),
+                                    )
+                                }
+                                Toast.makeText(
+                                    discordContext,
+                                    discordContext.getString(R.string.discord_redirect_copied),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                val opened = runCatching {
                                     discordContext.startActivity(
                                         android.content.Intent(android.content.Intent.ACTION_VIEW, session.authorizationUri),
                                     )
+                                }.isSuccess
+                                if (!opened) {
+                                    Toast.makeText(
+                                        discordContext,
+                                        discordContext.getString(R.string.discord_signin_failed),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
                                 }
                             }
                         }
@@ -383,12 +424,33 @@ internal fun EditorRows(settings: AppSettings) {
             ) {
                 Text(
                     when {
-                        signedIn && accountName.isNotBlank() -> stringResource(R.string.discord_signed_in, accountName)
-                        signedIn -> stringResource(R.string.discord_signout)
+                        signedIn && scopesOk && accountName.isNotBlank() -> stringResource(R.string.discord_signed_in, accountName)
+                        signedIn && scopesOk -> stringResource(R.string.discord_signout)
+                        signedIn -> stringResource(R.string.discord_reconnect)
                         else -> stringResource(R.string.discord_signin)
                     },
-                    color = if (signedIn) Am.Accent else Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    color = if (signedIn && scopesOk) Am.Accent else Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                    .clickable {
+                        runCatching {
+                            val clipboard = discordContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(
+                                android.content.ClipData.newPlainText("Discord redirect URI", app.absentmotion.ai.DiscordOAuth.redirectUri(app.absentmotion.ai.DiscordOAuth.effectiveClientId(settings.discordAppId))),
+                            )
+                        }
+                        Toast.makeText(
+                            discordContext,
+                            discordContext.getString(R.string.discord_redirect_copied),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                Alignment.Center,
+            ) {
+                Text(stringResource(R.string.discord_copy_redirect), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(stringResource(R.string.discord_signin_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))

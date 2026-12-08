@@ -1751,7 +1751,6 @@
     <string name="effects_reorder">إعادة الترتيب</string>
     <string name="speed_freeze_frame">تجميد الإطار</string>
     <string name="speed_keep_pitch">حفظ طبقة الصوت</string>
-    <string name="landscape_unlocked">تم فتح الوضع الأفقي</string>
     <string name="gpu_software_fallback">تعطّل التشغيل الأخير في برنامج تشغيل الرسومات، لذا يرسم Schnitt الآن دون بطاقة الرسومات (أبطأ). قد يحل تحديث برنامج تشغيل الرسومات المشكلة.</string>
     <string name="gpu_lost_software">توقفت بطاقة الرسومات عن الاستجابة مرتين خلال دقيقة، لذا يرسم Schnitt دونها حتى التشغيل التالي (أبطأ). قد يحل تحديث برنامج تشغيل الرسومات المشكلة.</string>
     <string name="speed_reverse">عكس</string>
@@ -3752,5 +3751,11 @@
     <string name="discord_signin">قم بتسجيل الدخول باستخدام Discord</string>
     <string name="discord_signout">تسجيل الخروج من الخلاف</string>
     <string name="discord_signed_in">تم تسجيل الدخول كـ %1$s — انقر لتسجيل الخروج</string>
-    <string name="discord_signin_hint">موصى به للهواتف: يستخدم تسجيل الدخول معرف تطبيق Discord الخاص بك أعلاه بموافقة OAuth الرسمية لـ Discord (لا حاجة إلى رمز مميز يدوي). في تطبيقك على discord.com/developers/applications، أضف URI لإعادة التوجيه ضمن إعدادات OAuth2 الخاصة به: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">موصى به للهواتف: يستخدم تسجيل الدخول موافقة OAuth الرسمية لـ Discord (لا حاجة إلى رمز مميز يدوي). في تطبيق Schnitt Discord على discord.com/developers/applications، يجب تسجيل URI لإعادة التوجيه ضمن عمليات إعادة التوجيه OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback - يملأه زر نسخ URI لإعادة التوجيه نيابةً عنك.</string>
+    <string name="discord_signin_need_appid">أدخل معرف تطبيق Discord الخاص بك أعلاه أولاً، ثم اضغط على تسجيل الدخول مرة أخرى.</string>
+    <string name="discord_signin_failed">تعذر فتح صفحة تسجيل الدخول إلى Discord. تأكد من تثبيت المتصفح.</string>
+    <string name="discord_copy_redirect">انسخ عنوان URL لإعادة التوجيه</string>
+    <string name="discord_redirect_copied">إعادة توجيه URI المنسوخ - الصقه في تطبيق Discord ضمن OAuth2 → عمليات إعادة التوجيه</string>
+    <string name="discord_reconnect">إعادة الاتصال الخلاف</string>
+    <string name="discord_scopes_missing">Discord لم يمنح إذن الحضور. انقر فوق إعادة توصيل Discord والموافقة على جميع الأذونات.</string>
 </resources>

@@ -405,10 +405,13 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
         Modifier.fillMaxSize(),
     ) {
         val lower = Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {}.tutorialGuard(any = true)
-        val tall = top && !state.easingOpen && (state.panel == EditorPanel.Blending || state.panel == EditorPanel.Effects || state.panel == EditorPanel.MoveTransform)
+        // Side (landscape inspector) panels always fill the column height:
+        // capping them at the portrait PanelHeight left dead space and made
+        // the selected-layer controls cramped and hard to tap.
+        val tall = top
         when {
             state.audioFxOpen && state.selected?.kind == "audio" ->
-                app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight).tutorialTarget("panel")) {
+                app.absentmotion.ui.editor.panels.PhoneFit((if (top) lower.fillMaxHeight() else lower.height(PanelHeight)).tutorialTarget("panel")) {
                     AudioEffectsPanel(state, Modifier.fillMaxSize()) { state.audioFxFocus = null; state.audioFxOpen = false }
                 }
             state.sourcePick != null -> SourcePickBar(state, lower)
@@ -422,7 +425,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
                 if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
                 AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"))
             }
-            state.volumeOpen && state.panel == EditorPanel.Tools -> key(state.selectedId) { app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight).tutorialTarget("panel")) { VolumePanel(state, Modifier.fillMaxSize()) } }
+            state.volumeOpen && state.panel == EditorPanel.Tools -> key(state.selectedId) { app.absentmotion.ui.editor.panels.PhoneFit((if (top) lower.fillMaxHeight() else lower.height(PanelHeight)).tutorialTarget("panel")) { VolumePanel(state, Modifier.fillMaxSize()) } }
             state.panel == EditorPanel.Tools -> LayerTools(state, (if (top) lower else lower.height(PanelHeight)).tutorialTarget("tools"), side = top)
             else -> app.absentmotion.ui.editor.panels.PhoneFit((if (tall) lower.fillMaxHeight() else lower.height(PanelHeight)).tutorialTarget("panel")) { LayerPanel(state, Modifier.fillMaxSize()) }
         }

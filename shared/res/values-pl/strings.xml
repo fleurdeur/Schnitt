@@ -1705,7 +1705,6 @@
     <string name="effects_reorder">Zmień kolejność</string>
     <string name="speed_freeze_frame">Zatrzymaj klatkę</string>
     <string name="speed_keep_pitch">Zachowaj wysokość</string>
-    <string name="landscape_unlocked">Odblokowano widok poziomy</string>
     <string name="gpu_software_fallback">Ostatnie uruchomienie zakończyło się awarią sterownika grafiki, więc Schnitt rysuje teraz bez karty graficznej (wolniej). Aktualizacja sterownika grafiki może to naprawić.</string>
     <string name="gpu_lost_software">Karta graficzna dwukrotnie przestała odpowiadać w ciągu minuty, więc Schnitt rysuje bez niej do następnego uruchomienia (wolniej). Aktualizacja sterownika grafiki może to naprawić.</string>
     <string name="speed_reverse">Odwróć</string>
@@ -3666,5 +3665,11 @@
     <string name="discord_signin">Zaloguj się za pomocą Discorda</string>
     <string name="discord_signout">Wyloguj się z Discorda</string>
     <string name="discord_signed_in">Zalogowano jako %1$s — kliknij, aby się wylogować</string>
-    <string name="discord_signin_hint">Zalecane dla telefonów: logowanie wykorzystuje powyższy identyfikator aplikacji Discord za oficjalną zgodą OAuth Discord (nie jest potrzebny ręczny token). W swojej aplikacji na discord.com/developers/applications dodaj ten identyfikator URI przekierowania w ustawieniach OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Zalecane dla telefonów: logowanie wykorzystuje oficjalną zgodę Discord OAuth (nie jest potrzebny ręczny token). W aplikacji Schnitt Discord pod adresem discord.com/developers/applications ten identyfikator URI przekierowania musi być zarejestrowany w obszarze Przekierowania OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — przycisk Kopiuj identyfikator URI przekierowania wypełnia go za Ciebie.</string>
+    <string name="discord_signin_need_appid">Najpierw wprowadź powyżej swój identyfikator aplikacji Discord, a następnie dotknij Zaloguj się ponownie.</string>
+    <string name="discord_signin_failed">Nie można otworzyć strony logowania Discord. Sprawdź, czy przeglądarka jest zainstalowana.</string>
+    <string name="discord_copy_redirect">Skopiuj identyfikator URI przekierowania</string>
+    <string name="discord_redirect_copied">Skopiowano identyfikator URI przekierowania — wklej go do aplikacji Discord w obszarze OAuth2 → Przekierowania</string>
+    <string name="discord_reconnect">Połącz ponownie Discorda</string>
+    <string name="discord_scopes_missing">Discord nie udzielił pozwolenia na obecność. Kliknij Połącz ponownie Discord i zatwierdź wszystkie uprawnienia.</string>
 </resources>

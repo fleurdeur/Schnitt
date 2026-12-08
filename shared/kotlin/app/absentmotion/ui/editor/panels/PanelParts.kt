@@ -89,9 +89,13 @@ internal fun PhoneFit(modifier: Modifier = Modifier, content: @Composable () -> 
     }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val fit = maxWidth / 1080.px
+        // Never shrink controls below tappable size: narrow side panels
+        // (landscape inspector) scale at most to 90% instead of fitting the
+        // full 1080px design width into the column.
+        val scale = fit.coerceIn(0.9f, 1f)
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalDensity provides if (fit >= 1f) density else androidx.compose.ui.unit.Density(density.density * fit, density.fontScale),
+            androidx.compose.ui.platform.LocalDensity provides if (scale >= 1f) density else androidx.compose.ui.unit.Density(density.density * scale, density.fontScale),
             content = content,
         )
     }

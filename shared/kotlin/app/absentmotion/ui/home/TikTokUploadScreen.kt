@@ -1764,7 +1764,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     // for this post and remember it if the API lane laddered
                     // the video down, so the next upload defaults to drafts.
                     optimizeStatus = "Checking what TikTok serves…"
-                    val served = postedUrl?.let { runCatching { checkServedSpecs(it) }.getOrNull() }
+                    val served = postedUrl?.let { runCatching { checkServedSpecs(it, context) }.getOrNull() }
                     if (served != null && !effectiveDraft) {
                         val src = probeFull(file)
                         val srcKbps = if (src.durationMs > 0) (file.length() * 8 / (src.durationMs / 1000) / 1000).toInt() else 0
@@ -2267,13 +2267,10 @@ private fun findItemStruct(node: Any?): JSONObject? {
     return null
 }
 
-private fun probeRemote(url: String): Triple<Int, Int, Double>? {
-    // Extractor first: its track format carries the stream's frame rate,
-    // which the retriever's capture-framerate key often omits for served
-    // streams (that is why fps used to come back empty).
+private fun probeRemoteExtractor(url: String, headers: Map<String, String>): Triple<Int, Int, Double>? {
     val extractor = MediaExtractor()
     try {
-        extractor.setDataSource(url, mapOf("User-Agent" to TIKTOK_UA))
+        extractor.setDataSource(url, headers)
         for (i in 0 until extractor.trackCount) {
             val format = extractor.getTrackFormat(i)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
@@ -2295,9 +2292,13 @@ private fun probeRemote(url: String): Triple<Int, Int, Double>? {
     } finally {
         runCatching { extractor.release() }
     }
+    return null
+}
+
+private fun probeRemoteRetriever(url: String, headers: Map<String, String>): Triple<Int, Int, Double>? {
     val retriever = MediaMetadataRetriever()
     return try {
-        retriever.setDataSource(url, mapOf("User-Agent" to TIKTOK_UA))
+        retriever.setDataSource(url, headers)
         var w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
         var h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
         val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
@@ -2313,6 +2314,78 @@ private fun probeRemote(url: String): Triple<Int, Int, Double>? {
     }
 }
 
+/**
+ * Last-resort probe: range-download the head of the served file (TikTok
+ * serves faststart MP4s) and probe the local copy, which MediaExtractor
+ * reads reliably even when the CDN refuses remote extraction.
+ */
+private fun probeRemoteDownloaded(url: String, context: android.content.Context?): Triple<Int, Int, Double>? {
+    val ctx = context ?: return null
+    return runCatching {
+        val conn = (URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", TIKTOK_UA)
+            setRequestProperty("Referer", "https://www.tiktok.com/")
+            setRequestProperty("Range", "bytes=0-25165759")
+        }
+        try {
+            val tmp = java.io.File(ctx.cacheDir, "tiktok-probe-${url.hashCode()}.mp4")
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    val cap = 24L * 1024 * 1024
+                    while (total < cap) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        val write = minOf(n.toLong(), cap - total).toInt()
+                        out.write(buf, 0, write)
+                        total += write
+                    }
+                }
+            }
+            val full = probeFull(tmp)
+            runCatching { tmp.delete() }
+            if (full.width > 0 && full.height > 0) Triple(full.width, full.height, full.fps) else null
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+}
+
+/**
+ * Probes served streams for dimensions + real frame rate. Tries every
+ * candidate URL with TikTok browser headers (the CDN rejects bare
+ * clients, which is why fps used to come back empty while the declared
+ * JSON dimensions still showed), then a ranged-download local probe.
+ */
+private fun probeRemote(urls: List<String>, context: android.content.Context? = null): Triple<Int, Int, Double>? {
+    val clean = urls.filter { it.isNotBlank() }.distinct().take(3)
+    if (clean.isEmpty()) return null
+    val headerSets = listOf(
+        mapOf("User-Agent" to TIKTOK_UA, "Referer" to "https://www.tiktok.com/", "Origin" to "https://www.tiktok.com"),
+        mapOf("User-Agent" to TIKTOK_UA, "Referer" to "https://www.tiktok.com/"),
+        mapOf("User-Agent" to TIKTOK_UA),
+    )
+    var best: Triple<Int, Int, Double>? = null
+    for (url in clean) {
+        for (headers in headerSets) {
+            val probed = probeRemoteExtractor(url, headers) ?: continue
+            if (probed.third > 0.0) return probed
+            if (best == null) best = probed
+        }
+    }
+    for (url in clean) {
+        val probed = probeRemoteRetriever(url, headerSets[0]) ?: continue
+        if (probed.third > 0.0) return probed
+        if (best == null) best = probed
+    }
+    val downloaded = probeRemoteDownloaded(clean.first(), context)
+    if (downloaded != null && downloaded.third > 0.0) return downloaded
+    return downloaded ?: best
+}
+
 private data class ServedSpecs(val width: Int, val height: Int, val fps: Double, val kbps: Int)
 
 /**
@@ -2321,7 +2394,7 @@ private data class ServedSpecs(val width: Int, val height: Int, val fps: Double,
  * adaptive feedback loop: the uploader compares it against the file it sent
  * and remembers when TikTok's current pipeline ladders API posts down.
  */
-private fun checkServedSpecs(url: String): ServedSpecs? {
+private fun checkServedSpecs(url: String, context: android.content.Context? = null): ServedSpecs? {
     val html = runCatching { tiktokFetchText(url) }.getOrDefault("")
     if (html.length < 10_000 || "Please wait" in html) return null
     val script = extractRehydrationScript(html) ?: return null
@@ -2329,12 +2402,14 @@ private fun checkServedSpecs(url: String): ServedSpecs? {
     val video = item.optJSONObject("video") ?: return null
     var bestBitrate = 0
     var bestPlay: String? = null
+    val candidates = mutableListOf<Pair<Int, String>>()
     val infos = video.optJSONArray("bitrateInfo")
     if (infos != null) {
         for (i in 0 until infos.length()) {
             val info = infos.optJSONObject(i) ?: continue
             val bitrate = info.optInt("Bitrate", 0)
             val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
+            if (!play.isNullOrBlank()) candidates += bitrate to play
             if (!play.isNullOrBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                 bestBitrate = bitrate
                 bestPlay = play
@@ -2352,7 +2427,10 @@ private fun checkServedSpecs(url: String): ServedSpecs? {
         }
     }
     val durationSec = video.optDouble("duration", 0.0)
-    val probed = bestPlay?.let { runCatching { probeRemote(it) }.getOrNull() }
+    if (candidates.isEmpty()) bestPlay?.let { candidates += bestBitrate to it }
+    val probed = runCatching {
+        probeRemote(candidates.sortedByDescending { it.first }.map { it.second }, context)
+    }.getOrNull()
     val kbps = when {
         bestBitrate > 0 -> bestBitrate / 1000
         bestPlay != null && durationSec > 0 -> runCatching { estimateBitrateKbps(bestPlay, durationSec) }.getOrDefault(0)
@@ -2389,6 +2467,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
     val scope = rememberCoroutineScope()
     var link by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
+    var checkProgress by remember { mutableStateOf(0f) }
     var served by remember { mutableStateOf<TikServed?>(null) }
     val logs = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val logTime = remember { java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US) }
@@ -2463,6 +2542,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
         }
         lastCheckAt = now
         checking = true
+        checkProgress = 0.05f
         served = null
         scope.launch(Dispatchers.IO) {
             var oembedTitle = ""
@@ -2471,7 +2551,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
             try {
                 withContext(Dispatchers.Main) { log("resolving link…") }
                 val expanded = tiktokExpandUrl(raw)
-                withContext(Dispatchers.Main) { log("canonical: $expanded") }
+                withContext(Dispatchers.Main) { log("canonical: $expanded"); checkProgress = 0.15f }
                 val videoId = Regex("""/(?:video|photo)/(\d+)""").find(expanded)?.groupValues?.get(1)
                 if (videoId == null) {
                     withContext(Dispatchers.Main) { log("no video id in that link — paste a TikTok video link and try again") }
@@ -2496,7 +2576,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 val (oeTitle, oeAuthor, oeCover) = oembedDeferred.await()
                 oembedTitle = oeTitle; oembedAuthor = oeAuthor; oembedCover = oeCover
                 if (oembedTitle.isNotBlank()) {
-                    withContext(Dispatchers.Main) { log("oembed: @$oembedAuthor — reading page stream info…") }
+                    withContext(Dispatchers.Main) { log("oembed: @$oembedAuthor — reading page stream info…"); checkProgress = 0.35f }
                 }
                 // Stage 1: direct fetch. TikTok often answers non-browser
                 // clients with a tiny "Please wait" wall page instead of the
@@ -2523,6 +2603,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 var author = ""
                 var bestBitrate = 0
                 var bestPlay: String? = null
+                val playCandidates = mutableListOf<Pair<Int, String>>()
                 var visTitle = ""
                 var visDetail = ""
                 var playCount = 0L
@@ -2547,6 +2628,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 val info = infos.optJSONObject(i) ?: continue
                                 val bitrate = info.optInt("Bitrate", 0)
                                 val play = info.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0)
+                                if (!play.isNullOrBlank()) playCandidates += bitrate to play
                                 if (!play.isNullOrBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
@@ -2565,7 +2647,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 bestBitrate = video.optInt("bitrate", 0)
                             }
                         }
-                        withContext(Dispatchers.Main) { log("video data read from the page (${infos?.length() ?: 0} streams)") }
+                        withContext(Dispatchers.Main) { log("video data read from the page (${infos?.length() ?: 0} streams)"); checkProgress = 0.55f }
                     } else {
                         withContext(Dispatchers.Main) { log("page data had no video entry — trying the in-app browser…") }
                         script = null
@@ -2597,6 +2679,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 val stream = streams.optJSONObject(i) ?: continue
                                 val bitrate = stream.optInt("bitrate", 0)
                                 val play = stream.optString("play")
+                                if (play.isNotBlank()) playCandidates += bitrate to play
                                 if (play.isNotBlank() && (bestPlay == null || bitrate > bestBitrate)) {
                                     bestBitrate = bitrate
                                     bestPlay = play
@@ -2607,7 +2690,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                                 }
                             }
                         }
-                        withContext(Dispatchers.Main) { log("video data read in the browser (${streams?.length() ?: 0} streams)") }
+                        withContext(Dispatchers.Main) { log("video data read in the browser (${streams?.length() ?: 0} streams)"); checkProgress = 0.75f }
                     } else {
                         withContext(Dispatchers.Main) { log("browser view returned no video data either") }
                     }
@@ -2624,8 +2707,11 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     }
                     return@launch
                 }
-                withContext(Dispatchers.Main) { log("probing the served stream (${declaredW}x$declaredH)…") }
-                val probed = bestPlay?.let { runCatching { probeRemote(it) }.getOrNull() }
+                withContext(Dispatchers.Main) { log("probing the served stream (${declaredW}x$declaredH)…"); checkProgress = 0.85f }
+                if (playCandidates.isEmpty()) bestPlay?.let { playCandidates += bestBitrate to it }
+                val probed = runCatching {
+                    probeRemote(playCandidates.sortedByDescending { it.first }.map { it.second }, context)
+                }.getOrNull()
                 val servedBitrate = when {
                     bestBitrate > 0 -> bestBitrate / 1000
                     bestPlay != null && durationSec > 0 -> runCatching { estimateBitrateKbps(bestPlay, durationSec) }.getOrDefault(0)
@@ -2646,6 +2732,7 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                 )
                 withContext(Dispatchers.Main) {
                     served = result
+                    checkProgress = 1f
                     log("served: ${result.width}x${result.height} @ ${result.fps}fps, ${result.bitrateKbps} kbps")
                     if (visTitle.isNotBlank()) log("visibility: $visTitle")
                     log("done")
@@ -2662,7 +2749,10 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     }
                 }
             } finally {
-                withContext(Dispatchers.Main) { checking = false }
+                withContext(Dispatchers.Main) {
+                    checking = false
+                    if (served != null) checkProgress = 1f
+                }
             }
         }
     }
@@ -2711,6 +2801,25 @@ private fun TikTokCheckPane(original: TikProbeFull?, originalBitrateKbps: Int, o
                     CircularProgressIndicator(Modifier.size(20.dp), color = Am.OnAccent, strokeWidth = 2.dp)
                 } else {
                     Text(stringResource(R.string.tiktok_check_button), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (checking || checkProgress > 0f) {
+                val elapsedSec = if (lastCheckAt > 0) (System.currentTimeMillis() - lastCheckAt) / 1000.0 else 0.0
+                val etaSec = if (checking && checkProgress > 0.05f && lastCheckAt > 0) {
+                    (elapsedSec * (1f - checkProgress) / checkProgress).toInt()
+                } else 0
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { checkProgress.coerceIn(0f, 1f) },
+                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = Am.Accent,
+                        trackColor = Am.Card,
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text("${(checkProgress.coerceIn(0f, 1f) * 100).toInt()}%", color = Am.HomeMid, fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        if (checking && etaSec > 0) Text("~${etaSec}s left", color = Am.HomeMid, fontSize = 11.sp)
+                    }
                 }
             }
             served?.let { s ->

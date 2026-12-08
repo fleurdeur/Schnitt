@@ -78,10 +78,13 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -204,13 +207,27 @@ private fun TikTokCard(item: TikTokItem, onOpen: () -> Unit) {
     }
 }
 
-/** Links mentioned in a description or comment, de-duplicated in order. */
-internal fun scanLinks(text: String): List<String> =
-    Regex("""https?://[^\s<>"')\]}]+""").findAll(text)
-        .map { it.value.trimEnd('.', ',', ')', ']', '}', '"', '\'') }
-        .filter { it.length > 12 }
-        .distinct()
-        .toList()
+/** Links mentioned in a description or comment, de-duplicated in order.
+ *  Creators often type bare domains without a scheme ("drive.google.com/…",
+ *  "www.alight.link/…"), so those are picked up and normalized too. */
+internal fun scanLinks(text: String): List<String> {
+    fun clean(value: String) = value.trim().trimEnd('.', ',', ')', ']', '}', '"', '\'')
+    val found = mutableListOf<Pair<Int, String>>()
+    Regex("""https?://[^\s<>"')\]}]+""").findAll(text).forEach { found += it.range.first to clean(it.value) }
+    val knownHosts = listOf(
+        "drive.google.com", "drive.usercontent.google.com", "alightcreative.com",
+        "alight.link", "dropbox.com", "bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "rb.gy",
+    )
+    Regex("""(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[^\s<>"')\]}]*)?""").findAll(text).forEach { match ->
+        val value = clean(match.value)
+        val host = value.substringBefore('/').lowercase()
+        val known = knownHosts.any { host == it || host.endsWith(".$it") }
+        if (known || host.startsWith("www.") || '/' in value) {
+            found += match.range.first to if (value.startsWith("http")) value else "https://$value"
+        }
+    }
+    return found.sortedBy { it.first }.map { it.second }.filter { it.length > 12 }.distinct().toList()
+}
 
 internal fun driveLinksOf(links: List<String>): List<String> =
     links.filter { it.contains("drive.google.com", true) || it.contains("drive.usercontent.google.com", true) }
@@ -699,12 +716,23 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
     var commentLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
     var harvestedLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
     var harvest by remember(item.id) { mutableStateOf(false) }
+    var linkScanDone by remember(item.id) { mutableStateOf(false) }
+    var scanProgress by remember(item.id) { mutableStateOf(0.05f) }
+    var scanStartedAt by remember(item.id) { mutableStateOf(0L) }
     val harvestWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
     LaunchedEffect(item.id) {
+        scanStartedAt = System.currentTimeMillis()
+        scanProgress = 0.15f
         commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
+        scanProgress = 0.45f
         // TikTok's comment API is frequently blocked without a browser
         // session; fall back to harvesting the rendered page's comments.
-        if (commentLinks.isEmpty()) harvest = true
+        if (commentLinks.isEmpty()) {
+            harvest = true
+        } else {
+            linkScanDone = true
+            scanProgress = 1f
+        }
     }
     val descLinks = remember(item.title) { scanLinks(item.title) }
     val allLinks = remember(item.id, descLinks, commentLinks, harvestedLinks) {
@@ -819,14 +847,23 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                                     if (view == null) return
                                     playerScope.launch {
                                         runCatching {
-                                            withTimeoutOrNull(35_000) {
-                                                repeat(4) {
+                                            withTimeoutOrNull(45_000) {
+                                                // Open the comments panel first (logged-out pages
+                                                // keep it collapsed, so nothing renders to harvest).
+                                                withContext(Dispatchers.Main) {
+                                                    view.evaluateJavascript(
+                                                        "(function(){try{var b=document.querySelector('[data-e2e=\"comment-icon\"]');if(b)b.click();}catch(e){}return 'ok';})()",
+                                                    ) {}
+                                                }
+                                                delay(1200)
+                                                for (step in 0 until 7) {
                                                     withContext(Dispatchers.Main) {
                                                         view.evaluateJavascript(
                                                             "(function(){try{var c=document.querySelector('[data-e2e=\"comment-list\"]');if(c){c.scrollTop+=1500;if(c.parentElement)c.parentElement.scrollTop+=1500;}window.scrollBy(0,1500);return 'ok';}catch(e){return 'err';}})()",
                                                         ) {}
+                                                        scanProgress = 0.45f + 0.5f * ((step + 1) / 7f)
                                                     }
-                                                    delay(900)
+                                                    delay(1100)
                                                 }
                                                 val found = withContext(Dispatchers.Main) {
                                                     suspendCancellableCoroutine<List<String>> { cont ->
@@ -842,7 +879,12 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                                                         }
                                                     }
                                                 }
-                                                withContext(Dispatchers.Main) { harvestedLinks = found }
+                                                val resolved = withContext(Dispatchers.IO) { TikTokWeb.resolveShortLinks(found) }
+                                                withContext(Dispatchers.Main) {
+                                                    harvestedLinks = resolved
+                                                    linkScanDone = true
+                                                    scanProgress = 1f
+                                                }
                                             }
                                         }
                                         harvest = false
@@ -872,6 +914,56 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                         LinkPill("XML", Am.Accent) { onXml(allLinks) }
                     }
                     otherLink?.let { url -> LinkPill("Link", Am.Card) { uriHandler.openUri(url) } }
+                }
+            } else {
+                val elapsedSec = if (scanStartedAt > 0) (System.currentTimeMillis() - scanStartedAt) / 1000.0 else 0.0
+                val etaSec = if (!linkScanDone && scanProgress > 0.05f && scanStartedAt > 0) {
+                    (elapsedSec * (1f - scanProgress) / scanProgress).toInt()
+                } else 0
+                Row(
+                    Modifier.fillMaxWidth().background(Am.HomeBg).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (linkScanDone) "No Drive/Alight/XML links found in the description or comments yet"
+                            else "Scanning description and comments for project links…",
+                            color = Am.HomeMid, fontSize = 12.sp,
+                        )
+                        if (!linkScanDone) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { scanProgress.coerceIn(0f, 1f) },
+                                Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                color = Am.Accent,
+                                trackColor = Am.Card,
+                            )
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                Text("${(scanProgress.coerceIn(0f, 1f) * 100).toInt()}%", color = Am.HomeMid, fontSize = 11.sp)
+                                Spacer(Modifier.weight(1f))
+                                if (etaSec > 0) Text("~${etaSec}s left", color = Am.HomeMid, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (linkScanDone) {
+                        Spacer(Modifier.width(8.dp))
+                        LinkPill("Retry scan", Am.Accent) {
+                            linkScanDone = false
+                            scanProgress = 0.05f
+                            scanStartedAt = System.currentTimeMillis()
+                            commentLinks = emptyList()
+                            harvestedLinks = emptyList()
+                            playerScope.launch {
+                                commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
+                                scanProgress = 0.45f
+                                if (commentLinks.isEmpty()) {
+                                    harvest = true
+                                } else {
+                                    linkScanDone = true
+                                    scanProgress = 1f
+                                }
+                            }
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().background(Am.HomeBg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -935,14 +1027,30 @@ private object TikTokWeb {
                     } finally {
                         synchronized(progressLock) {
                             doneCount++
-                            onProgress(doneCount / urls.size.toFloat())
+                            onProgress(0.7f * doneCount / urls.size.toFloat())
                         }
                     }
                 }
             }.map { it.await() }
                 .forEach(::collect)
         }
-        val result = links.take(80).mapIndexedNotNull { index, link -> item(link, metadata = index < 24) }
+        // Metadata (oEmbed covers/titles) fetched in parallel batches —
+        // 24 sequential round trips dominated search time.
+        val capped = links.take(80)
+        var metaDone = 0
+        val metaGate = Semaphore(6)
+        val result = kotlinx.coroutines.coroutineScope {
+            capped.mapIndexed { index, link ->
+                async {
+                    val found = metaGate.withPermit { item(link, metadata = index < 24) }
+                    synchronized(progressLock) {
+                        metaDone++
+                        onProgress(0.7f + 0.3f * metaDone / capped.size.coerceAtLeast(1))
+                    }
+                    found
+                }
+            }.map { it.await() }.filterNotNull()
+        }
         if (result.isNotEmpty()) cache[cacheKey] = System.currentTimeMillis() to result
         result
     }
@@ -983,7 +1091,29 @@ private object TikTokWeb {
 
     /** Links mentioned in the video's comments (top-level, best effort). */
     suspend fun commentLinks(videoId: String): List<String> = withContext(Dispatchers.IO) {
-        commentTextsBlocking(videoId).flatMap(::scanLinks).distinct()
+        resolveShortLinks(commentTextsBlocking(videoId).flatMap(::scanLinks)).distinct()
+    }
+
+    /** Follows shortener redirects (bit.ly & friends) so pinned project
+     *  links hidden behind them are classified as Drive/Alight/XML. */
+    fun resolveShortLinks(links: List<String>): List<String> {
+        val shorteners = listOf("bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "shorturl.at", "rb.gy")
+        return links.flatMap { link ->
+            if (shorteners.none { link.contains(it, true) }) return@flatMap listOf(link)
+            val resolved = runCatching {
+                val conn = (java.net.URL(link).openConnection() as java.net.HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    setRequestProperty("User-Agent", UA)
+                }
+                conn.connect()
+                val finalUrl = conn.url.toString()
+                conn.disconnect()
+                finalUrl
+            }.getOrNull()
+            listOfNotNull(link, resolved?.takeIf { it != link })
+        }.distinct()
     }
 
     /** Comment texts (creators pin XML/Drive links here, not in the description). */
@@ -1026,8 +1156,11 @@ private object TikTokWeb {
     }
 
     suspend fun xml(url: String, extraLinks: List<String> = emptyList()): String? = withContext(Dispatchers.IO) {
-        val oembed = fetch("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(url, "UTF-8"))
-        val page = fetch(url)
+        val (oembed, page) = kotlinx.coroutines.coroutineScope {
+            val a = async { fetch("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(url, "UTF-8")) }
+            val b = async { fetch(url) }
+            a.await() to b.await()
+        }
         val text = unescape(listOfNotNull(oembed, page).joinToString(" "))
         xmlIn(text)?.let { return@withContext it }
         fun xmlCandidates(source: String): List<String> =
@@ -1037,13 +1170,21 @@ private object TikTokWeb {
                         candidate.contains("dropbox.com", true) || candidate.contains(".xml", true) || candidate.contains("/file/d/", true)
                 }.distinct().take(8).toList()
         suspend fun tryCandidates(candidates: List<String>): String? {
-            for (candidate in candidates) {
-                val direct = driveDirect(candidate) ?: candidate.replace("?dl=0", "?dl=1")
-                val bytes = fetchBytes(direct) ?: continue
-                xmlIn(bytes.toString(Charsets.UTF_8))?.let { return it }
-                xmlIn(zipText(bytes))?.let { return it }
+            if (candidates.isEmpty()) return null
+            // Candidate downloads in parallel (bounded): sequential fetches
+            // across up to 8 links was most of the import wait.
+            val gate = Semaphore(4)
+            return kotlinx.coroutines.coroutineScope {
+                candidates.map { candidate ->
+                    async {
+                        gate.withPermit {
+                            val direct = driveDirect(candidate) ?: candidate.replace("?dl=0", "?dl=1")
+                            val bytes = fetchBytes(direct) ?: return@withPermit null
+                            xmlIn(bytes.toString(Charsets.UTF_8)) ?: xmlIn(zipText(bytes))
+                        }
+                    }
+                }.awaitAll().firstOrNull { it != null }
             }
-            return null
         }
         tryCandidates(xmlCandidates(text))?.let { return@withContext it }
         // Creators usually pin the XML/Drive link in the comments, not the

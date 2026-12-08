@@ -35,6 +35,16 @@ internal object DiscordOAuth {
     const val REFRESH_SLOT = "discord_refresh_token"
     const val EXPIRES_SLOT = "discord_token_expires_at"
     const val ACCOUNT_SLOT = "discord_account_name"
+    const val SCOPE_SLOT = "discord_oauth_scope"
+
+    /** Scopes Schnitt presence needs from Discord. The gateway only works
+     *  with [PRESENCE_SCOPE]; the others label the signed-in account. */
+    const val PRESENCE_SCOPE = "sdk.social_layer_presence"
+    val REQUIRED_SCOPES: List<String> = listOf("openid", "identify", PRESENCE_SCOPE)
+
+    /** Required scopes absent from [granted] (empty = all granted). */
+    fun missingScopes(granted: Collection<String>): List<String> =
+        REQUIRED_SCOPES.filter { it !in granted }
     private const val STATE_SLOT = "discord_oauth_state"
     private const val VERIFIER_SLOT = "discord_oauth_verifier"
     // Pre-OAuth builds stored a manually pasted Discord account token here.
@@ -42,7 +52,26 @@ internal object DiscordOAuth {
     // that risky credential from device storage.
     private const val LEGACY_MANUAL_TOKEN_SLOT = "discord_token"
 
-    const val REDIRECT_URI = "schnitt:/oauth/callback"
+    private const val REDIRECT_SLOT = "discord_oauth_redirect"
+
+    /**
+     * Discord only supports the `discord-<application_id>` custom scheme
+     * for native-app OAuth redirects (any other scheme is rejected with
+     * "redirect url ... is not supported by client"). The application ID
+     * is embedded at build time ([BuildConfig.DISCORD_APPLICATION_ID],
+     * Schnitt's own Discord app); a user-supplied ID from Settings is only
+     * a fallback for desktop-IPC-style setups and cannot round-trip on
+     * Android because the manifest scheme must match the embedded ID.
+     */
+    fun embeddedClientId(): String = app.absentmotion.BuildConfig.DISCORD_APPLICATION_ID.trim()
+
+    fun effectiveClientId(supplied: String): String =
+        embeddedClientId().ifBlank { supplied.trim() }
+
+    fun redirectUri(clientId: String): String = "discord-${clientId.trim()}:/oauth/callback"
+
+    fun redirectScheme(clientId: String): String = "discord-${clientId.trim()}"
+
     private const val AUTHORIZE = "https://discord.com/oauth2/authorize"
     private const val TOKEN_ENDPOINT = "https://discord.com/api/oauth2/token"
     private const val USER_ENDPOINT = "https://discord.com/api/v10/users/@me"
@@ -52,18 +81,22 @@ internal object DiscordOAuth {
     data class Session(val state: String, val verifier: String, val authorizationUri: Uri)
 
     fun createSession(context: Context, clientId: String): Session? {
-        val id = clientId.trim()
+        val id = effectiveClientId(clientId)
         if (id.isEmpty()) return null
         val state = randomUrlSafe(32)
         val verifier = randomUrlSafe(64)
         val challenge = sha256Base64Url(verifier)
         AgentSecrets.writeSlot(context.applicationContext, STATE_SLOT, state)
         AgentSecrets.writeSlot(context.applicationContext, VERIFIER_SLOT, verifier)
+        AgentSecrets.writeSlot(context.applicationContext, REDIRECT_SLOT, redirectUri(id))
         val uri = Uri.parse(AUTHORIZE).buildUpon()
             .appendQueryParameter("client_id", id)
             .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("redirect_uri", REDIRECT_URI)
-            .appendQueryParameter("scope", "openid identify sdk.social_layer_presence")
+            .appendQueryParameter("redirect_uri", redirectUri(id))
+            .appendQueryParameter("scope", REQUIRED_SCOPES.joinToString(" "))
+            // Always show the consent screen so Discord cannot silently
+            // reuse an old authorization that is missing our scopes.
+            .appendQueryParameter("prompt", "consent")
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
@@ -78,7 +111,9 @@ internal object DiscordOAuth {
                 val appCtx = context.applicationContext
                 val expectedState = AgentSecrets.readSlot(appCtx, STATE_SLOT)
                 val verifier = AgentSecrets.readSlot(appCtx, VERIFIER_SLOT)
-                require(redirect.scheme == "schnitt") { "Unexpected Discord redirect" }
+                val expectedRedirect = AgentSecrets.readSlot(appCtx, REDIRECT_SLOT)
+                    .ifBlank { redirectUri(effectiveClientId(clientId)) }
+                require(redirect.scheme == Uri.parse(expectedRedirect).scheme) { "Unexpected Discord redirect" }
                 require(redirect.path == "/oauth/callback") { "Unexpected Discord redirect target" }
                 require(redirect.getQueryParameter("state") == expectedState && expectedState.isNotEmpty()) {
                     "Discord authorization state mismatch"
@@ -93,7 +128,7 @@ internal object DiscordOAuth {
                         "client_id" to clientId.trim(),
                         "grant_type" to "authorization_code",
                         "code" to code,
-                        "redirect_uri" to REDIRECT_URI,
+                        "redirect_uri" to expectedRedirect,
                         "code_verifier" to verifier,
                     ),
                 )
@@ -145,6 +180,8 @@ internal object DiscordOAuth {
         AgentSecrets.writeSlot(appCtx, REFRESH_SLOT, "")
         AgentSecrets.writeSlot(appCtx, EXPIRES_SLOT, "0")
         AgentSecrets.writeSlot(appCtx, ACCOUNT_SLOT, "")
+        AgentSecrets.writeSlot(appCtx, SCOPE_SLOT, "")
+        AgentSecrets.writeSlot(appCtx, REDIRECT_SLOT, "")
         clearLegacyManualToken(appCtx)
     }
 
@@ -159,6 +196,19 @@ internal object DiscordOAuth {
     fun accountName(context: Context): String =
         AgentSecrets.readSlot(context.applicationContext, ACCOUNT_SLOT)
 
+    /** Scopes Discord actually granted on the last authorization/refresh. */
+    fun grantedScopes(context: Context): Set<String> =
+        AgentSecrets.readSlot(context.applicationContext, SCOPE_SLOT)
+            .split(' ', '\n', ',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * Automatic scope check: true only when Discord granted every scope
+     * presence needs. Tokens issued before scope tracking (no stored
+     * scope) fail the check and must reconnect once with consent.
+     */
+    fun hasRequiredScopes(context: Context): Boolean =
+        missingScopes(grantedScopes(context)).isEmpty()
+
     private fun storeTokens(context: Context, tokens: JSONObject, fallbackRefresh: String?) {
         val access = tokens.optString("access_token")
         if (access.isNotBlank()) AgentSecrets.writeSlot(context, ACCESS_SLOT, access)
@@ -167,6 +217,10 @@ internal object DiscordOAuth {
         val expiresIn = tokens.optLong("expires_in", 0)
         val expiresAt = if (expiresIn > 0) System.currentTimeMillis() + expiresIn * 1000 else 0L
         AgentSecrets.writeSlot(context, EXPIRES_SLOT, expiresAt.toString())
+        // Remember exactly which scopes Discord granted so presence can
+        // verify them automatically (see hasRequiredScopes).
+        val scope = tokens.optString("scope")
+        if (scope.isNotBlank()) AgentSecrets.writeSlot(context, SCOPE_SLOT, scope)
     }
 
     private fun postForm(url: String, params: Map<String, String>): JSONObject {

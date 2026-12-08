@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">Reihenfolge ändern</string>
     <string name="speed_freeze_frame">Standbild</string>
     <string name="speed_keep_pitch">Tonhöhe beibehalten</string>
-    <string name="landscape_unlocked">Querformat entsperrt</string>
     <string name="gpu_software_fallback">Der letzte Start ist im Grafiktreiber abgestürzt, daher zeichnet Schnitt jetzt ohne Grafikkarte (langsamer). Ein Update des Grafiktreibers kann das beheben.</string>
     <string name="gpu_lost_software">Die Grafikkarte hat innerhalb einer Minute zweimal nicht mehr reagiert, daher zeichnet Schnitt bis zum nächsten Start ohne sie (langsamer). Ein Update des Grafiktreibers kann das beheben.</string>
     <string name="speed_reverse">Umkehren</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">Melden Sie sich mit Discord an</string>
     <string name="discord_signout">Melden Sie sich von Discord ab</string>
     <string name="discord_signed_in">Angemeldet als %1$s – tippen Sie, um sich abzumelden</string>
-    <string name="discord_signin_hint">Empfohlen für Telefone: Für die Anmeldung wird Ihre oben genannte Discord-Anwendungs-ID mit der offiziellen OAuth-Zustimmung von Discord verwendet (kein manuelles Token erforderlich). Fügen Sie in Ihrer App unter discord.com/developers/applications diesen Umleitungs-URI unter den OAuth2-Einstellungen hinzu: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Empfohlen für Telefone: Die Anmeldung erfolgt mit der offiziellen OAuth-Zustimmung von Discord (kein manuelles Token erforderlich). In der Schnitt Discord-App unter discord.com/developers/applications muss dieser Umleitungs-URI unter OAuth2 Redirects registriert werden: discord-&lt;ApplicationID&gt;:/oauth/callback – die Schaltfläche „Umleitungs-URI kopieren“ füllt ihn für Sie aus.</string>
+    <string name="discord_signin_need_appid">Geben Sie oben zuerst Ihre Discord-Anwendungs-ID ein und tippen Sie dann erneut auf „Anmelden“.</string>
+    <string name="discord_signin_failed">Die Discord-Anmeldeseite konnte nicht geöffnet werden. Überprüfen Sie, ob ein Browser installiert ist.</string>
+    <string name="discord_copy_redirect">Umleitungs-URI kopieren</string>
+    <string name="discord_redirect_copied">Redirect-URI kopiert – fügen Sie ihn in Ihre Discord-App unter OAuth2 → Redirects ein</string>
+    <string name="discord_reconnect">Verbinde Discord erneut</string>
+    <string name="discord_scopes_missing">Discord hat die Anwesenheitserlaubnis nicht erteilt. Tippen Sie auf Discord erneut verbinden und genehmigen Sie alle Berechtigungen.</string>
 </resources>

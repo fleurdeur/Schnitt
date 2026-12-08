@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">I-reorder</string>
     <string name="speed_freeze_frame">I-freeze ang frame</string>
     <string name="speed_keep_pitch">Panatilihin ang Pitch</string>
-    <string name="landscape_unlocked">Naka-unlock na ang landscape</string>
     <string name="gpu_software_fallback">Nag-crash sa graphics driver ang huling pagbukas, kaya gumuguhit na ngayon ang Schnitt nang walang graphics card (mas mabagal). Maaaring maayos ito ng pag-update sa graphics driver.</string>
     <string name="gpu_lost_software">Dalawang beses huminto sa pagtugon ang graphics card sa loob ng isang minuto, kaya gumuguhit ang Schnitt nang wala nito hanggang sa susunod na pagbukas (mas mabagal). Maaaring maayos ito ng pag-update sa graphics driver.</string>
     <string name="speed_reverse">I-reverse</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">Mag-sign in gamit ang Discord</string>
     <string name="discord_signout">Mag-sign out sa Discord</string>
     <string name="discord_signed_in">Naka-sign in bilang %1$s — i-tap para mag-sign out</string>
-    <string name="discord_signin_hint">Inirerekomenda para sa mga telepono: ginagamit ng pag-sign in ang iyong Discord Application ID sa itaas na may opisyal na pahintulot ng OAuth ng Discord (walang kinakailangang manual token). Sa iyong app sa discord.com/developers/applications, idagdag ang redirect URI na ito sa ilalim ng mga setting ng OAuth2 nito: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Inirerekomenda para sa mga telepono: ang pag-sign in ay gumagamit ng opisyal na pahintulot ng OAuth ng Discord (hindi kailangan ng manual na token). Sa Schnitt Discord app sa discord.com/developers/applications, ang redirect URI na ito ay dapat na nakarehistro sa ilalim ng OAuth2 Redirects: discord-&lt;ApplicationID&gt;:/oauth/callback — ang Copy redirect URI na button ang pupunan para sa iyo.</string>
+    <string name="discord_signin_need_appid">Ilagay muna ang iyong Discord Application ID sa itaas, pagkatapos ay i-tap muli ang Mag-sign in.</string>
+    <string name="discord_signin_failed">Hindi mabuksan ang pahina ng pag-sign in ng Discord. Suriin kung may naka-install na browser.</string>
+    <string name="discord_copy_redirect">Kopyahin ang pag-redirect ng URI</string>
+    <string name="discord_redirect_copied">Nakopya ang URI ng pag-redirect — i-paste ito sa iyong Discord app sa ilalim ng OAuth2 → Mga Pag-redirect</string>
+    <string name="discord_reconnect">Muling ikonekta ang Discord</string>
+    <string name="discord_scopes_missing">Hindi binigyan ng Discord ang pahintulot sa presensya. I-tap ang Reconnect Discord at aprubahan ang lahat ng pahintulot.</string>
 </resources>

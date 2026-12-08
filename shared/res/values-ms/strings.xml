@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">Susun Semula</string>
     <string name="speed_freeze_frame">Bekukan Bingkai</string>
     <string name="speed_keep_pitch">Kekalkan Pic</string>
-    <string name="landscape_unlocked">Landskap dibuka</string>
     <string name="gpu_software_fallback">Permulaan terakhir ranap dalam pemacu grafik, jadi Schnitt kini melukis tanpa kad grafik (lebih perlahan). Mengemas kini pemacu grafik mungkin membetulkannya.</string>
     <string name="gpu_lost_software">Kad grafik berhenti bertindak balas dua kali dalam seminit, jadi Schnitt melukis tanpanya sehingga permulaan seterusnya (lebih perlahan). Mengemas kini pemacu grafik mungkin membetulkannya.</string>
     <string name="speed_reverse">Songsang</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">Log masuk dengan Discord</string>
     <string name="discord_signout">Log keluar daripada Discord</string>
     <string name="discord_signed_in">Dilog masuk sebagai %1$s — ketik untuk log keluar</string>
-    <string name="discord_signin_hint">Disyorkan untuk telefon: log masuk menggunakan ID Aplikasi Discord anda di atas dengan persetujuan OAuth rasmi Discord (tiada token manual diperlukan). Dalam apl anda di discord.com/developers/applications, tambahkan URI ubah hala ini di bawah tetapan OAuth2nya: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Disyorkan untuk telefon: log masuk menggunakan persetujuan OAuth rasmi Discord (tiada token manual diperlukan). Dalam apl Schnitt Discord di discord.com/developers/applications, URI ubah hala ini mesti didaftarkan di bawah OAuth2 Redirects: discord-&lt;ApplicationID&gt;:/oauth/callback — butang Copy redirect URI mengisinya untuk anda.</string>
+    <string name="discord_signin_need_appid">Masukkan ID Aplikasi Discord anda di atas dahulu, kemudian ketik Log masuk sekali lagi.</string>
+    <string name="discord_signin_failed">Tidak dapat membuka halaman log masuk Discord. Semak bahawa pelayar dipasang.</string>
+    <string name="discord_copy_redirect">Salin URI ubah hala</string>
+    <string name="discord_redirect_copied">Ubah hala URI disalin — tampalkannya ke dalam apl Discord anda di bawah OAuth2 → Ubah hala</string>
+    <string name="discord_reconnect">Sambung semula Discord</string>
+    <string name="discord_scopes_missing">Discord tidak memberikan kebenaran kehadiran. Ketik Sambung semula Discord dan luluskan semua kebenaran.</string>
 </resources>

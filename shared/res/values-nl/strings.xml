@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">Volgorde wijzigen</string>
     <string name="speed_freeze_frame">Beeld bevriezen</string>
     <string name="speed_keep_pitch">Toonhoogte behouden</string>
-    <string name="landscape_unlocked">Liggend ontgrendeld</string>
     <string name="gpu_software_fallback">De vorige start liep vast in het grafische stuurprogramma, dus Schnitt tekent nu zonder grafische kaart (langzamer). Het grafische stuurprogramma bijwerken kan dit oplossen.</string>
     <string name="gpu_lost_software">De videokaart reageerde twee keer binnen een minuut niet meer, dus Schnitt tekent zonder die kaart tot de volgende start (trager). Het bijwerken van het grafische stuurprogramma kan dit oplossen.</string>
     <string name="speed_reverse">Omkeren</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">Log in met Discord</string>
     <string name="discord_signout">Meld u af bij Discord</string>
     <string name="discord_signed_in">Aangemeld als %1$s: tik om uit te loggen</string>
-    <string name="discord_signin_hint">Aanbevolen voor telefoons: inloggen gebruikt uw Discord-applicatie-ID hierboven met de officiële OAuth-toestemming van Discord (geen handmatige token nodig). Voeg in uw app op discord.com/developers/applications deze omleidings-URI toe onder de OAuth2-instellingen: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Aanbevolen voor telefoons: inloggen maakt gebruik van de officiële OAuth-toestemming van Discord (geen handmatige token nodig). In de Schnitt Discord-app op discord.com/developers/applications moet deze omleidings-URI worden geregistreerd onder OAuth2 Redirects: discord-&lt;ApplicationID&gt;:/oauth/callback - de knop Omleidings-URI kopiëren vult deze voor u in.</string>
+    <string name="discord_signin_need_appid">Voer hierboven eerst uw Discord-applicatie-ID in en tik vervolgens nogmaals op Aanmelden.</string>
+    <string name="discord_signin_failed">Kan de Discord-inlogpagina niet openen. Controleer of er een browser is geïnstalleerd.</string>
+    <string name="discord_copy_redirect">Kopieer de omleidings-URI</string>
+    <string name="discord_redirect_copied">Omleidings-URI gekopieerd - plak deze in uw Discord-app onder OAuth2 → Omleidingen</string>
+    <string name="discord_reconnect">Maak opnieuw verbinding met onenigheid</string>
+    <string name="discord_scopes_missing">Discord heeft de aanwezigheidstoestemming niet verleend. Tik op Reconnect Discord en keur alle machtigingen goed.</string>
 </resources>

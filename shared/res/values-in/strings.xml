@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">Susun ulang</string>
     <string name="speed_freeze_frame">Bekukan frame</string>
     <string name="speed_keep_pitch">Pertahankan Nada</string>
-    <string name="landscape_unlocked">Mode lanskap dibuka</string>
     <string name="gpu_software_fallback">Saat terakhir dibuka, driver grafis mengalami crash, jadi Schnitt kini menggambar tanpa kartu grafis (lebih lambat). Memperbarui driver grafis bisa memperbaikinya.</string>
     <string name="gpu_lost_software">Kartu grafis berhenti merespons dua kali dalam semenit, sehingga Schnitt menggambar tanpa kartu grafis hingga dibuka lagi (lebih lambat). Memperbarui driver grafis mungkin dapat memperbaikinya.</string>
     <string name="speed_reverse">Balikkan</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">Masuk dengan Perselisihan</string>
     <string name="discord_signout">Keluar dari Perselisihan</string>
     <string name="discord_signed_in">Masuk sebagai %1$s — ketuk untuk keluar</string>
-    <string name="discord_signin_hint">Direkomendasikan untuk ponsel: masuk menggunakan ID Aplikasi Discord Anda di atas dengan persetujuan OAuth resmi Discord (tidak diperlukan token manual). Di aplikasi Anda di discord.com/developers/applications, tambahkan URI pengalihan ini di bawah pengaturan OAuth2-nya: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Direkomendasikan untuk ponsel: proses masuk menggunakan persetujuan OAuth resmi Discord (tidak diperlukan token manual). Di aplikasi Schnitt Discord di discord.com/developers/applications, URI pengalihan ini harus didaftarkan di bawah Pengalihan OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — tombol Salin URI pengalihan akan mengisinya untuk Anda.</string>
+    <string name="discord_signin_need_appid">Masukkan ID Aplikasi Discord Anda di atas terlebih dahulu, lalu ketuk Masuk lagi.</string>
+    <string name="discord_signin_failed">Tidak dapat membuka halaman masuk Discord. Periksa apakah browser telah diinstal.</string>
+    <string name="discord_copy_redirect">Salin URI pengalihan</string>
+    <string name="discord_redirect_copied">Redirect URI yang disalin — tempelkan ke aplikasi Discord Anda di bawah OAuth2 → Redirects</string>
+    <string name="discord_reconnect">Hubungkan kembali Perselisihan</string>
+    <string name="discord_scopes_missing">Discord tidak memberikan izin kehadiran. Ketuk Hubungkan Kembali Perselisihan dan setujui semua izin.</string>
 </resources>

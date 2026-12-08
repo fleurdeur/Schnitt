@@ -10,6 +10,20 @@ plugins {
 }
 
 val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
+// Schnitt's own Discord application (public client ID, no secret): OAuth
+// sign-in redirects to discord-<id>:/oauth/callback, the only custom
+// scheme Discord supports for native apps. Configure via gradle property
+// -PdiscordApplicationId, DISCORD_APPLICATION_ID env, or discord.properties
+// (applicationId=...) in the root project.
+val discordProps = Properties().apply {
+    val f = rootProject.file("discord.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val discordAppId = (
+    providers.gradleProperty("discordApplicationId").orNull
+        ?: providers.environmentVariable("DISCORD_APPLICATION_ID").orNull
+        ?: discordProps.getProperty("applicationId").orEmpty()
+    ).trim()
 val appAbi = providers.gradleProperty("amAbi").getOrElse("universal")
 require(appAbi in setOf("arm64-v8a", "x86_64", "armeabi-v7a", "universal")) { "amAbi must be arm64-v8a, x86_64, armeabi-v7a or universal, not $appAbi" }
 val appAbis = if (appAbi == "universal") listOf("arm64-v8a", "armeabi-v7a") else listOf(appAbi)
@@ -40,6 +54,8 @@ android {
         versionName = appVersion.getProperty("versionName")
         buildConfigField("boolean", "COMPATIBLE", "false")
         buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
+        buildConfigField("String", "DISCORD_APPLICATION_ID", "\"$discordAppId\"")
+        manifestPlaceholders["discordRedirectScheme"] = if (discordAppId.isNotBlank()) "discord-$discordAppId" else "discord-schnitt"
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }
         }

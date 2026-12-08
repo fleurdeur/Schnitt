@@ -101,6 +101,24 @@ internal val IconMediaGrid: ImageVector by lazy {
     ).build()
 }
 
+internal val IconDockRight: ImageVector by lazy {
+    ImageVector.Builder("DockRight", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 4f, 11f, 16f)
+            rect(16f, 4f, 5f, 16f)
+        },
+    ).build()
+}
+
+internal val IconDockBottom: ImageVector by lazy {
+    ImageVector.Builder("DockBottom", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            rect(3f, 4f, 18f, 11f)
+            rect(3f, 17f, 18f, 4f)
+        },
+    ).build()
+}
+
 internal val IconMixer: ImageVector by lazy {
     ImageVector.Builder("Mixer", 24.dp, 24.dp, 24f, 24f).addPath(
         PathData {

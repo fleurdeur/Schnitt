@@ -353,14 +353,19 @@ async function profileByUserId(env, userId) {
   }
   return null;
 }
-async function publicProfile(env, profile, viewerId = null) {
+async function publicProfile(env, profile, viewerId = null, light = false) {
   if (!profile) return null;
   const follow = (await kvGet(env, `follow:${profile.id}`, { followers: [], following: [] })) || { followers: [], following: [] };
   const blockedList = (await kvGet(env, `block:${profile.id}`, [])) || [];
   const owner = profile.userId ? await kvGet(env, `user:${profile.userId}`) : null;
-  const postIds = (await kvGet(env, "posts:index", [])) || [];
+  // Light shaping (search results) skips the all-posts scan: counting a
+  // profile's posts per search result blew the subrequest budget and
+  // turned "Search people" into a server error.
   let posts = 0;
-  for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id && (p.status !== "pending" || viewerId === profile.id)) posts++; }
+  if (!light) {
+    const postIds = (await kvGet(env, "posts:index", [])) || [];
+    for (const id of postIds) { const p = await kvGet(env, `post:${id}`); if (p && p.author === profile.id && (p.status !== "pending" || viewerId === profile.id)) posts++; }
+  }
   return {
     id: profile.id, username: profile.username, name: profile.name || "", bio: profile.bio || "",
     avatar: profile.avatar ? publicAsset(await kvGet(env, `asset:${profile.avatar}`)) : null, verification: profile.verification || "",
@@ -892,10 +897,15 @@ async function communityApi(request, env, url) {
     const ids = (await kvGet(env, "profiles:index", [])) || [];
     const items = [];
     for (const pid of ids.slice(0, 1000)) {
-      const profile = await getProfile(env, pid);
-      if (!profile) continue;
-      if (!profile.username.includes(q) && !String(profile.name || "").toLowerCase().includes(q)) continue;
-      items.push(await publicProfile(env, profile, me?.id || null));
+      // One malformed/legacy profile must never fail the whole search.
+      try {
+        const profile = await getProfile(env, pid);
+        if (!profile) continue;
+        const uname = String(profile.username || "").toLowerCase();
+        if (!uname.includes(q) && !String(profile.name || "").toLowerCase().includes(q)) continue;
+        const shaped = await publicProfile(env, profile, me?.id || null, true);
+        if (shaped) items.push(shaped);
+      } catch { continue; }
       if (items.length >= 30) break;
     }
     return json({ items });

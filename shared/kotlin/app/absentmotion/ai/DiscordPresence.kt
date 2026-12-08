@@ -48,7 +48,8 @@ internal object DiscordPresence {
         }
         val appId = settings.discordAppId
         val oauthPresent = runCatching {
-            AgentSecrets.readSlot(context.applicationContext, DiscordOAuth.ACCESS_SLOT).isNotBlank()
+            AgentSecrets.readSlot(context.applicationContext, DiscordOAuth.ACCESS_SLOT).isNotBlank() &&
+                DiscordOAuth.hasRequiredScopes(context.applicationContext)
         }.getOrDefault(false)
         if (appId.isBlank() && !oauthPresent) {
             clear()

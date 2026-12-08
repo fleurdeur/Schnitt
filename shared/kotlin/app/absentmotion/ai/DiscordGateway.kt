@@ -65,6 +65,12 @@ internal object DiscordGateway {
             stop()
             return
         }
+        // Automatic scope check: never identify with a token Discord did
+        // not grant the presence scope to (Settings offers Reconnect).
+        if (!DiscordOAuth.hasRequiredScopes(appCtx)) {
+            stop()
+            return
+        }
         val text = details + "\n" + (state ?: "")
         val now = System.currentTimeMillis()
         if (!force && text == lastText && now - lastSentAt < 60_000) return

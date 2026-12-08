@@ -1659,7 +1659,6 @@
     <string name="effects_reorder">Yeniden sırala</string>
     <string name="speed_freeze_frame">Kareyi dondur</string>
     <string name="speed_keep_pitch">Perdeyi Koru</string>
-    <string name="landscape_unlocked">Yatay mod açıldı</string>
     <string name="gpu_software_fallback">Son açılışta grafik sürücüsü çöktü, bu yüzden Schnitt artık ekran kartı olmadan çiziyor (daha yavaş). Grafik sürücüsünü güncellemek sorunu çözebilir.</string>
     <string name="gpu_lost_software">Ekran kartı bir dakika içinde iki kez yanıt vermeyi bıraktı, bu yüzden Schnitt bir sonraki açılışa kadar ekran kartı olmadan çiziyor (daha yavaş). Grafik sürücüsünü güncellemek sorunu çözebilir.</string>
     <string name="speed_reverse">Tersine çevir</string>
@@ -3580,5 +3579,11 @@
     <string name="discord_signin">Discord\'la oturum aç</string>
     <string name="discord_signout">Discord\'dan çıkış yap</string>
     <string name="discord_signed_in">%1$s olarak oturum açıldı — oturumu kapatmak için dokunun</string>
-    <string name="discord_signin_hint">Telefonlar için önerilir: Oturum açma işleminde, Discord\'un resmi OAuth izniyle yukarıdaki Discord Uygulama Kimliğiniz kullanılır (manuel belirteç gerekmez). discord.com/developers/applications adresindeki uygulamanızda, bu yönlendirme URI\'sini OAuth2 ayarlarının altına ekleyin: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Telefonlar için önerilir: Oturum açma işleminde Discord\'un resmi OAuth izni kullanılır (manuel belirteç gerekmez). discord.com/developers/applications adresindeki Schnitt Discord uygulamasında, bu yönlendirme URI\'si OAuth2 Yönlendirmeleri altında kayıtlı olmalıdır: discord-&lt;ApplicationID&gt;:/oauth/callback — Yönlendirme URI\'sini kopyala düğmesi bunu sizin için doldurur.</string>
+    <string name="discord_signin_need_appid">Önce Discord Uygulama Kimliğinizi yukarıya girin, ardından tekrar Oturum aç\'a dokunun.</string>
+    <string name="discord_signin_failed">Discord oturum açma sayfası açılamadı. Bir tarayıcının yüklü olup olmadığını kontrol edin.</string>
+    <string name="discord_copy_redirect">Yönlendirme URI\'sini kopyala</string>
+    <string name="discord_redirect_copied">Kopyalanan yönlendirme URI\'sini Discord uygulamanıza OAuth2 → Yönlendirmeler bölümüne yapıştırın</string>
+    <string name="discord_reconnect">Discord\'u yeniden bağla</string>
+    <string name="discord_scopes_missing">Discord, varlık izni vermedi. Discord\'u Yeniden Bağla\'ya dokunun ve tüm izinleri onaylayın.</string>
 </resources>

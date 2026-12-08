@@ -1682,7 +1682,6 @@
     <string name="effects_reorder">Reordenar</string>
     <string name="speed_freeze_frame">Congelar quadro</string>
     <string name="speed_keep_pitch">Manter tom</string>
-    <string name="landscape_unlocked">Paisagem desbloqueada</string>
     <string name="gpu_software_fallback">A última abertura travou no driver de vídeo, então o Schnitt agora desenha sem a placa de vídeo (mais lento). Atualizar o driver de vídeo pode resolver.</string>
     <string name="gpu_lost_software">A placa de vídeo parou de responder duas vezes em um minuto, então o Schnitt desenha sem ela até a próxima abertura (mais lento). Atualizar o driver de vídeo pode resolver.</string>
     <string name="speed_reverse">Inverter</string>
@@ -3623,5 +3622,11 @@
     <string name="discord_signin">Faça login com Discord</string>
     <string name="discord_signout">Sair do Discord</string>
     <string name="discord_signed_in">Conectado como %1$s — toque para sair</string>
-    <string name="discord_signin_hint">Recomendado para telefones: o login usa seu ID do aplicativo Discord acima com o consentimento oficial do OAuth do Discord (não é necessário token manual). No seu aplicativo em discord.com/developers/applications, adicione este URI de redirecionamento nas configurações do OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Recomendado para telefones: o login usa o consentimento OAuth oficial do Discord (não é necessário token manual). No aplicativo Schnitt Discord em discord.com/developers/applications, este URI de redirecionamento deve ser registrado em Redirecionamentos OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — o botão Copiar URI de redirecionamento preenche-o para você.</string>
+    <string name="discord_signin_need_appid">Insira primeiro o ID do seu aplicativo Discord acima e toque em Entrar novamente.</string>
+    <string name="discord_signin_failed">Não foi possível abrir a página de login do Discord. Verifique se um navegador está instalado.</string>
+    <string name="discord_copy_redirect">Copiar URI de redirecionamento</string>
+    <string name="discord_redirect_copied">Redirecionar URI copiado – cole-o em seu aplicativo Discord em OAuth2 → Redirecionamentos</string>
+    <string name="discord_reconnect">Reconectar discórdia</string>
+    <string name="discord_scopes_missing">Discord não concedeu permissão de presença. Toque em Reconectar Discord e aprove todas as permissões.</string>
 </resources>

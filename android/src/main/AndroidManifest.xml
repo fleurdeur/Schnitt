@@ -162,6 +162,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="schnitt" android:path="/oauth/callback" />
+                <data android:scheme="${discordRedirectScheme}" android:path="/oauth/callback" />
             </intent-filter>
         </activity>
 

@@ -224,6 +224,15 @@ class AppSettings(private val context: Context) {
         get() = forceLandscapeState
         set(value) { forceLandscapeState = value; prefs.edit().putBoolean("forceLandscape", value).apply() }
 
+    private var deckDockRightState by mutableStateOf(prefs.getBoolean("deckDockRight", true))
+
+    /** Dock the Color/Audio decks into the landscape right panel (full
+     *  height) instead of the bottom timeline strip. Changeable from the
+     *  deck headers; portrait/bottom layouts are unaffected. */
+    var deckDockRight: Boolean
+        get() = deckDockRightState
+        set(value) { deckDockRightState = value; prefs.edit().putBoolean("deckDockRight", value).apply() }
+
     private var discordAppIdState by mutableStateOf(prefs.getString("discordAppId", "") ?: "")
 
     /** Discord Application ID for Rich Presence (no bot token/secret). Empty disables. */

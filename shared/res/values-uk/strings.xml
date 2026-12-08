@@ -1705,7 +1705,6 @@
     <string name="effects_reorder">Змінити порядок</string>
     <string name="speed_freeze_frame">Стоп-кадр</string>
     <string name="speed_keep_pitch">Зберігати висоту</string>
-    <string name="landscape_unlocked">Альбомний режим розблоковано</string>
     <string name="gpu_software_fallback">Під час останнього запуску стався збій графічного драйвера, тож Schnitt тепер малює без відеокарти (повільніше). Оновлення графічного драйвера може це виправити.</string>
     <string name="gpu_lost_software">Відеокарта двічі за хвилину перестала відповідати, тому Schnitt малює без неї до наступного запуску (повільніше). Оновлення графічного драйвера може це виправити.</string>
     <string name="speed_reverse">Реверс</string>
@@ -3666,5 +3665,11 @@
     <string name="discord_signin">Увійдіть за допомогою Discord</string>
     <string name="discord_signout">Вийти з Discord</string>
     <string name="discord_signed_in">Ви ввійшли як %1$s — торкніться, щоб вийти</string>
-    <string name="discord_signin_hint">Рекомендовано для телефонів: для входу використовується ваш ідентифікатор програми Discord, наведений вище, з офіційною згодою Discord OAuth (ручний маркер не потрібен). У вашій програмі на discord.com/developers/applications додайте цей URI переспрямування в налаштуваннях OAuth2: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">Рекомендовано для телефонів: для входу використовується офіційна згода Discord OAuth (маркер вручну не потрібен). У програмі Schnitt Discord за адресою discord.com/developers/applications цей URI перенаправлення має бути зареєстровано в розділі Redirects OAuth2: discord-&lt;ApplicationID&gt;:/oauth/callback — кнопка Копіювати URI перенаправлення заповнює його за вас.</string>
+    <string name="discord_signin_need_appid">Спочатку введіть свій ідентифікатор програми Discord вище, а потім знову торкніться «Увійти».</string>
+    <string name="discord_signin_failed">Не вдалося відкрити сторінку входу в Discord. Перевірте, чи встановлено браузер.</string>
+    <string name="discord_copy_redirect">Копіювати URI перенаправлення</string>
+    <string name="discord_redirect_copied">URI перенаправлення скопійовано — вставте його у свій додаток Discord у розділі OAuth2 → Перенаправлення</string>
+    <string name="discord_reconnect">Повторно підключіть Discord</string>
+    <string name="discord_scopes_missing">Discord не надав дозвіл на присутність. Торкніться Reconnect Discord і підтвердьте всі дозволи.</string>
 </resources>

@@ -1636,7 +1636,6 @@
     <string name="effects_reorder">並べ替え</string>
     <string name="speed_freeze_frame">フリーズフレーム</string>
     <string name="speed_keep_pitch">ピッチを維持</string>
-    <string name="landscape_unlocked">横向きのロックを解除しました</string>
     <string name="gpu_software_fallback">前回の起動時にグラフィックスドライバーがクラッシュしたため、Schnitt はグラフィックスカードを使わずに描画しています（低速）。グラフィックスドライバーを更新すると直る場合があります。</string>
     <string name="gpu_lost_software">1分間に2回グラフィックカードが応答しなくなったため、次回起動まではグラフィックカードを使わずに描画します（低速）。グラフィックドライバーを更新すると直る場合があります。</string>
     <string name="speed_reverse">逆再生</string>
@@ -3537,5 +3536,11 @@
     <string name="discord_signin">Discordでサインインする</string>
     <string name="discord_signout">Discordからサインアウトする</string>
     <string name="discord_signed_in">%1$s としてサインインしています — タップしてサインアウトします</string>
-    <string name="discord_signin_hint">電話で推奨: サインインでは、Discord の公式 OAuth 同意を得た上記の Discord アプリケーション ID を使用します (手動トークンは必要ありません)。 discord.com/developers/applications にあるアプリで、OAuth2 設定の下に次のリダイレクト URI を追加します: schnitt:/oauth/callback</string>
+    <string name="discord_signin_hint">電話に推奨: サインインには Discord の公式 OAuth 同意が使用されます (手動トークンは必要ありません)。 Schnitt Discord アプリ (discord.com/developers/applications) では、このリダイレクト URI を OAuth2 リダイレクトの下に登録する必要があります: discord-&lt;ApplicationID&gt;:/oauth/callback — [リダイレクト URI をコピー] ボタンをクリックすると入力されます。</string>
+    <string name="discord_signin_need_appid">まず上記の Discord アプリケーション ID を入力し、もう一度 [サインイン] をタップします。</string>
+    <string name="discord_signin_failed">Discord のサインイン ページを開けませんでした。ブラウザがインストールされていることを確認してください。</string>
+    <string name="discord_copy_redirect">リダイレクト URI をコピーする</string>
+    <string name="discord_redirect_copied">リダイレクト URI をコピーしました — Discord アプリの OAuth2 → Redirects に貼り付けます</string>
+    <string name="discord_reconnect">Discordを再接続する</string>
+    <string name="discord_scopes_missing">Discord はプレゼンス許可を与えませんでした。 「Discord に再接続」をタップし、すべての権限を承認します。</string>
 </resources>
