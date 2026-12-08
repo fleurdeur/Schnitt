@@ -556,6 +556,28 @@ sk_sp<SkImageFilter> EdgeGlowEdges(float dist, float threshold, bool invert, con
     return SkImageFilters::RuntimeShader(b, std::max(dist, 0.0f) * 1.5f + 2, "image", SkImageFilters::Crop(frame, SkTileMode::kClamp, std::move(input)));
 }
 
+// Node-graph helpers: alpha inversion for Outside nodes and the composite
+// that puts the outside grade back over the untouched inside region.
+sk_sp<SkImageFilter> InvertAlphaFilter(sk_sp<SkImageFilter> input) {
+    static const sk_sp<SkRuntimeEffect> fx = Compiled(
+        "uniform shader image; half4 main(float2 c) { half4 col = image.eval(c); float a = col.a; "
+        "if (a <= 0.0) return half4(0.0); return half4(col.rgb * (1.0 - a) / a, 1.0 - a); }");
+    if (!fx) return input;
+    SkRuntimeShaderBuilder b(fx);
+    return SkImageFilters::RuntimeShader(b, 0, "image", std::move(input));
+}
+
+sk_sp<SkImageFilter> OutsideComposite(sk_sp<SkImageFilter> top, sk_sp<SkImageFilter> below) {
+    static const sk_sp<SkRuntimeEffect> fx = Compiled(
+        "uniform shader image; uniform shader below; half4 main(float2 c) {"
+        " half4 t = image.eval(c); half4 b = below.eval(c); return t + b * (1.0 - t.a); }");
+    if (!fx) return top;
+    SkRuntimeShaderBuilder b(fx);
+    const char* names[] = {"image", "below"};
+    sk_sp<SkImageFilter> inputs[] = {std::move(top), std::move(below)};
+    return SkImageFilters::RuntimeShader(b, 0, names, inputs, 2);
+}
+
 float GlowExtent(const std::function<float(const char*, int, float)>& v) {
     const float reach = std::max(v("radius", 0, 100), 0.0f) * kGlowReach;
     const float hard = std::clamp(v("hardness", 0, 0.5f), 0.0f, 1.0f);
@@ -1410,6 +1432,7 @@ float EffectRuntime::reach(const Layer& layer, double timeMs) const {
     float most = 0;
     for (const LayerEffect& e : layer.effects) {
         if (e.hidden || e.id == kLift || e.id == "absent.motionblur" || e.id == "absent.shutterblur" || MotionEffect(e.id)) continue;
+        if (e.id == "absent.nodeparallelstart" || e.id == "absent.nodelayer" || e.id == "absent.nodeoutside") continue;
         const Definition* d = find(e.id);
         if (e.id == "absent.glow") most += GlowExtent([&](const char* name, int i, float fallback) { return Value(e, d ? &d->defaults : nullptr, name, i, t, fallback); });
         else if (!d || !d->shader || !d->pointwise) return INFINITY;
@@ -1574,6 +1597,38 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
         return true;
     };
     bool wrapped = false;
+    // Node-graph state: parallel branches off one source, combined by a
+    // Layer Mixer node; Outside inverts alpha until the chain composite.
+    sk_sp<SkImageFilter> parallelSource;
+    std::vector<sk_sp<SkImageFilter>> parallelBranches;
+    bool inParallel = false;
+    sk_sp<SkImageFilter> outsideSource;
+    bool outsideActive = false;
+    const auto blendModeOf = [](float m) {
+        switch ((int)std::round(m)) {
+            case 1: return SkBlendMode::kMultiply;
+            case 2: return SkBlendMode::kScreen;
+            case 3: return SkBlendMode::kOverlay;
+            case 4: return SkBlendMode::kSoftLight;
+            case 5: return SkBlendMode::kColor;
+            default: return SkBlendMode::kPlus;
+        }
+    };
+    const auto finishParallel = [&](float modeF, float opacity) {
+        if (!inParallel || !parallelSource) return;
+        parallelBranches.push_back(f);
+        sk_sp<SkImageFilter> acc = parallelSource;
+        for (auto& branch : parallelBranches) {
+            if (branch) acc = SkImageFilters::Blend(blendModeOf(modeF), acc, branch);
+        }
+        if (opacity < 0.999f) {
+            acc = SkImageFilters::Arithmetic(0.0f, opacity, 1.0f - opacity, 0.0f, false, parallelSource, acc);
+        }
+        f = acc;
+        inParallel = false;
+        parallelBranches.clear();
+        parallelSource = nullptr;
+    };
     const auto kept = [&](size_t k) {
         if (!backdropWindow.isEmpty()) return backdropWindow;
         if ((int)k < lastWrap) {
@@ -1596,6 +1651,31 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
         const LayerEffect& e = layer.effects[k];
         at = k;
         if (e.hidden || e.id == kLift || (layer.video && e.id == "absent.datamosh")) continue;
+        if (e.id == "absent.nodeparallelstart") {
+            if (inParallel) {
+                parallelBranches.push_back(f);
+                f = parallelSource;
+            } else {
+                parallelSource = f;
+                inParallel = true;
+                parallelBranches.clear();
+            }
+            continue;
+        }
+        if (e.id == "absent.nodeoutside") {
+            outsideSource = f;
+            f = InvertAlphaFilter(f);
+            outsideActive = true;
+            continue;
+        }
+        if (e.id == "absent.nodelayer") {
+            const Definition* ld = find(e.id);
+            const auto* ldefaults = ld ? &ld->defaults : nullptr;
+            const float modeF = Value(e, ldefaults, "mode", 0, t, 0);
+            const float opacity = std::clamp(Value(e, ldefaults, "opacity", 0, t, 1), 0.0f, 1.0f);
+            finishParallel(modeF, opacity);
+            continue;
+        }
         const Definition* d = find(e.id);
         const auto* defaults = d ? &d->defaults : nullptr;
         if (e.id == kPuppet) {
@@ -1861,6 +1941,11 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
         }
         f = SkImageFilters::Crop(kept(k), f);
         any = true;
+    }
+    if (inParallel) finishParallel(0.0f, 1.0f);
+    if (outsideActive && outsideSource && f) {
+        f = OutsideComposite(f, outsideSource);
+        outsideActive = false;
     }
     if (!backdropWindow.isEmpty()) f = SkImageFilters::Crop(bounds, f);
     return any ? f->makeWithLocalMatrix(SkMatrix::Translate(area.left(), area.top())) : nullptr;

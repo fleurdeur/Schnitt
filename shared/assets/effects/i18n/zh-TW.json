@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "透過 Fritsch-Carlson 單調三次插值（無過衝）的五點曲線，具有六種模式：自訂亮度/R/G/B、色調與色調、色調與飽和度、色調與亮度、亮度與飽和度和飽和度與飽和度。曲線數學遵循 FilmCraft 的 curve_lut（MIT/Apache-2.0，與歸因捆綁在一起）。",
+      "name": "曲線",
+      "params": {
+        "mode": {
+          "label": "模式",
+          "options": [
+            "客製化",
+            "色相與色相",
+            "色相與飽和度",
+            "色相與亮度",
+            "亮度與飽和度",
+            "飽和度與飽和度"
+          ]
+        },
+        "channel": {
+          "label": "頻道",
+          "options": [
+            "亮度",
+            "紅色",
+            "綠色",
+            "藍色"
+          ]
+        },
+        "y0": {
+          "label": "第1點"
+        },
+        "y1": {
+          "label": "第2點"
+        },
+        "y2": {
+          "label": "第3點"
+        },
+        "y3": {
+          "label": "第4點"
+        },
+        "y4": {
+          "label": "第5點"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "基於區域的 HDR 分級：黑色、深色、陰影、淺色、高光和鏡面反射的單獨曝光停止，透過對數亮度平滑加權，加上全域修剪。",
+      "name": "HDR 輪子",
+      "params": {
+        "black": {
+          "label": "黑色"
+        },
+        "dark": {
+          "label": "黑暗"
+        },
+        "shadow": {
+          "label": "影子"
+        },
+        "light": {
+          "label": "光"
+        },
+        "highlight": {
+          "label": "亮點"
+        },
+        "specular": {
+          "label": "鏡面反射"
+        },
+        "global": {
+          "label": "全球"
+        },
+        "range": {
+          "label": "區域範圍"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL 限定器遮罩（色調中心/寬度/柔和度、飽和度和亮度範圍），具有遮罩精細模糊、反轉、遮罩/灰色視圖以及在選取範圍中應用的曝光等級。",
+      "name": "HSL資格賽",
+      "params": {
+        "hueC": {
+          "label": "順化中心"
+        },
+        "hueW": {
+          "label": "色相寬度"
+        },
+        "hueSoft": {
+          "label": "色調柔和度"
+        },
+        "satLo": {
+          "label": "週六低"
+        },
+        "satHi": {
+          "label": "週六高"
+        },
+        "lumLo": {
+          "label": "亮度低"
+        },
+        "lumHi": {
+          "label": "魯瑪高中"
+        },
+        "softness": {
+          "label": "霧面模糊"
+        },
+        "gradeStops": {
+          "label": "坡度停靠點"
+        },
+        "invert": {
+          "label": "反轉"
+        },
+        "view": {
+          "label": "查看",
+          "options": [
+            "等級",
+            "霧面",
+            "灰色背景"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "扭曲色調部分：圍繞中心色調移動色調和飽和度，並平滑衰減，並保持受保護的引腳色調（膚色）保持不變。",
+      "name": "色整經機",
+      "params": {
+        "hueC": {
+          "label": "中心色調"
+        },
+        "hueShift": {
+          "label": "色相偏移"
+        },
+        "satShift": {
+          "label": "飽和度偏移"
+        },
+        "pinHue": {
+          "label": "品色調"
+        },
+        "pinWidth": {
+          "label": "引腳寬度"
+        },
+        "amount": {
+          "label": "金額"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "隔離並行節點分支內每個通道工作的一個通道（R、G、B 或亮度）。使用圖層混合器節點重新組合分支。",
+      "name": "節點分離器",
+      "params": {
+        "channel": {
+          "label": "頻道",
+          "options": [
+            "紅色",
+            "綠色",
+            "藍色",
+            "亮度"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "將來源上的平行節點分支與混合模式（加法、乘法、濾色、疊加、柔光、顏色）和不透明度結合。其自身的身份——它融合了其上方的分支。",
+      "name": "層混合器",
+      "params": {
+        "mode": {
+          "label": "混合模式",
+          "options": [
+            "添加",
+            "乘法",
+            "螢幕",
+            "疊加",
+            "柔光",
+            "顏色"
+          ]
+        },
+        "opacity": {
+          "label": "不透明度"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "使用已發布的原色矩陣和線性光下的伽瑪解碼/編碼，在 Rec.709、Display P3 和 Rec.2020 之間進行色彩空間轉換。",
+      "name": "色彩管理",
+      "params": {
+        "fromSpace": {
+          "label": "來自",
+          "options": [
+            "建議709",
+            "顯示P3",
+            "2020 年建議"
+          ]
+        },
+        "toSpace": {
+          "label": "至",
+          "options": [
+            "建議709",
+            "顯示P3",
+            "2020 年建議"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "使用已發布的曲線常數，將攝影機日誌曲線（Sony S-Log3、ARRI LogC3、RED Log3G10、Panasonic V-Log、DJI D-Log、Apple Log）解碼回帶有曝光修剪的線性場景。",
+      "name": "網路攝影機日誌解碼",
+      "params": {
+        "source": {
+          "label": "相機日誌",
+          "options": [
+            "索尼S-Log3",
+            "ARRI LogC3",
+            "紅色原木3G10",
+            "松下V-Log",
+            "大疆D-Log",
+            "蘋果紀錄"
+          ]
+        },
+        "exposure": {
+          "label": "曝光（停止）"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "底片模擬：動畫單色顆粒、高光處的暖光暈滲色、漂白旁路去飽和度/對比和暈影。",
+      "name": "電影外觀",
+      "params": {
+        "grain": {
+          "label": "穀物"
+        },
+        "grainSize": {
+          "label": "晶粒尺寸"
+        },
+        "halation": {
+          "label": "光暈"
+        },
+        "bleach": {
+          "label": "漂白劑旁路"
+        },
+        "vignette": {
+          "label": "小插圖"
+        },
+        "seed": {
+          "label": "種子"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "空間降噪（顏色加權 3x3 雙邊平均值）和沿選定角度的定向運動模糊。",
+      "name": "運動特效",
+      "params": {
+        "nrStrength": {
+          "label": "天然橡膠強度"
+        },
+        "blurAmount": {
+          "label": "運動模糊"
+        },
+        "blurAngle": {
+          "label": "模糊角度"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "陰影/中間色調/高光輪加上亮度級別，依亮度（方塊）加權。輪數學（零均值 RGB 方向、提升/伽瑪/增益權重）從 FilmCraft 的 Lumetri 輪 (MIT/Apache-2.0) 移植。",
+      "name": "主輪",
+      "params": {
+        "shadowsHue": {
+          "label": "陰影色調"
+        },
+        "shadowsAmount": {
+          "label": "陰影量"
+        },
+        "shadowsLevel": {
+          "label": "陰影等級"
+        },
+        "midtonesHue": {
+          "label": "中間色調"
+        },
+        "midtonesAmount": {
+          "label": "中間調數量"
+        },
+        "midtonesLevel": {
+          "label": "中間調級別"
+        },
+        "highlightsHue": {
+          "label": "亮點色調"
+        },
+        "highlightsAmount": {
+          "label": "亮點金額"
+        },
+        "highlightsLevel": {
+          "label": "亮點級別"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "八種具有強度的程序創意外觀（青橙色、暖色褪色、冷色、單色對比、褪色、單色、金色、藍色）。從 FilmCraft 的 apply_look (MIT/Apache-2.0) 移植的公式。",
+      "name": "創意造型",
+      "params": {
+        "look": {
+          "label": "看",
+          "options": [
+            "無",
+            "青色和橙色",
+            "暖色褪色",
+            "酷",
+            "單色對比度",
+            "褪色",
+            "單聲道",
+            "黃金時段",
+            "藍色"
+          ]
+        },
+        "intensity": {
+          "label": "強度"
+        }
+      }
     }
   }
 }

@@ -112,6 +112,7 @@ import app.absentmotion.library.PreviewQuality
 import app.absentmotion.ui.theme.Accents
 import app.absentmotion.ui.theme.Am
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import app.absentmotion.ui.editor.panels.ThinSwitch
 import app.absentmotion.R
@@ -949,6 +950,21 @@ private fun DiscordPreview(settings: AppSettings) {
             now = System.currentTimeMillis()
         }
     }
+    // R.mipmap.ic_launcher is an adaptive-icon XML on API 26+; painterResource()
+    // only accepts vectors/rasters, so rasterize the launcher drawable instead.
+    // This also shows the icon variant the user picked in Settings.
+    val launcherIcon = remember(context) {
+        runCatching {
+            val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+                ?: context.packageManager.getApplicationIcon(context.packageName)
+            val size = 192
+            val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
     val start = settings.discordSessionStart.takeIf { it > 0 } ?: now
     val elapsedSec = ((now - start) / 1000).coerceAtLeast(0)
     val elapsed = "%d:%02d:%02d".format(elapsedSec / 3600, (elapsedSec % 3600) / 60, elapsedSec % 60)
@@ -967,11 +983,15 @@ private fun DiscordPreview(settings: AppSettings) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF111214)).padding(12.dp)) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.Image(
-                        androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
-                        contentDescription = null,
-                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
-                    )
+                    if (launcherIcon != null) {
+                        androidx.compose.foundation.Image(
+                            launcherIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
+                        )
+                    } else {
+                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card))
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Schnitt", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)

@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Five-point curve sa pamamagitan ng Fritsch-Carlson monotone-cubic interpolation (walang overshoot), na may anim na mode: custom luma/R/G/B, hue-vs-hue, hue-vs-saturation, hue-vs-luminance, luminance-vs-saturation at saturation-vs-saturation. Ang curve math ay sumusunod sa curve_lut ng FilmCraft (MIT/Apache-2.0, kasama ng attribution).",
+      "name": "Mga kurba",
+      "params": {
+        "mode": {
+          "label": "Mode",
+          "options": [
+            "Custom",
+            "Hue vs Hue",
+            "Hue vs Saturation",
+            "Hue kumpara sa Luminance",
+            "Luminance vs Saturation",
+            "Saturation vs Saturation"
+          ]
+        },
+        "channel": {
+          "label": "Channel",
+          "options": [
+            "Luma",
+            "Pula",
+            "Berde",
+            "Asul"
+          ]
+        },
+        "y0": {
+          "label": "Punto 1"
+        },
+        "y1": {
+          "label": "Punto 2"
+        },
+        "y2": {
+          "label": "Punto 3"
+        },
+        "y3": {
+          "label": "Punto 4"
+        },
+        "y4": {
+          "label": "Punto 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Zone-based HDR grading: magkahiwalay na exposure stop para sa itim, madilim, anino, liwanag, highlight at specular, maayos na natimbang ng log luminance, kasama ang isang global trim.",
+      "name": "Mga Gulong ng HDR",
+      "params": {
+        "black": {
+          "label": "Itim"
+        },
+        "dark": {
+          "label": "Madilim"
+        },
+        "shadow": {
+          "label": "anino"
+        },
+        "light": {
+          "label": "Liwanag"
+        },
+        "highlight": {
+          "label": "I-highlight"
+        },
+        "specular": {
+          "label": "Specular"
+        },
+        "global": {
+          "label": "Global"
+        },
+        "range": {
+          "label": "Saklaw ng Sona"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL qualifier matte (hue center/width/softness, saturation at luminance ranges) na may matte finesse blur, invert, matte/grey view, at may exposure grade na inilapat sa loob ng seleksyon.",
+      "name": "Kwalipikasyon ng HSL",
+      "params": {
+        "hueC": {
+          "label": "Hue Center"
+        },
+        "hueW": {
+          "label": "Lapad ng kulay"
+        },
+        "hueSoft": {
+          "label": "Hue Soft"
+        },
+        "satLo": {
+          "label": "Sab Low"
+        },
+        "satHi": {
+          "label": "Sat High"
+        },
+        "lumLo": {
+          "label": "Luma Low"
+        },
+        "lumHi": {
+          "label": "Luma High"
+        },
+        "softness": {
+          "label": "Matte Blur"
+        },
+        "gradeStops": {
+          "label": "Mga Paghinto ng Marka"
+        },
+        "invert": {
+          "label": "Baliktarin"
+        },
+        "view": {
+          "label": "Tingnan",
+          "options": [
+            "Grade",
+            "Matte",
+            "Gray na Background"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "I-warp ang isang sektor ng kulay: ilipat ang kulay at saturation sa paligid ng isang gitnang kulay na may makinis na falloff, na may protektadong pin hue (mga kulay ng balat) na nananatiling hindi nagalaw.",
+      "name": "Color Warper",
+      "params": {
+        "hueC": {
+          "label": "Center Hue"
+        },
+        "hueShift": {
+          "label": "Hue Shift"
+        },
+        "satShift": {
+          "label": "Saturation Shift"
+        },
+        "pinHue": {
+          "label": "Pin Hue"
+        },
+        "pinWidth": {
+          "label": "Lapad ng Pin"
+        },
+        "amount": {
+          "label": "Halaga"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Ibinubukod ang isang channel (R, G, B o luma) para sa bawat channel na gawain sa loob ng parallel node branch. Pagsamahin muli ang mga sanga gamit ang isang Layer Mixer node.",
+      "name": "Node Splitter",
+      "params": {
+        "channel": {
+          "label": "Channel",
+          "options": [
+            "Pula",
+            "Berde",
+            "Asul",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Pinagsasama ang mga parallel na sanga ng node sa source na may blend mode (Add, Multiply, Screen, Overlay, Soft Light, Color) at opacity. Identity on its own — pinaghalo nito ang mga sanga sa itaas nito.",
+      "name": "Layer Mixer",
+      "params": {
+        "mode": {
+          "label": "Blend Mode",
+          "options": [
+            "Idagdag",
+            "Paramihin",
+            "Screen",
+            "Overlay",
+            "Malambot na Liwanag",
+            "Kulay"
+          ]
+        },
+        "opacity": {
+          "label": "Opacity"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Gumagana ang color-space conversion sa pagitan ng Rec.709, Display P3 at Rec.2020 gamit ang mga na-publish na primaryang matrice at gamma decoding/encoding sa linear light.",
+      "name": "Pamahalaan ng Kulay",
+      "params": {
+        "fromSpace": {
+          "label": "Mula sa",
+          "options": [
+            "Rec.709",
+            "Ipakita ang P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Upang",
+          "options": [
+            "Rec.709",
+            "Ipakita ang P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Nagde-decode ng mga curve ng log ng camera (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) pabalik sa scene linear na may exposure trim, gamit ang na-publish na curve constants.",
+      "name": "Decode ng Log ng Camera",
+      "params": {
+        "source": {
+          "label": "Log ng Camera",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "PULANG Log3G10",
+            "Panasonic V-Log",
+            "DJI D-Log",
+            "Apple Log"
+          ]
+        },
+        "exposure": {
+          "label": "Exposure (mga paghinto)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Emulation ng pelikula: animated na monochrome na butil, mainit na halation bleed mula sa mga highlight, bleach-bypass desaturation/contrast, at vignette.",
+      "name": "Panoorin ng Pelikula",
+      "params": {
+        "grain": {
+          "label": "butil"
+        },
+        "grainSize": {
+          "label": "Sukat ng Butil"
+        },
+        "halation": {
+          "label": "Halation"
+        },
+        "bleach": {
+          "label": "Bleach Bypass"
+        },
+        "vignette": {
+          "label": "Vignette"
+        },
+        "seed": {
+          "label": "Binhi"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Pagbabawas ng spatial na ingay (color-weighted 3x3 bilateral average) at directional motion blur sa isang napiling anggulo.",
+      "name": "Motion FX",
+      "params": {
+        "nrStrength": {
+          "label": "NR Lakas"
+        },
+        "blurAmount": {
+          "label": "Motion Blur"
+        },
+        "blurAngle": {
+          "label": "Blur Angle"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Mga gulong ng anino/midtone/highlight kasama ang mga antas ng luminance, na natimbang ng luma (mga parisukat). Wheel math (zero-mean RGB direction, lift/gamma/gain weights) na na-port mula sa Lumetri wheels ng FilmCraft (MIT/Apache-2.0).",
+      "name": "Master Gulong",
+      "params": {
+        "shadowsHue": {
+          "label": "Shadow Hue"
+        },
+        "shadowsAmount": {
+          "label": "Dami ng mga anino"
+        },
+        "shadowsLevel": {
+          "label": "Antas ng mga anino"
+        },
+        "midtonesHue": {
+          "label": "Midtones Hue"
+        },
+        "midtonesAmount": {
+          "label": "Halaga ng Midtones"
+        },
+        "midtonesLevel": {
+          "label": "Antas ng Midtones"
+        },
+        "highlightsHue": {
+          "label": "Mga Highlight Hue"
+        },
+        "highlightsAmount": {
+          "label": "Halaga ng Highlight"
+        },
+        "highlightsLevel": {
+          "label": "Highlight Level"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Walong pamamaraang malikhaing hitsura (teal-orange, warm fade, cool, mono contrast, faded, mono, golden, blue) na may intensity. Mga formula na na-port mula sa application_look ng FilmCraft (MIT/Apache-2.0).",
+      "name": "Malikhaing Mukha",
+      "params": {
+        "look": {
+          "label": "Tingnan mo",
+          "options": [
+            "wala",
+            "Teal at Orange",
+            "Warm Fade",
+            "Astig",
+            "Mono Contrast",
+            "Kupas",
+            "Mono",
+            "Gintong Oras",
+            "Asul"
+          ]
+        },
+        "intensity": {
+          "label": "Intensity"
+        }
+      }
     }
   }
 }

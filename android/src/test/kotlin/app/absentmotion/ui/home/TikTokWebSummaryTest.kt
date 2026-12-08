@@ -32,5 +32,7 @@ class TikTokWebSummaryTest {
         assertTrue(TIKTOK_SCRAPE_JS.contains("__UNIVERSAL_DATA_FOR_REHYDRATION__"))
         assertTrue(TIKTOK_SCRAPE_JS.contains("itemStruct"))
         assertTrue(TIKTOK_SCRAPE_JS.contains("bitrateInfo"))
+        // Newer pages carry a single play address instead of bitrateInfo.
+        assertTrue(TIKTOK_SCRAPE_JS.contains("playAddr"))
     }
 }

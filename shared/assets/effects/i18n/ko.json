@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Fritsch-Carlson 모노톤-3차 보간(오버슛 없음)을 통한 5점 곡선, 6가지 모드: 사용자 정의 루마/R/G/B, 색상 대 색상, 색상 대 채도, 색상 대 휘도, 휘도 대 채도 및 채도 대 채도. 곡선 수학은 FilmCraft의 curve_lut(MIT/Apache-2.0, 속성과 함께 번들로 제공)를 따릅니다.",
+      "name": "곡선",
+      "params": {
+        "mode": {
+          "label": "모드",
+          "options": [
+            "맞춤",
+            "색조 대 색조",
+            "색조 대 채도",
+            "색조 대 휘도",
+            "휘도 대 채도",
+            "채도 대 채도"
+          ]
+        },
+        "channel": {
+          "label": "채널",
+          "options": [
+            "루마",
+            "빨간색",
+            "녹색",
+            "블루"
+          ]
+        },
+        "y0": {
+          "label": "포인트 1"
+        },
+        "y1": {
+          "label": "포인트 2"
+        },
+        "y2": {
+          "label": "포인트 3"
+        },
+        "y3": {
+          "label": "포인트 4"
+        },
+        "y4": {
+          "label": "포인트 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "영역 기반 HDR 그레이딩: 검정, 어둠, 그림자, 빛, 하이라이트 및 반사광에 대한 별도의 노출 중지, 로그 휘도에 따라 부드럽게 가중치 부여 및 전역 트림.",
+      "name": "HDR 휠",
+      "params": {
+        "black": {
+          "label": "블랙"
+        },
+        "dark": {
+          "label": "어둠"
+        },
+        "shadow": {
+          "label": "그림자"
+        },
+        "light": {
+          "label": "빛"
+        },
+        "highlight": {
+          "label": "하이라이트"
+        },
+        "specular": {
+          "label": "반사광"
+        },
+        "global": {
+          "label": "글로벌"
+        },
+        "range": {
+          "label": "구역 범위"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL 한정자 매트(색조 중심/너비/부드러움, 채도 및 휘도 범위), 매트 피네스 블러, 반전, 매트/회색 뷰 및 선택 항목 내부에 노출 등급이 적용됩니다.",
+      "name": "HSL 예선",
+      "params": {
+        "hueC": {
+          "label": "후에 센터"
+        },
+        "hueW": {
+          "label": "색조 폭"
+        },
+        "hueSoft": {
+          "label": "색조 부드러움"
+        },
+        "satLo": {
+          "label": "토요일 낮음"
+        },
+        "satHi": {
+          "label": "토요일 높음"
+        },
+        "lumLo": {
+          "label": "루마 로우"
+        },
+        "lumHi": {
+          "label": "루마 하이"
+        },
+        "softness": {
+          "label": "매트 블러"
+        },
+        "gradeStops": {
+          "label": "경사 정지"
+        },
+        "invert": {
+          "label": "반전"
+        },
+        "view": {
+          "label": "보기",
+          "options": [
+            "등급",
+            "매트",
+            "회색 배경"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "색조 섹터 워프: 부드러운 폴오프를 사용하여 중앙 색조 주위로 색조와 채도를 이동하고, 그대로 유지되는 보호된 핀 색조(피부 톤)를 사용합니다.",
+      "name": "컬러워퍼",
+      "params": {
+        "hueC": {
+          "label": "센터 색조"
+        },
+        "hueShift": {
+          "label": "색조 변화"
+        },
+        "satShift": {
+          "label": "채도 변화"
+        },
+        "pinHue": {
+          "label": "핀 색조"
+        },
+        "pinWidth": {
+          "label": "핀 폭"
+        },
+        "amount": {
+          "label": "금액"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "병렬 노드 분기 내부의 채널별 작업을 위해 하나의 채널(R, G, B 또는 luma)을 격리합니다. Layer Mixer 노드를 사용하여 가지를 재결합합니다.",
+      "name": "노드 분할기",
+      "params": {
+        "channel": {
+          "label": "채널",
+          "options": [
+            "빨간색",
+            "녹색",
+            "블루",
+            "루마"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "블렌드 모드(추가, 곱하기, 스크린, 오버레이, 소프트 라이트, 색상) 및 불투명도를 사용하여 소스에 대한 병렬 노드 분기를 결합합니다. 그 자체로 정체성 - 위의 가지를 혼합합니다.",
+      "name": "레이어 믹서",
+      "params": {
+        "mode": {
+          "label": "블렌드 모드",
+          "options": [
+            "추가",
+            "곱하기",
+            "화면",
+            "오버레이",
+            "부드러운 빛",
+            "색상"
+          ]
+        },
+        "opacity": {
+          "label": "불투명도"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "게시된 원색 행렬과 선형 조명의 감마 디코딩/인코딩을 사용하여 Rec.709, Display P3 및 Rec.2020 간의 색 공간 변환 작업.",
+      "name": "색상 관리",
+      "params": {
+        "fromSpace": {
+          "label": "에서",
+          "options": [
+            "Rec.709",
+            "디스플레이 P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "받는 사람",
+          "options": [
+            "Rec.709",
+            "디스플레이 P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "게시된 곡선 상수를 사용하여 노출 트림을 사용하여 카메라 로그 곡선(Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log)을 장면 선형으로 다시 디코딩합니다.",
+      "name": "카메라 로그 디코드",
+      "params": {
+        "source": {
+          "label": "카메라 로그",
+          "options": [
+            "소니 S-Log3",
+            "ARRI LogC3",
+            "레드 로그3G10",
+            "파나소닉 V-로그",
+            "DJI D-로그",
+            "애플 로그"
+          ]
+        },
+        "exposure": {
+          "label": "노출(정지)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "필름 에뮬레이션: 애니메이션 단색 그레인, 하이라이트의 따뜻한 헐레이션 블리드, 표백 우회 채도/대비 및 비네팅.",
+      "name": "필름 룩",
+      "params": {
+        "grain": {
+          "label": "곡물"
+        },
+        "grainSize": {
+          "label": "입자 크기"
+        },
+        "halation": {
+          "label": "헐레이션"
+        },
+        "bleach": {
+          "label": "표백제 우회"
+        },
+        "vignette": {
+          "label": "비네트"
+        },
+        "seed": {
+          "label": "종자"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "공간적 노이즈 감소(색상 가중치 3x3 양측 평균) 및 선택한 각도에 따른 방향성 모션 블러.",
+      "name": "모션 FX",
+      "params": {
+        "nrStrength": {
+          "label": "NR 강도"
+        },
+        "blurAmount": {
+          "label": "모션 블러"
+        },
+        "blurAngle": {
+          "label": "흐림 각도"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "그림자/중간톤/하이라이트 휠과 루마(사각형)로 가중치가 부여된 휘도 레벨. FilmCraft의 Lumetri 휠(MIT/Apache-2.0)에서 포팅된 휠 수학(0 평균 RGB 방향, 리프트/감마/이득 가중치).",
+      "name": "마스터 휠",
+      "params": {
+        "shadowsHue": {
+          "label": "그림자 색조"
+        },
+        "shadowsAmount": {
+          "label": "그림자 양"
+        },
+        "shadowsLevel": {
+          "label": "그림자 수준"
+        },
+        "midtonesHue": {
+          "label": "중간톤 색조"
+        },
+        "midtonesAmount": {
+          "label": "중간톤 양"
+        },
+        "midtonesLevel": {
+          "label": "미드톤 레벨"
+        },
+        "highlightsHue": {
+          "label": "하이라이트 색조"
+        },
+        "highlightsAmount": {
+          "label": "하이라이트 금액"
+        },
+        "highlightsLevel": {
+          "label": "하이라이트 레벨"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "강렬함을 지닌 8가지 절차적 크리에이티브 룩(청록색 오렌지, 웜 페이드, 쿨, 모노 콘트라스트, 페이디드, 모노, 골든, 블루). FilmCraft의 apply_look(MIT/Apache-2.0)에서 포팅된 공식입니다.",
+      "name": "창의적인 룩",
+      "params": {
+        "look": {
+          "label": "봐",
+          "options": [
+            "없음",
+            "청록색 & 오렌지",
+            "따뜻한 페이드",
+            "멋지다",
+            "모노 콘트라스트",
+            "바랜",
+            "모노",
+            "골든 아워",
+            "블루"
+          ]
+        },
+        "intensity": {
+          "label": "강도"
+        }
+      }
     }
   }
 }

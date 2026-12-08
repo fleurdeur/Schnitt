@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "通过 Fritsch-Carlson 单调三次插值（无过冲）的五点曲线，具有六种模式：自定义亮度/R/G/B、色调与色调、色调与饱和度、色调与亮度、亮度与饱和度和饱和度与饱和度。曲线数学遵循 FilmCraft 的 curve_lut（MIT/Apache-2.0，与归因捆绑在一起）。",
+      "name": "曲线",
+      "params": {
+        "mode": {
+          "label": "模式",
+          "options": [
+            "定制",
+            "色相与色相",
+            "色相与饱和度",
+            "色相与亮度",
+            "亮度与饱和度",
+            "饱和度与饱和度"
+          ]
+        },
+        "channel": {
+          "label": "频道",
+          "options": [
+            "亮度",
+            "红色",
+            "绿色",
+            "蓝色"
+          ]
+        },
+        "y0": {
+          "label": "第1点"
+        },
+        "y1": {
+          "label": "第2点"
+        },
+        "y2": {
+          "label": "第3点"
+        },
+        "y3": {
+          "label": "第4点"
+        },
+        "y4": {
+          "label": "第5点"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "基于区域的 HDR 分级：黑色、深色、阴影、浅色、高光和镜面反射的单独曝光停止，通过对数亮度平滑加权，加上全局修剪。",
+      "name": "HDR 轮子",
+      "params": {
+        "black": {
+          "label": "黑色"
+        },
+        "dark": {
+          "label": "黑暗"
+        },
+        "shadow": {
+          "label": "影子"
+        },
+        "light": {
+          "label": "光"
+        },
+        "highlight": {
+          "label": "亮点"
+        },
+        "specular": {
+          "label": "镜面反射"
+        },
+        "global": {
+          "label": "全球"
+        },
+        "range": {
+          "label": "区域范围"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL 限定器遮罩（色调中心/宽度/柔和度、饱和度和亮度范围），具有遮罩精细模糊、反转、遮罩/灰色视图以及在选区中应用的曝光等级。",
+      "name": "HSL资格赛",
+      "params": {
+        "hueC": {
+          "label": "顺化中心"
+        },
+        "hueW": {
+          "label": "色相宽度"
+        },
+        "hueSoft": {
+          "label": "色调柔和度"
+        },
+        "satLo": {
+          "label": "周六低"
+        },
+        "satHi": {
+          "label": "周六高"
+        },
+        "lumLo": {
+          "label": "亮度低"
+        },
+        "lumHi": {
+          "label": "鲁玛高中"
+        },
+        "softness": {
+          "label": "哑光模糊"
+        },
+        "gradeStops": {
+          "label": "坡度停靠点"
+        },
+        "invert": {
+          "label": "反转"
+        },
+        "view": {
+          "label": "查看",
+          "options": [
+            "等级",
+            "哑光",
+            "灰色背景"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "扭曲色调部分：围绕中心色调移动色调和饱和度，并平滑衰减，并保持受保护的引脚色调（肤色）保持不变。",
+      "name": "色整经机",
+      "params": {
+        "hueC": {
+          "label": "中心色调"
+        },
+        "hueShift": {
+          "label": "色相偏移"
+        },
+        "satShift": {
+          "label": "饱和度偏移"
+        },
+        "pinHue": {
+          "label": "品色调"
+        },
+        "pinWidth": {
+          "label": "引脚宽度"
+        },
+        "amount": {
+          "label": "金额"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "隔离并行节点分支内每个通道工作的一个通道（R、G、B 或亮度）。使用图层混合器节点重新组合分支。",
+      "name": "节点分离器",
+      "params": {
+        "channel": {
+          "label": "频道",
+          "options": [
+            "红色",
+            "绿色",
+            "蓝色",
+            "亮度"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "将源上的并行节点分支与混合模式（加法、乘法、滤色、叠加、柔光、颜色）和不透明度相结合。其自身的身份——它融合了其上方的分支。",
+      "name": "层混合器",
+      "params": {
+        "mode": {
+          "label": "混合模式",
+          "options": [
+            "添加",
+            "乘法",
+            "屏幕",
+            "叠加",
+            "柔光",
+            "颜色"
+          ]
+        },
+        "opacity": {
+          "label": "不透明度"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "使用已发布的原色矩阵和线性光下的伽玛解码/编码，在 Rec.709、Display P3 和 Rec.2020 之间进行色彩空间转换。",
+      "name": "色彩管理",
+      "params": {
+        "fromSpace": {
+          "label": "来自",
+          "options": [
+            "建议709",
+            "显示P3",
+            "2020 年建议"
+          ]
+        },
+        "toSpace": {
+          "label": "至",
+          "options": [
+            "建议709",
+            "显示P3",
+            "2020 年建议"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "使用已发布的曲线常数，将摄像机日志曲线（Sony S-Log3、ARRI LogC3、RED Log3G10、Panasonic V-Log、DJI D-Log、Apple Log）解码回带有曝光修剪的线性场景。",
+      "name": "摄像头日志解码",
+      "params": {
+        "source": {
+          "label": "相机日志",
+          "options": [
+            "索尼S-Log3",
+            "ARRI LogC3",
+            "红色原木3G10",
+            "松下V-Log",
+            "大疆D-Log",
+            "苹果日志"
+          ]
+        },
+        "exposure": {
+          "label": "曝光（停止）"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "胶片模拟：动画单色颗粒、高光处的暖光晕渗色、漂白旁路去饱和度/对比度和晕影。",
+      "name": "电影外观",
+      "params": {
+        "grain": {
+          "label": "谷物"
+        },
+        "grainSize": {
+          "label": "晶粒尺寸"
+        },
+        "halation": {
+          "label": "光晕"
+        },
+        "bleach": {
+          "label": "漂白剂旁路"
+        },
+        "vignette": {
+          "label": "小插图"
+        },
+        "seed": {
+          "label": "种子"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "空间降噪（颜色加权 3x3 双边平均值）和沿选定角度的定向运动模糊。",
+      "name": "运动特效",
+      "params": {
+        "nrStrength": {
+          "label": "天然橡胶强度"
+        },
+        "blurAmount": {
+          "label": "运动模糊"
+        },
+        "blurAngle": {
+          "label": "模糊角度"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "阴影/中间色调/高光轮加上亮度级别，按亮度（方块）加权。轮数学（零均值 RGB 方向、提升/伽玛/增益权重）从 FilmCraft 的 Lumetri 轮 (MIT/Apache-2.0) 移植。",
+      "name": "主轮",
+      "params": {
+        "shadowsHue": {
+          "label": "阴影色调"
+        },
+        "shadowsAmount": {
+          "label": "阴影量"
+        },
+        "shadowsLevel": {
+          "label": "阴影级别"
+        },
+        "midtonesHue": {
+          "label": "中间色调"
+        },
+        "midtonesAmount": {
+          "label": "中间调数量"
+        },
+        "midtonesLevel": {
+          "label": "中间调级别"
+        },
+        "highlightsHue": {
+          "label": "亮点色调"
+        },
+        "highlightsAmount": {
+          "label": "亮点金额"
+        },
+        "highlightsLevel": {
+          "label": "亮点级别"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "八种具有强度的程序创意外观（青橙色、暖色褪色、冷色、单色对比度、褪色、单色、金色、蓝色）。从 FilmCraft 的 apply_look (MIT/Apache-2.0) 移植的公式。",
+      "name": "创意造型",
+      "params": {
+        "look": {
+          "label": "看",
+          "options": [
+            "无",
+            "青色和橙色",
+            "暖色褪色",
+            "酷",
+            "单色对比度",
+            "褪色",
+            "单声道",
+            "黄金时段",
+            "蓝色"
+          ]
+        },
+        "intensity": {
+          "label": "强度"
+        }
+      }
     }
   }
 }

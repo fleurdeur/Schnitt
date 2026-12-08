@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "منحنی پنج نقطه ای از طریق درون یابی یکنواخت-مکعبی فریچ-کارلسون (بدون اضافه شدن)، با شش حالت: luma/R/G/B سفارشی، رنگ-در مقابل-رنگ، رنگ-در مقابل-اشباع، رنگ-درمقابل-درخشندگی، درخشندگی-در مقابل-اشباع و اشباع-در مقابل-اشباع. ریاضیات منحنی از curve_lut FilmCraft پیروی می کند (MIT/Apache-2.0، همراه با اسناد).",
+      "name": "منحنی ها",
+      "params": {
+        "mode": {
+          "label": "حالت",
+          "options": [
+            "سفارشی",
+            "Hue vs Hue",
+            "رنگ در مقابل اشباع",
+            "Hue vs Luminance",
+            "درخشندگی در مقابل اشباع",
+            "اشباع در مقابل اشباع"
+          ]
+        },
+        "channel": {
+          "label": "کانال",
+          "options": [
+            "لوما",
+            "قرمز",
+            "سبز",
+            "آبی"
+          ]
+        },
+        "y0": {
+          "label": "نقطه 1"
+        },
+        "y1": {
+          "label": "نقطه 2"
+        },
+        "y2": {
+          "label": "نکته 3"
+        },
+        "y3": {
+          "label": "نقطه 4"
+        },
+        "y4": {
+          "label": "نکته 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "درجه‌بندی HDR مبتنی بر منطقه: توقف‌های نوردهی جداگانه برای مشکی، تاریک، سایه، روشن، برجسته و خاص، وزن هموار با درخشندگی لاگ، به‌علاوه تریم سراسری.",
+      "name": "چرخ های HDR",
+      "params": {
+        "black": {
+          "label": "مشکی"
+        },
+        "dark": {
+          "label": "تاریک"
+        },
+        "shadow": {
+          "label": "سایه"
+        },
+        "light": {
+          "label": "نور"
+        },
+        "highlight": {
+          "label": "برجسته کردن"
+        },
+        "specular": {
+          "label": "اسپکولار"
+        },
+        "global": {
+          "label": "جهانی"
+        },
+        "range": {
+          "label": "محدوده منطقه"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "واجد شرایط HSL مات (مرکز رنگ/عرض/نرم، محدوده اشباع و درخشندگی) با تاری ظرافت مات، نماهای معکوس، مات/خاکستری، و درجه نوردهی اعمال شده در داخل انتخاب.",
+      "name": "واجد شرایط HSL",
+      "params": {
+        "hueC": {
+          "label": "مرکز رنگ"
+        },
+        "hueW": {
+          "label": "پهنای رنگ"
+        },
+        "hueSoft": {
+          "label": "نرمی رنگ"
+        },
+        "satLo": {
+          "label": "کم نشست"
+        },
+        "satHi": {
+          "label": "نشست بالا"
+        },
+        "lumLo": {
+          "label": "لوما کم"
+        },
+        "lumHi": {
+          "label": "لوما بالا"
+        },
+        "softness": {
+          "label": "تاری مات"
+        },
+        "gradeStops": {
+          "label": "درجه متوقف می شود"
+        },
+        "invert": {
+          "label": "معکوس کردن"
+        },
+        "view": {
+          "label": "مشاهده کنید",
+          "options": [
+            "درجه",
+            "مات",
+            "پس زمینه خاکستری"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "تاب دادن یک بخش رنگ: تغییر رنگ و اشباع در اطراف یک رنگ مرکزی با ریزش صاف، با رنگ سنجاق محافظت شده (تن های پوست) که دست نخورده باقی می ماند.",
+      "name": "تار رنگ",
+      "params": {
+        "hueC": {
+          "label": "رنگ مرکزی"
+        },
+        "hueShift": {
+          "label": "تغییر رنگ"
+        },
+        "satShift": {
+          "label": "تغییر اشباع"
+        },
+        "pinHue": {
+          "label": "رنگ پین"
+        },
+        "pinWidth": {
+          "label": "عرض پین"
+        },
+        "amount": {
+          "label": "مقدار"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "یک کانال (R، G، B یا luma) را برای کار در هر کانال در داخل یک شاخه گره موازی جدا می کند. شاخه ها را با یک گره Layer Mixer دوباره ترکیب کنید.",
+      "name": "شکاف گره",
+      "params": {
+        "channel": {
+          "label": "کانال",
+          "options": [
+            "قرمز",
+            "سبز",
+            "آبی",
+            "لوما"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "شاخه های گره موازی را روی منبع با حالت ترکیبی (افزودن، ضرب، صفحه، پوشش، نور ملایم، رنگ) و کدورت ترکیب می کند. هویت به خودی خود - شاخه های بالای خود را در هم می آمیزد.",
+      "name": "میکسر لایه",
+      "params": {
+        "mode": {
+          "label": "حالت ترکیبی",
+          "options": [
+            "اضافه کنید",
+            "ضرب کنید",
+            "صفحه نمایش",
+            "پوشش",
+            "نور نرم",
+            "رنگ"
+          ]
+        },
+        "opacity": {
+          "label": "کدورت"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "تبدیل فضای رنگی بین Rec.709، Display P3 و Rec.2020 با استفاده از ماتریس های اولیه منتشر شده و رمزگشایی/رمزگذاری گاما در نور خطی.",
+      "name": "مدیریت رنگ",
+      "params": {
+        "fromSpace": {
+          "label": "از",
+          "options": [
+            "Rec.709",
+            "صفحه نمایش P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "به",
+          "options": [
+            "Rec.709",
+            "صفحه نمایش P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "منحنی‌های گزارش دوربین (Sony S-Log3، ARRI LogC3، RED Log3G10، Panasonic V-Log، DJI D-Log، Apple Log) را با استفاده از ثابت‌های منحنی منتشر شده، به صورت خطی با یک تریم نوردهی رمزگشایی می‌کند.",
+      "name": "رمزگشایی گزارش دوربین",
+      "params": {
+        "source": {
+          "label": "گزارش دوربین",
+          "options": [
+            "سونی S-Log3",
+            "ARRI LogC3",
+            "RED Log3G10",
+            "پاناسونیک V-Log",
+            "DJI D-Log",
+            "گزارش اپل"
+          ]
+        },
+        "exposure": {
+          "label": "قرار گرفتن در معرض (توقف می کند)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "شبیه‌سازی فیلم: دانه‌های تک رنگ متحرک، خونریزی گرم از نورهای برجسته، غیراشباع کردن/کنتراست بای پس سفیدکننده، و وینیت.",
+      "name": "نگاه فیلم",
+      "params": {
+        "grain": {
+          "label": "غلات"
+        },
+        "grainSize": {
+          "label": "اندازه دانه"
+        },
+        "halation": {
+          "label": "هالاسیون"
+        },
+        "bleach": {
+          "label": "بای پس سفید کننده"
+        },
+        "vignette": {
+          "label": "وینیت"
+        },
+        "seed": {
+          "label": "بذر"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "کاهش نویز فضایی (متوسط دو طرفه 3×3 رنگی) و تاری حرکت جهت دار در امتداد زاویه انتخاب شده.",
+      "name": "Motion FX",
+      "params": {
+        "nrStrength": {
+          "label": "قدرت NR"
+        },
+        "blurAmount": {
+          "label": "تاری حرکت"
+        },
+        "blurAngle": {
+          "label": "زاویه تاری"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "چرخ‌های سایه/تن/میان/هایلایت به اضافه سطوح درخشندگی، وزن‌دهی شده با لوما (مربع). ریاضی چرخ (جهت RGB میانگین صفر، وزنه‌های بالابر/گاما/افزایش) که از چرخ‌های Lumetri FilmCraft (MIT/Apache-2.0) منتقل شده است.",
+      "name": "چرخ های استاد",
+      "params": {
+        "shadowsHue": {
+          "label": "سایه ها"
+        },
+        "shadowsAmount": {
+          "label": "مقدار سایه ها"
+        },
+        "shadowsLevel": {
+          "label": "سطح سایه ها"
+        },
+        "midtonesHue": {
+          "label": "Midtones Hue"
+        },
+        "midtonesAmount": {
+          "label": "مقدار Midtones"
+        },
+        "midtonesLevel": {
+          "label": "سطح آهنگ های میانی"
+        },
+        "highlightsHue": {
+          "label": "هایلایت Hue"
+        },
+        "highlightsAmount": {
+          "label": "مقدار برجسته"
+        },
+        "highlightsLevel": {
+          "label": "سطح برجسته"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "هشت نگاه خلاقانه رویه ای (نارنجی مایل به آبی، محو شدن گرم، سرد، کنتراست تک، محو، مونو، طلایی، آبی) با شدت. فرمول های منتقل شده از application_look (MIT/Apache-2.0) FilmCraft.",
+      "name": "نگاه های خلاقانه",
+      "params": {
+        "look": {
+          "label": "نگاه کن",
+          "options": [
+            "هیچ کدام",
+            "آبی و نارنجی",
+            "محو شدن گرم",
+            "باحال",
+            "مونو کنتراست",
+            "محو شد",
+            "مونو",
+            "ساعت طلایی",
+            "آبی"
+          ]
+        },
+        "intensity": {
+          "label": "شدت"
+        }
+      }
     }
   }
 }

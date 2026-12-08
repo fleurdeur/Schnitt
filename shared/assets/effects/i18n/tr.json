@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Altı modlu, Fritsch-Carlson monoton kübik enterpolasyonu (aşma yok) aracılığıyla beş noktalı eğri: özel luma/R/G/B, renk tonuna karşı renk tonu, renk tonuna karşı doygunluk, renk tonuna karşı parlaklık, parlaklık-doygunluğa karşı doygunluk ve doygunluğa karşı doygunluk. Eğri matematiği, FilmCraft'ın curve_lut'unu (MIT/Apache-2.0, atıfla birlikte gelir) takip eder.",
+      "name": "Eğriler",
+      "params": {
+        "mode": {
+          "label": "Mod",
+          "options": [
+            "Özel",
+            "Hue vs Hue",
+            "Ton ve Doygunluk",
+            "Ton ve Parlaklık",
+            "Parlaklık ve Doygunluk",
+            "Doygunluk ve Doygunluk"
+          ]
+        },
+        "channel": {
+          "label": "Kanal",
+          "options": [
+            "Luma",
+            "Kırmızı",
+            "Yeşil",
+            "Mavi"
+          ]
+        },
+        "y0": {
+          "label": "1. nokta"
+        },
+        "y1": {
+          "label": "2. nokta"
+        },
+        "y2": {
+          "label": "3. nokta"
+        },
+        "y3": {
+          "label": "4. nokta"
+        },
+        "y4": {
+          "label": "5. nokta"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Bölge tabanlı HDR derecelendirme: siyah, karanlık, gölge, açık, parlak ve aynasal için ayrı pozlama durakları, günlük parlaklıkla yumuşak bir şekilde ağırlıklandırılır ve ayrıca genel bir düzeltme yapılır.",
+      "name": "HDR Tekerlekler",
+      "params": {
+        "black": {
+          "label": "Siyah"
+        },
+        "dark": {
+          "label": "Karanlık"
+        },
+        "shadow": {
+          "label": "Gölge"
+        },
+        "light": {
+          "label": "Işık"
+        },
+        "highlight": {
+          "label": "Vurgula"
+        },
+        "specular": {
+          "label": "Aynasal"
+        },
+        "global": {
+          "label": "Küresel"
+        },
+        "range": {
+          "label": "Bölge Aralığı"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL niteleyici mat (ton merkezi/genişlik/yumuşaklık, doygunluk ve parlaklık aralıkları), mat incelik bulanıklığı, ters çevirme, mat/gri görünümler ve seçim içinde uygulanan bir pozlama derecesi.",
+      "name": "HSL Niteleyicisi",
+      "params": {
+        "hueC": {
+          "label": "Ton Merkezi"
+        },
+        "hueW": {
+          "label": "Ton Genişliği"
+        },
+        "hueSoft": {
+          "label": "Ton Yumuşaklığı"
+        },
+        "satLo": {
+          "label": "Cumartesi Düşük"
+        },
+        "satHi": {
+          "label": "Cmt Yüksek"
+        },
+        "lumLo": {
+          "label": "Luma Düşük"
+        },
+        "lumHi": {
+          "label": "Luma Yüksek"
+        },
+        "softness": {
+          "label": "Mat Bulanıklaştırma"
+        },
+        "gradeStops": {
+          "label": "Sınıf Durakları"
+        },
+        "invert": {
+          "label": "Ters çevir"
+        },
+        "view": {
+          "label": "Görüntüle",
+          "options": [
+            "Sınıf",
+            "Mat",
+            "Gri Arkaplan"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Bir renk tonu sektörünü çarpıtın: Dokunmadan kalan korumalı bir renk tonu (ten tonları) ile tonu ve doygunluğu yumuşak bir geçişle bir merkez renk tonu etrafında kaydırın.",
+      "name": "Renk Çözgü Makinesi",
+      "params": {
+        "hueC": {
+          "label": "Orta Ton"
+        },
+        "hueShift": {
+          "label": "Ton Değiştirme"
+        },
+        "satShift": {
+          "label": "Doygunluk Kayması"
+        },
+        "pinHue": {
+          "label": "Pin Tonunu"
+        },
+        "pinWidth": {
+          "label": "Pim Genişliği"
+        },
+        "amount": {
+          "label": "Tutar"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Paralel bir düğüm dalında kanal başına çalışma için bir kanalı (R, G, B veya luma) izole eder. Dalları Katman Karıştırıcı düğümüyle yeniden birleştirin.",
+      "name": "Düğüm Ayırıcı",
+      "params": {
+        "channel": {
+          "label": "Kanal",
+          "options": [
+            "Kırmızı",
+            "Yeşil",
+            "Mavi",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Kaynak üzerindeki paralel düğüm dallarını bir karışım modu (Ekle, Çarp, Ekran, Kaplama, Yumuşak Işık, Renk) ve opaklıkla birleştirir. Kendi başına kimlik; üstündeki dalları harmanlar.",
+      "name": "Katman Karıştırıcı",
+      "params": {
+        "mode": {
+          "label": "Karışım Modu",
+          "options": [
+            "Ekle",
+            "Çarp",
+            "Ekran",
+            "Kaplama",
+            "Yumuşak Işık",
+            "Renk"
+          ]
+        },
+        "opacity": {
+          "label": "Opaklık"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Yayınlanmış birincil matrisler ve doğrusal ışıkta gama kod çözme/kodlama kullanılarak Rec.709, Display P3 ve Rec.2020 arasında renk alanı dönüşümü çalışıyor.",
+      "name": "Renk Yönetimi",
+      "params": {
+        "fromSpace": {
+          "label": "Gönderen",
+          "options": [
+            "Rec.709",
+            "P3'ü göster",
+            "Tavsiye.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Kime",
+          "options": [
+            "Rec.709",
+            "P3'ü göster",
+            "Tavsiye.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Yayınlanan eğri sabitlerini kullanarak kamera günlük eğrilerini (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) pozlama kırpmayla sahne doğrusalına geri çözer.",
+      "name": "Kamera Günlüğü Kod Çözme",
+      "params": {
+        "source": {
+          "label": "Kamera Günlüğü",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "KIRMIZI Log3G10",
+            "Panasonic V-Günlüğü",
+            "DJI D-Günlüğü",
+            "Apple Günlüğü"
+          ]
+        },
+        "exposure": {
+          "label": "Pozlama (durur)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Film emülasyonu: animasyonlu monokrom gren, parlak ışıklardan sıcak halasyon akması, ağartıcı baypas desatürasyonu/kontrast ve skeç.",
+      "name": "Film Görünümü",
+      "params": {
+        "grain": {
+          "label": "Tahıl"
+        },
+        "grainSize": {
+          "label": "Tane Boyutu"
+        },
+        "halation": {
+          "label": "Halasyon"
+        },
+        "bleach": {
+          "label": "Ağartma Baypası"
+        },
+        "vignette": {
+          "label": "Skeç"
+        },
+        "seed": {
+          "label": "tohum"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Uzamsal gürültü azaltma (renk ağırlıklı 3x3 iki taraflı ortalama) ve seçilen bir açı boyunca yönlü hareket bulanıklığı.",
+      "name": "Hareket FX",
+      "params": {
+        "nrStrength": {
+          "label": "NR Gücü"
+        },
+        "blurAmount": {
+          "label": "Hareket Bulanıklığı"
+        },
+        "blurAngle": {
+          "label": "Bulanıklık Açısı"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Gölge/orta ton/vurgu tekerlekleri artı parlaklık seviyeleri, luma (kareler) ile ağırlıklandırılır. FilmCraft'ın Lumetri tekerleklerinden (MIT/Apache-2.0) taşınan tekerlek matematiği (sıfır ortalama RGB yönü, kaldırma/gamma/ağırlık kazanma).",
+      "name": "Usta Tekerlekler",
+      "params": {
+        "shadowsHue": {
+          "label": "Gölgeler Tonu"
+        },
+        "shadowsAmount": {
+          "label": "Gölge Miktarı"
+        },
+        "shadowsLevel": {
+          "label": "Gölge Seviyesi"
+        },
+        "midtonesHue": {
+          "label": "Orta Ton Tonları"
+        },
+        "midtonesAmount": {
+          "label": "Orta Tonlar Miktarı"
+        },
+        "midtonesLevel": {
+          "label": "Orta Tonlar Seviyesi"
+        },
+        "highlightsHue": {
+          "label": "Öne Çıkanlar Ton"
+        },
+        "highlightsAmount": {
+          "label": "Öne Çıkanlar Tutarı"
+        },
+        "highlightsLevel": {
+          "label": "Öne Çıkanlar Seviyesi"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Yoğunluğa sahip sekiz prosedürel yaratıcı görünüm (turuncu-turuncu, sıcak solma, soğuk, mono kontrast, soluk, mono, altın, mavi). FilmCraft'ın application_look'undan (MIT/Apache-2.0) taşınan formüller.",
+      "name": "Yaratıcı Görünümler",
+      "params": {
+        "look": {
+          "label": "Bak",
+          "options": [
+            "Yok",
+            "Deniz Mavisi ve Turuncu",
+            "Sıcak Solma",
+            "Harika",
+            "Mono Kontrast",
+            "Soluk",
+            "Mono",
+            "Altın Saat",
+            "Mavi"
+          ]
+        },
+        "intensity": {
+          "label": "Yoğunluk"
+        }
+      }
     }
   }
 }

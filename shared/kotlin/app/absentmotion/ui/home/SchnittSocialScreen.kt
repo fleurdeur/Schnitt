@@ -603,7 +603,7 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                     }.onSuccess { created ->
                         withContext(Dispatchers.Main) {
                             if (feedTab == "foryou" || feedTab == "official" || feedTab == "following") items.add(0, created)
-                            toast(context, if (created.status == "pending") "Sent for review — it appears once approved." else "Posted ✓")
+                            toast(context, if (created.status == "pending") "Sent for review — it appears once approved." else "Posted")
                         }
                     }.onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
                 }
@@ -1057,7 +1057,7 @@ private fun PostCard(
                     true
                 }
                 if (!saved) throw SchnittSocialException("invalid_file")
-            }.onSuccess { withContext(Dispatchers.Main) { toast(context, "Saved ✓") } }
+            }.onSuccess { withContext(Dispatchers.Main) { toast(context, "Saved") } }
                 .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
         }
     }
@@ -1870,7 +1870,7 @@ private fun ProfileEditForm(current: SchnittProfile, onSaved: () -> Unit) {
                     }
                     client.saveProfile(username.trim().lowercase(), name.trim(), bio.trim(), avatarId)
                 }.onSuccess {
-                    withContext(Dispatchers.Main) { busy = false; toast(context, "Saved ✓"); onSaved() }
+                    withContext(Dispatchers.Main) { busy = false; toast(context, "Saved"); onSaved() }
                 }.onFailure { e ->
                     withContext(Dispatchers.Main) { busy = false; toast(context, socialErrorText(context, e)) }
                 }

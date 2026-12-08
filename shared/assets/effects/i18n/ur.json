@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Fritsch-Carlson monotone-cubic interpolation (کوئی اوور شوٹ نہیں) کے ذریعے پانچ نکاتی وکر، چھ طریقوں کے ساتھ: custom luma/R/G/B، hue-vs-hue، hue-vs-saturation، hue-vs-luminance، luminance-vs-saturation اور saturation-vs-saturation۔ Curve math FilmCraft کے curve_lut (MIT/Apache-2.0، انتساب کے ساتھ بنڈل) کی پیروی کرتا ہے۔",
+      "name": "منحنی خطوط",
+      "params": {
+        "mode": {
+          "label": "موڈ",
+          "options": [
+            "حسب ضرورت",
+            "ہیو بمقابلہ ہیو",
+            "ہیو بمقابلہ سنترپتی",
+            "ہیو بمقابلہ روشنی",
+            "چمک بمقابلہ سنترپتی",
+            "سنترپتی بمقابلہ سنترپتی"
+          ]
+        },
+        "channel": {
+          "label": "چینل",
+          "options": [
+            "لوما",
+            "سرخ",
+            "سبز",
+            "نیلا"
+          ]
+        },
+        "y0": {
+          "label": "پوائنٹ 1"
+        },
+        "y1": {
+          "label": "پوائنٹ 2"
+        },
+        "y2": {
+          "label": "پوائنٹ 3"
+        },
+        "y3": {
+          "label": "پوائنٹ 4"
+        },
+        "y4": {
+          "label": "پوائنٹ 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "زون پر مبنی HDR گریڈنگ: کالے، سیاہ، سائے، روشنی، نمایاں اور اسپیکولر کے لیے الگ الگ ایکسپوژر اسٹاپ، لاگ لائمیننس کے ذریعے آسانی سے وزن کیا جاتا ہے، نیز گلوبل ٹرم۔",
+      "name": "HDR پہیے",
+      "params": {
+        "black": {
+          "label": "سیاہ"
+        },
+        "dark": {
+          "label": "اندھیرا"
+        },
+        "shadow": {
+          "label": "سایہ"
+        },
+        "light": {
+          "label": "روشنی"
+        },
+        "highlight": {
+          "label": "نمایاں کریں۔"
+        },
+        "specular": {
+          "label": "سپیکولر"
+        },
+        "global": {
+          "label": "عالمی"
+        },
+        "range": {
+          "label": "زون رینج"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL کوالیفائر میٹ (ہیو سینٹر/چوڑائی/نرم پن، سنترپتی اور روشنی کی حدیں) میٹ فائنس بلر، انورٹ، میٹ/گرے ویوز، اور سلیکشن کے اندر لاگو ایک ایکسپوزر گریڈ کے ساتھ۔",
+      "name": "HSL کوالیفائر",
+      "params": {
+        "hueC": {
+          "label": "ہیو سینٹر"
+        },
+        "hueW": {
+          "label": "ہیو چوڑائی"
+        },
+        "hueSoft": {
+          "label": "ہیو نرمی"
+        },
+        "satLo": {
+          "label": "نیچے بیٹھ گیا۔"
+        },
+        "satHi": {
+          "label": "اونچی بیٹھی۔"
+        },
+        "lumLo": {
+          "label": "لوما لو"
+        },
+        "lumHi": {
+          "label": "لوما ہائی"
+        },
+        "softness": {
+          "label": "میٹ بلر"
+        },
+        "gradeStops": {
+          "label": "گریڈ اسٹاپس"
+        },
+        "invert": {
+          "label": "الٹا"
+        },
+        "view": {
+          "label": "دیکھیں",
+          "options": [
+            "گریڈ",
+            "میٹ",
+            "گرے پس منظر"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "ہیو سیکٹر کو وارپ کریں: ہموار فال آف کے ساتھ مرکزی رنگ کے ارد گرد رنگت اور سنترپتی کو منتقل کریں، ایک محفوظ پن رنگ (جلد کے رنگ) کے ساتھ جو اچھوتا رہتا ہے۔",
+      "name": "کلر وارپر",
+      "params": {
+        "hueC": {
+          "label": "سینٹر ہیو"
+        },
+        "hueShift": {
+          "label": "ہیو شفٹ"
+        },
+        "satShift": {
+          "label": "سیچوریشن شفٹ"
+        },
+        "pinHue": {
+          "label": "پن ہیو"
+        },
+        "pinWidth": {
+          "label": "پن کی چوڑائی"
+        },
+        "amount": {
+          "label": "رقم"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "متوازی نوڈ برانچ کے اندر فی چینل کے کام کے لیے ایک چینل (R، G، B یا لوما) کو الگ کرتا ہے۔ ایک پرت مکسر نوڈ کے ساتھ شاخوں کو دوبارہ جوڑیں۔",
+      "name": "نوڈ سپلٹر",
+      "params": {
+        "channel": {
+          "label": "چینل",
+          "options": [
+            "سرخ",
+            "سبز",
+            "نیلا",
+            "لوما"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "بلینڈ موڈ (ایڈ، ضرب، اسکرین، اوورلے، نرم روشنی، رنگ) اور دھندلاپن کے ساتھ ذریعہ پر متوازی نوڈ شاخوں کو جوڑتا ہے۔ اپنی شناخت - یہ اپنے اوپر کی شاخوں کو ملا دیتی ہے۔",
+      "name": "پرت مکسر",
+      "params": {
+        "mode": {
+          "label": "بلینڈ موڈ",
+          "options": [
+            "شامل کریں۔",
+            "ضرب",
+            "سکرین",
+            "اوورلے",
+            "نرم روشنی",
+            "رنگ"
+          ]
+        },
+        "opacity": {
+          "label": "دھندلاپن"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Rec.709، ڈسپلے P3 اور Rec.2020 کے درمیان رنگ کی جگہ کی تبدیلی پر شائع شدہ پرائمری میٹرکس اور لکیری روشنی میں گاما ڈیکوڈنگ/انکوڈنگ کا استعمال کرتے ہوئے",
+      "name": "رنگ کا انتظام",
+      "params": {
+        "fromSpace": {
+          "label": "سے",
+          "options": [
+            "Rec.709",
+            "ڈسپلے P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "کو",
+          "options": [
+            "Rec.709",
+            "ڈسپلے P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "کیمرہ لاگ کروز کو ڈی کوڈ کرتا ہے (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) کو ایکسپوزر ٹرم کے ساتھ، شائع شدہ کریو کنسٹینٹ کا استعمال کرتے ہوئے لکیری منظر پر واپس۔",
+      "name": "کیمرہ لاگ ڈی کوڈ",
+      "params": {
+        "source": {
+          "label": "کیمرہ لاگ",
+          "options": [
+            "سونی ایس لاگ 3",
+            "ARRI LogC3",
+            "RED Log3G10",
+            "پیناسونک وی لاگ",
+            "DJI ڈی لاگ",
+            "ایپل لاگ"
+          ]
+        },
+        "exposure": {
+          "label": "نمائش (رکھنا)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "فلم ایمولیشن: اینی میٹڈ مونوکروم گرین، ہائی لائٹس سے گرم ہیلیشن خون، بلیچ بائی پاس ڈیسیچوریشن/کنٹراسٹ، اور ویگنیٹ۔",
+      "name": "فلمی نظر",
+      "params": {
+        "grain": {
+          "label": "اناج"
+        },
+        "grainSize": {
+          "label": "اناج کا سائز"
+        },
+        "halation": {
+          "label": "ہیلیشن"
+        },
+        "bleach": {
+          "label": "بلیچ بائی پاس"
+        },
+        "vignette": {
+          "label": "ویگنیٹ"
+        },
+        "seed": {
+          "label": "بیج"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "مقامی شور میں کمی (رنگ کے وزن والے 3x3 دو طرفہ اوسط) اور ایک منتخب زاویہ کے ساتھ دشاتمک حرکت کا دھندلا پن۔",
+      "name": "موشن ایف ایکس",
+      "params": {
+        "nrStrength": {
+          "label": "NR طاقت"
+        },
+        "blurAmount": {
+          "label": "موشن بلر"
+        },
+        "blurAngle": {
+          "label": "دھندلا زاویہ"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "شیڈو/مڈ ٹون/ہائی لائٹ وہیلز کے علاوہ روشنی کی سطح، جس کا وزن لوما (مربع) سے ہوتا ہے۔ وہیل ریاضی (صفر کا مطلب RGB سمت، لفٹ/گاما/گین وزن) فلم کرافٹ کے Lumetri پہیوں (MIT/Apache-2.0) سے پورٹ کیا گیا ہے۔",
+      "name": "ماسٹر پہیے",
+      "params": {
+        "shadowsHue": {
+          "label": "شیڈو ہیو"
+        },
+        "shadowsAmount": {
+          "label": "سائے کی رقم"
+        },
+        "shadowsLevel": {
+          "label": "سائے کی سطح"
+        },
+        "midtonesHue": {
+          "label": "مڈ ٹونز ہیو"
+        },
+        "midtonesAmount": {
+          "label": "مڈ ٹونز کی رقم"
+        },
+        "midtonesLevel": {
+          "label": "مڈ ٹونز لیول"
+        },
+        "highlightsHue": {
+          "label": "ہائی لائٹس ہیو"
+        },
+        "highlightsAmount": {
+          "label": "ہائی لائٹس کی رقم"
+        },
+        "highlightsLevel": {
+          "label": "جھلکیاں لیول"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "آٹھ طریقہ کار کی تخلیقی شکلیں (ٹیل نارنجی، گرم دھندلا، ٹھنڈا، مونو کنٹراسٹ، دھندلا، مونو، سنہری، نیلا) شدت کے ساتھ۔ فارمولے فلم کرافٹ کے Apply_look (MIT/Apache-2.0) سے پورٹ کیے گئے ہیں۔",
+      "name": "تخلیقی شکل",
+      "params": {
+        "look": {
+          "label": "دیکھو",
+          "options": [
+            "کوئی نہیں۔",
+            "ٹیل اور اورنج",
+            "گرم دھندلا",
+            "ٹھنڈا",
+            "مونو کنٹراسٹ",
+            "دھندلا",
+            "مونو",
+            "گولڈن آور",
+            "نیلا"
+          ]
+        },
+        "intensity": {
+          "label": "شدت"
+        }
+      }
     }
   }
 }

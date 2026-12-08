@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Curva de cinco puntos a través de la interpolación cúbica monótona de Fritsch-Carlson (sin exceso), con seis modos: luma/R/G/B personalizado, tono versus tono, tono versus saturación, tono versus luminancia, luminancia versus saturación y saturación versus saturación. Las matemáticas de curvas siguen el método curve_lut de FilmCraft (MIT/Apache-2.0, incluido con atribución).",
+      "name": "Curvas",
+      "params": {
+        "mode": {
+          "label": "Modo",
+          "options": [
+            "personalizado",
+            "Tono vs Tono",
+            "Tono vs Saturación",
+            "Tono vs Luminancia",
+            "Luminancia vs Saturación",
+            "Saturación vs Saturación"
+          ]
+        },
+        "channel": {
+          "label": "canal",
+          "options": [
+            "luma",
+            "rojo",
+            "Verde",
+            "azul"
+          ]
+        },
+        "y0": {
+          "label": "Punto 1"
+        },
+        "y1": {
+          "label": "Punto 2"
+        },
+        "y2": {
+          "label": "Punto 3"
+        },
+        "y3": {
+          "label": "Punto 4"
+        },
+        "y4": {
+          "label": "Punto 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Graduación HDR basada en zonas: paradas de exposición separadas para negro, oscuridad, sombra, luz, luces y especular, ponderadas suavemente según la luminancia del registro, además de un recorte global.",
+      "name": "Ruedas HDR",
+      "params": {
+        "black": {
+          "label": "negro"
+        },
+        "dark": {
+          "label": "oscuro"
+        },
+        "shadow": {
+          "label": "sombra"
+        },
+        "light": {
+          "label": "Luz"
+        },
+        "highlight": {
+          "label": "Resaltar"
+        },
+        "specular": {
+          "label": "especular"
+        },
+        "global": {
+          "label": "Mundial"
+        },
+        "range": {
+          "label": "Rango de zona"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "Mate calificador HSL (centro de tono/ancho/suavidad, rangos de saturación y luminancia) con desenfoque fino mate, vistas invertidas, mate/grises y un grado de exposición aplicado dentro de la selección.",
+      "name": "Clasificatorio HSL",
+      "params": {
+        "hueC": {
+          "label": "Centro de Hue"
+        },
+        "hueW": {
+          "label": "Ancho de tono"
+        },
+        "hueSoft": {
+          "label": "Tono Suavidad"
+        },
+        "satLo": {
+          "label": "Sábado bajo"
+        },
+        "satHi": {
+          "label": "sentado alto"
+        },
+        "lumLo": {
+          "label": "luma baja"
+        },
+        "lumHi": {
+          "label": "Luma alta"
+        },
+        "softness": {
+          "label": "Desenfoque mate"
+        },
+        "gradeStops": {
+          "label": "Paradas de grado"
+        },
+        "invert": {
+          "label": "invertir"
+        },
+        "view": {
+          "label": "Ver",
+          "options": [
+            "Grado",
+            "Mate",
+            "Fondo gris"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Deformar un sector de tono: cambia el tono y la saturación alrededor de un tono central con una caída suave, con un tono pin protegido (tonos de piel) que permanece intacto.",
+      "name": "Deformador de colores",
+      "params": {
+        "hueC": {
+          "label": "Tono central"
+        },
+        "hueShift": {
+          "label": "Cambio de tono"
+        },
+        "satShift": {
+          "label": "Cambio de saturación"
+        },
+        "pinHue": {
+          "label": "Pin tono"
+        },
+        "pinWidth": {
+          "label": "Ancho del pasador"
+        },
+        "amount": {
+          "label": "Cantidad"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Aísla un canal (R, G, B o luma) para el trabajo por canal dentro de una rama de nodo paralelo. Recombina ramas con un nodo Mezclador de capas.",
+      "name": "Divisor de nodos",
+      "params": {
+        "channel": {
+          "label": "canal",
+          "options": [
+            "rojo",
+            "Verde",
+            "azul",
+            "luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Combina ramas de nodos paralelos sobre la fuente con un modo de fusión (Agregar, Multiplicar, Trama, Superposición, Luz suave, Color) y opacidad. Identidad por sí sola: combina las ramas que la rodean.",
+      "name": "Mezclador de capas",
+      "params": {
+        "mode": {
+          "label": "Modo de fusión",
+          "options": [
+            "Añadir",
+            "multiplicar",
+            "Pantalla",
+            "Superposición",
+            "Luz suave",
+            "Color"
+          ]
+        },
+        "opacity": {
+          "label": "Opacidad"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Conversión de espacio de color de trabajo entre Rec.709, Display P3 y Rec.2020 utilizando matrices primarias publicadas y decodificación/codificación gamma en luz lineal.",
+      "name": "Gestión de color",
+      "params": {
+        "fromSpace": {
+          "label": "De",
+          "options": [
+            "Rec.709",
+            "Pantalla P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "a",
+          "options": [
+            "Rec.709",
+            "Pantalla P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Decodifica las curvas de registro de la cámara (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) a la escena lineal con un recorte de exposición, utilizando las constantes de curva publicadas.",
+      "name": "Decodificación del registro de la cámara",
+      "params": {
+        "source": {
+          "label": "Registro de cámara",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "Registro ROJO3G10",
+            "Panasonic V-Log",
+            "DJI D-Log",
+            "Registro de Apple"
+          ]
+        },
+        "exposure": {
+          "label": "Exposición (se detiene)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Emulación de película: grano monocromático animado, halo cálido, sangrado de luces, desaturación/contraste sin blanqueador y viñeta.",
+      "name": "Mirada de la película",
+      "params": {
+        "grain": {
+          "label": "grano"
+        },
+        "grainSize": {
+          "label": "Tamaño de grano"
+        },
+        "halation": {
+          "label": "Halación"
+        },
+        "bleach": {
+          "label": "Bypass de blanqueador"
+        },
+        "vignette": {
+          "label": "viñeta"
+        },
+        "seed": {
+          "label": "semilla"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Reducción de ruido espacial (promedio bilateral de 3x3 ponderado por color) y desenfoque de movimiento direccional a lo largo de un ángulo elegido.",
+      "name": "Efectos de movimiento",
+      "params": {
+        "nrStrength": {
+          "label": "Fuerza NR"
+        },
+        "blurAmount": {
+          "label": "Desenfoque de movimiento"
+        },
+        "blurAngle": {
+          "label": "Ángulo de desenfoque"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Ruedas de sombras, medios tonos y luces más niveles de luminancia, ponderados por luma (cuadrados). Matemáticas de las ruedas (dirección RGB de media cero, elevación/gamma/ganancia de peso) trasladadas desde las ruedas Lumetri de FilmCraft (MIT/Apache-2.0).",
+      "name": "Ruedas maestras",
+      "params": {
+        "shadowsHue": {
+          "label": "Tono de sombras"
+        },
+        "shadowsAmount": {
+          "label": "Cantidad de sombras"
+        },
+        "shadowsLevel": {
+          "label": "Nivel de sombras"
+        },
+        "midtonesHue": {
+          "label": "Tono de medios tonos"
+        },
+        "midtonesAmount": {
+          "label": "Cantidad de medios tonos"
+        },
+        "midtonesLevel": {
+          "label": "Nivel de medios tonos"
+        },
+        "highlightsHue": {
+          "label": "Tono destacado"
+        },
+        "highlightsAmount": {
+          "label": "Monto destacado"
+        },
+        "highlightsLevel": {
+          "label": "Nivel de destacados"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Ocho estilos creativos procedimentales (verde azulado-naranja, desvanecimiento cálido, frío, mono contraste, descolorido, mono, dorado, azul) con intensidad. Fórmulas portadas desde apply_look de FilmCraft (MIT/Apache-2.0).",
+      "name": "Miradas creativas",
+      "params": {
+        "look": {
+          "label": "mira",
+          "options": [
+            "Ninguno",
+            "Verde azulado y naranja",
+            "Desvanecimiento cálido",
+            "genial",
+            "Contraste monocromático",
+            "Descolorido",
+            "monocromático",
+            "Hora Dorada",
+            "azul"
+          ]
+        },
+        "intensity": {
+          "label": "intensidad"
+        }
+      }
     }
   }
 }

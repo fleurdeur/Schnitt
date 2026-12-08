@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Lengkung lima mata melalui interpolasi monoton-kubik Fritsch-Carlson (tiada overshoot), dengan enam mod: luma/R/G/B tersuai, hue-vs-hue, hue-vs-tepu, hue-vs-luminance, luminans-vs-tepu dan ketepuan-vs-tepu. Matematik Curve mengikuti curve_lut FilmCraft (MIT/Apache-2.0, digabungkan dengan atribusi).",
+      "name": "Lengkung",
+      "params": {
+        "mode": {
+          "label": "Mod",
+          "options": [
+            "Adat",
+            "Hue vs Hue",
+            "Hue vs Ketepuan",
+            "Hue lwn Luminance",
+            "Pencahayaan vs Ketepuan",
+            "Ketepuan vs Ketepuan"
+          ]
+        },
+        "channel": {
+          "label": "Saluran",
+          "options": [
+            "Luma",
+            "merah",
+            "hijau",
+            "Biru"
+          ]
+        },
+        "y0": {
+          "label": "Perkara 1"
+        },
+        "y1": {
+          "label": "Point 2"
+        },
+        "y2": {
+          "label": "Perkara 3"
+        },
+        "y3": {
+          "label": "Perkara 4"
+        },
+        "y4": {
+          "label": "Perkara 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Penggredan HDR berasaskan zon: hentian pendedahan berasingan untuk hitam, gelap, bayang, terang, sorotan dan spekular, ditimbang dengan lancar mengikut kecerahan log, serta trim global.",
+      "name": "Roda HDR",
+      "params": {
+        "black": {
+          "label": "Hitam"
+        },
+        "dark": {
+          "label": "Gelap"
+        },
+        "shadow": {
+          "label": "Bayang-bayang"
+        },
+        "light": {
+          "label": "Cahaya"
+        },
+        "highlight": {
+          "label": "Serlahkan"
+        },
+        "specular": {
+          "label": "Spekular"
+        },
+        "global": {
+          "label": "Global"
+        },
+        "range": {
+          "label": "Julat Zon"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "matte kelayakan HSL (julat pusat/lebar/kelembutan, ketepuan dan kecerahan matte) dengan pandangan kabur halus matte, terbalik, matte/kelabu dan gred pendedahan yang digunakan dalam pemilihan.",
+      "name": "Kelayakan HSL",
+      "params": {
+        "hueC": {
+          "label": "Pusat Hue"
+        },
+        "hueW": {
+          "label": "Lebar Hue"
+        },
+        "hueSoft": {
+          "label": "Kelembutan Warna"
+        },
+        "satLo": {
+          "label": "Sat Low"
+        },
+        "satHi": {
+          "label": "Sat High"
+        },
+        "lumLo": {
+          "label": "Luma Low"
+        },
+        "lumHi": {
+          "label": "Luma High"
+        },
+        "softness": {
+          "label": "Kabur Matte"
+        },
+        "gradeStops": {
+          "label": "Perhentian Gred"
+        },
+        "invert": {
+          "label": "Terbalikkan"
+        },
+        "view": {
+          "label": "Lihat",
+          "options": [
+            "Gred",
+            "Matte",
+            "Latar Belakang Kelabu"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Ledingkan sektor rona: alihkan rona dan tepu di sekeliling rona tengah dengan kejatuhan licin, dengan rona pin terlindung (ton kulit) yang kekal tidak disentuh.",
+      "name": "Warna Warper",
+      "params": {
+        "hueC": {
+          "label": "Warna Tengah"
+        },
+        "hueShift": {
+          "label": "Anjakan Hue"
+        },
+        "satShift": {
+          "label": "Anjakan Ketepuan"
+        },
+        "pinHue": {
+          "label": "Pin Hue"
+        },
+        "pinWidth": {
+          "label": "Lebar Pin"
+        },
+        "amount": {
+          "label": "Jumlah"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Mengasingkan satu saluran (R, G, B atau luma) untuk kerja setiap saluran di dalam cawangan nod selari. Gabungkan semula cawangan dengan nod Pengadun Lapisan.",
+      "name": "Pemisah Nod",
+      "params": {
+        "channel": {
+          "label": "Saluran",
+          "options": [
+            "merah",
+            "hijau",
+            "Biru",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Menggabungkan cawangan nod selari di atas sumber dengan mod campuran (Tambah, Darab, Skrin, Tindanan, Cahaya Lembut, Warna) dan kelegapan. Identiti dengan sendirinya - ia menggabungkan dahan di atasnya.",
+      "name": "Pengadun Lapisan",
+      "params": {
+        "mode": {
+          "label": "Mod Campuran",
+          "options": [
+            "Tambah",
+            "gandakan",
+            "Skrin",
+            "Tindanan",
+            "Cahaya Lembut",
+            "warna"
+          ]
+        },
+        "opacity": {
+          "label": "Kelegapan"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Penukaran ruang warna berfungsi antara Rec.709, Paparan P3 dan Rec.2020 menggunakan matriks utama yang diterbitkan dan penyahkodan/pengekodan gamma dalam cahaya linear.",
+      "name": "Urus Warna",
+      "params": {
+        "fromSpace": {
+          "label": "daripada",
+          "options": [
+            "Rec.709",
+            "Paparan P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Kepada",
+          "options": [
+            "Rec.709",
+            "Paparan P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Menyahkod lengkung log kamera (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) kembali ke tempat kejadian secara linear dengan pemangkasan pendedahan, menggunakan pemalar lengkung yang diterbitkan.",
+      "name": "Nyahkod Log Kamera",
+      "params": {
+        "source": {
+          "label": "Log Kamera",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "Log MERAH3G10",
+            "V-Log Panasonic",
+            "DJI D-Log",
+            "Log Apple"
+          ]
+        },
+        "exposure": {
+          "label": "Pendedahan (berhenti)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Emulasi filem: bijirin monokrom animasi, penyekatan hangat daripada sorotan, nyahsaturasi/kontras pintasan peluntur dan vignet.",
+      "name": "Pandangan Filem",
+      "params": {
+        "grain": {
+          "label": "bijirin"
+        },
+        "grainSize": {
+          "label": "Saiz Bijirin"
+        },
+        "halation": {
+          "label": "Penghentian"
+        },
+        "bleach": {
+          "label": "Pintasan Peluntur"
+        },
+        "vignette": {
+          "label": "Vignette"
+        },
+        "seed": {
+          "label": "Benih"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Pengurangan hingar spatial (purata dua hala 3x3 berwajaran warna) dan kabur gerakan arah di sepanjang sudut yang dipilih.",
+      "name": "Motion FX",
+      "params": {
+        "nrStrength": {
+          "label": "Kekuatan NR"
+        },
+        "blurAmount": {
+          "label": "Kabur Pergerakan"
+        },
+        "blurAngle": {
+          "label": "Sudut Kabur"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Roda bayang/midtone/serlah tambah tahap kecerahan, ditimbang dengan luma (petak). Matematik roda (arah RGB min sifar, angkat/gamma/tambah berat) dialihkan daripada roda Lumetri FilmCraft (MIT/Apache-2.0).",
+      "name": "Roda Guru",
+      "params": {
+        "shadowsHue": {
+          "label": "Bayang-bayang Hue"
+        },
+        "shadowsAmount": {
+          "label": "Jumlah Bayang-bayang"
+        },
+        "shadowsLevel": {
+          "label": "Tahap Bayang-bayang"
+        },
+        "midtonesHue": {
+          "label": "Midtones Hue"
+        },
+        "midtonesAmount": {
+          "label": "Jumlah Midtones"
+        },
+        "midtonesLevel": {
+          "label": "Tahap Midtones"
+        },
+        "highlightsHue": {
+          "label": "Sorotan Hue"
+        },
+        "highlightsAmount": {
+          "label": "Jumlah Sorotan"
+        },
+        "highlightsLevel": {
+          "label": "Tahap Sorotan"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Lapan penampilan kreatif prosedural (jingga-jingga, pudar hangat, sejuk, kontras mono, pudar, mono, emas, biru) dengan keamatan. Formula dialihkan daripada application_look FilmCraft (MIT/Apache-2.0).",
+      "name": "Penampilan Kreatif",
+      "params": {
+        "look": {
+          "label": "Tengok",
+          "options": [
+            "tiada",
+            "Teal & Jingga",
+            "Pudar Hangat",
+            "Sejuk",
+            "Mono Kontras",
+            "Pudar",
+            "Mono",
+            "Jam Emas",
+            "Biru"
+          ]
+        },
+        "intensity": {
+          "label": "Intensiti"
+        }
+      }
     }
   }
 }

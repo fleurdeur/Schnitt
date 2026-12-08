@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Đường cong năm điểm thông qua phép nội suy khối đơn điệu Fritsch-Carlson (không vượt quá mức), với sáu chế độ: độ sáng/R/G/B tùy chỉnh, màu sắc so với màu sắc, màu sắc so với độ bão hòa, màu sắc so với độ sáng, độ chói so với độ bão hòa và độ bão hòa so với độ bão hòa. Phép toán đường cong tuân theo Curve_lut của FilmCraft (MIT/Apache-2.0, đi kèm với thuộc tính).",
+      "name": "Đường cong",
+      "params": {
+        "mode": {
+          "label": "Chế độ",
+          "options": [
+            "tùy chỉnh",
+            "Huế vs Huế",
+            "Huế vs bão hòa",
+            "Huế vs độ sáng",
+            "Độ sáng và độ bão hòa",
+            "Độ bão hòa và độ bão hòa"
+          ]
+        },
+        "channel": {
+          "label": "Kênh",
+          "options": [
+            "Luma",
+            "màu đỏ",
+            "màu xanh lá cây",
+            "Màu xanh"
+          ]
+        },
+        "y0": {
+          "label": "Điểm 1"
+        },
+        "y1": {
+          "label": "điểm 2"
+        },
+        "y2": {
+          "label": "Điểm 3"
+        },
+        "y3": {
+          "label": "Điểm 4"
+        },
+        "y4": {
+          "label": "điểm 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Phân loại HDR dựa trên vùng: các điểm dừng phơi sáng riêng biệt cho màu đen, bóng tối, bóng tối, ánh sáng, vùng sáng và đặc trưng, được cân nhắc mượt mà theo độ chói log, cộng với đường cắt tổng thể.",
+      "name": "Bánh xe HDR",
+      "params": {
+        "black": {
+          "label": "Đen"
+        },
+        "dark": {
+          "label": "Tối"
+        },
+        "shadow": {
+          "label": "Bóng tối"
+        },
+        "light": {
+          "label": "Ánh sáng"
+        },
+        "highlight": {
+          "label": "Đánh dấu"
+        },
+        "specular": {
+          "label": "đặc biệt"
+        },
+        "global": {
+          "label": "Toàn cầu"
+        },
+        "range": {
+          "label": "Phạm vi vùng"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "Vòng loại HSL mờ (trung tâm màu sắc/chiều rộng/độ mềm, phạm vi độ bão hòa và độ chói) với độ mờ mờ mờ, chế độ xem đảo ngược, mờ/xám và mức độ phơi sáng được áp dụng bên trong vùng chọn.",
+      "name": "Vòng loại HSL",
+      "params": {
+        "hueC": {
+          "label": "Trung tâm Huế"
+        },
+        "hueW": {
+          "label": "Huế Chiều rộng"
+        },
+        "hueSoft": {
+          "label": "Huế dịu dàng"
+        },
+        "satLo": {
+          "label": "Thứ bảy thấp"
+        },
+        "satHi": {
+          "label": "Thứ bảy cao"
+        },
+        "lumLo": {
+          "label": "Luma Thấp"
+        },
+        "lumHi": {
+          "label": "trường trung học Luma"
+        },
+        "softness": {
+          "label": "mờ mờ"
+        },
+        "gradeStops": {
+          "label": "Điểm dừng"
+        },
+        "invert": {
+          "label": "Đảo ngược"
+        },
+        "view": {
+          "label": "Xem",
+          "options": [
+            "lớp",
+            "Mờ",
+            "Nền màu xám"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Làm cong một vùng màu sắc: chuyển màu sắc và độ bão hòa xung quanh màu sắc trung tâm với độ giảm mượt mà, với màu sắc chân được bảo vệ (tông màu da) không bị ảnh hưởng.",
+      "name": "Làm cong màu",
+      "params": {
+        "hueC": {
+          "label": "Trung Tâm Huế"
+        },
+        "hueShift": {
+          "label": "Ca Huế"
+        },
+        "satShift": {
+          "label": "Thay đổi bão hòa"
+        },
+        "pinHue": {
+          "label": "Pin Huế"
+        },
+        "pinWidth": {
+          "label": "Chiều rộng ghim"
+        },
+        "amount": {
+          "label": "Số tiền"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Cô lập một kênh (R, G, B hoặc luma) cho hoạt động trên mỗi kênh bên trong nhánh nút song song. Kết hợp lại các nhánh bằng nút Layer Mixer.",
+      "name": "Bộ chia nút",
+      "params": {
+        "channel": {
+          "label": "Kênh",
+          "options": [
+            "màu đỏ",
+            "màu xanh lá cây",
+            "Màu xanh",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Kết hợp các nhánh nút song song trên nguồn với chế độ hòa trộn (Thêm, Nhân, Màn hình, Lớp phủ, Ánh sáng dịu, Màu sắc) và độ mờ. Bản sắc riêng của nó - nó hòa trộn các nhánh phía trên nó.",
+      "name": "Máy trộn lớp",
+      "params": {
+        "mode": {
+          "label": "Chế độ hòa trộn",
+          "options": [
+            "Thêm",
+            "nhân",
+            "Màn hình",
+            "Lớp phủ",
+            "Ánh sáng dịu",
+            "Màu sắc"
+          ]
+        },
+        "opacity": {
+          "label": "Độ mờ"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Hoạt động chuyển đổi không gian màu giữa Rec.709, Display P3 và Rec.2020 bằng cách sử dụng ma trận sơ bộ đã xuất bản và giải mã/mã hóa gamma trong ánh sáng tuyến tính.",
+      "name": "Quản lý màu",
+      "params": {
+        "fromSpace": {
+          "label": "Từ",
+          "options": [
+            "Rec.709",
+            "Màn hình P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Đến",
+          "options": [
+            "Rec.709",
+            "Màn hình P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Giải mã các đường cong nhật ký máy ảnh (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) trở lại tuyến tính cảnh với giới hạn phơi sáng, sử dụng các hằng số đường cong đã công bố.",
+      "name": "Giải mã nhật ký camera",
+      "params": {
+        "source": {
+          "label": "Nhật ký máy ảnh",
+          "options": [
+            "Sony S-Log3",
+            "Nhật ký ARRIC3",
+            "Nhật ký ĐỎ3G10",
+            "Nhật ký V của Panasonic",
+            "Nhật ký DJI D",
+            "Nhật ký táo"
+          ]
+        },
+        "exposure": {
+          "label": "Phơi sáng (dừng)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Mô phỏng phim: hạt đơn sắc hoạt hình, quầng sáng ấm áp xuất hiện từ các điểm nổi bật, độ bão hòa/độ tương phản bỏ qua chất tẩy trắng và họa tiết.",
+      "name": "Xem phim",
+      "params": {
+        "grain": {
+          "label": "hạt"
+        },
+        "grainSize": {
+          "label": "Kích thước hạt"
+        },
+        "halation": {
+          "label": "tạm dừng"
+        },
+        "bleach": {
+          "label": "Bỏ qua thuốc tẩy"
+        },
+        "vignette": {
+          "label": "họa tiết"
+        },
+        "seed": {
+          "label": "Hạt giống"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Giảm nhiễu không gian (trung bình hai bên 3x3 theo trọng số màu) và làm mờ chuyển động có hướng dọc theo một góc đã chọn.",
+      "name": "FX chuyển động",
+      "params": {
+        "nrStrength": {
+          "label": "Sức mạnh NR"
+        },
+        "blurAmount": {
+          "label": "Làm mờ chuyển động"
+        },
+        "blurAngle": {
+          "label": "Góc mờ"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Bánh xe bóng/tông trung/điểm sáng cộng với mức độ chói, được tính bằng độ sáng (hình vuông). Phép toán bánh xe (hướng RGB trung bình bằng 0, trọng số nâng/gamma/tăng) được chuyển từ bánh xe Lumetri của FilmCraft (MIT/Apache-2.0).",
+      "name": "Bánh xe chính",
+      "params": {
+        "shadowsHue": {
+          "label": "Bóng Huế"
+        },
+        "shadowsAmount": {
+          "label": "Số lượng bóng"
+        },
+        "shadowsLevel": {
+          "label": "Cấp độ bóng tối"
+        },
+        "midtonesHue": {
+          "label": "Tông trung Huế"
+        },
+        "midtonesAmount": {
+          "label": "Số lượng âm trung"
+        },
+        "midtonesLevel": {
+          "label": "Mức độ trung âm"
+        },
+        "highlightsHue": {
+          "label": "Điểm nổi bật Huế"
+        },
+        "highlightsAmount": {
+          "label": "Điểm nổi bật"
+        },
+        "highlightsLevel": {
+          "label": "Mức độ nổi bật"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Tám giao diện sáng tạo theo quy trình (màu cam mòng két, màu nhạt ấm, màu lạnh, độ tương phản đơn sắc, màu nhạt, màu đơn sắc, vàng, xanh lam) với cường độ. Các công thức được chuyển từ Apply_look của FilmCraft (MIT/Apache-2.0).",
+      "name": "Vẻ ngoài sáng tạo",
+      "params": {
+        "look": {
+          "label": "Nhìn kìa",
+          "options": [
+            "không có",
+            "Xanh mòng két & Cam",
+            "Phai ấm",
+            "mát mẻ",
+            "Độ tương phản đơn sắc",
+            "nhạt dần",
+            "Đơn sắc",
+            "Giờ vàng",
+            "Màu xanh"
+          ]
+        },
+        "intensity": {
+          "label": "Cường độ"
+        }
+      }
     }
   }
 }

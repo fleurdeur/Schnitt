@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Fünf-Punkte-Kurve durch Fritsch-Carlson-monoton-kubische Interpolation (kein Überschwingen) mit sechs Modi: benutzerdefiniertes Luma/R/G/B, Farbton-gegen-Farbton, Farbton-gegen-Sättigung, Farbton-gegen-Luminanz, Luminanz-gegen-Sättigung und Sättigung-gegen-Sättigung. Die Kurvenberechnung folgt Curve_lut von FilmCraft (MIT/Apache-2.0, gebündelt mit Namensnennung).",
+      "name": "Kurven",
+      "params": {
+        "mode": {
+          "label": "Modus",
+          "options": [
+            "Benutzerdefiniert",
+            "Farbton gegen Farbton",
+            "Farbton vs. Sättigung",
+            "Farbton vs. Luminanz",
+            "Luminanz vs. Sättigung",
+            "Sättigung vs. Sättigung"
+          ]
+        },
+        "channel": {
+          "label": "Kanal",
+          "options": [
+            "Luma",
+            "Rot",
+            "Grün",
+            "Blau"
+          ]
+        },
+        "y0": {
+          "label": "Punkt 1"
+        },
+        "y1": {
+          "label": "Punkt 2"
+        },
+        "y2": {
+          "label": "Punkt 3"
+        },
+        "y3": {
+          "label": "Punkt 4"
+        },
+        "y4": {
+          "label": "Punkt 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Zonenbasiertes HDR-Grading: separate Belichtungsstopps für Schwarz, Dunkel, Schatten, Hell, Glanzlicht und Spiegelung, sanft gewichtet nach logarithmischer Luminanz, plus globaler Zuschnitt.",
+      "name": "HDR-Räder",
+      "params": {
+        "black": {
+          "label": "Schwarz"
+        },
+        "dark": {
+          "label": "Dunkel"
+        },
+        "shadow": {
+          "label": "Schatten"
+        },
+        "light": {
+          "label": "Licht"
+        },
+        "highlight": {
+          "label": "Hervorheben"
+        },
+        "specular": {
+          "label": "Spiegelnd"
+        },
+        "global": {
+          "label": "Global"
+        },
+        "range": {
+          "label": "Zonenbereich"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL-Qualifizierer matt (Farbtonzentrum/-breite/-weichheit, Sättigungs- und Luminanzbereiche) mit Mattfinesse-Unschärfe, Invertierung, Matt-/Grauansichten und einem innerhalb der Auswahl angewendeten Belichtungsgrad.",
+      "name": "HSL-Qualifikation",
+      "params": {
+        "hueC": {
+          "label": "Hue Center"
+        },
+        "hueW": {
+          "label": "Farbtonbreite"
+        },
+        "hueSoft": {
+          "label": "Farbton-Weichheit"
+        },
+        "satLo": {
+          "label": "Sa niedrig"
+        },
+        "satHi": {
+          "label": "Sa hoch"
+        },
+        "lumLo": {
+          "label": "Luma Low"
+        },
+        "lumHi": {
+          "label": "Luma High"
+        },
+        "softness": {
+          "label": "Matte Unschärfe"
+        },
+        "gradeStops": {
+          "label": "Gradstopps"
+        },
+        "invert": {
+          "label": "Invertieren"
+        },
+        "view": {
+          "label": "Ansicht",
+          "options": [
+            "Note",
+            "Matt",
+            "Grauer Hintergrund"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Verzerren Sie einen Farbtonsektor: Verschieben Sie Farbton und Sättigung um einen zentralen Farbton mit sanftem Abfall, wobei ein geschützter Pin-Farbton (Hauttöne) unberührt bleibt.",
+      "name": "Farbverzerrer",
+      "params": {
+        "hueC": {
+          "label": "Zentraler Farbton"
+        },
+        "hueShift": {
+          "label": "Farbtonverschiebung"
+        },
+        "satShift": {
+          "label": "Sättigungsverschiebung"
+        },
+        "pinHue": {
+          "label": "Pin Farbton"
+        },
+        "pinWidth": {
+          "label": "Pin-Breite"
+        },
+        "amount": {
+          "label": "Betrag"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Isoliert einen Kanal (R, G, B oder Luma) für die Arbeit pro Kanal innerhalb eines parallelen Knotenzweigs. Kombinieren Sie Zweige mit einem Layer-Mixer-Knoten neu.",
+      "name": "Knotensplitter",
+      "params": {
+        "channel": {
+          "label": "Kanal",
+          "options": [
+            "Rot",
+            "Grün",
+            "Blau",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Kombiniert parallele Knotenzweige über der Quelle mit einem Mischmodus (Hinzufügen, Multiplizieren, Bildschirm, Überlagerung, Weiches Licht, Farbe) und Deckkraft. Identität für sich – sie verbindet die Zweige darüber.",
+      "name": "Ebenenmischer",
+      "params": {
+        "mode": {
+          "label": "Mischmodus",
+          "options": [
+            "Hinzufügen",
+            "Multiplizieren",
+            "Bildschirm",
+            "Überlagerung",
+            "Weiches Licht",
+            "Farbe"
+          ]
+        },
+        "opacity": {
+          "label": "Opazität"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Funktionierende Farbraumkonvertierung zwischen Rec.709, Display P3 und Rec.2020 unter Verwendung veröffentlichter Primärmatrizen und Gamma-Decodierung/-Codierung in linearem Licht.",
+      "name": "Farbverwaltung",
+      "params": {
+        "fromSpace": {
+          "label": "Von",
+          "options": [
+            "Rec.709",
+            "P3 anzeigen",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Zu",
+          "options": [
+            "Rec.709",
+            "P3 anzeigen",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Dekodiert Kameraprotokollkurven (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) zurück zur linearen Szene mit einer Belichtungskorrektur unter Verwendung der veröffentlichten Kurvenkonstanten.",
+      "name": "Dekodierung des Kameraprotokolls",
+      "params": {
+        "source": {
+          "label": "Kameraprotokoll",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "RED Log3G10",
+            "Panasonic V-Log",
+            "DJI D-Log",
+            "Apple-Protokoll"
+          ]
+        },
+        "exposure": {
+          "label": "Belichtung (Stoppt)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Filmemulation: animierte monochrome Körnung, warme Lichthofbildung aus Glanzlichtern, Entsättigung/Kontrast durch Bleichbypass und Vignette.",
+      "name": "Filmlook",
+      "params": {
+        "grain": {
+          "label": "Getreide"
+        },
+        "grainSize": {
+          "label": "Korngröße"
+        },
+        "halation": {
+          "label": "Lichthof"
+        },
+        "bleach": {
+          "label": "Bleichbypass"
+        },
+        "vignette": {
+          "label": "Vignette"
+        },
+        "seed": {
+          "label": "Samen"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Räumliche Rauschunterdrückung (farbgewichteter 3x3-bilateraler Durchschnitt) und gerichtete Bewegungsunschärfe entlang eines ausgewählten Winkels.",
+      "name": "Bewegungseffekte",
+      "params": {
+        "nrStrength": {
+          "label": "NR-Stärke"
+        },
+        "blurAmount": {
+          "label": "Bewegungsunschärfe"
+        },
+        "blurAngle": {
+          "label": "Unschärfewinkel"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Schatten-/Mittelton-/Lichterräder plus Luminanzstufen, gewichtet nach Luma (Quadrate). Radberechnung (mittlere Null-RGB-Richtung, Lift-/Gamma-/Gain-Gewichte), portiert von den Lumetri-Rädern von FilmCraft (MIT/Apache-2.0).",
+      "name": "Meisterräder",
+      "params": {
+        "shadowsHue": {
+          "label": "Schatten-Farbton"
+        },
+        "shadowsAmount": {
+          "label": "Schattenmenge"
+        },
+        "shadowsLevel": {
+          "label": "Schattenebene"
+        },
+        "midtonesHue": {
+          "label": "Mitteltöne Farbton"
+        },
+        "midtonesAmount": {
+          "label": "Mitteltonmenge"
+        },
+        "midtonesLevel": {
+          "label": "Mitteltonpegel"
+        },
+        "highlightsHue": {
+          "label": "Hebt den Farbton hervor"
+        },
+        "highlightsAmount": {
+          "label": "Highlights-Betrag"
+        },
+        "highlightsLevel": {
+          "label": "Highlights-Ebene"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Acht prozedurale kreative Looks (Blaugrün-Orange, warmes Fade, kühl, Mono-Kontrast, verblasst, Mono, Gold, Blau) mit Intensität. Von FilmCrafts apply_look (MIT/Apache-2.0) portierte Formeln.",
+      "name": "Kreative Looks",
+      "params": {
+        "look": {
+          "label": "Schauen Sie",
+          "options": [
+            "Keine",
+            "Blaugrün und Orange",
+            "Warmes Verblassen",
+            "Cool",
+            "Monokontrast",
+            "Verblasst",
+            "Mono",
+            "Goldene Stunde",
+            "Blau"
+          ]
+        },
+        "intensity": {
+          "label": "Intensität"
+        }
+      }
     }
   }
 }

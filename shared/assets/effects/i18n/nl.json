@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Vijfpuntscurve via Fritsch-Carlson monotone-kubieke interpolatie (geen overshoot), met zes modi: aangepaste luma/R/G/B, tint-vs-tint, tint-vs-verzadiging, tint-vs-luminantie, luminantie-vs-verzadiging en verzadiging-vs-verzadiging. Curve-wiskunde volgt FilmCraft's curve_lut (MIT/Apache-2.0, gebundeld met attributie).",
+      "name": "Rondingen",
+      "params": {
+        "mode": {
+          "label": "Modus",
+          "options": [
+            "Aangepast",
+            "Tint versus Tint",
+            "Tint versus verzadiging",
+            "Tint versus helderheid",
+            "Luminantie versus verzadiging",
+            "Verzadiging versus verzadiging"
+          ]
+        },
+        "channel": {
+          "label": "Kanaal",
+          "options": [
+            "Luma",
+            "Rood",
+            "Groen",
+            "Blauw"
+          ]
+        },
+        "y0": {
+          "label": "Punt 1"
+        },
+        "y1": {
+          "label": "Punt 2"
+        },
+        "y2": {
+          "label": "Punt 3"
+        },
+        "y3": {
+          "label": "Punt 4"
+        },
+        "y4": {
+          "label": "Punt 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Op zones gebaseerde HDR-correctie: afzonderlijke belichtingsstops voor zwart, donker, schaduw, licht, hooglicht en spiegelend, gelijkmatig gewogen op basis van logluminantie, plus een globale trim.",
+      "name": "HDR-wielen",
+      "params": {
+        "black": {
+          "label": "Zwart"
+        },
+        "dark": {
+          "label": "Donker"
+        },
+        "shadow": {
+          "label": "Schaduw"
+        },
+        "light": {
+          "label": "Licht"
+        },
+        "highlight": {
+          "label": "Hoogtepunt"
+        },
+        "specular": {
+          "label": "Spiegelend"
+        },
+        "global": {
+          "label": "Globaal"
+        },
+        "range": {
+          "label": "Zonebereik"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "HSL-kwalificatie mat (tintcentrum/breedte/zachtheid, verzadiging en helderheidsbereiken) met matte finesse-vervaging, omgekeerde, matte/grijze weergaven en een belichtingsgraad toegepast binnen de selectie.",
+      "name": "HSL-kwalificatie",
+      "params": {
+        "hueC": {
+          "label": "Hue Centrum"
+        },
+        "hueW": {
+          "label": "Tintbreedte"
+        },
+        "hueSoft": {
+          "label": "Tint zachtheid"
+        },
+        "satLo": {
+          "label": "Zat laag"
+        },
+        "satHi": {
+          "label": "Zat hoog"
+        },
+        "lumLo": {
+          "label": "Luma Laag"
+        },
+        "lumHi": {
+          "label": "Luma Hoog"
+        },
+        "softness": {
+          "label": "Mat vervagen"
+        },
+        "gradeStops": {
+          "label": "Graad stopt"
+        },
+        "invert": {
+          "label": "Omkeren"
+        },
+        "view": {
+          "label": "Bekijk",
+          "options": [
+            "Rang",
+            "Mat",
+            "Grijze achtergrond"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Een tintsector verdraaien: verschuif tint en verzadiging rond een centrale tint met vloeiende vervaging, met een beschermde pin-tint (huidtinten) die onaangeroerd blijft.",
+      "name": "Kleur warper",
+      "params": {
+        "hueC": {
+          "label": "Centrum tint"
+        },
+        "hueShift": {
+          "label": "Tintverschuiving"
+        },
+        "satShift": {
+          "label": "Verzadiging verschuiving"
+        },
+        "pinHue": {
+          "label": "Pin tint"
+        },
+        "pinWidth": {
+          "label": "Pinbreedte"
+        },
+        "amount": {
+          "label": "Bedrag"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Isoleert één kanaal (R, G, B of luma) voor werk per kanaal binnen een parallelle knooppunttak. Combineer takken opnieuw met een Layer Mixer-knooppunt.",
+      "name": "Knooppuntsplitser",
+      "params": {
+        "channel": {
+          "label": "Kanaal",
+          "options": [
+            "Rood",
+            "Groen",
+            "Blauw",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Combineert parallelle knooppuntvertakkingen over de bron met een overvloeimodus (Toevoegen, Vermenigvuldigen, Scherm, Overlay, Zacht licht, Kleur) en dekking. Identiteit op zichzelf: het combineert de takken erboven.",
+      "name": "Laagmixer",
+      "params": {
+        "mode": {
+          "label": "Mengmodus",
+          "options": [
+            "Toevoegen",
+            "Vermenigvuldig",
+            "Scherm",
+            "Overlay",
+            "Zacht licht",
+            "Kleur"
+          ]
+        },
+        "opacity": {
+          "label": "Dekking"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Werkende kleurruimteconversie tussen Rec.709, Display P3 en Rec.2020 met behulp van gepubliceerde primaire matrices en gamma-decodering/codering in lineair licht.",
+      "name": "Kleur beheren",
+      "params": {
+        "fromSpace": {
+          "label": "Van",
+          "options": [
+            "Aanbeveling 709",
+            "Weergave P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "Aan",
+          "options": [
+            "Aanbeveling 709",
+            "Weergave P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Decodeert cameralogcurven (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) terug naar lineaire scène met een belichtingscorrectie, met behulp van de gepubliceerde curveconstanten.",
+      "name": "Cameralogboek decoderen",
+      "params": {
+        "source": {
+          "label": "Cameralogboek",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "RODE Log3G10",
+            "Panasonic V-Log",
+            "DJI D-Log",
+            "Apple-logboek"
+          ]
+        },
+        "exposure": {
+          "label": "Belichting (stopt)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Filmemulatie: geanimeerde monochrome korrel, warme halatie uit highlights, bleekmiddel-bypass-desaturatie/contrast en vignet.",
+      "name": "Film-look",
+      "params": {
+        "grain": {
+          "label": "Graan"
+        },
+        "grainSize": {
+          "label": "Korrelgrootte"
+        },
+        "halation": {
+          "label": "Halatie"
+        },
+        "bleach": {
+          "label": "Bleekbypass"
+        },
+        "vignette": {
+          "label": "Vignet"
+        },
+        "seed": {
+          "label": "Zaad"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Ruimtelijke ruisonderdrukking (kleurgewogen 3x3 bilateraal gemiddelde) en directionele bewegingsonscherpte langs een gekozen hoek.",
+      "name": "BewegingsFX",
+      "params": {
+        "nrStrength": {
+          "label": "NR-sterkte"
+        },
+        "blurAmount": {
+          "label": "Bewegingsonscherpte"
+        },
+        "blurAngle": {
+          "label": "Vervagen hoek"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Schaduw/middentoon/hoogtepunten wielen plus luminantieniveaus, gewogen door luma (vierkantjes). Wielwiskunde (zero-mean RGB-richting, lift/gamma/gain-gewichten) geporteerd van FilmCraft's Lumetri-wielen (MIT/Apache-2.0).",
+      "name": "Meesterwielen",
+      "params": {
+        "shadowsHue": {
+          "label": "Schaduwen tint"
+        },
+        "shadowsAmount": {
+          "label": "Hoeveelheid schaduwen"
+        },
+        "shadowsLevel": {
+          "label": "Schaduwniveau"
+        },
+        "midtonesHue": {
+          "label": "Middentonen Tint"
+        },
+        "midtonesAmount": {
+          "label": "Middentonen Hoeveelheid"
+        },
+        "midtonesLevel": {
+          "label": "Middentonen niveau"
+        },
+        "highlightsHue": {
+          "label": "Hoogtepunten Tint"
+        },
+        "highlightsAmount": {
+          "label": "Hoogtepunten Bedrag"
+        },
+        "highlightsLevel": {
+          "label": "Hoogtepunten niveau"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Acht procedurele creatieve looks (blauwgroen-oranje, warm vervagen, koel, monocontrast, vervaagd, mono, goudkleurig, blauw) met intensiteit. Formules geporteerd van FilmCraft's apply_look (MIT/Apache-2.0).",
+      "name": "Creatieve looks",
+      "params": {
+        "look": {
+          "label": "Kijk",
+          "options": [
+            "Geen",
+            "Wintertaling & Oranje",
+            "Warm vervagen",
+            "Koel",
+            "Monocontrast",
+            "Vervaagd",
+            "Mono",
+            "Gouden Uur",
+            "Blauw"
+          ]
+        },
+        "intensity": {
+          "label": "Intensiteit"
+        }
+      }
     }
   }
 }

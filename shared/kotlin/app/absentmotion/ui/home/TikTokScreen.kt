@@ -33,17 +33,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.media.MediaMetadataRetriever
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -137,6 +141,33 @@ private fun LinkPill(label: String, color: Color, onClick: () -> Unit) {
 @Composable
 private fun TikTokCard(item: TikTokItem, onOpen: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    // Results without a cover image get a real frame grabbed from the video.
+    var thumbFile by remember(item.id, item.cover) { mutableStateOf<File?>(null) }
+    LaunchedEffect(item.id, item.cover) {
+        if (item.cover != null) return@LaunchedEffect
+        thumbFile = withContext(Dispatchers.IO) {
+            runCatching {
+                val cached = File(context.cacheDir, "tiktok-thumb-${item.id}.jpg")
+                if (cached.exists() && cached.length() > 0) {
+                    cached
+                } else {
+                    val url = TikTokWeb.playUrl(item) ?: return@runCatching null
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(url, mapOf("User-Agent" to UA, "Referer" to "https://www.tiktok.com/"))
+                        val frame = retriever.getFrameAtTime(500_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?: return@runCatching null
+                        cached.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+                        frame.recycle()
+                        cached
+                    } finally {
+                        retriever.release()
+                    }
+                }
+            }.getOrNull()
+        }
+    }
     val links = remember(item.id, item.title) { scanLinks(item.title) }
     val drive = remember(item.id, links) { driveLinksOf(links).firstOrNull() }
     val alight = remember(item.id, links) { alightLinksOf(links).firstOrNull() }
@@ -145,10 +176,10 @@ private fun TikTokCard(item: TikTokItem, onOpen: () -> Unit) {
             Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(14.dp))
                 .background(Am.HomeBg).clickable { onOpen() },
         ) {
-            if (item.cover != null) {
-                coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Box(Modifier.fillMaxSize(), Alignment.Center) { Text("▶", color = Am.HomeAccent, fontSize = 22.sp) }
+            when {
+                item.cover != null -> coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                thumbFile != null -> coil3.compose.AsyncImage(thumbFile, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("▶", color = Am.HomeAccent, fontSize = 22.sp) }
             }
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
@@ -207,6 +238,26 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(1) }
     var hasMore by remember { mutableStateOf(false) }
+    var searchProgress by remember { mutableFloatStateOf(0f) }
+    var searchStartedAt by remember { mutableLongStateOf(0L) }
+    var etaText by remember { mutableStateOf("") }
+    LaunchedEffect(loading, moreLoading) {
+        while (loading || moreLoading) {
+            val elapsed = System.currentTimeMillis() - searchStartedAt
+            val p = searchProgress
+            etaText = when {
+                searchStartedAt <= 0L -> ""
+                p <= 0.02f -> "Estimating…"
+                elapsed <= 0 -> ""
+                else -> {
+                    val remaining = (elapsed * (1f - p) / p).toLong() / 1000
+                    if (remaining < 60) "${remaining}s left" else "${remaining / 60}m ${remaining % 60}s left"
+                }
+            }
+            delay(250)
+        }
+        etaText = ""
+    }
     var open by remember { mutableStateOf<TikTokItem?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -250,6 +301,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 }
             }
             attempts++
+            searchProgress = 0.05f + 0.55f * (attempts / 20f)
         }
         runCatching { scrapeCallback?.invoke(found) }
     }
@@ -272,13 +324,16 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     fun search() {
         if (query.isBlank()) return
         loading = true; failed = false; notice = null; page = 1
+        searchProgress = 0f
+        searchStartedAt = System.currentTimeMillis()
         scope.launch {
             // TikTok's own results first (rendered search page), search-engine
             // link scraping only as the fallback when TikTok shows nothing.
             var found = searchViaWeb(query)
             if (found.isEmpty()) {
-                found = runCatching { TikTokWeb.search(query, 1) }.getOrDefault(emptyList())
+                found = runCatching { TikTokWeb.search(query, 1) { fraction -> searchProgress = 0.6f + 0.4f * fraction } }.getOrDefault(emptyList())
             }
+            searchProgress = 1f
             items = found.distinctBy { it.id }
             hasMore = found.isNotEmpty()
             failed = found.isEmpty()
@@ -288,9 +343,12 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     fun loadMore() {
         if (moreLoading || loading || !hasMore) return
         moreLoading = true
+        searchProgress = 0f
+        searchStartedAt = System.currentTimeMillis()
         scope.launch {
             val next = page + 1
-            val found = runCatching { TikTokWeb.search(query, next) }.getOrDefault(emptyList())
+            val found = runCatching { TikTokWeb.search(query, next) { fraction -> searchProgress = fraction } }.getOrDefault(emptyList())
+            searchProgress = 1f
             val merged = (items + found).distinctBy { it.id }
             hasMore = found.isNotEmpty() && merged.size > items.size
             items = merged
@@ -342,6 +400,21 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.height(40.dp).weight(1f).clip(RoundedCornerShape(20.dp)).background(Am.Navy).clickable(enabled = !loading) { search() }, Alignment.Center) {
                     Text(if (loading) stringResource(R.string.tiktok_searching) else stringResource(R.string.tiktok_search_button), color = Am.OnNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (loading || moreLoading) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { searchProgress.coerceIn(0f, 1f) },
+                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = Am.Accent,
+                        trackColor = Am.Card,
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${(searchProgress.coerceIn(0f, 1f) * 100).toInt()}%", color = Am.HomeMid, fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        if (etaText.isNotBlank()) Text(etaText, color = Am.HomeMid, fontSize = 11.sp)
+                    }
                 }
             }
             if (searchWebUrl != null) {
@@ -468,6 +541,8 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
     var info by remember(item.id) { mutableStateOf<TikTokInfo?>(null) }
     var localFile by remember(item.id) { mutableStateOf<File?>(null) }
     var triedFile by remember(item.id) { mutableStateOf(false) }
+    var hasFrame by remember(item.id) { mutableStateOf(false) }
+    var verifying by remember(item.id) { mutableStateOf(false) }
     val playerScope = rememberCoroutineScope()
     LaunchedEffect(item.id) { info = runCatching { TikTokWeb.itemInfo(item) }.getOrNull() }
     LaunchedEffect(item.id) {
@@ -506,45 +581,59 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
             }
         }.getOrNull()
     }
+    fun fallbackToFile() {
+        val url = direct
+        if (localFile == null && !triedFile && url != null) {
+            triedFile = true
+            playerScope.launch(Dispatchers.IO) {
+                val dest = File(context.cacheDir, "tiktok-${item.id}.mp4")
+                val ok = runCatching {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 60_000
+                        setRequestProperty("User-Agent", UA)
+                        setRequestProperty("Referer", "https://www.tiktok.com/")
+                        instanceFollowRedirects = true
+                    }
+                    check(conn.responseCode in 200..299)
+                    conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+                    dest.length() > 0
+                }.getOrDefault(false)
+                withContext(Dispatchers.Main) {
+                    if (ok) {
+                        localFile = dest
+                        failed = false
+                    } else {
+                        failed = true
+                    }
+                }
+            }
+        } else {
+            failed = true
+        }
+    }
+    LaunchedEffect(player) { hasFrame = false }
     LaunchedEffect(player) {
         player?.addListener(object : androidx.media3.common.Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onRenderedFirstFrame() { hasFrame = true }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == androidx.media3.common.Player.STATE_BUFFERING
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 // Stream refused/expired: download once with headers and play the file.
-                val url = direct
-                if (localFile == null && !triedFile && url != null) {
-                    triedFile = true
-                    playerScope.launch(Dispatchers.IO) {
-                        val dest = File(context.cacheDir, "tiktok-${item.id}.mp4")
-                        val ok = runCatching {
-                            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 20_000
-                                readTimeout = 60_000
-                                setRequestProperty("User-Agent", UA)
-                                setRequestProperty("Referer", "https://www.tiktok.com/")
-                                instanceFollowRedirects = true
-                            }
-                            check(conn.responseCode in 200..299)
-                            conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
-                            dest.length() > 0
-                        }.getOrDefault(false)
-                        withContext(Dispatchers.Main) {
-                            if (ok) {
-                                localFile = dest
-                                failed = false
-                            } else {
-                                failed = true
-                            }
-                        }
-                    }
-                } else {
-                    failed = true
-                }
+                fallbackToFile()
             }
         })
+    }
+    // Black-screen watchdog: READY but no first frame after 7s (e.g. an
+    // undecodable HEVC-10 stream) falls into the same file/WebView chain.
+    LaunchedEffect(player, hasFrame) {
+        if (player == null || hasFrame) return@LaunchedEffect
+        delay(7_000)
+        if (!hasFrame && player.playbackState == androidx.media3.common.Player.STATE_READY) {
+            fallbackToFile()
+        }
     }
     DisposableEffect(player) {
         onDispose { runCatching { player?.release() } }
@@ -573,8 +662,19 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
             if (!url.isNullOrBlank()) {
                 direct = url
                 failed = false
+                verifying = false
                 break
             }
+            // Same verification wall Check-a-video handles: surface it so the
+            // user can solve it in the visible WebView instead of a dead end.
+            val check = runCatching {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    web.evaluateJavascript(
+                        "(function(){var t=(document.body&&document.body.innerText||'');return /verify|captcha|Please wait|drag the slider|Security check/i.test(t);})()",
+                    ) { value -> cont.resume(value == "true") }
+                }
+            }.getOrDefault(false)
+            if (check) verifying = true
             attempts++
         }
     }
@@ -604,7 +704,9 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                             }
                         },
                         update = { it.player = player },
-                        modifier = Modifier.fillMaxSize().clickable {
+                        // Transparent until a real frame renders, so the cover
+                        // shows instead of PlayerView's black shutter.
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (hasFrame) 1f else 0f }.clickable {
                             if (player.isPlaying) player.pause() else player.play()
                         },
                     )
@@ -625,6 +727,8 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                             .clickable {
                                 triedFile = false
                                 localFile = null
+                                hasFrame = false
+                                verifying = false
                                 failed = false
                                 loading = true
                                 playerScope.launch {
@@ -651,12 +755,25 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: () -> Uni
                                         runCatching { view.destroy() }
                                         return true
                                     }
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        view?.evaluateJavascript(
+                                            "(function(){var t=(document.body&&document.body.innerText||'');return /verify|captcha|Please wait|drag the slider|Security check/i.test(t);})()",
+                                        ) { value -> if (value == "true") verifying = true }
+                                    }
                                 }
                                 loadUrl("https://www.tiktok.com/player/v1/${item.id}?autoplay=1&loop=1&music_info=1&description=1")
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                if (verifying) {
+                    Box(
+                        Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                            .clip(RoundedCornerShape(50)).background(Am.Accent)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        Alignment.Center,
+                    ) { Text("TikTok verification — solve it in the player", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 }
                 if (loading) androidx.compose.material3.CircularProgressIndicator(color = Am.Accent)
             }
@@ -694,7 +811,7 @@ private object TikTokWeb {
     private var lastRequest = 0L
     private val cache = HashMap<String, Pair<Long, List<TikTokItem>>>()
 
-    suspend fun search(query: String, page: Int = 1): List<TikTokItem> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, page: Int = 1, onProgress: (Float) -> Unit = {}): List<TikTokItem> = withContext(Dispatchers.IO) {
         val key = query.trim()
         if (key.isEmpty()) return@withContext emptyList()
         val cacheKey = "$key#$page"
@@ -720,9 +837,21 @@ private object TikTokWeb {
         } + listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31).map { first ->
             "https://www.bing.com/search?q=$bing&first=$first"
         } + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30))
+        val progressLock = Any()
+        var doneCount = 0
         kotlinx.coroutines.coroutineScope {
-            urls.map { url -> async { fetch(url) } }
-                .map { it.await() }
+            urls.map { url ->
+                async {
+                    try {
+                        fetch(url)
+                    } finally {
+                        synchronized(progressLock) {
+                            doneCount++
+                            onProgress(doneCount / urls.size.toFloat())
+                        }
+                    }
+                }
+            }.map { it.await() }
                 .forEach(::collect)
         }
         val result = links.take(80).mapIndexedNotNull { index, link -> item(link, metadata = index < 24) }

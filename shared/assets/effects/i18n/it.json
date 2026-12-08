@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "Curva a cinque punti tramite interpolazione cubica monotona di Fritsch-Carlson (senza superamento), con sei modalità: luminanza/R/G/B personalizzata, tonalità rispetto a tonalità, tonalità rispetto a saturazione, tonalità rispetto a luminanza, luminanza rispetto a saturazione e saturazione rispetto a saturazione. La matematica delle curve segue curve_lut di FilmCraft (MIT/Apache-2.0, in bundle con attribuzione).",
+      "name": "Curve",
+      "params": {
+        "mode": {
+          "label": "Modalità",
+          "options": [
+            "Personalizzato",
+            "Tonalità contro tonalità",
+            "Tonalità vs Saturazione",
+            "Tonalità vs Luminanza",
+            "Luminanza vs Saturazione",
+            "Saturazione vs Saturazione"
+          ]
+        },
+        "channel": {
+          "label": "Canale",
+          "options": [
+            "Luma",
+            "Rosso",
+            "Verde",
+            "Blu"
+          ]
+        },
+        "y0": {
+          "label": "Punto 1"
+        },
+        "y1": {
+          "label": "Punto 2"
+        },
+        "y2": {
+          "label": "Punto 3"
+        },
+        "y3": {
+          "label": "Punto 4"
+        },
+        "y4": {
+          "label": "Punto 5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "Gradazione HDR basata su zone: arresti di esposizione separati per nero, scuro, ombra, luce, alte luci e speculare, ponderati uniformemente dalla luminanza del registro, oltre a un ritaglio globale.",
+      "name": "Ruote HDR",
+      "params": {
+        "black": {
+          "label": "Nero"
+        },
+        "dark": {
+          "label": "Buio"
+        },
+        "shadow": {
+          "label": "Ombra"
+        },
+        "light": {
+          "label": "Luce"
+        },
+        "highlight": {
+          "label": "Evidenziare"
+        },
+        "specular": {
+          "label": "Speculare"
+        },
+        "global": {
+          "label": "Globale"
+        },
+        "range": {
+          "label": "Intervallo di zona"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "Qualificatore HSL opaco (centro tonalità/larghezza/morbidezza, intervalli di saturazione e luminanza) con sfocatura finezza opaca, inversione, visualizzazioni opache/grigie e un grado di esposizione applicato all'interno della selezione.",
+      "name": "Qualificatore HSL",
+      "params": {
+        "hueC": {
+          "label": "Centro tonalità"
+        },
+        "hueW": {
+          "label": "Larghezza tonalità"
+        },
+        "hueSoft": {
+          "label": "Tonalità Morbidezza"
+        },
+        "satLo": {
+          "label": "Sab basso"
+        },
+        "satHi": {
+          "label": "Sab in alto"
+        },
+        "lumLo": {
+          "label": "Luma bassa"
+        },
+        "lumHi": {
+          "label": "Luma alta"
+        },
+        "softness": {
+          "label": "Sfocatura opaca"
+        },
+        "gradeStops": {
+          "label": "Arresti di pendenza"
+        },
+        "invert": {
+          "label": "Inverti"
+        },
+        "view": {
+          "label": "Visualizza",
+          "options": [
+            "Grado",
+            "Opaco",
+            "Sfondo grigio"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "Deforma un settore di tonalità: sposta tonalità e saturazione attorno a una tonalità centrale con una caduta uniforme, con una tonalità puntina protetta (tonalità della pelle) che rimane intatta.",
+      "name": "Deformatore di colori",
+      "params": {
+        "hueC": {
+          "label": "Tonalità centrale"
+        },
+        "hueShift": {
+          "label": "Cambiamento di tonalità"
+        },
+        "satShift": {
+          "label": "Spostamento della saturazione"
+        },
+        "pinHue": {
+          "label": "Tonalità pin"
+        },
+        "pinWidth": {
+          "label": "Larghezza perno"
+        },
+        "amount": {
+          "label": "Importo"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "Isola un canale (R, G, B o luma) per il lavoro per canale all'interno di un ramo di nodo parallelo. Ricombina i rami con un nodo Mixer livelli.",
+      "name": "Separatore di nodi",
+      "params": {
+        "channel": {
+          "label": "Canale",
+          "options": [
+            "Rosso",
+            "Verde",
+            "Blu",
+            "Luma"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "Combina i rami dei nodi paralleli sulla sorgente con una modalità di fusione (Aggiungi, Moltiplica, Schermo, Sovrapponi, Luce soffusa, Colore) e opacità. Identità propria: fonde i rami sopra di essa.",
+      "name": "Miscelatore di strati",
+      "params": {
+        "mode": {
+          "label": "Modalità di fusione",
+          "options": [
+            "Aggiungi",
+            "Moltiplicare",
+            "Schermo",
+            "Sovrapposizione",
+            "Luce soffusa",
+            "Colore"
+          ]
+        },
+        "opacity": {
+          "label": "Opacità"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Conversione dello spazio colore funzionante tra Rec.709, Display P3 e Rec.2020 utilizzando matrici primarie pubblicate e decodifica/codifica gamma in luce lineare.",
+      "name": "Gestione colore",
+      "params": {
+        "fromSpace": {
+          "label": "Da",
+          "options": [
+            "Rec.709",
+            "Visualizza P3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "A",
+          "options": [
+            "Rec.709",
+            "Visualizza P3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "Decodifica le curve di registro della fotocamera (Sony S-Log3, ARRI LogC3, RED Log3G10, Panasonic V-Log, DJI D-Log, Apple Log) riportandole alla scena lineare con un taglio dell'esposizione, utilizzando le costanti della curva pubblicate.",
+      "name": "Decodifica registro telecamera",
+      "params": {
+        "source": {
+          "label": "Registro della fotocamera",
+          "options": [
+            "Sony S-Log3",
+            "ARRI LogC3",
+            "ROSSO Log3G10",
+            "Panasonic V-Log",
+            "DJI D-Log",
+            "Registro di Apple"
+          ]
+        },
+        "exposure": {
+          "label": "Esposizione (si ferma)"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "Emulazione pellicola: grana monocromatica animata, aloni caldi provenienti dalle alte luci, desaturazione/contrasto con bypass della candeggina e vignettatura.",
+      "name": "Aspetto cinematografico",
+      "params": {
+        "grain": {
+          "label": "Grano"
+        },
+        "grainSize": {
+          "label": "Granulometria"
+        },
+        "halation": {
+          "label": "Halazione"
+        },
+        "bleach": {
+          "label": "Bypass della candeggina"
+        },
+        "vignette": {
+          "label": "Vignetta"
+        },
+        "seed": {
+          "label": "Seme"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "Riduzione del rumore spaziale (media bilaterale 3x3 ponderata per il colore) e motion blur direzionale lungo un angolo scelto.",
+      "name": "Effetti di movimento",
+      "params": {
+        "nrStrength": {
+          "label": "Forza NR"
+        },
+        "blurAmount": {
+          "label": "Sfocatura movimento"
+        },
+        "blurAngle": {
+          "label": "Angolo di sfocatura"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "Ruote ombre/mezzitoni/luci più livelli di luminanza, ponderati in base al luma (quadrati). Matematica delle ruote (direzione RGB a media zero, pesi di sollevamento/gamma/guadagno) trasferite dalle ruote Lumetri di FilmCraft (MIT/Apache-2.0).",
+      "name": "Ruote maestre",
+      "params": {
+        "shadowsHue": {
+          "label": "Tonalità delle ombre"
+        },
+        "shadowsAmount": {
+          "label": "Quantità di ombre"
+        },
+        "shadowsLevel": {
+          "label": "Livello delle ombre"
+        },
+        "midtonesHue": {
+          "label": "Tonalità dei mezzitoni"
+        },
+        "midtonesAmount": {
+          "label": "Quantità di mezzitoni"
+        },
+        "midtonesLevel": {
+          "label": "Livello dei mezzitoni"
+        },
+        "highlightsHue": {
+          "label": "In evidenza Tonalità"
+        },
+        "highlightsAmount": {
+          "label": "In evidenza Importo"
+        },
+        "highlightsLevel": {
+          "label": "Livello in evidenza"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "Otto look creativi procedurali (teal-orange, warm fade, cool, mono contrasto, sbiadito, mono, dorato, blu) con intensità. Formule trasferite da apply_look di FilmCraft (MIT/Apache-2.0).",
+      "name": "Look creativi",
+      "params": {
+        "look": {
+          "label": "Guarda",
+          "options": [
+            "Nessuno",
+            "Verde acqua e arancia",
+            "Dissolvenza calda",
+            "Fantastico",
+            "Contrasto mono",
+            "Sbiadito",
+            "Mono",
+            "Ora d'oro",
+            "Blu"
+          ]
+        },
+        "intensity": {
+          "label": "Intensità"
+        }
+      }
     }
   }
 }

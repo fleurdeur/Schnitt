@@ -10445,6 +10445,357 @@
           "label": "Curl"
         }
       }
+    },
+    "curves": {
+      "aliases": [
+        "Curve",
+        "Spline"
+      ],
+      "description": "フリッチュ・カールソン モノトーン キュービック補間による 5 ポイント カーブ (オーバーシュートなし)、6 つのモード: カスタム輝度/R/G/B、色相対色相、色相対彩度、色相対輝度、輝度対彩度、彩度対彩度。曲線計算は、FilmCraft の Curve_lut (MIT/Apache-2.0、帰属表示にバンドルされています) に従います。",
+      "name": "曲線",
+      "params": {
+        "mode": {
+          "label": "モード",
+          "options": [
+            "カスタム",
+            "色相対色相",
+            "色相と彩度",
+            "色相と輝度",
+            "輝度と彩度",
+            "彩度 vs 彩度"
+          ]
+        },
+        "channel": {
+          "label": "チャンネル",
+          "options": [
+            "ルマ",
+            "赤",
+            "緑",
+            "ブルー"
+          ]
+        },
+        "y0": {
+          "label": "ポイント1"
+        },
+        "y1": {
+          "label": "ポイント2"
+        },
+        "y2": {
+          "label": "ポイント3"
+        },
+        "y3": {
+          "label": "ポイント4"
+        },
+        "y4": {
+          "label": "ポイント5"
+        }
+      }
+    },
+    "hdrwheels": {
+      "aliases": [
+        "HDR Grade"
+      ],
+      "description": "ゾーンベースの HDR グレーディング: 黒、ダーク、シャドウ、ライト、ハイライト、スペキュラの個別の露出停止、対数輝度によってスムーズに重み付けされ、さらにグローバル トリムが行われます。",
+      "name": "HDRホイール",
+      "params": {
+        "black": {
+          "label": "ブラック"
+        },
+        "dark": {
+          "label": "暗い"
+        },
+        "shadow": {
+          "label": "シャドウ"
+        },
+        "light": {
+          "label": "ライト"
+        },
+        "highlight": {
+          "label": "ハイライト"
+        },
+        "specular": {
+          "label": "鏡面反射"
+        },
+        "global": {
+          "label": "グローバル"
+        },
+        "range": {
+          "label": "ゾーン範囲"
+        }
+      }
+    },
+    "qualifier": {
+      "aliases": [
+        "Qualifier",
+        "Secondary"
+      ],
+      "description": "マット フィネス ブラー、反転、マット/グレー ビュー、および選択範囲内に適用される露出グレードを備えた HSL 修飾子マット (色相の中心/幅/柔らかさ、彩度および輝度の範囲)。",
+      "name": "HSL 予選",
+      "params": {
+        "hueC": {
+          "label": "フエセンター"
+        },
+        "hueW": {
+          "label": "色相幅"
+        },
+        "hueSoft": {
+          "label": "色合いの柔らかさ"
+        },
+        "satLo": {
+          "label": "サットロー"
+        },
+        "satHi": {
+          "label": "サットハイ"
+        },
+        "lumLo": {
+          "label": "ルマ・ロー"
+        },
+        "lumHi": {
+          "label": "ルマ・ハイ"
+        },
+        "softness": {
+          "label": "マットブラー"
+        },
+        "gradeStops": {
+          "label": "勾配停止"
+        },
+        "invert": {
+          "label": "反転"
+        },
+        "view": {
+          "label": "見る",
+          "options": [
+            "グレード",
+            "マット",
+            "灰色の背景"
+          ]
+        }
+      }
+    },
+    "colorwarper": {
+      "aliases": [
+        "Warper"
+      ],
+      "description": "色相セクターをワープします。保護されたピン色相 (肌の色調) はそのままにして、滑らかな減衰で中心色相の周りに色相と彩度をシフトします。",
+      "name": "カラーワーパー",
+      "params": {
+        "hueC": {
+          "label": "センターヒュー"
+        },
+        "hueShift": {
+          "label": "色相シフト"
+        },
+        "satShift": {
+          "label": "彩度シフト"
+        },
+        "pinHue": {
+          "label": "ピンヒュー"
+        },
+        "pinWidth": {
+          "label": "ピン幅"
+        },
+        "amount": {
+          "label": "金額"
+        }
+      }
+    },
+    "nodesplit": {
+      "aliases": [
+        "Channel Split"
+      ],
+      "description": "並列ノード ブランチ内のチャネルごとの作業のために 1 つのチャネル (R、G、B、または輝度) を分離します。 Layer Mixer ノードを使用してブランチを再結合します。",
+      "name": "ノードスプリッター",
+      "params": {
+        "channel": {
+          "label": "チャンネル",
+          "options": [
+            "赤",
+            "緑",
+            "ブルー",
+            "ルマ"
+          ]
+        }
+      }
+    },
+    "nodelayer": {
+      "aliases": [
+        "Blend Node"
+      ],
+      "description": "ブレンド モード (追加、乗算、スクリーン、オーバーレイ、ソフト ライト、カラー) と不透明度を使用して、ソース上の並列ノード ブランチを結合します。独自のアイデンティティ — その上の枝をブレンドします。",
+      "name": "レイヤーミキサー",
+      "params": {
+        "mode": {
+          "label": "ブレンドモード",
+          "options": [
+            "追加",
+            "乗算する",
+            "画面",
+            "オーバーレイ",
+            "柔らかな光",
+            "色"
+          ]
+        },
+        "opacity": {
+          "label": "不透明度"
+        }
+      }
+    },
+    "colormanage": {
+      "aliases": [
+        "Color Space Convert"
+      ],
+      "description": "Rec.709、Display P3、および Rec.2020 間の色空間変換を、公開された原色行列と線形光でのガンマ デコード/エンコードを使用して実行します。",
+      "name": "カラーマネージメント",
+      "params": {
+        "fromSpace": {
+          "label": "から",
+          "options": [
+            "Rec.709",
+            "ディスプレイP3",
+            "Rec.2020"
+          ]
+        },
+        "toSpace": {
+          "label": "に",
+          "options": [
+            "Rec.709",
+            "ディスプレイP3",
+            "Rec.2020"
+          ]
+        }
+      }
+    },
+    "cameralog": {
+      "aliases": [
+        "Log Decode",
+        "Camera RAW"
+      ],
+      "description": "公開されているカーブ定数を使用して、カメラ ログ カーブ (Sony S-Log3、ARRI LogC3、RED Log3G10、Panasonic V-Log、DJI D-Log、Apple Log) をデコードして、露出トリムを使用してシーン リニアに戻します。",
+      "name": "カメラログのデコード",
+      "params": {
+        "source": {
+          "label": "カメラログ",
+          "options": [
+            "ソニー S-Log3",
+            "ARRI ログ C3",
+            "レッドログ3G10",
+            "パナソニック V-Log",
+            "DJI D-ログ",
+            "アップルログ"
+          ]
+        },
+        "exposure": {
+          "label": "露出（停止）"
+        }
+      }
+    },
+    "filmlook": {
+      "aliases": [
+        "Halation"
+      ],
+      "description": "フィルム エミュレーション: アニメーション化されたモノクロ グレイン、ハイライトからの暖かいハレーション ブリード、ブリーチ バイパスの彩度の低下/コントラスト、およびビネット。",
+      "name": "フィルムルック",
+      "params": {
+        "grain": {
+          "label": "穀物"
+        },
+        "grainSize": {
+          "label": "粒度"
+        },
+        "halation": {
+          "label": "ハレーション"
+        },
+        "bleach": {
+          "label": "漂白剤バイパス"
+        },
+        "vignette": {
+          "label": "ビネット"
+        },
+        "seed": {
+          "label": "種子"
+        }
+      }
+    },
+    "motionfx": {
+      "aliases": [
+        "Noise Reduction",
+        "Spatial NR"
+      ],
+      "description": "空間ノイズ低減 (色重み付けされた 3x3 の両側平均) と、選択した角度に沿った方向性のモーション ブラー。",
+      "name": "モーションFX",
+      "params": {
+        "nrStrength": {
+          "label": "NR強度"
+        },
+        "blurAmount": {
+          "label": "モーションブラー"
+        },
+        "blurAngle": {
+          "label": "ぼかし角度"
+        }
+      }
+    },
+    "masterwheels": {
+      "aliases": [
+        "Color Wheels"
+      ],
+      "description": "シャドウ/ミッドトーン/ハイライト ホイールとルミナンス (正方形) で重み付けされた輝度レベル。ホイール計算 (ゼロ平均 RGB 方向、リフト/ガンマ/ゲイン ウェイト) は、FilmCraft の Lumetri ホイール (MIT/Apache-2.0) から移植されました。",
+      "name": "マスターホイール",
+      "params": {
+        "shadowsHue": {
+          "label": "シャドウズヒュー"
+        },
+        "shadowsAmount": {
+          "label": "影の量"
+        },
+        "shadowsLevel": {
+          "label": "影のレベル"
+        },
+        "midtonesHue": {
+          "label": "ミッドトーンの色相"
+        },
+        "midtonesAmount": {
+          "label": "中間調の量"
+        },
+        "midtonesLevel": {
+          "label": "中間調レベル"
+        },
+        "highlightsHue": {
+          "label": "ハイライトの色相"
+        },
+        "highlightsAmount": {
+          "label": "ハイライト量"
+        },
+        "highlightsLevel": {
+          "label": "ハイライトレベル"
+        }
+      }
+    },
+    "creativelooks": {
+      "aliases": [
+        "Looks"
+      ],
+      "description": "強度のある 8 種類のプロシージャル クリエイティブ ルック (ティール オレンジ、ウォーム フェード、クール、モノ コントラスト、フェード、モノ、ゴールデン、ブルー)。 FilmCraft の apply_look (MIT/Apache-2.0) から移植された数式。",
+      "name": "クリエイティブなルックス",
+      "params": {
+        "look": {
+          "label": "見てください",
+          "options": [
+            "なし",
+            "ティール＆オレンジ",
+            "ウォームフェード",
+            "クール",
+            "モノコントラスト",
+            "色あせた",
+            "モノラル",
+            "ゴールデンアワー",
+            "ブルー"
+          ]
+        },
+        "intensity": {
+          "label": "強度"
+        }
+      }
     }
   }
 }

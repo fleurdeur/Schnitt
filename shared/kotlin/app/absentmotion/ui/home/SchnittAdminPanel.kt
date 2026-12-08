@@ -347,7 +347,7 @@ private fun AdminAnnounceCard() {
                         }.onSuccess {
                             withContext(Dispatchers.Main) {
                                 busy = false; sent = true; text = ""; link = ""
-                                Toast.makeText(context, "Announcement sent ✓", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Announcement sent", Toast.LENGTH_SHORT).show()
                             }
                         }.onFailure { e ->
                             withContext(Dispatchers.Main) {
@@ -410,7 +410,7 @@ private fun AdminPresets(pending: List<SchnittPendingPreset>, onChanged: () -> U
                         Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E9E63)).clickable {
                             scope.launch(Dispatchers.IO) {
                                 runCatching { SchnittCommunityApi(SchnittSession.token).approvePreset(item.id) }
-                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved ✓", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved", Toast.LENGTH_SHORT).show(); onChanged() } }
                                     .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
                             }
                         }.padding(horizontal = 18.dp, vertical = 9.dp),
@@ -472,7 +472,7 @@ private fun AdminPosts(pending: List<SchnittPost>, onChanged: () -> Unit) {
                         Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E9E63)).clickable {
                             scope.launch(Dispatchers.IO) {
                                 runCatching { SchnittCommunityApi(SchnittSession.token).approvePost(post.id) }
-                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved ✓", Toast.LENGTH_SHORT).show(); onChanged() } }
+                                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(context, "Approved", Toast.LENGTH_SHORT).show(); onChanged() } }
                                     .onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
                             }
                         }.padding(horizontal = 18.dp, vertical = 9.dp),
@@ -523,7 +523,7 @@ private fun AdminBadges(onChanged: () -> Unit) {
                 withContext(Dispatchers.Main) {
                     customFile = file
                     customId = asset.id
-                    Toast.makeText(context, "Badge uploaded ✓", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Badge uploaded", Toast.LENGTH_SHORT).show()
                 }
             }.onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, socialErrorText(context, e), Toast.LENGTH_SHORT).show() } }
         }
@@ -652,7 +652,7 @@ private fun AdminBadges(onChanged: () -> Unit) {
                                         chosenKeys.clear(); chosenKeys.addAll(updated.badges)
                                         customId = updated.customBadge?.id
                                     }
-                                    Toast.makeText(context, "Badges saved ✓", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Badges saved", Toast.LENGTH_SHORT).show()
                                     onChanged()
                                 }
                             }
