@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -2893,6 +2894,85 @@ private fun analyzeServedTikFile(
     return traits
 }
 
+/**
+ * Downloads the actual served TikTok file into temporary cache storage so
+ * the check pane can play it and read real fps from its own timestamps.
+ * Reuses an identical-size cached file; capped at 256 MB (larger videos
+ * keep the head-probe path). Returns null on any failure.
+ */
+private fun downloadTikTokVideoFile(
+    context: android.content.Context,
+    url: String,
+    videoId: String,
+    expectedSize: Long,
+    onProgress: (Float) -> Unit,
+): File? {
+    if (expectedSize > 256L * 1024 * 1024) return null
+    val dir = File(context.cacheDir, "check-video").apply { mkdirs() }
+    val dest = File(dir, "tiktok-$videoId.mp4")
+    if (expectedSize > 0 && dest.isFile && dest.length() == expectedSize) {
+        onProgress(1f)
+        return dest
+    }
+    val part = File(dir, dest.name + ".part")
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 30_000
+        setRequestProperty("User-Agent", TIKTOK_UA)
+        setRequestProperty("Referer", "https://www.tiktok.com/")
+    }
+    return try {
+        if (conn.responseCode !in 200..299) return null
+        val total = conn.contentLengthLong
+        var received = 0L
+        conn.inputStream.use { input ->
+            part.outputStream().use { out ->
+                val buf = ByteArray(256 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    received += n
+                    if (total > 0) onProgress((received.toFloat() / total).coerceIn(0f, 1f))
+                }
+            }
+        }
+        if (expectedSize > 0 && received != expectedSize) {
+            part.delete()
+            return null
+        }
+        if (!part.renameTo(dest)) {
+            part.copyTo(dest, overwrite = true)
+            part.delete()
+        }
+        dest
+    } catch (_: Exception) {
+        part.delete()
+        null
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/** Copies a temporary check download into the device gallery (Movies/Schnitt). */
+private fun saveVideoToGallery(context: android.content.Context, file: File, displayName: String): String? = runCatching {
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, "Movies/Schnitt")
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        context.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: return null
+        "Movies/Schnitt/$displayName"
+    } else {
+        val dir = File(context.getExternalFilesDir(null), "Movies/Schnitt").apply { mkdirs() }
+        val dest = File(dir, displayName)
+        file.copyTo(dest, overwrite = true)
+        dest.absolutePath
+    }
+}.getOrNull()
+
 internal data class TikTokFingerprint(
     val lane: String = "",
     val definition: String = "",
@@ -3178,6 +3258,7 @@ private data class TikServed(
     val dataSize: Long = 0,
     val hashVerified: Boolean? = null,
     val traitsSummary: String = "",
+    val localFile: String = "",
 )
 
 /**
@@ -3536,6 +3617,16 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
     var checking by remember { mutableStateOf(false) }
     var checkProgress by remember { mutableStateOf(0f) }
     var served by remember { mutableStateOf<TikServed?>(null) }
+    var localVideoFile by remember { mutableStateOf<File?>(null) }
+    var checkPlayer by remember { mutableStateOf<VideoView?>(null) }
+    var localPlaying by remember { mutableStateOf(false) }
+    DisposableEffect(localVideoFile) {
+        onDispose {
+            runCatching { checkPlayer?.stopPlayback() }
+            checkPlayer = null
+            localVideoFile?.delete()
+        }
+    }
     val logs = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val logTime = remember { java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US) }
     fun log(msg: String) {
@@ -3865,9 +3956,20 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                         analyzeServedTikFile(topPlayUrl, context, servedData.primarySize, servedData.primaryHash, TIKTOK_VERIFY_MANUAL_CAP_BYTES)
                     }
                 } else null
-                val servedW = probed?.first?.takeIf { it > 0 } ?: declaredW
-                val servedH = probed?.second?.takeIf { it > 0 } ?: declaredH
-                val servedFps = probed?.third ?: 0.0
+                // Download the actual served file (temporary) so the pane can
+                // play it and fps comes from its real timestamps.
+                val downloadedFile = if (topPlayUrl != null) {
+                    withContext(Dispatchers.Main) { log("downloading served file for playback + real fps…") }
+                    probeWithTimeout(180_000) {
+                        downloadTikTokVideoFile(context, topPlayUrl, videoId, servedData?.primarySize ?: 0L) { f ->
+                            checkProgress = 0.5f + f * 0.35f
+                        }
+                    }
+                } else null
+                val localProbe = downloadedFile?.let { runCatching { probeFull(it) }.getOrNull() }
+                val servedW = localProbe?.width?.takeIf { it > 0 } ?: probed?.first?.takeIf { it > 0 } ?: declaredW
+                val servedH = localProbe?.height?.takeIf { it > 0 } ?: probed?.second?.takeIf { it > 0 } ?: declaredH
+                val servedFps = localProbe?.fps?.takeIf { it > 0 } ?: probed?.third ?: 0.0
                 if (servedData != null) {
                     // Persist the ladder fingerprint: the upload optimizer
                     // adapts to whatever TikTok's pipeline does right now.
@@ -3905,10 +4007,17 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                     dataSize = servedData?.primarySize ?: 0L,
                     hashVerified = servedTraits?.hashVerified,
                     traitsSummary = servedTraits?.summaryText().orEmpty(),
+                    localFile = downloadedFile?.absolutePath.orEmpty(),
                 )
                 withContext(Dispatchers.Main) {
                     served = result
+                    localVideoFile = downloadedFile
                     checkProgress = 1f
+                    if (downloadedFile != null) {
+                        val mb = downloadedFile.length() / (1024 * 1024)
+                        log("downloaded served file for playback (${mb} MB, temporary)")
+                        if (localProbe != null && localProbe.fps > 0) log("fps read from the actual file: ${localProbe.fps}")
+                    }
                     ladderLines.distinct().forEach { log("ladder: $it") }
                     if (servedData?.isOriginal == true) {
                         log("delivery: original passthrough — TikTok kept the uploaded file untouched")
@@ -4029,6 +4138,73 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                         }
                         if (s.title.isNotBlank()) {
                             Text(s.title, color = Am.HomeMid, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+                localVideoFile?.takeIf { it.isFile }?.let { file ->
+                    Spacer(Modifier.height(12.dp))
+                    val ratio = if (s.width > 0 && s.height > 0) (s.width.toFloat() / s.height).coerceIn(0.4f, 2.5f) else 9f / 16f
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(14.dp)).background(Color.Black)
+                            .clickable {
+                                val p = checkPlayer ?: return@clickable
+                                if (p.isPlaying) {
+                                    p.pause(); localPlaying = false
+                                } else {
+                                    p.start(); localPlaying = true
+                                }
+                            },
+                        Alignment.Center,
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    checkPlayer = this
+                                    setVideoPath(file.absolutePath)
+                                    setOnPreparedListener { localPlaying = true; it.start() }
+                                    setOnCompletionListener { localPlaying = false }
+                                    setOnErrorListener { _, _, _ ->
+                                        localPlaying = false
+                                        log("playback failed for the downloaded file")
+                                        true
+                                    }
+                                }
+                            },
+                            onRelease = { runCatching { it.stopPlayback() } },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (!localPlaying) {
+                            Box(
+                                Modifier.size(56.dp).clip(RoundedCornerShape(50)).background(Am.Accent.copy(alpha = 0.9f)),
+                                Alignment.Center,
+                            ) {
+                                Icon(app.absentmotion.ui.editor.ChromeIcons.Play, null, Modifier.size(28.dp), tint = Am.OnAccent)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card)
+                            .clickable {
+                                scope.launch(Dispatchers.IO) {
+                                    val saved = saveVideoToGallery(context, file, "tiktok-check-${s.author.removePrefix("@").ifBlank { "video" }}.mp4")
+                                    withContext(Dispatchers.Main) {
+                                        if (saved != null) {
+                                            log("saved permanently to $saved")
+                                            Toast.makeText(context, "Saved to $saved", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            log("couldn't save the video to your gallery")
+                                            Toast.makeText(context, "Couldn't save the video", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            },
+                        Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(HomeIcons.Download, null, Modifier.size(18.dp), tint = Am.Accent)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download video permanently", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

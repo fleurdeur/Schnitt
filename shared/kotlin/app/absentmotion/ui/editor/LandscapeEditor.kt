@@ -76,8 +76,8 @@ import app.absentmotion.ui.tutorial.tutorialTarget
  * preview pane). The layer inspector is never a layout column:
  * selecting a layer floats it as a card (close button = deselect), so
  * the preview and timeline keep their size. The deck switch dropdown
- * (Layers/Color/Audio, [TimelineDeckBar]) lives on the preview at the
- * video's top-right corner instead of a bottom tab bar. All side
+ * (Layers/Color/Audio, [TimelineDeckBar]) lives inside the
+ * preview-mode panel, directly below its zoom-out button. All side
  * panels are drag-resizable, persisted like the timeline height; the
  * persisted width is clamped to the available black space in overlay
  * mode.
@@ -548,6 +548,7 @@ private fun LandscapePreviewPane(
             PreviewModePanel(
                 state,
                 Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true),
+                showDeckSwitch = true,
             )
         }
         AnimateButton(state, Modifier.align(Alignment.BottomEnd))
@@ -555,18 +556,9 @@ private fun LandscapePreviewPane(
             TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
         }
         HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
-        // Deck switch dropdown on the preview, at the video's top-right
-        // corner (inside the video, clear of the left bin overlay and
-        // the right inspector/deck card in the black space; the 20dp
-        // icon / ~34dp pill sits next to the 40dp CanvasZoomHud and the
-        // PreRenderBadge in Preview). Same TimelineDeckBar content and
-        // state.timelineDeck writes as the portrait deck bar; landscape
-        // hosts it here instead of the removed bottom PageTabBar, and
-        // TimelineDeckContent stays showBar=false in landscape so there
-        // is no duplicate.
-        if (state.settings.timelineDeckSwitch) {
-            TimelineDeckBar(state, Modifier.align(Alignment.TopEnd).padding(end = sideBar + 8.dp, top = 8.dp))
-        }
+        // The deck switch dropdown lives INSIDE the preview-mode panel,
+        // directly below its ZoomBlock (see PreviewModePanel's
+        // showDeckSwitch host above) — not floating on the video.
     }
 }
 

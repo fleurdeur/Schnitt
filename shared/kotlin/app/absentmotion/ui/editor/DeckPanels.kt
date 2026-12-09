@@ -182,12 +182,23 @@ internal fun TimelineDeckContent(
 }
 
 @Composable
-internal fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) {
+internal fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier, compact: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val labels = listOf(R.string.deck_layers, R.string.deck_color, R.string.deck_audio)
     val icons = listOf(IconLayers, IconWheel, IconAudioWave)
     val deck = state.timelineDeck.coerceIn(0, 2)
     Box(modifier) {
+        if (compact) {
+            // Icon-only variant for the 55dp preview-mode strip (below ZoomBlock).
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
+                    .border(1.dp, Am.FieldHi.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .clickable { open = true },
+                Alignment.Center,
+            ) {
+                Icon(icons[deck], stringResource(labels[deck]), Modifier.size(20.dp), tint = Am.Accent)
+            }
+        } else {
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
                 .border(1.dp, Am.FieldHi.copy(alpha = 0.35f), RoundedCornerShape(50))
@@ -199,6 +210,7 @@ internal fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) 
             Text(stringResource(labels[deck]), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
             Spacer(Modifier.width(4.dp))
             Icon(IconExpandMore, null, Modifier.size(18.dp), tint = Am.HomeMid)
+        }
         }
         DropdownMenu(open, { open = false }, containerColor = Am.Card) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {

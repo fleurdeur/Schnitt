@@ -52,7 +52,7 @@ import app.absentmotion.ui.HoldName
 private val DisabledTint = Color(0xFF818390)
 
 @Composable
-internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier) {
+internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier, showDeckSwitch: Boolean = false) {
     val selected = state.selectedId != null || MultiSelect.ids.isNotEmpty()
     val cameraToggle = state.cameraMode || state.scene.layers.any { it.kind == "camera" }
     BoxWithConstraints(modifier.width(55.dp).fillMaxHeight().background(Am.TopBar).pointerInput(Unit) {}) {
@@ -79,6 +79,11 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier)
         }
         PreRenderCell(state, cell)
         ZoomBlock(state)
+        if (showDeckSwitch && state.settings.timelineDeckSwitch) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), Alignment.Center) {
+                TimelineDeckBar(state, compact = true)
+            }
+        }
     }
     }
 }
