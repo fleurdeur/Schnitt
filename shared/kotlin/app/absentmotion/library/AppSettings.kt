@@ -116,7 +116,7 @@ class AppSettings(private val context: Context) {
         prefs.getString("savedColours", null)?.split(',')?.mapNotNull { it.toIntOrNull() } ?: listOf(0x264653, 0x2A9D8F, 0xE9C46A, 0xE76F51),
     )
 
-    val weakComputer: Boolean get() = app.absentmotion.platform.weakComputer()
+    val weakComputer: Boolean get() = isWeakDevice()
 
     var lighterPreview: Boolean
         get() = lighterPreviewState ?: weakComputer
@@ -133,7 +133,13 @@ class AppSettings(private val context: Context) {
         set(value) { adaptivePreviewState = value; prefs.edit().putBoolean("adaptivePreview", value).apply() }
 
     var previewQuality: PreviewQuality
-        get() = previewQualityState ?: if (lighterPreview) PreviewQuality.Half else PreviewQuality.Full
+        get() = previewQualityState ?: when {
+            // Very low RAM (2-3 GB class): start at quarter preview so heavy
+            // projects stay playable; users can raise it in Settings.
+            ramBytes in 1..(3500L * 1024 * 1024) -> PreviewQuality.Quarter
+            lighterPreview -> PreviewQuality.Half
+            else -> PreviewQuality.Full
+        }
         set(value) { previewQualityState = value; prefs.edit().putString("previewQuality", value.name).apply() }
 
     var defaultLayerDuration: Int
@@ -456,6 +462,23 @@ class AppSettings(private val context: Context) {
         get() = tiktokPreferDraftState
         set(value) { tiktokPreferDraftState = value; prefs.edit().putBoolean("tiktokPreferDraft", value).apply() }
 
+    // Ladder fingerprint read back from TikTok's own delivered file data
+    // (hydration fields + served-file container traits): original passthrough
+    // vs re-encoded ladder, top rung, GOP, hash verification. The upload
+    // optimizer adapts to whatever the current pipeline actually serves.
+    private var tiktokFingerprintState by mutableStateOf(prefs.getString("tiktokFingerprint", "").orEmpty())
+    var tiktokFingerprint: String
+        get() = tiktokFingerprintState
+        set(value) { tiktokFingerprintState = value; prefs.edit().putString("tiktokFingerprint", value).apply() }
+
+    // Server-side TikTok pipeline profile (Community worker /api/tiktok-profile):
+    // consensus traits aggregated from many devices' readbacks, refreshed in
+    // the background so the optimizer adapts even when TikTok patches a lane.
+    private var tiktokServerProfileState by mutableStateOf(prefs.getString("tiktokServerProfile", "").orEmpty())
+    var tiktokServerProfile: String
+        get() = tiktokServerProfileState
+        set(value) { tiktokServerProfileState = value; prefs.edit().putString("tiktokServerProfile", value).apply() }
+
     // MCP permission groups (AureaMCP-style): groups the agent may use.
     // Stored as the comma-separated list of *disabled* groups; when the
     // preference is absent, only device_media starts disabled.
@@ -711,8 +734,25 @@ class AppSettings(private val context: Context) {
 
     companion object {
         const val LIGHTER_PREVIEW = "lighterPreview"
+
+        /** Total device RAM from /proc/meminfo (0 when unavailable, e.g. desktop). */
+        val ramBytes: Long by lazy {
+            runCatching {
+                java.io.File("/proc/meminfo").bufferedReader().useLines { lines ->
+                    lines.firstOrNull { it.startsWith("MemTotal:") }
+                        ?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()
+                }?.let { it * 1024L } ?: 0L
+            }.getOrDefault(0L)
+        }
+
+        /** Phones with ~6 GB RAM or less (Helio G85 class and below) count as
+         *  weak devices: lighter preview defaults, cheaper audio resampling,
+         *  and no background preview cache by default. */
+        fun isWeakDevice(): Boolean =
+            app.absentmotion.platform.weakComputer() || ramBytes in 1..(6500L * 1024 * 1024)
+
         fun lighterPreview(context: Context): Boolean = context.getSharedPreferences("settings", Context.MODE_PRIVATE).let { prefs ->
-            if (prefs.contains(LIGHTER_PREVIEW)) prefs.getBoolean(LIGHTER_PREVIEW, false) else app.absentmotion.platform.weakComputer()
+            if (prefs.contains(LIGHTER_PREVIEW)) prefs.getBoolean(LIGHTER_PREVIEW, false) else isWeakDevice()
         }
         val LAYER_DURATIONS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 45, 60)
         fun vibrates(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("trimLimitVibration", true)

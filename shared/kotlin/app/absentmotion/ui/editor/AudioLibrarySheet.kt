@@ -83,6 +83,7 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
     var installing by remember { mutableStateOf(false) }
     var installProgress by remember { mutableStateOf(0f) }
     var previewLoading by remember { mutableStateOf<String?>(null) }
+    var previewKey by remember { mutableStateOf<String?>(null) }
     val query = debounced(search)
     val preview = remember { SoundPreview(context) }
     LaunchedEffect(shelf, ytdlpReady) {
@@ -95,10 +96,16 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
             return@LaunchedEffect
         }
         loading = true; failed = false; moreLoading = false
+        preview.stop(); previewKey = null
         val found = runCatching { OnlineAudio.load(shelf, loadedSite, context, 1) }.getOrElse { emptyList() }
         items = found
         page = 1
-        hasMore = found.isNotEmpty() && (shelf == AudioShelf.Sfx || shelf == AudioShelf.Music || shelf == AudioShelf.Custom)
+        // yt-dlp search returns one window per page: another page exists
+        // only while pages come back full.
+        hasMore = when (shelf) {
+            AudioShelf.YtDlp -> found.size >= OnlineAudio.PAGE_SIZE
+            AudioShelf.Sfx, AudioShelf.Music, AudioShelf.Custom -> found.isNotEmpty()
+        }
         failed = found.isEmpty()
         loading = false
     }
@@ -121,18 +128,24 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
     fun loadYtdlp() {
         val text = search.trim()
         if (text.isBlank()) return
-        val target = if (text.startsWith("http://") || text.startsWith("https://")) text else "ytsearch12:$text"
-        loadedSite = target
+        // Raw query or link; OnlineAudio/VideoDownloader turns it into one
+        // flat paged search (ytsearch<page end>:...) on demand.
+        loadedSite = text
         reload++
     }
     fun previewSound(sound: OnlineSound) {
         if (previewLoading != null) return
-        if (!sound.viaDownloader) { preview.toggle(sound.url); return }
+        if (previewKey == sound.key && preview.uri != null) { preview.stop(); previewKey = null; return }
+        if (!sound.viaDownloader) { previewKey = sound.key; preview.toggle(sound.url); return }
         previewLoading = sound.key
         scope.launch {
             try {
-                val file = OnlineAudio.download(context, sound)
-                preview.toggle(Uri.fromFile(file).toString())
+                // Direct AAC stream when available (playback starts while
+                // it buffers), otherwise the smallest format, downloaded
+                // once and cached for import.
+                val source = OnlineAudio.previewSource(context, sound)
+                previewKey = sound.key
+                preview.toggle(source)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -253,7 +266,7 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(shown.distinctBy { it.key }, key = { index, sound -> "$index:${sound.key}" }) { _, sound ->
-                        val playing = preview.uri == sound.url
+                        val playing = previewKey == sound.key && preview.uri != null
                         val loadingPreview = previewLoading == sound.key
                         Row(Modifier.fillMaxWidth().height(62.dp).clickable(enabled = !loadingPreview) { previewSound(sound) }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(42.dp).clip(CircleShape).background(if (playing) Am.Accent else Am.Well), Alignment.Center) {

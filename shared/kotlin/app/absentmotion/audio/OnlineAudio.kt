@@ -1,12 +1,18 @@
 package app.absentmotion.audio
 
 import android.content.Context
+import android.net.Uri
+import app.absentmotion.tools.AudioCodec
+import app.absentmotion.tools.LinkInfo
 import app.absentmotion.tools.SaveMode
 import app.absentmotion.tools.VideoDownloader
+import app.absentmotion.tools.qualities
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 enum class AudioShelf { Sfx, Music, Custom, YtDlp }
@@ -32,7 +38,21 @@ data class OnlineSound(
 object OnlineAudio {
     const val MixkitSfx = "https://mixkit.co/free-sound-effects/"
     const val MixkitMusic = "https://mixkit.co/free-stock-music/"
+    /** Results shown per yt-dlp search page; the next page is fetched on demand. */
+    const val PAGE_SIZE = 10
     private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36"
+    // LinkInfo resolved while finding a preview stream, keyed by page URL.
+    // Importing right after a preview reuses it (and the python engine's
+    // own entry cache) instead of extracting the same link a second time.
+    private val resolvedInfo = object : LinkedHashMap<String, LinkInfo>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LinkInfo>?) = size > 8
+    }
+
+    private fun stashInfo(page: String, info: LinkInfo) {
+        synchronized(resolvedInfo) { resolvedInfo[page] = info }
+    }
+
+    private fun takeInfo(page: String): LinkInfo? = synchronized(resolvedInfo) { resolvedInfo[page] }
 
     suspend fun load(shelf: AudioShelf, customSite: String = "", context: Context? = null, page: Int = 1): List<OnlineSound> = withContext(Dispatchers.IO) {
         val base = when (shelf) {
@@ -47,11 +67,14 @@ object OnlineAudio {
         if (url.isBlank()) return@withContext emptyList()
         if (shelf == AudioShelf.YtDlp) {
             if (context == null || !VideoDownloader.installed(context)) return@withContext emptyList()
+            // customSite is the raw query or link the user entered; `url`
+            // above may already have a "&page=" suffix glued on, which a
+            // search must not see. One flat window per page, on demand.
+            val raw = customSite.trim()
+            val offset = (page.coerceAtLeast(1) - 1) * PAGE_SIZE
             return@withContext runCatching {
-                val info = VideoDownloader.check(context, url)
-                info.items.mapIndexed { index, item ->
-                    val page = url
-                    OnlineSound("yt:$index:$page", item.title, info.site, page, page, shelf, viaDownloader = true)
+                VideoDownloader.searchAudio(context, raw, offset, PAGE_SIZE).map { hit ->
+                    OnlineSound(hit.id.ifBlank { hit.page }, hit.title, "", hit.page, hit.page, shelf, viaDownloader = true)
                 }
             }.getOrDefault(emptyList())
         }
@@ -61,12 +84,11 @@ object OnlineAudio {
         } else {
             var found = runCatching { generic(fetch(url).orEmpty(), shelf, URL(url)) }.getOrDefault(emptyList())
             if (found.isEmpty()) found = siteSpecific(url, shelf)
-            if (found.isEmpty() && context != null && VideoDownloader.available) {
+            if (found.isEmpty() && context != null && VideoDownloader.available && VideoDownloader.installed(context)) {
+                val offset = (page.coerceAtLeast(1) - 1) * PAGE_SIZE
                 found = runCatching {
-                    val info = VideoDownloader.check(context, url)
-                    info.items.mapIndexed { index, item ->
-                        val page = url
-                        OnlineSound("yt:$index:$page", item.title, info.site, page, page, shelf, viaDownloader = true)
+                    VideoDownloader.searchAudio(context, url, offset, PAGE_SIZE).map { hit ->
+                        OnlineSound(hit.id.ifBlank { hit.page }, hit.title, "", hit.page, hit.page, shelf, viaDownloader = true)
                     }
                 }.getOrDefault(emptyList())
             }
@@ -74,7 +96,7 @@ object OnlineAudio {
         }
     }
 
-    private fun siteSpecific(url: String, shelf: AudioShelf): List<OnlineSound> {
+    private suspend fun siteSpecific(url: String, shelf: AudioShelf): List<OnlineSound> {
         val host = runCatching { URL(url).host.lowercase() }.getOrDefault("")
         return when {
             "deezer.com" in host -> deezer(url, shelf)
@@ -84,7 +106,7 @@ object OnlineAudio {
         }
     }
 
-    private fun deezer(url: String, shelf: AudioShelf): List<OnlineSound> {
+    private suspend fun deezer(url: String, shelf: AudioShelf): List<OnlineSound> {
         val id = Regex("""/(?:track|album)/(\d+)""").find(url)?.groupValues?.get(1)
         val endpoint = if (id != null) "https://api.deezer.com/track/$id" else {
             val query = url.substringAfterLast('/').replace('-', ' ').ifBlank { return emptyList() }
@@ -105,7 +127,7 @@ object OnlineAudio {
         }
     }
 
-    private fun bandcamp(url: String, shelf: AudioShelf): List<OnlineSound> {
+    private suspend fun bandcamp(url: String, shelf: AudioShelf): List<OnlineSound> {
         val html = fetch(url) ?: return emptyList()
         val audio = Regex("""(?:mp3-128|file)"?\s*[:=]\s*"(https?:[^"]+?\.mp3[^"]*)""" + "\"").findAll(html).map { it.groupValues[1].replace("""\/""", "/") }.toList()
         if (audio.isEmpty()) return emptyList()
@@ -115,7 +137,7 @@ object OnlineAudio {
         }
     }
 
-    private fun soundcloud(url: String, shelf: AudioShelf): List<OnlineSound> {
+    private suspend fun soundcloud(url: String, shelf: AudioShelf): List<OnlineSound> {
         val html = fetch(url) ?: return emptyList()
         val streams = Regex("""(?:streamUrl|hlsUrl|progressive)"\s*:\s*"(https:[^"]+)""" + "\"").findAll(html).map { it.groupValues[1].replace("""\/""", "/") }.toList()
         val title = Regex("<meta property=\"og:title\" content=\"([^\"]+)\"").find(html)?.groupValues?.get(1) ?: "SoundCloud"
@@ -124,21 +146,75 @@ object OnlineAudio {
         }
     }
 
+    /** The already-downloaded copy of [sound], if a preview or import fetched one. */
+    fun cachedFile(context: Context, sound: OnlineSound): File? {
+        val target = targetFile(context, sound)
+        return target.takeIf { it.isFile && it.length() > 1024 }
+    }
+
+    private fun targetFile(context: Context, sound: OnlineSound): File {
+        val folder = File(context.filesDir, "online-audio").apply { mkdirs() }
+        val name = if (sound.viaDownloader) {
+            safe(sound.title.ifBlank { "audio" }) + "-" + sound.page.hashCode().toUInt().toString(16) + ".m4a"
+        } else {
+            safe(sound.title.ifBlank { "audio" }) + "-" + sound.url.hashCode().toUInt().toString(16) + extension(sound.url)
+        }
+        return File(folder, name)
+    }
+
+    /**
+     * What the preview player should open for [sound]: a direct stream URL
+     * when the downloader resolved one, the cached download when there is
+     * one, otherwise the smallest downloaded format (cached for import).
+     */
+    suspend fun previewSource(context: Context, sound: OnlineSound): String = withContext(Dispatchers.IO) {
+        if (!sound.viaDownloader) return@withContext sound.url
+        cachedFile(context, sound)?.let { return@withContext Uri.fromFile(it).toString() }
+        val (stream, info) = VideoDownloader.audioPreview(context, sound.page)
+        stashInfo(sound.page, info)
+        ensureActive()
+        if (stream != null) {
+            stream
+        } else {
+            Uri.fromFile(download(context, sound)).toString()
+        }
+    }
+
+    /** Smallest audio quality, preferring AAC (remuxed as-is, no transcode). */
+    private fun smallestAudioChoice(info: LinkInfo): Int {
+        val item = info.first ?: return 0
+        val options = qualities(item, SaveMode.AudioOnly, VideoDownloader.av1Hardware)
+        if (options.isEmpty()) return 0
+        val aac = options.indices.filter { options[it].plan.audio?.audio == AudioCodec.Aac }
+        val pool = aac.ifEmpty { options.indices.toList() }
+        return pool.minByOrNull { options[it].kbps } ?: 0
+    }
+
     /** Keeps the network copy untouched: no transcode, no re-encode. */
     suspend fun download(context: Context, sound: OnlineSound): File = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "online-audio").apply { mkdirs() }
+        val target = targetFile(context, sound)
+        // Preview and import share this cache: whichever ran first pays
+        // the download, the other one reuses the file as-is.
+        if (target.isFile && target.length() > 1024) return@withContext target
         if (sound.viaDownloader) {
-            val info = VideoDownloader.check(context, sound.page)
-            val saved = VideoDownloader.download(context, sound.page, info, SaveMode.AudioOnly, 0) {}
+            val info = takeInfo(sound.page) ?: VideoDownloader.check(context, sound.page).also { stashInfo(sound.page, it) }
+            val saved = VideoDownloader.download(context, sound.page, info, SaveMode.AudioOnly, smallestAudioChoice(info)) {}
             val first = saved.firstOrNull() ?: error("no audio")
-            val target = File(folder, safe(sound.title.ifBlank { "audio" }) + "-" + sound.page.hashCode().toUInt().toString(16) + ".m4a")
-            context.contentResolver.openInputStream(first.uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("cannot read audio")
+            val temp = File(folder, target.name + ".part")
+            try {
+                context.contentResolver.openInputStream(first.uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } } ?: error("cannot read audio")
+                ensureActive()
+                if (temp.length() <= 1024) error("empty audio")
+                if (target.exists()) target.delete()
+                if (!temp.renameTo(target)) temp.copyTo(target, overwrite = true)
+            } catch (t: Throwable) {
+                temp.delete()
+                throw t
+            }
             return@withContext target
         }
-        val name = safe(sound.title.ifBlank { "audio" }) + "-" + sound.url.hashCode().toUInt().toString(16) + extension(sound.url)
-        val target = File(folder, name)
-        if (target.isFile && target.length() > 1024) return@withContext target
-        val temp = File(folder, name + ".part")
+        val temp = File(folder, target.name + ".part")
         val connection = open(sound.url)
         try {
             if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
@@ -151,6 +227,7 @@ object OnlineAudio {
                     while (true) {
                         val read = input.read(buffer)
                         if (read <= 0) break
+                        currentCoroutineContext().ensureActive()
                         total += read
                         if (total > MAX_DOWNLOAD) error("too large")
                         out.write(buffer, 0, read)
@@ -205,7 +282,7 @@ object OnlineAudio {
         return out.values.toList()
     }
 
-    private fun fetch(url: String): String? {
+    private suspend fun fetch(url: String): String? {
         val connection = open(url)
         return try {
             if (connection.responseCode !in 200..299) return null
@@ -216,11 +293,14 @@ object OnlineAudio {
                 while (total < MAX_HTML) {
                     val read = input.read(buffer)
                     if (read <= 0) break
+                    currentCoroutineContext().ensureActive()
                     total += read
                     out.write(buffer, 0, read)
                 }
                 out.toByteArray().toString(Charsets.UTF_8)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         } finally {
@@ -230,8 +310,8 @@ object OnlineAudio {
 
     private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         instanceFollowRedirects = true
-        connectTimeout = 15_000
-        readTimeout = 20_000
+        connectTimeout = 10_000
+        readTimeout = 15_000
         setRequestProperty("User-Agent", UA)
         setRequestProperty("Accept", "text/html,audio/*,*/*")
         setRequestProperty("Accept-Language", "en")

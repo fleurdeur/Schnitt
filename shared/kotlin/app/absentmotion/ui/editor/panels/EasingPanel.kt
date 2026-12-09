@@ -86,6 +86,7 @@ import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.presence
 import androidx.compose.ui.graphics.TransformOrigin
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import app.absentmotion.ui.HoldName
@@ -100,6 +101,36 @@ private const val HANDLE_KEY = "easing-handle"
 private const val SAMPLES = 201
 private const val DIM = 0.35f
 
+/**
+ * Speed-graph view of a normalized easing curve: samples of dv/du
+ * (central differences), min-max normalized to 0..1 for display. A linear
+ * curve has constant speed, shown as a flat mid line.
+ */
+internal fun speedSamples(samples: FloatArray): FloatArray {
+    if (samples.size < 2) return samples.copyOf()
+    val n = samples.size
+    val out = FloatArray(n)
+    var lo = Float.POSITIVE_INFINITY
+    var hi = Float.NEGATIVE_INFINITY
+    for (i in 0 until n) {
+        val d = when (i) {
+            0 -> (samples[1] - samples[0]) * (n - 1)
+            n - 1 -> (samples[n - 1] - samples[n - 2]) * (n - 1)
+            else -> (samples[i + 1] - samples[i - 1]) * (n - 1) / 2f
+        }
+        out[i] = d
+        if (d < lo) lo = d
+        if (d > hi) hi = d
+    }
+    val range = hi - lo
+    // Float noise on an (almost) constant derivative must stay a flat line,
+    // not get amplified to a full-range zigzag by normalization.
+    val scale = maxOf(1f, abs(hi), abs(lo))
+    if (range <= 1e-4f * scale) return FloatArray(n) { 0.5f }
+    for (i in 0 until n) out[i] = (out[i] - lo) / range
+    return out
+}
+
 @Composable
 internal fun EasingPanel(state: EditorState, modifier: Modifier = Modifier) {
     val easing = state.easing
@@ -111,6 +142,7 @@ internal fun EasingPanel(state: EditorState, modifier: Modifier = Modifier) {
     val family = EasingCatalog.familyOf(easing)
     val basic = easing.type == "linear" || easing.type == "cubicBezier"
     var lockOvershoot by remember { mutableStateOf(false) }
+    var speedGraph by remember { mutableStateOf(false) }
     var disableOvershoot by remember(easing.type) { mutableStateOf(false) }
     val requiresOvershoot = easing.type == "cubicBezier" && easing.p.any { it < 0f || it > 1f }
     val overshoot = state.panel != EditorPanel.Speed && basic && !disableOvershoot && (state.overshoot || requiresOvershoot || lockOvershoot)
@@ -121,7 +153,7 @@ internal fun EasingPanel(state: EditorState, modifier: Modifier = Modifier) {
             disableOvershoot = overshoot
             lockOvershoot = !overshoot
         }, Modifier.weight(168f).fillMaxHeight())
-        Graph(state, easing, overshoot, Modifier.weight(575f).fillMaxHeight().tutorialTarget("easing_graph".takeIf { deskLayout }))
+        Graph(state, easing, overshoot, speedGraph, { speedGraph = it }, Modifier.weight(575f).fillMaxHeight().tutorialTarget("easing_graph".takeIf { deskLayout }))
         Presets(state, easing, family, Modifier.weight(169f).fillMaxHeight())
         Families(state, family, Modifier.weight(168f).fillMaxHeight())
     }
@@ -186,8 +218,9 @@ private fun geoOf(size: IntSize, easing: Easing, overshoot: Boolean): Geo? {
 }
 
 @Composable
-private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, modifier: Modifier) {
+private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, speedGraph: Boolean, onSpeedGraph: (Boolean) -> Unit, modifier: Modifier) {
     val samples = remember(easing) { NativeEngine.ease(easing.toString(), FloatArray(SAMPLES) { it / (SAMPLES - 1f) }) }
+    val displaySamples = remember(samples, speedGraph) { if (speedGraph) speedSamples(samples) else samples }
     val handles = easing.handles()
     val progress = state.keyTarget?.ref?.let { state.keyLayer?.stretchProgress(it) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -196,6 +229,7 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, modifi
     val liveGeo by rememberUpdatedState(geo)
     val liveEasing by rememberUpdatedState(easing)
     val liveOvershoot by rememberUpdatedState(overshoot)
+    val liveSpeedGraph by rememberUpdatedState(speedGraph)
 
     Box(modifier.background(GraphBg)) {
         Canvas(
@@ -204,6 +238,9 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, modifi
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // In Speed view the curve is a derived readout:
+                        // handles (value-space) are hidden and not draggable.
+                        if (liveSpeedGraph) return@awaitEachGesture
                         val g = liveGeo ?: return@awaitEachGesture
                         val hs = liveEasing.handles()
                         val grabbed = hs.indices.minByOrNull { hypot(down.position.x - g.x(hs[it].x) * g.k, down.position.y - g.y(hs[it].y) * g.k) }
@@ -233,7 +270,11 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, modifi
                     }
                 },
         ) {
-            if (geo != null) scale(geo.k, geo.k, Offset.Zero) { drawGraph(geo, samples, handles, progress, easing.type == "random" && "reverse" !in easing.prefixes) }
+            if (geo != null) scale(geo.k, geo.k, Offset.Zero) { drawGraph(geo, displaySamples, handles, progress, easing.type == "random" && "reverse" !in easing.prefixes, showHandles = !speedGraph) }
+        }
+        Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            RampChip(stringResource(R.string.easing_graph_value), true, !speedGraph) { onSpeedGraph(false) }
+            RampChip(stringResource(R.string.easing_graph_speed), true, speedGraph) { onSpeedGraph(true) }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(98.px), verticalAlignment = Alignment.CenterVertically) {
             StretchButton(state, -1)
@@ -267,7 +308,7 @@ private fun StretchButton(state: EditorState, direction: Int) {
     }
 }
 
-private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<EasingHandle>, progress: Float?, random: Boolean) {
+private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<EasingHandle>, progress: Float?, random: Boolean, showHandles: Boolean = true) {
     val left = g.x(0f)
     val right = g.x(1f)
     val top = g.y(1f)
@@ -296,7 +337,7 @@ private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<Easin
         drawLine(Am.OnDark, Offset(x, top), Offset(x, bottom), 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f)))
     }
 
-    for (h in handles) {
+    if (showHandles) for (h in handles) {
         val from = Offset(g.x(h.fromX ?: continue), g.y(h.fromY ?: continue))
         val colour = when { h.lineAccent -> Am.Accent; h.lineParam -> Yellow; else -> Am.OnDark }
         if (!h.dashed) drawLine(colour, from, Offset(g.x(h.x), g.y(h.y)), 8f, StrokeCap.Round)
@@ -311,7 +352,7 @@ private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<Easin
     drawPath(path, Am.Accent, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     drawCircle(Am.Accent, 8f, Offset(left, bottom))
     drawCircle(Am.Accent, 8f, Offset(right, top))
-    for (h in handles) drawCircle(if (h.param) Yellow else Am.OnDark, 33.5f, Offset(g.x(h.x), g.y(h.y)))
+    if (showHandles) for (h in handles) drawCircle(if (h.param) Yellow else Am.OnDark, 33.5f, Offset(g.x(h.x), g.y(h.y)))
 }
 
 @Composable

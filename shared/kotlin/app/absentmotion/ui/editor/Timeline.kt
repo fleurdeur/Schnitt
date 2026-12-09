@@ -1164,7 +1164,15 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private val keyFrames = HashMap<Pair<Long, KeyScope?>, List<Int>>()
     private val keyFrameNodes = HashMap<Pair<Long, KeyScope?>, app.absentmotion.model.XmlNode>()
 
-    private fun scopeOf(layer: Layer): KeyScope? = if (layer.id == state.selectedId) state.keyScope else null
+    private val NonEffectScope = KeyScope(nonEffect = true)
+
+    // Only the open effect/property scope (state.keyScope) may capture timeline
+    // keyframe drags. With no effect scope, transform/property keys drag via a
+    // non-effect scope; effect keys render dimmed (otherKeyFrames) and never move.
+    fun dragScope(layerId: Long): KeyScope =
+        if (layerId == state.selectedId) state.keyScope ?: NonEffectScope else NonEffectScope
+
+    private fun scopeOf(layer: Layer): KeyScope = dragScope(layer.id)
 
     private var keyFramesFps = 0
 
@@ -1191,7 +1199,8 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var others: List<Int> = emptyList()
 
     fun otherKeyFrames(layer: Layer): List<Int> {
-        val scope = state.keyScope?.takeIf { layer.id == state.selectedId } ?: return emptyList()
+        if (layer.id != state.selectedId) return emptyList()
+        val scope = dragScope(layer.id)
         val fps = state.scene.fps
         if (othersNode === layer.node && othersScope == scope && othersFps == fps) return others
         val shown = keyFrames(layer).toSet()
@@ -1323,7 +1332,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         return keyFrames(layer).minByOrNull(::distance)?.takeIf { distance(it) <= KeyGrab.px }
     }
 
-    fun grabKey(hit: Hit.Key, scope: KeyScope? = if (hit.id == state.selectedId) state.keyScope else null) {
+    fun grabKey(hit: Hit.Key, scope: KeyScope = dragScope(hit.id)) {
         state.playing = false
         keyLayer = state.scene.layer(hit.id)
         keyScope = scope
@@ -1962,9 +1971,8 @@ private suspend fun PointerInputScope.desktopTimelineGestures(view: TimelineView
                     is Hit.Locked -> view.state.hint(R.string.layer_locked_hint)
                     is Hit.Grip -> { view.selectDesktop(h.id, false, false); drag = view.beginDrag(h, Offset.Zero) }
                     is Hit.Key -> {
-                        val scope = if (h.id == view.state.selectedId) view.state.keyScope else null
                         view.selectDesktop(h.id, false, false)
-                        view.grabKey(h, scope)
+                        view.grabKey(h, view.dragScope(h.id))
                         drag = Drag.Key
                     }
                     is Hit.Bar -> {

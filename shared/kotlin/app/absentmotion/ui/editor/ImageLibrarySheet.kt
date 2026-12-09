@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,8 @@ import app.absentmotion.media.addLibraryImage
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.launch
@@ -69,6 +73,17 @@ internal fun ImageLibrarySheet(state: EditorState, onClose: () -> Unit) {
     var moreLoading by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<LibraryImage?>(null) }
+    // Coil's default client sends an "okhttp" user agent and no Referer;
+    // Pinterest's CDN rejects some image requests that way, which left
+    // grid rows blank even though the same URLs import fine (the import
+    // path always sent browser headers). Send them on every request.
+    val headers = remember(source) {
+        NetworkHeaders.Builder()
+            .set("User-Agent", WebImageLibrary.UA)
+            .set("Referer", WebImageLibrary.referer(source))
+            .set("Accept-Language", "en")
+            .build()
+    }
     fun search() {
         if (query.isBlank()) return
         loading = true; failed = false; page = 1
@@ -133,18 +148,21 @@ internal fun ImageLibrarySheet(state: EditorState, onClose: () -> Unit) {
                     items(images.distinctBy { it.id }, key = { it.id }) { image ->
                         Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(5.dp)).background(Am.Well)
                             .combinedClickable(onClick = { preview = image }, onLongClick = { add(image) })) {
-                            var loadUrl by remember(image.id) { mutableStateOf(image.thumb) }
-                            var triedFull by remember(image.id) { mutableStateOf(false) }
+                            // Walk every known variant (smallest first) on
+                            // failure: some pins have no 236x/736x generated
+                            // and 404 on those sizes while other sizes load.
+                            val candidates = remember(image.id) { image.thumbnailUrls }
+                            var attempt by remember(image.id) { mutableIntStateOf(0) }
+                            val loadUrl = candidates.getOrElse(attempt) { candidates.lastOrNull().orEmpty() }
                             AsyncImage(
-                                model = ImageRequest.Builder(context).data(loadUrl).crossfade(false).build(),
+                                model = ImageRequest.Builder(context).data(loadUrl).httpHeaders(headers).crossfade(false).build(),
                                 contentDescription = image.title,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,
+                                placeholder = ColorPainter(Am.Well),
+                                error = ColorPainter(Am.Well),
                                 onError = {
-                                    if (!triedFull) {
-                                        triedFull = true
-                                        loadUrl = image.full
-                                    }
+                                    if (attempt < candidates.lastIndex) attempt++
                                 },
                             )
                             if (adding == image.id) Box(Modifier.fillMaxSize().background(Am.Scrim.copy(alpha = 0.6f)), Alignment.Center) {
@@ -173,18 +191,18 @@ internal fun ImageLibrarySheet(state: EditorState, onClose: () -> Unit) {
                     Box(Modifier.size(52.dp).clickable { preview = null }, Alignment.Center) { Text("×", color = Am.OnDark, fontSize = 22.sp) }
                     Text(image.title, Modifier.weight(1f), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
                 }
-                var previewUrl by remember(image.id) { mutableStateOf(image.full) }
-                var previewFallback by remember(image.id) { mutableStateOf(false) }
+                val previewCandidates = remember(image.id) { image.previewUrls }
+                var previewAttempt by remember(image.id) { mutableIntStateOf(0) }
+                val previewUrl = previewCandidates.getOrElse(previewAttempt) { previewCandidates.lastOrNull().orEmpty() }
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(previewUrl).crossfade(true).build(),
+                    model = ImageRequest.Builder(context).data(previewUrl).httpHeaders(headers).crossfade(true).build(),
                     contentDescription = image.title,
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(8.dp),
                     contentScale = ContentScale.Fit,
+                    placeholder = ColorPainter(Am.Well),
+                    error = ColorPainter(Am.Well),
                     onError = {
-                        if (!previewFallback) {
-                            previewFallback = true
-                            previewUrl = image.thumb
-                        }
+                        if (previewAttempt < previewCandidates.lastIndex) previewAttempt++
                     },
                 )
                 Box(Modifier.fillMaxWidth().padding(12.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Accent).clickable { add(image); preview = null }, Alignment.Center) {

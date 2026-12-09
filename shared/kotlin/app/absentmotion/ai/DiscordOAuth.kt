@@ -122,10 +122,16 @@ internal object DiscordOAuth {
                     throw IllegalStateException(redirect.getQueryParameter("error_description") ?: error)
                 }
                 val code = requireNotNull(redirect.getQueryParameter("code")) { "Missing authorization code" }
+                // Must be the same effective id the authorize URL used:
+                // callers pass the (often blank) Settings field, while
+                // createSession substitutes the build-embedded id — sending
+                // the raw blank value here made Discord reject the exchange.
+                val effectiveId = effectiveClientId(clientId)
+                require(effectiveId.isNotBlank()) { "Missing Discord application ID" }
                 val tokens = postForm(
                     TOKEN_ENDPOINT,
                     mapOf(
-                        "client_id" to clientId.trim(),
+                        "client_id" to effectiveId,
                         "grant_type" to "authorization_code",
                         "code" to code,
                         "redirect_uri" to expectedRedirect,

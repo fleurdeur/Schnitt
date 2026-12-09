@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,35 +90,68 @@ internal object CollabRuntime {
 
     @Volatile private var pendingRemote: String? = null
     @Volatile private var remoteApplying = false
+    private val remoteLock = Any()
 
     fun attach(state: EditorState, context: android.content.Context) {
+        // Re-entering the editor with a live session creates a new
+        // EditorState: restart the watchers on it, otherwise sync keeps
+        // observing (and applying to) the previous, dead instance.
+        val newState = activeState !== state
         activeState = state
         CollabSession.attachContext(context.applicationContext)
         CollabSession.onApplyRemote = { xml ->
             // Coalesce bursts (transform drags): apply at most ~20/s, always
             // ending on the latest scene instead of dropping or jumping.
-            pendingRemote = xml
-            if (!remoteApplying) {
-                remoteApplying = true
+            // The flag check and the pending-scene check below are under
+            // the same lock: previously a scene enqueued between the loop
+            // reading "nothing pending" and clearing the flag was silently
+            // lost until some later patch happened to arrive.
+            var start = false
+            synchronized(remoteLock) {
+                pendingRemote = xml
+                start = !remoteApplying
+                if (start) remoteApplying = true
+            }
+            if (start) {
                 scope.launch {
                     while (true) {
-                        val next = pendingRemote ?: break
-                        pendingRemote = null
-                        val current = activeState ?: break
-                        val parsed = runCatching { XmlNode.parse(next, XmlNode.PROJECT_NODES) }.getOrNull()
-                        if (parsed != null) {
-                            if (current.groupPath.isNotEmpty()) current.leaveGroups()
+                        var next: String? = null
+                        synchronized(remoteLock) {
+                            next = pendingRemote
+                            pendingRemote = null
+                            if (next == null) remoteApplying = false
+                        }
+                        if (next == null) break
+                        val current = activeState
+                        if (current == null) {
+                            synchronized(remoteLock) { remoteApplying = false }
+                            break
+                        }
+                        runCatching {
+                            val parsed = XmlNode.parse(next, XmlNode.PROJECT_NODES)
                             if (current.project.node.toXml() != parsed.toXml()) {
-                                current.edit { Scene(parsed) }
+                                // Root replace, not a user edit: remote
+                                // settings/layers always land (no lock or
+                                // recording diversion), and an open group
+                                // is kept when it still exists remotely.
+                                current.adoptRemoteRoot(Scene(parsed))
                             }
                             CollabSession.noteApplied(current.project.node.toXml())
                         }
                         kotlinx.coroutines.delay(50)
                     }
-                    remoteApplying = false
                 }
             }
         }
+        if (newState && CollabSession.mode != CollabMode.Off) {
+            startWatchers(state, context)
+        }
+    }
+
+    /** Re-attaches the runtime to [state] when the editor is re-entered
+     *  while a session is still live (see [attach]). */
+    fun reattach(state: EditorState, context: android.content.Context) {
+        attach(state, context)
     }
 
     private fun startWatchers(state: EditorState, context: android.content.Context) {
@@ -299,6 +333,12 @@ internal fun CollabPanel(state: EditorState) {
     var copied by remember { mutableStateOf(false) }
     val mode = CollabSession.mode
     val live = mode != CollabMode.Off
+
+    // Opening the panel in a re-entered editor (new EditorState, session
+    // still live) re-attaches the runtime so watchers observe this state.
+    LaunchedEffect(state, mode) {
+        if (mode != CollabMode.Off) CollabRuntime.reattach(state, context)
+    }
 
     Dialog({ state.collabOpen = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable { state.collabOpen = false }, Alignment.BottomCenter) {

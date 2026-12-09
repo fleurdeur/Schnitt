@@ -72,7 +72,11 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
         if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
         val colors = MenuDefaults.itemColors(textColor = Am.OnDark)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Am.Field) {
-            PrerenderSection(state, context, close = { open = false }) { grouped ->
+            PrerenderSection(state, context, close = { open = false }, renderAll = {
+                state.playing = false
+                PreviewCache.render(state, context, scope, allFrames = true)
+                open = false
+            }) { grouped ->
                 state.playing = false
                 if (grouped && !state.inGroup) {
                     val id = state.selectedId
@@ -96,7 +100,7 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun PrerenderSection(state: EditorState, context: android.content.Context, close: () -> Unit, render: (Boolean) -> Unit) {
+private fun PrerenderSection(state: EditorState, context: android.content.Context, close: () -> Unit, renderAll: () -> Unit, render: (Boolean) -> Unit) {
     val grouped = state.inGroup || state.selected?.isPlainGroup == true
     val rendering = PreviewCache.phase == PreviewCache.Phase.Rendering
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -142,16 +146,32 @@ private fun PrerenderSection(state: EditorState, context: android.content.Contex
         }
     }
     Spacer(Modifier.height(7.dp))
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent)
-            .clickable { if (rendering) PreviewCache.cancel() else render(grouped) },
-        Alignment.Center,
-    ) {
-        Text(
-            if (rendering) "${(PreviewCache.progress * 100).toInt()}% - ${context.getString(R.string.preview_cache_cancel_render)}"
-            else if (grouped) stringResource(R.string.prerender_hold_grouped) else stringResource(R.string.prerender),
-            color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent)
+                .clickable { if (rendering) PreviewCache.cancel() else render(grouped) },
+            Alignment.Center,
+        ) {
+            Text(
+                if (rendering) "${(PreviewCache.progress * 100).toInt()}% - ${context.getString(R.string.preview_cache_cancel_render)}"
+                else if (grouped) stringResource(R.string.prerender_hold_grouped) else stringResource(R.string.prerender),
+                color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
+        Box(
+            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (rendering) Am.Well else Am.Accent)
+                .clickable(enabled = !rendering) { renderAll() },
+            Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.preexport),
+                color = if (rendering) Am.OnDarkDim else Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
     }
+    Text(
+        stringResource(R.string.preexport_hint),
+        Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = Am.OnDarkDim, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2,
+    )
     Spacer(Modifier.height(6.dp))
 }

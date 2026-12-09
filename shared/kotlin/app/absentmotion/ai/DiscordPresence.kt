@@ -63,21 +63,20 @@ internal object DiscordPresence {
         }
         val text = details + "\n" + (state ?: "")
         val now = System.currentTimeMillis()
-        if (text == lastText && now - lastSentAt < 60_000) return
-        if (now - lastSentAt < 15_000 && text != lastText) {
-            // Rate limited: drop this update; the next refresh re-sends.
-            return
-        }
+        val force = forceNext
+        forceNext = false
+        if (!force && text == lastText && now - lastSentAt < 60_000) return
+        // Changed text inside Discord's 15s presence window is forwarded
+        // to the gateway, which queues it for a trailing flush — dropping
+        // it here lost the update for good (no later call re-sent it).
         lastText = text
         lastSentAt = now
         // Discord activity timestamps are epoch MILLISECONDS (the preview's
         // elapsed clock starts at discordSessionStart) — sending seconds
         // put the start in 1970 and the activity never rendered.
-        sessionStartSec = if (settings.discordElapsed) settings.discordSessionStart else 0L
-        val force = forceNext
-        forceNext = false
+        sessionStartMs = if (settings.discordElapsed) settings.discordSessionStart else 0L
         if (oauthPresent) {
-            DiscordGateway.update(context, details, state, sessionStartSec, force, appId)
+            DiscordGateway.update(context, details, state, sessionStartMs, force, appId)
         }
         if (appId.isNotBlank()) {
             worker.execute { setActivity(appId, details, state) }
@@ -109,14 +108,14 @@ internal object DiscordPresence {
         }
     }
 
-    @Volatile private var sessionStartSec: Long = 0
+    @Volatile private var sessionStartMs: Long = 0
 
     private fun setActivity(appId: String, details: String, state: String?) {
         val current = link?.takeIf { clientId == appId } ?: connect(appId)?.also { link = it; clientId = appId } ?: return
         val activity = JSONObject()
             .put("details", details.take(128))
             .put("instance", true)
-        if (sessionStartSec > 0) activity.put("timestamps", JSONObject().put("start", sessionStartSec))
+        if (sessionStartMs > 0) activity.put("timestamps", JSONObject().put("start", sessionStartMs))
         if (!state.isNullOrBlank()) activity.put("state", state.take(128))
         val payload = JSONObject()
             .put("cmd", "SET_ACTIVITY")

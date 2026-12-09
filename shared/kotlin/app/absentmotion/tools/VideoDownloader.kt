@@ -52,6 +52,9 @@ class SavedMedia(val uri: Uri, val mime: String, val name: String) {
     val video get() = mime.startsWith("video/")
 }
 
+/** One flat search hit: [page] is the item's own watch/page URL. */
+data class AudioSearchHit(val id: String, val title: String, val page: String, val durationSeconds: Double = 0.0)
+
 internal const val PYTHON_RELEASE = "https://www.python.org/ftp/python/3.14.10/"
 internal const val YT_DLP_RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 private const val PYTHON_LIB = "libpython3.14.so"
@@ -301,6 +304,93 @@ object VideoDownloader : VideoFetcher {
     override suspend fun check(context: Context, url: String): LinkInfo {
         val data = python(context, JSONObject().put("op", "check").put("url", url))
         return parseLinkInfo(data.toString())
+    }
+
+    /**
+     * One flat, windowed page of search hits: at most [limit] entries
+     * starting at [offset], without extracting formats for any of them.
+     * [query] may be raw search text, a stale "ytsearchN:..." string, or a
+     * single http(s) link/playlist page. Each hit carries its own
+     * watch/page URL so preview and import act on that one item instead of
+     * re-running (and re-downloading) the whole search.
+     */
+    suspend fun searchAudio(context: Context, query: String, offset: Int, limit: Int): List<AudioSearchHit> {
+        val trimmed = query.trim()
+        val text = if (Regex("^ytsearch\\d+:").containsMatchIn(trimmed)) trimmed.substringAfter(':').trim() else trimmed
+        if (text.isBlank()) return emptyList()
+        val boundedLimit = limit.coerceIn(1, 20)
+        val boundedOffset = offset.coerceAtLeast(0)
+        val window = "${boundedOffset + 1}:${boundedOffset + boundedLimit}"
+        val target = if (text.startsWith("http://") || text.startsWith("https://")) {
+            text
+        } else {
+            // yt-dlp's search count bounds how many entries exist at all;
+            // the playlist window then selects only the requested page.
+            "ytsearch${boundedOffset + boundedLimit}:$text"
+        }
+        val data = python(
+            context,
+            JSONObject().put("op", "check").put("url", target)
+                .put("flat", true).put("playlist_items", window),
+        )
+        val items = data.optJSONArray("items") ?: return emptyList()
+        val hits = ArrayList<AudioSearchHit>(items.length())
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val page = item.optString("page").ifBlank { item.optString("url") }
+            if (!page.startsWith("http://") && !page.startsWith("https://")) continue
+            val title = item.optString("title").ifBlank { page }
+            hits += AudioSearchHit(item.optString("id"), title, page, item.optDouble("duration", 0.0))
+        }
+        // Defensive windowing if the extractor ignored playlist_items and
+        // returned the full prefix instead of just the requested page.
+        val windowed = when {
+            hits.size > boundedLimit && hits.size >= boundedOffset + boundedLimit ->
+                hits.subList(boundedOffset, boundedOffset + boundedLimit)
+            hits.size > boundedLimit -> hits.takeLast(boundedLimit)
+            else -> hits
+        }
+        return windowed.distinctBy { it.page }
+    }
+
+    /**
+     * Resolves one link for audio preview: the parsed [LinkInfo] plus,
+     * when one exists, a direct low-bitrate AAC audio stream URL the
+     * player can start playing progressively instead of downloading the
+     * whole file first. HLS/DASH manifests are skipped because the
+     * preview player cannot play them. Returns a null stream (and the
+     * caller downloads the smallest format instead) when no direct AAC
+     * stream is available.
+     */
+    suspend fun audioPreview(context: Context, url: String): Pair<String?, LinkInfo> {
+        val data = python(context, JSONObject().put("op", "check").put("url", url))
+        val info = parseLinkInfo(data.toString())
+        val items = data.optJSONArray("items") ?: return null to info
+        val first = items.optJSONObject(0) ?: return null to info
+        val formats = first.optJSONArray("formats") ?: return null to info
+        var best: Pair<Int, String>? = null
+        for (i in 0 until formats.length()) {
+            val format = formats.optJSONObject(i) ?: continue
+            val stream = format.optString("url")
+            if (!stream.startsWith("http://") && !stream.startsWith("https://")) continue
+            val proto = format.optString("proto").lowercase()
+            if ("m3u8" in proto || "dash" in proto) continue
+            val video = format.optString("v")
+            if (video.isNotEmpty() && video != "none") continue
+            val audio = format.optString("a").lowercase()
+            val ext = format.optString("ext").lowercase()
+            // AAC in an mp4/m4a container is what MediaPlayer streams
+            // reliably; opus/webm audio-only streams are left to the
+            // download-and-cache fallback.
+            if (ext != "m4a" && ext != "mp4" && !audio.startsWith("mp4a") && !audio.startsWith("aac")) continue
+            val note = format.optString("note").lowercase()
+            if ("drc" in note) continue
+            val abr = format.optInt("abr", 0).takeIf { it > 0 } ?: format.optInt("tbr", 0)
+            val candidate = (abr.takeIf { it > 0 } ?: Int.MAX_VALUE) to stream
+            val current = best
+            if (current == null || candidate.first < current.first) best = candidate
+        }
+        return best?.second to info
     }
 
     override suspend fun thumbnail(urls: List<String>): ImageBitmap? = withContext(Dispatchers.IO) { urls.asSequence().take(4).firstNotNullOfOrNull { thumbnail(it, 192) } }

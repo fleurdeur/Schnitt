@@ -423,7 +423,11 @@ fun Layer.withKeyframesMoved(from: Int, to: Int, scene: Scene, scope: KeyScope? 
     val speedMoves = { t: Float -> scene.frameAt(startTime + timing.localMs(t / 1e6).roundToInt()) == from }
     if (map == null || map.keyframes.none { speedMoves(it.t) }) {
         if (scope?.ref == SpeedRef) return this
-        return withScopedKeys(scope) { it.allKeysMoved((target - startTime).toFloat() / length, keyAt(from), keyAt(scene.frameAt(target))) }
+        return withScopedKeys(scope) {
+            val to = (target - startTime).toFloat() / length
+            val colliding = keyAt(scene.frameAt(target))
+            if (scope?.nonEffect == true) it.allKeysMovedNonEffect(to, keyAt(from), colliding) else it.allKeysMoved(to, keyAt(from), colliding)
+        }
     }
     fun shifted(media: Double) = VideoTiming(copy(node = node.withChild("speedMap", map.keysMoved((media * 1e6).toFloat(), speedMoves) { false })))
     var lo = timing.mediaMs(0.0)
@@ -440,7 +444,7 @@ fun Layer.withKeyframesMoved(from: Int, to: Int, scene: Scene, scope: KeyScope? 
 }
 
 private fun Layer.withScopedKeys(scope: KeyScope?, change: (XmlNode) -> XmlNode): Layer = when {
-    scope == null -> copy(node = change(node))
+    scope == null || scope.nonEffect -> copy(node = change(node))
     scope.ref != null -> element(scope.ref)?.let { withElement(scope.ref, change(it)) } ?: this
     else -> withEffect(scope.effectIndex, change)
 }
@@ -457,6 +461,11 @@ private fun XmlNode.keysMoved(to: Float, moving: (Float) -> Boolean, colliding: 
 private fun XmlNode.allKeysMoved(to: Float, moving: (Float) -> Boolean, colliding: (Float) -> Boolean): XmlNode = when {
     name == "speedMap" || name == "scene" || children.isEmpty() -> this
     else -> copy(children = children.map { it.allKeysMoved(to, moving, colliding) }).keysMoved(to, moving, colliding)
+}
+
+private fun XmlNode.allKeysMovedNonEffect(to: Float, moving: (Float) -> Boolean, colliding: (Float) -> Boolean): XmlNode = when {
+    name == "speedMap" || name == "scene" || name == "effect" || children.isEmpty() -> this
+    else -> copy(children = children.map { if (it.name == "effect") it else it.allKeysMovedNonEffect(to, moving, colliding) }).keysMoved(to, moving, colliding)
 }
 
 private fun splitSpeedBezier(curve: Easing, x: Float): Pair<Easing, Easing> {

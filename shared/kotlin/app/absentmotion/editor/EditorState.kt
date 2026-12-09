@@ -656,6 +656,25 @@ class EditorState(
 
     fun amend(next: Scene) = history.amend(root.withFocused(groupPath, next.withMattesFollowing(scene).withOutlinesFollowing(scene)))
 
+    /**
+     * Adopts a collab-remote scene as the new root. Unlike [edit] this is
+     * not a user edit: no lock refusal, no live-recording capture and no
+     * undo entry, so a remote change (settings included) always lands.
+     * Unlike [amend] it replaces the root itself rather than the focused
+     * inner scene, so the current group path survives when it still
+     * exists in the new scene (apply() truncates it otherwise) instead
+     * of forcing an exit-and-reenter jump on every remote patch.
+     */
+    fun adoptRemoteRoot(next: Scene) {
+        val flags = next.node.editFlags()
+        var changed = next
+        if (flags and app.absentmotion.model.EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(root)
+        if (flags and app.absentmotion.model.EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(root)
+        if (flags and app.absentmotion.model.EDIT_FLAG_FACE != 0) changed = changed.withFacePathsFollowing()
+        if (flags and app.absentmotion.model.EDIT_FLAG_STAB != 0) changed = changed.withStabPathsFollowing()
+        history.amend(changed)
+    }
+
     internal fun forgetEdit(after: Scene?): Boolean = after != null && scene.node === after.node && history.forget(root)
 
     private var liveRecording: LiveRecording? = null

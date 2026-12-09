@@ -465,6 +465,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     fun keyframeTimes(scope: KeyScope? = null): List<Int> {
         val out = sortedSetOf<Int>()
         fun walk(n: XmlNode) {
+            if (scope?.nonEffect == true && n.name == "effect") return
             if (n.name == "speedMap") {
                 if (scope?.ref != SpeedRef) return
                 val timing = VideoTiming(this)
@@ -472,7 +473,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             } else if (n.name == "kf") n["t"]?.finiteFloat()?.let { out.add(timeOf(it)) }
             else if (n.name != "scene") n.children.forEach(::walk)
         }
-        walk(if (scope == null) node else scopeNode(scope) ?: return emptyList())
+        walk(if (scope == null || scope.nonEffect) node else scopeNode(scope) ?: return emptyList())
         return out.toList()
     }
 

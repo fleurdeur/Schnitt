@@ -107,6 +107,17 @@ def _options(request, **extra):
         'overwrites': True,
         'format': lambda context: [],
     }
+    if request.get('flat'):
+        # Listing/search only: return flat playlist entries (id, title, page)
+        # for the requested window instead of fully extracting every hit
+        # (formats, player JS challenges, ...). That full extraction of a
+        # dozen videos is what made search take minutes. Bounded retries
+        # keep a stalled listing from hanging the single python lock.
+        options['extract_flat'] = 'in_playlist'
+        options['playlist_items'] = request.get('playlist_items') or '1:10'
+        options['socket_timeout'] = 10
+        options['retries'] = 1
+        options['extractor_retries'] = 1
     options.update(extra)
     return options
 
@@ -164,6 +175,7 @@ def _describe(entry):
         'proto': item.get('protocol'),
         'ch': item.get('audio_channels'),
         'note': item.get('format_note'),
+        'url': item.get('url'),
     } for item in formats]
     picture = [] if rows else _picture(entry)
     title = entry.get('title') or ''
@@ -176,6 +188,12 @@ def _describe(entry):
         'thumbnails': _previews(entry),
         'formats': rows,
         'pictures': [picture] if picture else [],
+        # Per-item identity for flat search hits, where usually only
+        # id/title/url are present and there are no formats yet. The
+        # single-video page is what preview/import must act on, not the
+        # search URL the hits came from.
+        'id': entry.get('id') or '',
+        'page': entry.get('webpage_url') or entry.get('url') or '',
     }
 
 
@@ -183,7 +201,10 @@ def _check(request):
     _warned.clear()
     with yt_dlp.YoutubeDL(_options(request)) as ydl:
         info = ydl.extract_info(request['url'], download=False)
-        info = ydl.sanitize_info(info)
+        # Flat listing entries are tiny already; keep their url/webpage_url
+        # fields untouched (sanitize_info may prune some of them).
+        if not request.get('flat'):
+            info = ydl.sanitize_info(info)
     entries = _entries(info)
     if entries and not any(_formats(entry) for entry in entries):
         bot = next((text for text in _warned if 'not a bot' in text or 'HTTP Error 429' in text), None)

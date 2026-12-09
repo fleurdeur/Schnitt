@@ -20,7 +20,12 @@ import okhttp3.Request
 
 enum class ImageSource(val label: String) { Pinterest("Pinterest"), Cosmos("Cosmos") }
 
-data class LibraryImage(val id: String, val thumb: String, val full: String, val title: String, val source: ImageSource, val alternatives: List<String> = emptyList())
+data class LibraryImage(val id: String, val thumb: String, val full: String, val title: String, val source: ImageSource, val alternatives: List<String> = emptyList()) {
+    /** Every URL worth trying for a grid thumbnail, smallest first. */
+    val thumbnailUrls: List<String> get() = (listOf(thumb) + alternatives + listOf(full)).distinct()
+    /** Every URL worth trying for the full preview, largest first. */
+    val previewUrls: List<String> get() = (listOf(full) + alternatives + listOf(thumb)).distinct()
+}
 
 /**
  * Small, cached reader for public Pinterest and Cosmos search pages. Requests
@@ -28,7 +33,12 @@ data class LibraryImage(val id: String, val thumb: String, val full: String, val
  * flood either site, and both pages and images are cached on disk.
  */
 object WebImageLibrary {
-    private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
+    const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36"
+
+    fun referer(source: ImageSource): String = when (source) {
+        ImageSource.Pinterest -> "https://www.pinterest.com/"
+        ImageSource.Cosmos -> "https://www.cosmos.so/"
+    }
     private val gate = Mutex()
     private var lastRequest = 0L
     private val memory = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Pair<Long, List<LibraryImage>>>(16, 0.75f, true) {
@@ -68,16 +78,28 @@ object WebImageLibrary {
     }
 
     private fun pinterest(html: String): List<LibraryImage> {
-        val urls = Regex("https://i\\.pinimg\\.com/(?:originals|736x|564x|474x)/[^\" )]+?\\.(?:jpg|jpeg|png|webp)")
-            .findAll(html).map { it.value }.toList()
+        // Search pages carry most pin URLs JSON-escaped
+        // ("https:\/\/i.pinimg.com\/474x\/..."); without unescaping them
+        // only the <img srcset> copies are seen and many pins vanish.
+        val clean = html.replace("\\/", "/").replace("&amp;", "&").replace("\\u0026", "&")
+        val urls = Regex("https://i\\.pinimg\\.com/(?:originals|\\d+x(?:\\d+)?(?:_RS)?)/(?:[A-Za-z0-9]{2}/)+[^\"' )<>]+?\\.(?:jpg|jpeg|png|webp|gif)")
+            .findAll(clean).map { it.value }.toList()
         val seen = LinkedHashMap<String, LibraryImage>()
         for (url in urls) {
             val path = url.substringAfter("i.pinimg.com/").substringAfter('/')
+            // 236x is the size Pinterest's own grid uses and the one
+            // generated for virtually every pin; the larger variants are
+            // fallbacks for pins where a given size was never generated
+            // (those requests 404), tried in order by the sheet.
+            val thumb = "https://i.pinimg.com/236x/$path"
             val full = "https://i.pinimg.com/736x/$path"
-            val thumb = "https://i.pinimg.com/474x/$path"
             if (seen.size >= 80) break
             seen.putIfAbsent(path, LibraryImage(path, thumb, full, "Pinterest image", ImageSource.Pinterest,
-                listOf("https://i.pinimg.com/originals/$path", "https://i.pinimg.com/564x/$path")))
+                listOf(
+                    "https://i.pinimg.com/474x/$path",
+                    "https://i.pinimg.com/564x/$path",
+                    "https://i.pinimg.com/originals/$path",
+                )))
         }
         return seen.values.toList()
     }
@@ -95,10 +117,7 @@ object WebImageLibrary {
     }
 
     suspend fun download(context: Context, image: LibraryImage): File? = withContext(Dispatchers.IO) {
-        val referer = when (image.source) {
-            ImageSource.Pinterest -> "https://www.pinterest.com/"
-            ImageSource.Cosmos -> "https://www.cosmos.so/"
-        }
+        val referer = referer(image.source)
         var saved: ByteArray? = null
         var used = image.full
         for (url in (listOf(image.full, image.thumb) + image.alternatives).distinct()) {

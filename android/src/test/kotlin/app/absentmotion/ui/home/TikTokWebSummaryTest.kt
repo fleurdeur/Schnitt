@@ -34,5 +34,9 @@ class TikTokWebSummaryTest {
         assertTrue(TIKTOK_SCRAPE_JS.contains("bitrateInfo"))
         // Newer pages carry a single play address instead of bitrateInfo.
         assertTrue(TIKTOK_SCRAPE_JS.contains("playAddr"))
+        // Original-lane items carry the direct PlayAddrStruct file instead.
+        assertTrue(TIKTOK_SCRAPE_JS.contains("playAddrStruct"))
+        assertTrue(TIKTOK_SCRAPE_JS.contains("encodedType"))
+        assertTrue(TIKTOK_SCRAPE_JS.contains("DataSize"))
     }
 }

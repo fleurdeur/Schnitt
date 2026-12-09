@@ -51,6 +51,12 @@ import app.absentmotion.ui.tutorial.tutorialTarget
  * transport + timeline/deck center, inspector right (layer properties in
  * Layers, scopes in Color, mixer strips in Audio), page tabs along the
  * bottom. Every control is wired to the same editor state as portrait.
+ *
+ * Compact phones (<500dp tall) use the CapCut-PC arrangement instead:
+ * media/preview/inspector share the top row and the timeline runs
+ * full-width underneath them, so the preview keeps a reserved minimum
+ * height at phone-landscape heights (~320-430dp) instead of being
+ * squeezed between the timeline and the tab bar.
  */
 @Composable
 internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary) {
@@ -61,7 +67,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val screenH = maxHeight
         val deckSwitchOn = state.settings.timelineDeckSwitch
         val deck = if (deckSwitchOn) state.timelineDeck else 0
-        // Compact landscape (phones held sideways, ~360-420dp tall): every
+        // Compact landscape (phones held sideways, ~320-430dp tall): every
         // fixed strip shrinks and the side columns narrow so the preview
         // always keeps a usable height and width instead of being squeezed
         // to nothing between the timeline and the tab bar.
@@ -71,114 +77,124 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val topBarH = if (compact) 38.dp else 42.dp
         val playBarH = if (compact) 38.dp else 46.dp
         val tabBarH = if (compact) 36.dp else 44.dp
-        val showBin = deck == 0 && screenW >= if (compact) 980.dp else 760.dp
+        val handleH = 16.dp
+        val showBin = deck == 0 && screenW >= if (compact) 800.dp else 760.dp
         val showRight = screenW >= (if (compact) 640.dp else 700.dp) && (deck != 0 || state.selectedId != null)
         // Changeable deck layout: docked decks live full-height in the right
         // panel (bottom stays the timeline); undocked decks keep the old
         // bottom-strip + scopes/mixer right panel.
         val rightDocked = deck != 0 && showRight && state.settings.deckDockRight
         // Reserve the preview first: fixed chrome + a minimum preview strip
-        // come off the height before the timeline gets its share.
-        val fixedH = topBarH + playBarH + if (deckSwitchOn) tabBarH else 0.dp
-        val minPreviewH = if (compact) 120.dp else 160.dp
-        val timelineBudget = (screenH - fixedH - minPreviewH).coerceAtLeast(96.dp)
-        val timelineH = if (compact) {
-            ((state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp) * 0.6f)
-                .coerceIn(96.dp, minOf(timelineBudget, screenH * 0.36f))
+        // come off the height before the timeline gets its share. The 16dp
+        // resize handle is counted too — leaving it out used to shrink the
+        // preview by exactly that strip on every compact phone.
+        val timelineH: Dp = if (compact) {
+            val previewMin = 132.dp
+            val timelineMin = 92.dp
+            val avail = screenH - topBarH - handleH - if (deckSwitchOn) tabBarH else 0.dp
+            val maxTimeline = avail - playBarH - previewMin
+            val wanted = (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp) * 0.6f
+            if (maxTimeline >= timelineMin) {
+                wanted.coerceIn(timelineMin, maxTimeline)
+            } else {
+                // Below ~340dp tall both minimums cannot hold; split what is
+                // left proportionally so neither preview nor timeline vanishes.
+                (avail * 0.40f).coerceIn(64.dp, (avail - playBarH - 80.dp).coerceAtLeast(64.dp))
+            }
         } else {
+            val fixedH = topBarH + playBarH + if (deckSwitchOn) tabBarH else 0.dp
+            val timelineBudget = (screenH - fixedH - 160.dp).coerceAtLeast(96.dp)
             (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
                 .coerceIn(140.dp, minOf(timelineBudget, (screenH * 0.55f).coerceAtLeast(140.dp)))
         }
         val textEdit = state.panel == EditorPanel.EditText &&
             state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
-        Column(Modifier.fillMaxSize()) {
-            EditorTopBar(
-                state, onExit,
-                Modifier.fillMaxWidth().height(topBarH).enterFade().tutorialGuard(any = true),
-            )
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                if (showBin) {
-                    Column(Modifier.width(binW).fillMaxHeight().background(Am.Panel)) {
-                        Row(
-                            Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(IconMediaGrid, null, Modifier.size(18.dp), tint = Am.Accent)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        MediaTab(state, Modifier.weight(1f).fillMaxWidth(), addLibrary)
+        if (compact) {
+            // CapCut-PC style: media column left, preview center, inspector
+            // right, timeline bottom full-width. The side columns are only
+            // as tall as the preview row and scroll internally; they never
+            // squeeze the preview, and the timeline gets the full width.
+            Column(Modifier.fillMaxSize()) {
+                EditorTopBar(
+                    state, onExit,
+                    Modifier.fillMaxWidth().height(topBarH).enterFade().tutorialGuard(any = true),
+                )
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    if (showBin) {
+                        LandscapeBin(state, addLibrary, binW)
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
                     }
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
-                }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
-                        Preview(state, Modifier.fillMaxSize())
-                        (state.drawing as? PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
-                        if (state.sculptOpen && state.sculptSession != null) {
-                            app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize())
-                        }
-                        Presence(state.previewPanelOpen) {
-                            PreviewModePanel(
-                                state,
-                                Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true),
-                            )
-                        }
-                        AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                        if (state.settings.transitionInPreview) {
-                            TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
-                        }
-                        HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        LandscapePreviewPane(state, Modifier.weight(1f).fillMaxWidth())
+                        LandscapePlayBar(state, playBarH)
                     }
-                    Box(Modifier.fillMaxWidth().height(playBarH).background(Am.TimelineBg).tutorialTarget("playbar")) {
-                        PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
-                        LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
-                    }
-                    TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
-                    Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
-                        TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
-                            Timeline(state, Modifier.fillMaxSize())
+                    if (showRight && !state.addOpen) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
+                            LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
                         }
                     }
                 }
-                if (showRight) {
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
-                    Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
-                        when (deck) {
-                            1 -> if (rightDocked) {
-                                ColorDeck(state, Modifier.fillMaxSize(), dockedRight = true)
-                            } else {
-                                LandscapeRightHeader(IconScopes, "Scopes", IconDockRight) { state.settings.deckDockRight = true }
-                                val layer = state.selectedLayer
-                                if (layer != null) {
-                                    ScopesPanel(state, layer)
-                                } else {
-                                    Text(
-                                        stringResource(R.string.deck_select_layer),
-                                        color = Am.HomeMid, fontSize = 13.sp,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                            2 -> if (rightDocked) {
-                                AudioDeck(state, Modifier.fillMaxSize(), dockedRight = true)
-                            } else {
-                                LandscapeRightHeader(IconMixer, "Mixer", IconDockRight) { state.settings.deckDockRight = true }
-                                MixerStrips(state)
-                            }
-                            else -> LandscapeInspector(state, addLibrary, textEdit, textUi)
-                        }
+                TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
+                Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
+                    TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
+                        Timeline(state, Modifier.fillMaxSize())
                     }
+                }
+                if (deckSwitchOn) PageTabBar(state, tabBarH)
+            }
+            // The add panel is taller than the compact preview row, so it
+            // floats over the preview instead of being clipped inside the
+            // short-lived inspector column.
+            if (state.addOpen) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = (if (deckSwitchOn) tabBarH else 0.dp) + timelineH + handleH + 8.dp)
+                        .width(minOf(440.dp, screenW * 0.62f)).height(AddPopupHeight),
+                ) {
+                    AddPopup(state, Modifier.fillMaxSize(), addLibrary)
                 }
             }
-            if (deckSwitchOn) PageTabBar(state, tabBarH)
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                EditorTopBar(
+                    state, onExit,
+                    Modifier.fillMaxWidth().height(topBarH).enterFade().tutorialGuard(any = true),
+                )
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    if (showBin) {
+                        LandscapeBin(state, addLibrary, binW)
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        LandscapePreviewPane(state, Modifier.weight(1f).fillMaxWidth())
+                        LandscapePlayBar(state, playBarH)
+                        TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
+                        Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
+                            TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
+                                Timeline(state, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                    if (showRight) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
+                            LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
+                        }
+                    }
+                }
+                if (deckSwitchOn) PageTabBar(state, tabBarH)
+            }
         }
         // Narrow landscape phones: inspector as a card over the preview.
         if (deck == 0 && !showRight && screenW < 700.dp && state.selectedId != null && !state.addOpen) {
             Box(
                 Modifier.align(Alignment.CenterEnd)
-                    .padding(top = 50.dp, end = 8.dp, bottom = 96.dp)
+                    .padding(
+                        top = 50.dp, end = 8.dp,
+                        bottom = if (compact) (if (deckSwitchOn) tabBarH else 0.dp) + timelineH + handleH + 8.dp else 96.dp,
+                    )
                     .width(320.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                     .pointerInput(Unit) {}.tutorialTarget("side_panel"),
@@ -186,6 +202,86 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 LandscapeInspector(state, addLibrary, textEdit, textUi)
             }
         }
+    }
+}
+
+@Composable
+private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) {
+    Column(Modifier.width(width).fillMaxHeight().background(Am.Panel)) {
+        Row(
+            Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(IconMediaGrid, null, Modifier.size(18.dp), tint = Am.Accent)
+            Spacer(Modifier.width(6.dp))
+            Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        MediaTab(state, Modifier.weight(1f).fillMaxWidth(), addLibrary)
+    }
+}
+
+@Composable
+private fun LandscapePreviewPane(state: EditorState, modifier: Modifier = Modifier) {
+    Box(modifier.tutorialTarget("preview")) {
+        Preview(state, Modifier.fillMaxSize())
+        (state.drawing as? PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
+        if (state.sculptOpen && state.sculptSession != null) {
+            app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize())
+        }
+        Presence(state.previewPanelOpen) {
+            PreviewModePanel(
+                state,
+                Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true),
+            )
+        }
+        AnimateButton(state, Modifier.align(Alignment.BottomEnd))
+        if (state.settings.transitionInPreview) {
+            TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
+        }
+        HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun LandscapePlayBar(state: EditorState, height: Dp) {
+    Box(Modifier.fillMaxWidth().height(height).background(Am.TimelineBg).tutorialTarget("playbar")) {
+        PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
+        LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
+    }
+}
+
+@Composable
+private fun LandscapeRightPane(
+    state: EditorState,
+    addLibrary: AddLibrary,
+    textEdit: Boolean,
+    textUi: TextEditUi,
+    deck: Int,
+    rightDocked: Boolean,
+) {
+    when (deck) {
+        1 -> if (rightDocked) {
+            ColorDeck(state, Modifier.fillMaxSize(), dockedRight = true)
+        } else {
+            LandscapeRightHeader(IconScopes, "Scopes", IconDockRight) { state.settings.deckDockRight = true }
+            val layer = state.selectedLayer
+            if (layer != null) {
+                ScopesPanel(state, layer)
+            } else {
+                Text(
+                    stringResource(R.string.deck_select_layer),
+                    color = Am.HomeMid, fontSize = 13.sp,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        2 -> if (rightDocked) {
+            AudioDeck(state, Modifier.fillMaxSize(), dockedRight = true)
+        } else {
+            LandscapeRightHeader(IconMixer, "Mixer", IconDockRight) { state.settings.deckDockRight = true }
+            MixerStrips(state)
+        }
+        else -> LandscapeInspector(state, addLibrary, textEdit, textUi)
     }
 }
 

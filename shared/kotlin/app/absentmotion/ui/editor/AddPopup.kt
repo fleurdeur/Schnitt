@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.EditorState
+import app.absentmotion.editor.addAdjustmentLayer
 import app.absentmotion.editor.addShape
 import app.absentmotion.editor.addText
 import app.absentmotion.editor.startFreehand
@@ -244,6 +245,11 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
             val live = app.absentmotion.ai.CollabSession.mode != app.absentmotion.ai.CollabMode.Off
             ToolTile("Collab", tint = if (live) Am.Accent else Am.OnDark, onClick = { state.addOpen = false; state.collabOpen = true }) {
                 Icon(PanelIcons.Link, null, Modifier.size(24.dp), tint = if (live) Am.Accent else Am.OnDark)
+            }
+        }
+        item(key = "adjustment") {
+            ToolTile(stringResource(R.string.add_adjustment_layer), onClick = { state.addAdjustmentLayer(); state.addOpen = false }) {
+                Icon(DrawingIcons.Tune, null, Modifier.size(24.dp), tint = Am.OnDark)
             }
         }
         items(tools, key = { it }) { id ->

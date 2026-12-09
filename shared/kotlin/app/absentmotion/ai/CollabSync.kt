@@ -15,6 +15,10 @@ internal data class CollabPatch(
     val upserts: List<String>,
     val removes: List<String>,
     val order: List<String>,
+    /** Sender-space child key for each entry in [upserts] (parallel list).
+     *  Empty on patches from older clients, where apply() falls back to
+     *  recomputing keys from the upserted nodes themselves. */
+    val keys: List<String> = emptyList(),
 )
 
 internal object CollabSync {
@@ -31,8 +35,18 @@ internal object CollabSync {
 
     fun keyedChildren(root: XmlNode): LinkedHashMap<String, XmlNode> {
         val counters = HashMap<String, Int>()
+        val seen = HashMap<String, Int>()
         val out = LinkedHashMap<String, XmlNode>()
-        for (child in root.children) out[childKey(child, counters)] = child
+        for (child in root.children) {
+            val base = childKey(child, counters)
+            // Duplicate stable keys (two layers sharing an id, a media
+            // declaration repeated) must not collapse into one entry:
+            // keep the first at the base key and suffix later copies so
+            // order/upserts can still address every child.
+            val n = seen.getOrPut(base) { 0 }
+            seen[base] = n + 1
+            out[if (n == 0) base else "$base~$n"] = child
+        }
         return out
     }
 
@@ -41,16 +55,17 @@ internal object CollabSync {
         val newRoot = XmlNode.parse(newXml)
         val oldKids = keyedChildren(oldRoot)
         val newKids = keyedChildren(newRoot)
-        val upserts = newKids.entries.filter { (key, node) ->
+        val upsertEntries = newKids.entries.filter { (key, node) ->
             val old = oldKids[key]
             old == null || old.toXml() != node.toXml()
-        }.map { it.value.toXml() }
+        }
         val removes = oldKids.keys.filter { it !in newKids }
         return CollabPatch(
             rootAttrs = LinkedHashMap(newRoot.attrs),
-            upserts = upserts,
+            upserts = upsertEntries.map { it.value.toXml() },
             removes = removes,
             order = newKids.keys.toList(),
+            keys = upsertEntries.map { it.key },
         )
     }
 
@@ -59,60 +74,142 @@ internal object CollabSync {
     fun apply(xml: String, patch: CollabPatch, rewrite: (XmlNode) -> XmlNode = { it }): String {
         val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
         val pool = keyedChildren(root).toMutableMap()
-        for (key in patch.removes) pool.remove(key)
-        for (upsert in patch.upserts) {
-            val node = XmlNode.parse(upsert, 500_000)
-            val key = childKey(node, HashMap())
-            pool[key] = rewrite(node)
-        }
-        // Unnamed children in the sender's order list use sender counters;
-        // named keys resolve from the pool directly.
-        val children = patch.order.mapNotNull { key ->
-            pool[key] ?: run {
-                // Fall back to positional unnamed child of the same tag.
-                val tag = key.substringBefore('#').substringBefore('|')
-                val nth = key.substringAfter('#', "").toIntOrNull() ?: 0
-                root.children.filter { it.name == tag }.getOrNull(nth)
+        for (key in patch.removes) {
+            if (pool.remove(key) == null) {
+                // Sender "~n" duplicate suffixes count the sender's copies,
+                // which may not line up with the receiver's; fall back to
+                // removing the first pool entry with the same stable key.
+                val entries = pool.entries.iterator()
+                while (entries.hasNext()) {
+                    if (matchesStableKey(entries.next().value, key)) {
+                        entries.remove()
+                        break
+                    }
+                }
             }
         }
+        // Legacy patches (no keys) carry unnamed upserts whose sender
+        // positions are only recoverable from the order list: assign them
+        // to this tag's unnamed order keys in order of appearance.
+        val legacyUnnamed = HashMap<String, ArrayDeque<String>>()
+        if (patch.keys.size != patch.upserts.size) {
+            for (key in patch.order) {
+                if ('|' !in key && '#' in key) {
+                    legacyUnnamed.getOrPut(key.substringBefore('#')) { ArrayDeque() }.addLast(key)
+                }
+            }
+        }
+        val assignedBase = HashMap<String, Int>()
+        patch.upserts.forEachIndexed { index, upsert ->
+            val node = XmlNode.parse(upsert, 500_000)
+            val named = childKey(node, HashMap())
+            val key = when {
+                index < patch.keys.size -> patch.keys[index]
+                '|' in named -> disambiguate(assignedBase, named)
+                else -> legacyUnnamed[node.name]?.removeFirstOrNull()
+                    ?: disambiguate(assignedBase, "$named~up$index")
+            }
+            pool[key] = rewrite(node)
+        }
+        val used = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<XmlNode, Boolean>())
+        val children = ArrayList<XmlNode>(patch.order.size)
+        for (key in patch.order) {
+            var node = pool[key]
+            if (node == null) node = pool.values.firstOrNull { matchesStableKey(it, key) }
+            if (node == null && '|' !in key && '#' in key) {
+                // Positional fallback for unnamed children (bookmarks and
+                // other id-less top-level nodes) from older senders. The
+                // used-set below stops this from inserting a second copy
+                // of a node that already appears under its own key.
+                val tag = key.substringBefore('#')
+                val nth = key.substringAfter('#', "").substringBefore('~').toIntOrNull() ?: 0
+                node = root.children.filter { it.name == tag }.getOrNull(nth)
+            }
+            // A missing named key is dropped, never replaced by an
+            // unrelated node: substituting e.g. the first media node for
+            // a missing one duplicated that declaration and silently
+            // lost the intended child (the remote-add glitch).
+            if (node != null && used.add(node)) children.add(node)
+        }
         return XmlNode(root.name, LinkedHashMap(patch.rootAttrs), children, root.text).toXml()
+    }
+
+    private fun disambiguate(counts: HashMap<String, Int>, base: String): String {
+        val n = counts.getOrPut(base) { 0 }
+        counts[base] = n + 1
+        return if (n == 0) base else "$base~$n"
+    }
+
+    /** True when [node]'s stable key (media collabSha/uri, otherwise id)
+     *  matches the stable part of a sender [key] such as `media|<sha>` or
+     *  `shape|123`, ignoring any "~n" duplicate suffix. */
+    private fun matchesStableKey(node: XmlNode, key: String): Boolean {
+        if ('|' !in key) return false
+        val stable = key.substringAfter('|').substringBefore('~')
+        val tag = key.substringBefore('|')
+        if (node.name != tag) return false
+        return if (tag == "media") node["collabSha"] == stable || node["uri"] == stable
+        else node["id"] == stable
     }
 
     /** Top-level media declarations of a scene XML. */
     fun mediaNodes(xml: String): List<XmlNode> = XmlNode.parse(xml).children.filter { it.name == "media" }
 
+    /** Every media declaration in the tree, including those nested inside
+     *  group/embedded scenes (whose layers reference them just the same). */
+    fun allMediaNodes(xml: String): List<XmlNode> {
+        val out = ArrayList<XmlNode>()
+        fun walk(node: XmlNode) {
+            if (node.name == "media") out.add(node)
+            node.children.forEach(::walk)
+        }
+        walk(XmlNode.parse(xml, XmlNode.PROJECT_NODES))
+        return out
+    }
+
     /** Scene XML with every media node's URI replaced through [resolve]
-     *  (null keeps the original). Used to stamp collabSha / local URIs. */
+     *  (null keeps the original), at any nesting depth. Used to stamp
+     *  collabSha / local URIs. */
     fun withMediaUris(xml: String, resolve: (XmlNode) -> XmlNode?): String {
-        val root = XmlNode.parse(xml)
+        val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
         var changed = false
-        val children = root.children.map { child ->
-            if (child.name != "media") child else {
-                val replaced = resolve(child)
-                if (replaced == null || replaced == child) child else {
+        fun walk(node: XmlNode): XmlNode {
+            if (node.name == "media") {
+                val replaced = resolve(node)
+                return if (replaced == null || replaced == node) node else {
                     changed = true
                     replaced
                 }
             }
+            if (node.children.isEmpty()) return node
+            val children = node.children.map(::walk)
+            return if (children == node.children) node else node.copy(children = children)
         }
+        val next = walk(root)
         if (!changed) return xml
-        return root.copy(children = children).toXml()
+        return next.toXml()
     }
 
     fun sceneXml(scene: Scene): String = scene.node.toXml()
 
     // ---------- explicit ops (host applies, then broadcasts as a patch) ----------
 
+    /** Project-setting root attributes every guest must follow: canvas
+     *  size, export size, frame rate, background, duration and the
+     *  ordering/retime flags. Present keys only, so older senders that
+     *  omit them simply leave the guest's previous value in place. */
+    val PROJECT_SETTING_KEYS = listOf(
+        "title", "width", "height", "exportWidth", "exportHeight", "fps",
+        "bgcolor", "totalTime", "precompose", "retime", "retimeIn",
+        "retimeOut", "depthOrder", "depthSort",
+    )
+
     /** Top-level scene facts every guest shows before/without the full XML. */
     fun sceneInfo(xml: String): Map<String, String> {
         val root = XmlNode.parse(xml, XmlNode.PROJECT_NODES)
-        return linkedMapOf(
-            "title" to (root["title"] ?: ""),
-            "width" to (root["width"] ?: ""),
-            "height" to (root["height"] ?: ""),
-            "fps" to (root["fps"] ?: ""),
-            "totalTime" to (root["totalTime"] ?: ""),
-        )
+        val out = LinkedHashMap<String, String>()
+        for (key in PROJECT_SETTING_KEYS) root[key]?.let { out[key] = it }
+        return out
     }
 
     fun layerList(xml: String): List<Triple<Long, String, String>> {

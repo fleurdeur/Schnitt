@@ -450,7 +450,7 @@ object PreviewCache {
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
         CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.emojiStyle, resources, state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
 
-    fun render(state: EditorState, context: Context, scope: CoroutineScope) {
+    fun render(state: EditorState, context: Context, scope: CoroutineScope, allFrames: Boolean = false) {
         if (phase == Phase.Rendering) return
         val app = context.applicationContext
         val scene = state.scene
@@ -462,10 +462,16 @@ object PreviewCache {
         val onDisk = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
         val budget = maxOf(memory, onDisk)
         val expected = previewRange(scene.lastFrame, state.frame, budget, width, height)
-        val range = expected.first..maxOf(scene.lastFrame, 0)
+        // Pre-export (allFrames) always starts at frame zero so the whole
+        // timeline is baked following the current preview quality; plain
+        // pre-render resumes near the playhead within the memory budget.
+        val range = (if (allFrames) 0 else expected.first)..maxOf(scene.lastFrame, 0)
         val next = keyOf(state)
         val cell = checkerCell
-        val kept = store?.takeIf { paused && !automatic && phase == Phase.Ready && key == next && storeSize == width to height }
+        val kept = store?.takeIf {
+            paused && !automatic && phase == Phase.Ready && key == next && storeSize == width to height &&
+                (!allFrames || it.first == 0)
+        }
         if (kept != null && (!resumable || kept.last >= scene.lastFrame)) {
             paused = false
             rendered = next

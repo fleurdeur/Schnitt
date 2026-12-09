@@ -1045,6 +1045,8 @@
     <string name="add_quick_pen_tool">Pen Tool</string>
     <string name="add_quick_text">Text</string>
     <string name="add_quick_captions">Captions</string>
+    <string name="add_quick_adjustment">Adjustment</string>
+    <string name="add_adjustment_layer">Adjustment layer</string>
 
     <string name="audiotab_search_hint">Search music and sounds</string>
     <string name="audiotab_add">Add</string>
@@ -1564,6 +1566,8 @@
     <string name="easing_apply_to_all">Apply Curve to All Keyframes</string>
     <string name="easing_disable_overshoot">Disable Overshoot</string>
     <string name="easing_enable_overshoot">Enable Overshoot</string>
+    <string name="easing_graph_value">Value</string>
+    <string name="easing_graph_speed">Speed</string>
     <string name="effects_copy_effects">Copy Effects</string>
     <string name="effects_copy_confirm">Copy</string>
     <plurals name="effects_count">
@@ -2865,6 +2869,8 @@
     <string name="clipboard_empty">No image found in the clipboard.</string>
     <string name="clipboard_failed">The clipboard image could not be read.</string>
     <string name="prerender_hold_title">Pre-render</string>
+    <string name="preexport">Pre-export</string>
+    <string name="preexport_hint">Renders the whole timeline from frame zero at the current preview quality, so export starts instantly.</string>
     <string name="prerender_hold_full">Full quality</string>
     <string name="prerender_hold_half">Half</string>
     <string name="prerender_hold_quarter">Quarter</string>

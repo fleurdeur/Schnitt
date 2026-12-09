@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.absentmotion.model.XmlNode
+import app.absentmotion.model.mapMediaUris
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -79,8 +80,28 @@ internal object CollabSession {
     private val ackLatches = ConcurrentHashMap<String, CountDownLatch>()
     private val receiving = ConcurrentHashMap<String, Pair<FileOutputStream, MessageDigest>>()
     private val mediaSizes = ConcurrentHashMap<String, Long>()
-    private var pendingPatch: JSONObject? = null
-    private var pendingOp: JSONObject? = null
+    private val mediaExts = ConcurrentHashMap<String, String>()
+
+    /** Serializes revision/base-map mutations: local-edit flushes (IO
+     *  threads), patch acceptance and op application (transport threads)
+     *  all move [rev] and [lastSyncedXml] together, and must not interleave. */
+    private val syncLock = Any()
+
+    /** Media shas already offered to the room this session. Without this,
+     *  the host re-sent every project file on every edit (its editor XML
+     *  never carries collabSha), truncating in-flight transfers. */
+    private val offeredShas = ConcurrentHashMap.newKeySet<String>()
+
+    /** "from@rev" of guest patches the host has accepted, so a duplicate
+     *  delivery is dropped instead of being re-applied over newer state. */
+    private val seenGuestPatches = ConcurrentHashMap.newKeySet<String>()
+
+    /** Patches/ops buffered until their media arrives, in arrival order.
+     *  A single slot lost every patch but the latest while waiting, and
+     *  applying only the latest against an older base lost layers that
+     *  were added in the dropped intermediate patch. */
+    private val pendingPatches = mutableListOf<JSONObject>()
+    private val pendingOps = mutableListOf<JSONObject>()
 
     // --- message authentication (HMAC-SHA256 over the room key) ---
     // Every outbound frame is signed; inbound frames with a bad signature or
@@ -154,6 +175,7 @@ internal object CollabSession {
         hmacKey = deriveKey(keyMaterial.ifBlank { roomOf(url) })
         lastSyncedXml = initialXml
         rev = 0
+        projectInfo = runCatching { CollabSync.sceneInfo(initialXml) }.getOrDefault(emptyMap())
         peers = listOf(CollabPeer(selfId, name, CollabRole.Editor, isHost = true))
         status = "Hosting — share the room link"
         emit(null, helloJson(host = true))
@@ -181,8 +203,10 @@ internal object CollabSession {
         roomUrl = ""
         rev = 0
         lastSyncedXml = null
-        pendingPatch = null
-        pendingOp = null
+        synchronized(pendingPatches) { pendingPatches.clear() }
+        synchronized(pendingOps) { pendingOps.clear() }
+        offeredShas.clear()
+        seenGuestPatches.clear()
         peerRoles.clear()
         peerNames.clear()
     }
@@ -198,7 +222,12 @@ internal object CollabSession {
         ackLatches.clear()
         receiving.values.forEach { runCatching { it.first.close() } }
         receiving.clear()
-        pendingPatch = null
+        mediaExts.clear()
+        mediaSizes.clear()
+        synchronized(pendingPatches) { pendingPatches.clear() }
+        synchronized(pendingOps) { pendingOps.clear() }
+        offeredShas.clear()
+        seenGuestPatches.clear()
     }
 
     /** Called by the transports when the socket dies. */
@@ -210,8 +239,11 @@ internal object CollabSession {
     /** The panel reports the scene XML it just applied remotely, so the next
      *  local-change check does not echo it back as a new edit. */
     fun noteApplied(xml: String) {
-        lastSyncedXml = xml
+        synchronized(syncLock) { lastSyncedXml = xml }
     }
+
+    private fun projectInfoFromAttrs(attrs: Map<String, String>): Map<String, String> =
+        LinkedHashMap(attrs.filterKeys { it in CollabSync.PROJECT_SETTING_KEYS })
 
     // ---------- local edits ----------
 
@@ -223,38 +255,52 @@ internal object CollabSession {
             status = "Viewer — ask the host to make you an editor"
             return
         }
-        val base = lastSyncedXml ?: return
-        if (xml == base) return
+        synchronized(syncLock) {
+            val base = lastSyncedXml ?: return
+            if (xml == base) return
+        }
         try {
+            // Media stamping/offering does file IO (and, for a guest, waits
+            // for the host ack), so it stays outside syncLock; the
+            // revision/base update below re-reads the base under the lock
+            // in case a remote patch landed meanwhile.
             val stamped = stampMedia(context, xml)
-            if (stamped == base) {
+            synchronized(syncLock) {
+                val base = lastSyncedXml ?: return
+                if (stamped == base) {
+                    lastSyncedXml = stamped
+                    return
+                }
+                val patch = CollabSync.diff(base, stamped)
+                val nextRev = ++rev
                 lastSyncedXml = stamped
-                return
-            }
-            val patch = CollabSync.diff(base, stamped)
-            val nextRev = ++rev
-            lastSyncedXml = stamped
-            val msg = JSONObject()
-                .put("t", "patch")
-                .put("from", selfId)
-                .put("rev", nextRev)
-                .put("via", isHost)
-                .put("patch", patchJson(patch))
-            if (isHost) {
-                emit(null, msg.toString())
-            } else {
-                emit(hostId, msg.toString())
+                projectInfo = projectInfoFromAttrs(patch.rootAttrs)
+                val msg = JSONObject()
+                    .put("t", "patch")
+                    .put("from", selfId)
+                    .put("rev", nextRev)
+                    .put("via", isHost)
+                    .put("patch", patchJson(patch))
+                if (isHost) {
+                    emit(null, msg.toString())
+                } else {
+                    emit(hostId, msg.toString())
+                }
             }
         } catch (e: Exception) {
             status = "Collab sync failed: ${e.message}"
         }
     }
 
-    /** Ensures every top-level media node has a collabSha and its file has
-     *  been offered to the room. Returns the stamped XML. */
-    private fun stampMedia(context: Context, xml: String): String {
+    /** Ensures every media node (top-level or nested in a group) has a
+     *  collabSha and its file has been offered to the room. Each sha is
+     *  offered once per session — [forceOffer] (a guest just joined)
+     *  re-offers so the newcomer receives pre-existing media too. Newly
+     *  added media is therefore pushed to already-joined guests from the
+     *  ordinary local-edit flush, before the patch that references it. */
+    private fun stampMedia(context: Context, xml: String, forceOffer: Boolean = false): String {
         var stamped = xml
-        for (media in CollabSync.mediaNodes(xml)) {
+        for (media in CollabSync.allMediaNodes(xml)) {
             val uri = media["uri"] ?: continue
             val existing = media["collabSha"] ?: uriToSha[uri]
             val sha = existing ?: run {
@@ -267,9 +313,12 @@ internal object CollabSession {
             if (file != null && uriToSha[sha] == null) uriToSha[sha] = sha
             if (media["collabSha"] == null) {
                 stamped = CollabSync.withMediaUris(stamped) { node ->
-                    if (node["uri"] == uri) node.with("collabSha", sha) else null
+                    if (node["uri"] == uri && node["collabSha"] == null) node.with("collabSha", sha) else null
                 }
-                if (file != null) sendMedia(context, file, sha, media)
+            }
+            if (file != null && (media["collabSha"] == null || forceOffer)) {
+                val firstOffer = offeredShas.add(sha)
+                if (forceOffer || firstOffer) sendMedia(context, file, sha, media)
             }
         }
         return stamped
@@ -322,47 +371,64 @@ internal object CollabSession {
 
     private fun onOp(msg: JSONObject, from: String) {
         if (!isHost || from == hostId) return
-        val role = peerRoles[from] ?: CollabRole.Editor
-        val base = lastSyncedXml ?: return
-        if (role == CollabRole.Viewer) {
-            sendFullTo(from)
-            return
-        }
-        val op = msg.optString("op")
-        val xml = msg.optString("xml")
-        val ctx = contextOrNull()
-        if (op == "layer.select") {
-            val sel = msg.optLong("id", -1).takeIf { it >= 0 }
-            peers = peers.map { if (it.id == from) it.copy(selectedId = sel) else it }
-            return
-        }
-        if (ctx != null) {
-            val missing = Regex("collabSha=\"([0-9a-f]{64})\"").findAll(xml).map { it.groupValues[1] }.toList()
-                .firstOrNull { findStored(ctx, it) == null }
-            if (missing != null) {
-                pendingOp = msg
-                emit(from, JSONObject().put("t", "need").put("from", selfId).put("to", from).put("sha", missing).toString())
+        synchronized(syncLock) {
+            val role = peerRoles[from] ?: CollabRole.Editor
+            val base = lastSyncedXml ?: return
+            if (role == CollabRole.Viewer) {
+                sendFullTo(from)
                 return
             }
-        }
-        val media = ArrayList<String>()
-        msg.optJSONArray("media")?.let { arr -> for (i in 0 until arr.length()) media += arr.optString(i) }
-        val applied = runCatching {
-            when (op) {
-                "layer.add" -> CollabSync.addLayer(base, xml, msg.optLong("above", -1).takeIf { it >= 0 }, media)
-                "layer.set" -> CollabSync.setLayer(base, xml, media)
-                "layer.delete" -> CollabSync.deleteLayer(base, msg.optLong("id", 0))
-                "scene.change" -> CollabSync.replaceScene(xml)
-                else -> return
+            val op = msg.optString("op")
+            val xml = msg.optString("xml")
+            val ctx = contextOrNull()
+            if (op == "layer.select") {
+                val sel = msg.optLong("id", -1).takeIf { it >= 0 }
+                peers = peers.map { if (it.id == from) it.copy(selectedId = sel) else it }
+                return
             }
-        }.getOrNull() ?: return
-        val local = applyOpMedia(ctx, applied)
-        val patch = CollabSync.diff(base, local)
-        rev++
-        lastSyncedXml = local
-        onApplyRemote?.invoke(local)
-        emit(null, JSONObject().put("t", "patch").put("from", selfId)
-            .put("rev", rev).put("via", true).put("patch", patchJson(patch)).toString())
+            if (ctx != null) {
+                val missing = Regex("collabSha=\"([0-9a-f]{64})\"").findAll(xml).map { it.groupValues[1] }.toList()
+                    .firstOrNull { findStored(ctx, it) == null }
+                if (missing != null) {
+                    bufferPendingOp(msg)
+                    emit(from, JSONObject().put("t", "need").put("from", selfId).put("to", from).put("sha", missing).toString())
+                    return
+                }
+            }
+            val media = ArrayList<String>()
+            msg.optJSONArray("media")?.let { arr -> for (i in 0 until arr.length()) media += arr.optString(i) }
+            val applied = runCatching {
+                when (op) {
+                    "layer.add" -> CollabSync.addLayer(base, xml, msg.optLong("above", -1).takeIf { it >= 0 }, media)
+                    "layer.set" -> CollabSync.setLayer(base, xml, media)
+                    "layer.delete" -> CollabSync.deleteLayer(base, msg.optLong("id", 0))
+                    "scene.change" -> CollabSync.replaceScene(xml)
+                    else -> return
+                }
+            }.getOrNull() ?: return
+            val local = applyOpMedia(ctx, applied)
+            val patch = CollabSync.diff(base, local)
+            rev++
+            lastSyncedXml = local
+            projectInfo = projectInfoFromAttrs(patch.rootAttrs)
+            onApplyRemote?.invoke(local)
+            emit(null, JSONObject().put("t", "patch").put("from", selfId)
+                .put("rev", rev).put("via", true).put("patch", patchJson(patch)).toString())
+        }
+    }
+
+    private fun bufferPendingOp(msg: JSONObject) {
+        val text = msg.toString()
+        synchronized(pendingOps) {
+            if (pendingOps.none { it.toString() == text }) pendingOps.add(msg)
+        }
+    }
+
+    private fun bufferPendingPatch(msg: JSONObject) {
+        val text = msg.toString()
+        synchronized(pendingPatches) {
+            if (pendingPatches.none { it.toString() == text }) pendingPatches.add(msg)
+        }
     }
 
     /** Rewrites foreign media URIs in an applied op scene to local files. */
@@ -408,7 +474,11 @@ internal object CollabSession {
                     status = if (selfRole == CollabRole.Viewer) "Viewer — view only" else "Editor"
                 }
             }
-            "need" -> if (isHost) onNeedMedia(from, msg.optString("sha"))
+            // Any peer holding the file serves it: the host asks guests for
+            // media they added mid-session exactly like guests ask the host.
+            // (Previously only the host answered, so a host/guest waiting on
+            // guest-held media deadlocked with its patch buffered forever.)
+            "need" -> onNeedMedia(from, msg.optString("sha"))
             "mediaBegin" -> onMediaBegin(msg)
             "mediaChunk" -> onMediaChunk(msg)
             "mediaEnd" -> onMediaEnd(msg, from)
@@ -426,11 +496,13 @@ internal object CollabSession {
         // actually receives the files, not just foreign content URIs.
         val ctx = contextOrNull()
         val xml = if (ctx != null) {
-            runCatching { stampMedia(ctx, base) }.getOrDefault(base)
+            // forceOffer: media already offered to earlier guests must be
+            // offered again so this joiner receives the files.
+            runCatching { stampMedia(ctx, base, forceOffer = true) }.getOrDefault(base)
         } else {
             base
         }
-        if (xml != base) lastSyncedXml = xml
+        synchronized(syncLock) { if (xml != base) lastSyncedXml = xml }
         val info = JSONObject()
         for ((k, v) in CollabSync.sceneInfo(xml)) info.put(k, v)
         emit(from, JSONObject().put("t", "welcome").put("from", selfId).put("to", from)
@@ -460,8 +532,11 @@ internal object CollabSession {
     private fun onFull(msg: JSONObject) {
         if (isHost) return
         val xml = msg.optString("xml")
-        rev = msg.optLong("rev", rev)
+        synchronized(syncLock) { rev = msg.optLong("rev", rev) }
         if (xml.isNotEmpty()) {
+            // A resync carries the whole host scene, settings included:
+            // refresh the displayed project facts from it, not only on hello.
+            projectInfo = runCatching { CollabSync.sceneInfo(xml) }.getOrDefault(projectInfo)
             adoptRemoteScene(xml)
         }
     }
@@ -472,8 +547,10 @@ internal object CollabSession {
     private fun adoptRemoteScene(xml: String) {
         val ctx = contextOrNull()
         val remapped = remapMedia(ctx, xml)
-        lastSyncedXml = remapped
-        onApplyRemote?.invoke(remapped)
+        synchronized(syncLock) {
+            lastSyncedXml = remapped
+            onApplyRemote?.invoke(remapped)
+        }
         val hid = hostId
         if (ctx != null && !hid.isNullOrEmpty()) {
             for (sha in missingShasInXml(ctx, xml)) {
@@ -517,39 +594,62 @@ internal object CollabSession {
     private fun onPatch(msg: JSONObject, from: String) {
         val patchRev = msg.optLong("rev", 0)
         val patch = parsePatch(msg.optJSONObject("patch") ?: return) ?: return
-        if (isHost) {
-            if (from == hostId) return
-            val role = peerRoles[from] ?: CollabRole.Editor
-            val xml = lastSyncedXml ?: return
-            if (role == CollabRole.Viewer || patchRev <= rev) {
-                sendFullTo(from)
-                return
+        synchronized(syncLock) {
+            if (isHost) {
+                if (from == hostId) return
+                val role = peerRoles[from] ?: CollabRole.Editor
+                val xml = lastSyncedXml ?: return
+                if (role == CollabRole.Viewer) {
+                    sendFullTo(from)
+                    return
+                }
+                val dedupeKey = "$from@$patchRev"
+                if (dedupeKey in seenGuestPatches) return
+                if (patchRev < rev) {
+                    // Based on a scene older than the host's current one
+                    // (the guest missed patches): its order list would
+                    // delete layers the host gained since. Resync instead.
+                    sendFullTo(from)
+                    return
+                }
+                if (!mediaReady(contextOrNull(), patch)) {
+                    bufferPendingPatch(msg)
+                    emit(from, JSONObject().put("t", "need").put("from", selfId).put("to", from).put("sha", firstMissingSha(contextOrNull(), patch) ?: "").toString())
+                    return
+                }
+                // Host and guest count revisions from the same welcome rev,
+                // so a guest edit made while the host also edited arrives
+                // at exactly the host's revision. That is a concurrent
+                // edit, not a stale one: accept it under the next host
+                // revision and relay it with that revision, instead of
+                // rejecting it and erasing the guest's change with a full
+                // resync. (patchRev < rev is handled above as stale.)
+                val newRev = if (patchRev > rev) patchRev else rev + 1
+                rev = newRev
+                if (seenGuestPatches.size > 8192) seenGuestPatches.clear()
+                seenGuestPatches.add(dedupeKey)
+                val applied = applyPatchLocal(contextOrNull(), xml, patch)
+                lastSyncedXml = applied
+                projectInfo = projectInfoFromAttrs(patch.rootAttrs)
+                onApplyRemote?.invoke(applied)
+                val relayed = JSONObject(msg.toString()).put("via", true).put("rev", newRev)
+                emit(null, relayed.toString())
+            } else {
+                if (!msg.optBoolean("via")) return
+                if (patchRev <= rev) return
+                val ctx = contextOrNull()
+                if (!mediaReady(ctx, patch)) {
+                    bufferPendingPatch(msg)
+                    emit(hostId, JSONObject().put("t", "need").put("from", selfId).put("sha", firstMissingSha(ctx, patch) ?: "").toString())
+                    return
+                }
+                val xml = lastSyncedXml ?: return
+                rev = patchRev
+                val applied = applyPatchLocal(ctx, xml, patch)
+                lastSyncedXml = applied
+                projectInfo = projectInfoFromAttrs(patch.rootAttrs)
+                onApplyRemote?.invoke(applied)
             }
-            if (!mediaReady(contextOrNull(), patch)) {
-                pendingPatch = msg
-                emit(from, JSONObject().put("t", "need").put("from", selfId).put("to", from).put("sha", firstMissingSha(contextOrNull(), patch) ?: "").toString())
-                return
-            }
-            rev = patchRev
-            val applied = applyPatchLocal(contextOrNull(), xml, patch)
-            lastSyncedXml = applied
-            onApplyRemote?.invoke(applied)
-            val relayed = JSONObject(msg.toString()).put("via", true)
-            emit(null, relayed.toString())
-        } else {
-            if (!msg.optBoolean("via")) return
-            if (patchRev <= rev) return
-            val ctx = contextOrNull()
-            if (!mediaReady(ctx, patch)) {
-                pendingPatch = msg
-                emit(hostId, JSONObject().put("t", "need").put("from", selfId).put("sha", firstMissingSha(ctx, patch) ?: "").toString())
-                return
-            }
-            val xml = lastSyncedXml ?: return
-            rev = patchRev
-            val applied = applyPatchLocal(ctx, xml, patch)
-            lastSyncedXml = applied
-            onApplyRemote?.invoke(applied)
         }
     }
 
@@ -592,7 +692,12 @@ internal object CollabSession {
 
     private fun findStored(context: Context, sha: String): File? {
         val dir = mediaDir(context)
-        return dir.listFiles()?.firstOrNull { it.name.startsWith(sha) }
+        // A "$sha.part" file is an in-flight placeholder, not stored media:
+        // counting it made mediaReady/remapMedia point layers at a partial
+        // file (blank first render, then a glitch when the real file landed).
+        return dir.listFiles()?.firstOrNull {
+            it.isFile && it.name.startsWith("$sha.") && !it.name.endsWith(".part")
+        }
     }
 
     private fun renameStored(context: Context, staged: File, sha: String, media: XmlNode): File {
@@ -646,14 +751,16 @@ internal object CollabSession {
         if (declared < 0 || declared > 4_000_000_000L) return
         mediaSizes[sha] = declared
         if (findStored(ctx, sha) != null) return
+        // A duplicate mediaBegin (re-offer) while a transfer is in flight
+        // must not truncate the stream the first offer is writing.
+        if (receiving.containsKey(sha)) return
         val name = msg.optString("name", "bin")
         val ext = name.substringAfterLast('.', "bin").takeIf { it.length in 1..5 } ?: "bin"
-        val target = File(mediaDir(ctx), "$sha.$ext")
+        mediaExts[sha] = ext
         val tmp = File(mediaDir(ctx), "$sha.part")
         val out = FileOutputStream(tmp)
         receiving[sha] = out to MessageDigest.getInstance("SHA-256")
         tmp.deleteOnExit()
-        target.delete()
     }
 
     private fun onMediaChunk(msg: JSONObject) {
@@ -675,35 +782,45 @@ internal object CollabSession {
         }
         synchronized(out) { out.close() }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        val ext = findPartExt(ctx, sha)
+        // Extension announced at mediaBegin. (Recomputing it from existing
+        // files, as before, always missed and stored every transfer as
+        // ".bin", breaking decoders/playback that key off the suffix.)
+        val ext = mediaExts.remove(sha) ?: findPartExt(ctx, sha)
         val part = File(mediaDir(ctx), "$sha.part")
         val expectedSize = mediaSizes.remove(sha) ?: 0L
         if (actual == sha && part.exists() && (expectedSize <= 0L || part.length() == expectedSize)) {
             val target = File(mediaDir(ctx), "$sha.$ext")
-            part.renameTo(target)
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) {
+                runCatching { part.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } } }
+                part.delete()
+            }
         } else {
             part.delete()
         }
         uriToSha[sha] = sha
         emit(from, JSONObject().put("t", "ack").put("from", selfId).put("to", from).put("sha", sha).toString())
-        // Buffered patch/op may now have its media.
-        val pending = pendingPatch
-        if (pending != null) {
-            pendingPatch = null
-            runCatching { dispatch(JSONObject(pending.toString())) }
-        }
-        val pendingO = pendingOp
-        if (pendingO != null) {
-            pendingOp = null
-            runCatching { dispatch(JSONObject(pendingO.toString())) }
+        // Buffered patches/ops may now have their media. Drain in revision
+        // order; any still missing media re-buffers itself in its handler.
+        synchronized(syncLock) {
+            val patches = synchronized(pendingPatches) {
+                pendingPatches.sortedBy { it.optLong("rev", 0) }.also { pendingPatches.clear() }
+            }
+            patches.forEach { runCatching { dispatch(JSONObject(it.toString())) } }
+            val ops = synchronized(pendingOps) {
+                pendingOps.toList().also { pendingOps.clear() }
+            }
+            ops.forEach { runCatching { dispatch(JSONObject(it.toString())) } }
         }
         // Point any already-applied layers at the file that just arrived.
-        val current = lastSyncedXml
-        if (current != null) {
-            val remapped = remapMedia(contextOrNull(), current)
-            if (remapped != current) {
-                lastSyncedXml = remapped
-                onApplyRemote?.invoke(remapped)
+        synchronized(syncLock) {
+            val current = lastSyncedXml
+            if (current != null) {
+                val remapped = remapMedia(contextOrNull(), current)
+                if (remapped != current) {
+                    lastSyncedXml = remapped
+                    onApplyRemote?.invoke(remapped)
+                }
             }
         }
     }
@@ -715,11 +832,16 @@ internal object CollabSession {
     private fun missingShas(context: Context?, patch: CollabPatch): List<String> {
         if (context == null) return emptyList()
         val out = ArrayList<String>()
+        fun walk(node: XmlNode) {
+            if (node.name == "media") {
+                val sha = node["collabSha"]
+                if (sha != null && findStored(context, sha) == null) out += sha
+            }
+            node.children.forEach(::walk)
+        }
         for (upsert in patch.upserts) {
             val node = runCatching { XmlNode.parse(upsert) }.getOrNull() ?: continue
-            if (node.name != "media") continue
-            val sha = node["collabSha"] ?: continue
-            if (findStored(context, sha) == null) out += sha
+            walk(node)
         }
         return out
     }
@@ -732,28 +854,48 @@ internal object CollabSession {
         remapMedia(context, CollabSync.apply(xml, patch) { it })
 
     /** Rewrites every media URI backed by a locally stored collab file to
-     *  that local file, so previews/thumbnails resolve on this device. */
+     *  that local file, so previews/thumbnails resolve on this device.
+     *
+     *  Both halves matter: the <media> declarations AND every layer
+     *  reference to them (fillImage/fillVideo/src, facepath uri, ai
+     *  original/result). The media library and engine decode straight
+     *  from the layer reference URI, so rewriting only the declaration
+     *  left received layers pointing at the sender's foreign content URI
+     *  — present on the timeline but blank in the preview. */
     private fun remapMedia(context: Context?, xml: String): String {
         if (context == null) return xml
-        return CollabSync.withMediaUris(xml) { node ->
+        val localBySha = HashMap<String, String>()
+        val oldToLocal = HashMap<String, String>()
+        for (node in CollabSync.allMediaNodes(xml)) {
+            val sha = node["collabSha"] ?: continue
+            val file = findStored(context, sha) ?: continue
+            val localUri = localBySha.getOrPut(sha) {
+                aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
+                    "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
+                    "orientation" to (node["orientation"] ?: "0"),
+                    "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
+                )).declaration.uri
+            }
+            node["uri"]?.let { oldToLocal[it] = localUri }
+        }
+        if (oldToLocal.isEmpty()) return xml
+        val stamped = CollabSync.withMediaUris(xml) { node ->
             val sha = node["collabSha"] ?: return@withMediaUris null
             val file = findStored(context, sha) ?: return@withMediaUris null
-            val local = aiMedia(context, file, node["type"] ?: "application/octet-stream", mapOf(
-                "width" to (node["width"] ?: ""), "height" to (node["height"] ?: ""),
-                "orientation" to (node["orientation"] ?: "0"),
-                "duration" to (node["duration"] ?: ""), "fps" to (node["fps"] ?: ""),
-            ))
+            val localUri = localBySha[sha] ?: return@withMediaUris null
             node.copy(attrs = LinkedHashMap(node.attrs).apply {
-                this["uri"] = local.declaration.uri
+                this["uri"] = localUri
                 this["filename"] = file.name
                 this["size"] = "${file.length()}"
             })
         }
+        val root = runCatching { XmlNode.parse(stamped, XmlNode.PROJECT_NODES) }.getOrNull() ?: return stamped
+        return root.mapMediaUris { oldToLocal[it] ?: it }.toXml()
     }
 
     private fun missingShasInXml(context: Context?, xml: String): List<String> {
         if (context == null) return emptyList()
-        return CollabSync.mediaNodes(xml).mapNotNull { it["collabSha"] }
+        return CollabSync.allMediaNodes(xml).mapNotNull { it["collabSha"] }
             .filter { findStored(context, it) == null }.distinct()
     }
 
@@ -774,8 +916,9 @@ internal object CollabSession {
         val up = JSONArray(); patch.upserts.forEach { up.put(it) }
         val rm = JSONArray(); patch.removes.forEach { rm.put(it) }
         val order = JSONArray(); patch.order.forEach { order.put(it) }
+        val keys = JSONArray(); patch.keys.forEach { keys.put(it) }
         val attrs = JSONObject(); for ((k, v) in patch.rootAttrs) attrs.put(k, v)
-        return JSONObject().put("attrs", attrs).put("up", up).put("rm", rm).put("order", order)
+        return JSONObject().put("attrs", attrs).put("up", up).put("rm", rm).put("order", order).put("keys", keys)
     }
 
     private fun parsePatch(json: JSONObject): CollabPatch? {
@@ -791,6 +934,13 @@ internal object CollabSession {
         val upserts = strings("up") ?: return null
         // Bound untrusted patch sizes before any XML parsing happens.
         if (upserts.size > 2_000 || upserts.any { it.length > 8 * 1024 * 1024 }) return null
-        return CollabPatch(attrs, upserts, strings("rm") ?: return null, strings("order") ?: return null)
+        // "keys" is absent on patches from older clients: CollabSync.apply
+        // then recomputes upsert keys (with its legacy unnamed matching).
+        val keys = strings("keys") ?: return null
+        if (keys.size > 2_000) return null
+        return CollabPatch(
+            attrs, upserts, strings("rm") ?: return null, strings("order") ?: return null,
+            if (keys.size == upserts.size) keys else emptyList(),
+        )
     }
 }

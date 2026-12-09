@@ -3,7 +3,9 @@ package app.absentmotion
 import app.absentmotion.model.Easing
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.valueAt
+import app.absentmotion.ui.editor.panels.speedSamples
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EasingFastPathTest {
@@ -49,5 +51,20 @@ class EasingFastPathTest {
         assertEquals(0f, node.valueAt(0f)!!.toFloat(), 1e-4f)
         assertEquals(108.740115f, node.valueAt(0.5f)!!.toFloat(), 1e-3f)
         assertEquals(100f, node.valueAt(1f)!!.toFloat(), 1e-4f)
+    }
+
+    @Test fun speedGraphIsDerivativeNormalized() {
+        // Linear ramp: constant speed -> flat mid line.
+        val linear = speedSamples(FloatArray(11) { it / 10f })
+        assertTrue(linear.all { it == 0.5f })
+        // Ease-in (slow then fast): speed rises across the graph.
+        val easeIn = speedSamples(FloatArray(21) { val u = it / 20f; u * u })
+        assertEquals(0f, easeIn.first(), 1e-4f)
+        assertEquals(1f, easeIn.last(), 1e-4f)
+        assertTrue((0 until easeIn.size - 1).all { easeIn[it + 1] >= easeIn[it] - 1e-6f })
+        // Ease-out (fast then slow): speed falls.
+        val easeOut = speedSamples(FloatArray(21) { val u = it / 20f; 1f - (1f - u) * (1f - u) })
+        assertEquals(1f, easeOut.first(), 1e-4f)
+        assertEquals(0f, easeOut.last(), 1e-4f)
     }
 }

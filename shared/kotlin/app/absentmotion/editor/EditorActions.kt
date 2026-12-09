@@ -69,6 +69,52 @@ fun EditorState.addShape(def: ShapeDef) {
     panel = EditorPanel.Tools
 }
 
+/**
+ * Creates a full-frame shape carrying the Copy Background effect
+ * (absent.backdrop, formerly "Adjustment layer") as its first effect:
+ * the renderer lifts the composite drawn below this layer, so every
+ * effect added after it applies to the layers underneath at once.
+ * Masked to the shape by default, hence the opaque full-frame rect.
+ */
+fun EditorState.addAdjustmentLayer() {
+    val scene = scene
+    val base = AppText.get(R.string.add_quick_adjustment)
+    val number = (scene.layers.mapNotNull { it.label.removePrefix("$base ").toIntOrNull().takeIf { _ -> it.label.startsWith("$base ") } }.maxOrNull() ?: 0) + 1
+    val id = Layer.newId()
+    val w = scene.width / 2f
+    val h = scene.height / 2f
+    fun pt(x: Float, y: Float) = "${app.absentmotion.model.num(x)} ${app.absentmotion.model.num(y)}"
+    val d = "M ${pt(-w, -h)} L ${pt(w, -h)} L ${pt(w, h)} L ${pt(-w, h)} Z"
+    val attrs = linkedMapOf(
+        "id" to "$id", "label" to "$base $number",
+        "startTime" to "${scene.frameStart(frame)}", "endTime" to "${scene.endTimeFor(frame, settings.defaultLayerDuration * 1000)}",
+        "fillType" to "color",
+    )
+    val backdrop = XmlNode(
+        "effect",
+        linkedMapOf("id" to "absent.backdrop", "hidden" to "false"),
+        listOf(
+            XmlNode("property", mapOf("name" to "mix", "type" to "float", "value" to "0.000000")),
+            XmlNode("property", mapOf("name" to "mask", "type" to "bool", "value" to "true")),
+            XmlNode("property", mapOf("name" to "spill", "type" to "bool", "value" to "false")),
+        ),
+    )
+    val node = XmlNode(
+        "shape",
+        attrs,
+        listOf(
+            XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(scene.width / 2f, scene.height / 2f, 0f)))))),
+            XmlNode("fillColor", mapOf("value" to "#ffffffff")),
+            XmlNode("path", linkedMapOf("d" to d, "fillRule" to "evenodd")),
+            backdrop,
+        ),
+    )
+    edit { it.add(Layer(node)) }
+    selectedId = id
+    panel = EditorPanel.Effects
+    effectIndex = 0
+}
+
 fun EditorState.stepBack(): Boolean {
     when {
         drawing is PointMode -> leaveDrawing()
