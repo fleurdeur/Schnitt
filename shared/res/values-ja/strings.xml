@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Honeは最適化されたプレビューエンジンです：FFampリーダー（Standardへのフォールバック付き）、より強いプレビュー縮小、重いタイムライン向けのプロキシ。書き出しは常にフル品質でレンダリングされます。"</string>
 <string name="tools_upscale_server_unreachable">"サーバーに接続できません。URLとトークンを確認するか、「この端末で」を使用してください。サーバーが停止した場合、アップスケールは自動的にこの端末に切り替わります。"</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"中間キーフレームを挿入"</string>
+<string name="caption_transcript_title">"トランスクリプト"</string>
+<string name="caption_transcript_hint">"セグメントをカットするとクリップからその部分が除かれ、以後のものが前にずれます。"</string>
+<string name="caption_add_captions">"字幕を追加"</string>
+<string name="caption_segment_cut">"カット"</string>
+<string name="caption_segment_restore">"復元"</string>
 </resources>

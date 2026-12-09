@@ -3739,4 +3739,10 @@
 <string name="settings_media_hone_hint">"Hone to zoptymalizowany silnik podglądu: czytniki FFamp z fallbackiem Standard, silniejsza redukcja podglądu i proxy dla ciężkich osi czasu. Eksport zawsze renderuje się w pełnej jakości."</string>
 <string name="tools_upscale_server_unreachable">"Serwer niedostępny — sprawdź URL i token albo użyj „Na tym telefonie. Jeśli serwer padnie, skalowanie automatycznie przełączy się na ten telefon."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Wstaw klucz środkowy"</string>
+<string name="caption_transcript_title">"Transkrypcja"</string>
+<string name="caption_transcript_hint">"Wytnij segment, aby usunąć tę część z klipu — wszystko po nim przesunie się wcześniej."</string>
+<string name="caption_add_captions">"Dodaj napisy"</string>
+<string name="caption_segment_cut">"Wytnij"</string>
+<string name="caption_segment_restore">"Przywróć"</string>
 </resources>

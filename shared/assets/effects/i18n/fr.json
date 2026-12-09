@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Émulation de film : grain monochrome animé, halo chaud provenant des hautes lumières, désaturation/contraste sans blanchiment et vignette.",
       "name": "Regard sur le film",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Transformation d'espace colorimétrique vers et depuis l'espace de travail ACEScct (primaires ACEScg, blanc D60) avec la courbe log ACEScct publiée.",
+      "params": {
+        "mode": {
+          "label": "Mode",
+          "options": [
+            "Vers ACEScct",
+            "Depuis ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Exposition"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Halation pellicule : une lueur chaude qui fleurit depuis les hautes lumières, comme la lumière diffusée dans la pellicule.",
+      "params": {
+        "threshold": {
+          "label": "Seuil"
+        },
+        "radius": {
+          "label": "Rayon"
+        },
+        "strength": {
+          "label": "Intensité"
+        },
+        "tint": {
+          "label": "Teinte"
+        },
+        "opacity": {
+          "label": "Opacité"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Algorithmes AMD FidelityFX FSR 1.0 (rééchantillonnage spatial adaptatif aux bords EASU et netteté adaptative au contraste robuste RCAS) réimplémentés pour Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Mode",
+          "options": [
+            "Rééchantillonnage EASU",
+            "Netteté RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Netteté"
+        },
+        "denoise": {
+          "label": "Réduction du bruit"
+        },
+        "opacity": {
+          "label": "Opacité"
         }
       }
     }

@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone ऑप्टिमाइज़ किया गया प्रीव्यू इंजन है: स्टैंडर्ड फॉलबैक के साथ FFamp रीडर, मज़बूत प्रीव्यू कमी और भारी टाइमलाइन के लिए प्रॉक्सी। एक्सपोर्ट हमेशा पूर्ण गुणवत्ता में रेंडर होता है।"</string>
 <string name="tools_upscale_server_unreachable">"सर्वर तक नहीं पहुँचा जा सका — URL और टोकन जांचें, या इसके बजाय इस फ़ोन पर का उपयोग करें। यदि सर्वर बंद हो जाए तो अपस्केल स्वतः इस फ़ोन पर वापस आ जाएगा।"</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"मिडपॉइंट की डालें"</string>
+<string name="caption_transcript_title">"ट्रांसक्रिप्ट"</string>
+<string name="caption_transcript_hint">"किसी सेगमेंट को काटकर क्लिप से वह हिस्सा हटाएँ — उसके बाद की सब कुछ पहले खिसक जाएगा।"</string>
+<string name="caption_add_captions">"कैप्शन जोड़ें"</string>
+<string name="caption_segment_cut">"काटें"</string>
+<string name="caption_segment_restore">"वापस लाएँ"</string>
 </resources>

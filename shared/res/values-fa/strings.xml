@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone موتور پیش‌نمایش بهینه‌سازی‌شده است: خواننده‌های FFamp با جایگزین استاندارد، کاهش قوی‌تر پیش‌نمایش و پروکسی برای تایم‌لاین‌های سنگین. خروجی همیشه با کیفیت کامل رندر می‌شود."</string>
 <string name="tools_upscale_server_unreachable">"سرور در دسترس نیست — URL و توکن را بررسی کنید یا از «روی این گوشی» استفاده کنید. اگر سرور متوقف شود، بزرگ‌نمایی به‌طور خودکار به این گوشی برمی‌گردد."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"قرار دادن کلید نقطه میانی"</string>
+<string name="caption_transcript_title">"رونوشت"</string>
+<string name="caption_transcript_hint">"یک بخش را ببُرید تا آن قسمت از کلیپ حذف شود — همه چیز بعد از آن جلوتر می‌آید."</string>
+<string name="caption_add_captions">"افزودن زیرنویس‌ها"</string>
+<string name="caption_segment_cut">"بُرش"</string>
+<string name="caption_segment_restore">"بازگرداندن"</string>
 </resources>

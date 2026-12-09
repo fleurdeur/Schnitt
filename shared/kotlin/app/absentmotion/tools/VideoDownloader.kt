@@ -60,6 +60,9 @@ internal const val YT_DLP_RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 private const val PYTHON_LIB = "libpython3.14.so"
 private const val STDLIB = "lib/python3.14"
 private const val TAG = "AMDownloader"
+// yt-dlp's 'visionos' INNERTUBE_CLIENT userAgent (see audioPreviewHeaders).
+private const val VISIONOS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+private const val DESKTOP_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 private const val ENGINE_ESTIMATE = 3_100_000L
 private val SystemCertificates = listOf("/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts")
@@ -416,10 +419,14 @@ object VideoDownloader : VideoFetcher {
             val stream = format.optString("url")
             if (!stream.startsWith("http://") && !stream.startsWith("https://")) continue
             val proto = format.optString("proto").lowercase()
-            if ("m3u8" in proto || "dash" in proto) continue
+            if ("m3u8" in proto || "dash" in proto || "sabr" in proto) continue
             val video = format.optString("v")
             if (video.isNotEmpty() && video != "none") continue
             val audio = format.optString("a").lowercase()
+            // A format row with no audio codec (vcodec missing parses as
+            // "") must not be handed to the preview player: it prepares
+            // and "plays" a silent video-only stream. Require real audio.
+            if (audio.isEmpty() || audio == "none") continue
             val ext = format.optString("ext").lowercase()
             // AAC in an mp4/m4a container is what MediaPlayer streams
             // reliably; opus/webm audio-only streams are left to the
@@ -427,12 +434,51 @@ object VideoDownloader : VideoFetcher {
             if (ext != "m4a" && ext != "mp4" && !audio.startsWith("mp4a") && !audio.startsWith("aac")) continue
             val note = format.optString("note").lowercase()
             if ("drc" in note) continue
+            // Alternate audio tracks (descriptive/dubbed/commentary) can
+            // be silent, ducked or simply not the track the user tapped;
+            // the download fallback resolves the original track instead.
+            if ("descriptive" in note || "dubbed" in note || "commentary" in note) continue
             val abr = format.optInt("abr", 0).takeIf { it > 0 } ?: format.optInt("tbr", 0)
             val candidate = (abr.takeIf { it > 0 } ?: Int.MAX_VALUE) to stream
             val current = best
             if (current == null || candidate.first < current.first) best = candidate
         }
         return best?.second to info
+    }
+
+    /**
+     * Headers a direct [audioPreview] stream must be fetched with.
+     * yt-dlp attaches per-format http_headers (the player client's
+     * User-Agent at minimum) and its own downloader sends them, but the
+     * format rows crossing into Kotlin drop http_headers, and Android's
+     * MediaPlayer otherwise sends its own Stagefright user-agent.
+     * googlevideo answers many of those requests 403, which MediaPlayer
+     * reports only as a generic IO error — the old preview then showed
+     * "playing" with no sound and no message. The UA is re-derived from
+     * the stream URL's own client hint (`c=`/`cver=`, mirroring yt-dlp's
+     * INNERTUBE_CLIENTS userAgent values); when the hint is absent the
+     * visionos Safari UA is used, as visionos is the first client tried.
+     * A mismatch that still 403s is handled by the caller's
+     * download-and-play fallback, which goes through yt-dlp itself.
+     */
+    fun audioPreviewHeaders(stream: String): Map<String, String> {
+        if (!stream.startsWith("http://") && !stream.startsWith("https://")) return emptyMap()
+        val host = runCatching { URL(stream).host.lowercase() }.getOrDefault("")
+        val googleVideo = "googlevideo.com" in host || "youtube.com" in host || "googleusercontent.com" in host
+        if (!googleVideo) return mapOf("User-Agent" to DESKTOP_UA)
+        fun param(name: String): String = Regex("""[?&]$name=([^&]+)""").find(stream)?.groupValues?.get(1).orEmpty()
+        val client = param("c").uppercase()
+        val version = param("cver")
+        val userAgent = when (client) {
+            "VISIONOS" -> VISIONOS_UA
+            "TVHTML5", "TVHTML5_SIMPLY" -> "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+            "ANDROID" -> if (version.isNotBlank()) "com.google.android.youtube/$version (Linux; U; Android 11) gzip" else "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip"
+            "ANDROID_VR" -> if (version.isNotBlank()) "com.google.android.apps.youtube.vr.oculus/$version (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" else "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            "IOS" -> if (version.isNotBlank()) "com.google.ios.youtube/$version (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" else "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+            "IOS_PRODUCER" -> if (version.isNotBlank()) "com.google.ios.youtubeproducer/$version (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" else "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+            else -> VISIONOS_UA
+        }
+        return mapOf("User-Agent" to userAgent, "Referer" to "https://www.youtube.com/")
     }
 
     override suspend fun thumbnail(urls: List<String>): ImageBitmap? = withContext(Dispatchers.IO) { urls.asSequence().take(4).firstNotNullOfOrNull { thumbnail(it, 192) } }

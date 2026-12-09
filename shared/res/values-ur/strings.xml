@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone بہتر شدہ پری ویو انجن ہے: اسٹینڈرڈ متبادل کے ساتھ FFamp ریڈرز، مضبوط پری ویو کمی، اور بھاری ٹائم لائنز کے لیے پراکسیز۔ ایکسپورٹ ہمیشہ مکمل کوالٹی میں رینڈر ہوتا ہے۔"</string>
 <string name="tools_upscale_server_unreachable">"سرور تک رسائی نہیں ہو سکی — URL اور ٹوکن چیک کریں، یا اس کے بجائے اس فون پر استعمال کریں۔ اگر سرور بند ہو جائے تو اپ اسکیل خودکار طور پر اسی فون پر واپس آ جائے گا۔"</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"درمیانی کی پوائنٹ داخل کریں"</string>
+<string name="caption_transcript_title">"نقل"</string>
+<string name="caption_transcript_hint">"ایک حصہ کاٹ کر اسے کلپ سے ہٹا دیں — اس کے بعد کی ہر چیز پہلے آ جائے گی۔"</string>
+<string name="caption_add_captions">"کیپشن شامل کریں"</string>
+<string name="caption_segment_cut">"کاٹیں"</string>
+<string name="caption_segment_restore">"بحال کریں"</string>
 </resources>

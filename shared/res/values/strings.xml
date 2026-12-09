@@ -1097,6 +1097,11 @@
 
     <string name="caption_cancelled">Canceled</string>
     <string name="caption_unable">Unable to make captions</string>
+<string name="caption_transcript_title">Transcript</string>
+<string name="caption_transcript_hint">Cut a segment to remove that part from the clip — everything after it shifts earlier.</string>
+<string name="caption_add_captions">Add captions</string>
+<string name="caption_segment_cut">Cut</string>
+<string name="caption_segment_restore">Restore</string>
     <string name="caption_out_of_memory">Not enough memory for this much sound</string>
     <string name="caption_unavailable_build">Auto Captions is unavailable in this build</string>
     <string name="caption_reading_audio">Reading the audio…</string>
@@ -1571,6 +1576,7 @@
     <string name="easing_copy_curve">Copy Curve</string>
     <string name="easing_paste_curve">Paste Curve</string>
     <string name="easing_apply_to_all">Apply Curve to All Keyframes</string>
+    <string name="easing_insert_midpoint">Insert Midpoint Key</string>
     <string name="easing_disable_overshoot">Disable Overshoot</string>
     <string name="easing_enable_overshoot">Enable Overshoot</string>
     <string name="easing_graph_value">Value</string>

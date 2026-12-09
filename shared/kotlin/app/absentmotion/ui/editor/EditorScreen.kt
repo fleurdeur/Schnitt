@@ -9,6 +9,7 @@ import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
@@ -378,6 +380,59 @@ internal fun TimelineResizeHandle(state: EditorState, current: Dp, max: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(44.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Am.Caption.copy(alpha = 0.55f)))
+    }
+}
+
+/**
+ * Vertical cousin of [TimelineResizeHandle] for the landscape side columns
+ * (media pool left, inspector/deck right): dragging sideways resizes the
+ * column, a double-tap resets to the automatic width. The width at drag
+ * start is the base (no drift), and [growRight] says which drag direction
+ * widens the column — right for the left pool, left for the right column.
+ * Persistence is the caller's job ([onResize]/[onReset]), mirroring how
+ * [TimelineResizeHandle] writes `timelineHeightDp`.
+ */
+@Composable
+internal fun ColumnResizeHandle(
+    current: Dp,
+    min: Dp,
+    max: Dp,
+    growRight: Boolean,
+    description: String,
+    onResize: (Dp) -> Unit,
+    onReset: () -> Unit,
+) {
+    val liveCurrent by rememberUpdatedState(current)
+    val liveMin by rememberUpdatedState(min)
+    val liveMax by rememberUpdatedState(max)
+    val liveGrowRight by rememberUpdatedState(growRight)
+    val liveOnResize by rememberUpdatedState(onResize)
+    val liveOnReset by rememberUpdatedState(onReset)
+    var startDp by remember { mutableStateOf(0.dp) }
+    var totalPx by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.width(14.dp).fillMaxHeight()
+            .semantics { contentDescription = description }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { startDp = liveCurrent; totalPx = 0f },
+                    onDragEnd = { totalPx = 0f },
+                    onDragCancel = { totalPx = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalPx += dragAmount
+                        val draggedDp = totalPx / density
+                        val grown = if (liveGrowRight) startDp.value + draggedDp else startDp.value - draggedDp
+                        liveOnResize(grown.coerceIn(liveMin.value, liveMax.value).dp)
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { liveOnReset() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(4.dp, 44.dp).clip(RoundedCornerShape(2.dp)).background(Am.Caption.copy(alpha = 0.55f)))
     }
 }
 

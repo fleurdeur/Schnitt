@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Emulacja filmu: animowane ziarno monochromatyczne, ciepły efekt halacji w jasnych obszarach, desaturacja/kontrast z obejściem wybielacza i winieta.",
       "name": "Wygląd filmu",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Transformacja przestrzeni barw do i z przestrzeni roboczej ACEScct (prymaria ACEScg, biel D60) z opublikowaną krzywą log ACEScct.",
+      "params": {
+        "mode": {
+          "label": "Tryb",
+          "options": [
+            "Do ACEScct",
+            "Z ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Ekspozycja"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Halacja filmowa: ciepły blask wykwitający z jasnych świateł, jak światło rozpraszane w materiale filmowym.",
+      "params": {
+        "threshold": {
+          "label": "Próg"
+        },
+        "radius": {
+          "label": "Promień"
+        },
+        "strength": {
+          "label": "Siła"
+        },
+        "tint": {
+          "label": "Odcień"
+        },
+        "opacity": {
+          "label": "Krycie"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Algorytmy AMD FidelityFX FSR 1.0 (adaptacyjne przestrzenne próbkowanie EASU i odporne adaptacyjne kontrastowo wyostrzanie RCAS) zaimplementowane na nowo dla Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Tryb",
+          "options": [
+            "Resampling EASU",
+            "Wyostrzanie RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Ostrość"
+        },
+        "denoise": {
+          "label": "Redukcja szumu"
+        },
+        "opacity": {
+          "label": "Krycie"
         }
       }
     }

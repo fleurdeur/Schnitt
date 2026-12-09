@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone은 최적화된 미리보기 엔진입니다. FFamp 리더(표준으로 대체 가능), 더 강한 미리보기 축소, 무거운 타임라인을 위한 프록시를 사용합니다. 내보내기는 항상 전체 품질로 렌더링됩니다."</string>
 <string name="tools_upscale_server_unreachable">"서버에 연결할 수 없습니다. URL과 토큰을 확인하거나 ’이 휴대폰에서’를 사용하세요. 서버가 중단되면 업스케일은 자동으로 이 휴대폰으로 전환됩니다."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"중간 키프레임 삽입"</string>
+<string name="caption_transcript_title">"전사"</string>
+<string name="caption_transcript_hint">"세그먼트를 잘라내면 클립에서 해당 부분이 제거되고 나머지가 앞으로 당겨집니다."</string>
+<string name="caption_add_captions">"자막 추가"</string>
+<string name="caption_segment_cut">"자르기"</string>
+<string name="caption_segment_restore">"복원"</string>
 </resources>

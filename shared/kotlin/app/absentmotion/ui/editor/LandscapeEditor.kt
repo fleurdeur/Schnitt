@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,15 +61,22 @@ import app.absentmotion.ui.tutorial.tutorialTarget
 /**
  * Landscape phone layout following the resolve Edit-page arrangement,
  * resized to Android and Schnitt's theme: media bin left, viewer +
- * transport + timeline/deck center, inspector right (layer properties in
- * Layers, scopes in Color, mixer strips in Audio), page tabs along the
- * bottom. Every control is wired to the same editor state as portrait.
+ * transport + timeline/deck center, page tabs along the bottom. Every
+ * control is wired to the same editor state as portrait.
+ *
+ * The layer inspector is NOT a layout column: selecting a layer floats it
+ * as a card over the preview's right edge (close button = deselect), so
+ * the preview and timeline keep their size instead of being squeezed or
+ * made to look broken by the panel appearing/disappearing. Only decks
+ * the user explicitly docked right (Color/Audio, `deckDockRight`) keep a
+ * real right-hand column. Both side columns (and the inspector card) are
+ * drag-resizable, persisted like the timeline height.
  *
  * Compact phones (<500dp tall) use the CapCut-PC arrangement instead:
- * media/preview/inspector share the top row and the timeline runs
- * full-width underneath them, so the preview keeps a reserved minimum
- * height at phone-landscape heights (~320-430dp) instead of being
- * squeezed between the timeline and the tab bar.
+ * media/preview share the top row and the timeline runs full-width
+ * underneath them, so the preview keeps a reserved minimum height at
+ * phone-landscape heights (~320-430dp) instead of being squeezed between
+ * the timeline and the tab bar.
  */
 @Composable
 internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary) {
@@ -84,18 +92,55 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         // always keeps a usable height and width instead of being squeezed
         // to nothing between the timeline and the tab bar.
         val compact = screenH < 500.dp
-        val binW = if (compact) 168.dp else 204.dp
-        val rightW = if (compact) 288.dp else if (deck == 0) 348.dp else if (state.settings.deckDockRight && deck != 0) 348.dp else 304.dp
+        // Side-column widths, persisted across sessions in the same
+        // "settings" prefs store and apply() pattern as timelineHeightDp
+        // (AppSettings); 0 means automatic (the fixed widths below).
+        // Kept here so resizable-column plumbing stays inside the
+        // landscape editor instead of growing AppSettings.
+        val context = LocalContext.current
+        val prefs = remember { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
+        var binWidthStored by remember { mutableIntStateOf(prefs.getInt("landscapeBinWidthDp", 0)) }
+        var rightWidthStored by remember { mutableIntStateOf(prefs.getInt("landscapeRightWidthDp", 0)) }
+        val onBinResize: (Dp) -> Unit = { v ->
+            val dp = kotlin.math.round(v.value).toInt()
+            binWidthStored = dp
+            prefs.edit().putInt("landscapeBinWidthDp", dp).apply()
+        }
+        val onBinReset: () -> Unit = {
+            binWidthStored = 0
+            prefs.edit().putInt("landscapeBinWidthDp", 0).apply()
+        }
+        val onRightResize: (Dp) -> Unit = { v ->
+            val dp = kotlin.math.round(v.value).toInt()
+            rightWidthStored = dp
+            prefs.edit().putInt("landscapeRightWidthDp", dp).apply()
+        }
+        val onRightReset: () -> Unit = {
+            rightWidthStored = 0
+            prefs.edit().putInt("landscapeRightWidthDp", 0).apply()
+        }
+        val binMaxW = minOf(340.dp, (screenW * 0.45f).coerceAtLeast(140.dp))
+        val binW = (binWidthStored.takeIf { it > 0 }?.dp ?: if (compact) 168.dp else 204.dp)
+            .coerceIn(140.dp, 340.dp).coerceAtMost(binMaxW)
+        val autoRightW = if (compact) 288.dp else if (deck == 0) 348.dp else if (state.settings.deckDockRight && deck != 0) 348.dp else 304.dp
+        val rightMaxW = minOf(440.dp, (screenW * 0.62f).coerceAtLeast(240.dp))
+        val rightW = (rightWidthStored.takeIf { it > 0 }?.dp ?: autoRightW)
+            .coerceIn(240.dp, 440.dp).coerceAtMost(rightMaxW)
         val topBarH = if (compact) 38.dp else 42.dp
         val playBarH = if (compact) 38.dp else 46.dp
         val tabBarH = if (compact) 36.dp else 44.dp
         val handleH = 16.dp
         val showBin = deck == 0 && screenW >= if (compact) 800.dp else 760.dp
-        val showRight = screenW >= (if (compact) 640.dp else 700.dp) && (deck != 0 || state.selectedId != null)
+        // Only decks get a layout column on the right now (Color/Audio
+        // scopes/mixer, docked or not). The layer inspector (deck 0) is an
+        // overlay card — see inspectorOverlay below — so selecting a layer
+        // never shrinks the preview or narrows the timeline.
+        val showRight = screenW >= (if (compact) 640.dp else 700.dp) && deck != 0
         // Changeable deck layout: docked decks live full-height in the right
         // panel (bottom stays the timeline); undocked decks keep the old
         // bottom-strip + scopes/mixer right panel.
         val rightDocked = deck != 0 && showRight && state.settings.deckDockRight
+        val inspectorOverlay = deck == 0 && state.selectedId != null && !state.addOpen
         // Reserve the preview first: fixed chrome + a minimum preview strip
         // come off the height before the timeline gets its share. The 16dp
         // resize handle is counted too — leaving it out used to shrink the
@@ -123,10 +168,11 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
         if (compact) {
-            // CapCut-PC style: media column left, preview center, inspector
-            // right, timeline bottom full-width. The side columns are only
-            // as tall as the preview row and scroll internally; they never
-            // squeeze the preview, and the timeline gets the full width.
+            // CapCut-PC style: media column left, preview center, timeline
+            // bottom full-width. The media/deck columns are only as tall
+            // as the preview row and scroll internally; the inspector
+            // floats over the preview (below), and the timeline gets the
+            // full width.
             Column(Modifier.fillMaxSize()) {
                 EditorTopBar(
                     state, onExit,
@@ -135,14 +181,20 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (showBin) {
                         LandscapeBin(state, addLibrary, binW)
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        ColumnResizeHandle(
+                            current = binW, min = 140.dp, max = binMaxW, growRight = true,
+                            description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
+                        )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         LandscapePreviewPane(state, Modifier.weight(1f).fillMaxWidth())
                         LandscapePlayBar(state, playBarH)
                     }
                     if (showRight && !state.addOpen) {
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        ColumnResizeHandle(
+                            current = rightW, min = 240.dp, max = rightMaxW, growRight = false,
+                            description = "Resize inspector", onResize = onRightResize, onReset = onRightReset,
+                        )
                         Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
                             LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
                         }
@@ -151,8 +203,9 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
                 Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
                     TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
-                        // Inspector lives in the right column here, so no
-                        // portrait panel overlays the timeline: selection
+                        // The inspector overlay stops above the timeline
+                        // (bottom inset = timeline + handle + tab bar), so
+                        // no portrait panel covers the timeline: selection
                         // must never truncate/hide lane rows (see Timeline).
                         CompositionLocalProvider(LocalTimelineUncovered provides true) {
                             Timeline(state, Modifier.fillMaxSize())
@@ -163,7 +216,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             }
             // The add panel is taller than the compact preview row, so it
             // floats over the preview instead of being clipped inside the
-            // short-lived inspector column.
+            // short preview row.
             if (state.addOpen) {
                 Box(
                     Modifier.align(Alignment.BottomEnd)
@@ -182,7 +235,10 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (showBin) {
                         LandscapeBin(state, addLibrary, binW)
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        ColumnResizeHandle(
+                            current = binW, min = 140.dp, max = binMaxW, growRight = true,
+                            description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
+                        )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         LandscapePreviewPane(state, Modifier.weight(1f).fillMaxWidth())
@@ -197,7 +253,10 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                         }
                     }
                     if (showRight) {
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine))
+                        ColumnResizeHandle(
+                            current = rightW, min = 240.dp, max = rightMaxW, growRight = false,
+                            description = "Resize inspector", onResize = onRightResize, onReset = onRightReset,
+                        )
                         Column(Modifier.width(rightW).fillMaxHeight().background(Am.Panel)) {
                             LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
                         }
@@ -205,20 +264,64 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 }
                 if (deckSwitchOn) PageTabBar(state, tabBarH)
             }
+            // Same floating add panel as compact: the inspector card is gone
+            // from the row, so AddPopup must not live in a layout column.
+            if (state.addOpen) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = (if (deckSwitchOn) tabBarH else 0.dp) + timelineH + handleH + 8.dp)
+                        .width(minOf(440.dp, screenW * 0.62f)).height(AddPopupHeight),
+                ) {
+                    AddPopup(state, Modifier.fillMaxSize(), addLibrary)
+                }
+            }
         }
-        // Narrow landscape phones: inspector as a card over the preview.
-        if (deck == 0 && !showRight && screenW < 700.dp && state.selectedId != null && !state.addOpen) {
+        // Layer inspector as a floating card over the preview's right edge
+        // (all landscape widths, compact and non-compact): it never takes
+        // layout width, so selecting a layer cannot shrink the preview or
+        // narrow/shift the timeline. Its bottom inset stops above the
+        // timeline strip (timeline + its resize handle + tab bar), and the
+        // rest of the canvas stays tappable for selecting/dragging layers.
+        // Dismiss via the close button (deselects), tapping the selected
+        // timeline row again, or selecting another layer (card follows).
+        // Docked Color/Audio decks are unaffected — they keep the real
+        // right column above (deck != 0, so this never shows then).
+        if (inspectorOverlay) {
             Box(
                 Modifier.align(Alignment.CenterEnd)
                     .padding(
-                        top = 50.dp, end = 8.dp,
-                        bottom = if (compact) (if (deckSwitchOn) tabBarH else 0.dp) + timelineH + handleH + 8.dp else 96.dp,
+                        top = topBarH + 8.dp, end = 8.dp,
+                        bottom = (if (deckSwitchOn) tabBarH else 0.dp) + timelineH + handleH + 8.dp,
                     )
-                    .width(320.dp).fillMaxHeight()
+                    .width(rightW).fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                     .pointerInput(Unit) {}.tutorialTarget("side_panel"),
             ) {
-                LandscapeInspector(state, addLibrary, textEdit, textUi)
+                Row(Modifier.fillMaxSize()) {
+                    ColumnResizeHandle(
+                        current = rightW, min = 240.dp, max = rightMaxW, growRight = false,
+                        description = "Resize inspector", onResize = onRightResize, onReset = onRightReset,
+                    )
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(
+                            Modifier.fillMaxWidth().height(32.dp).padding(start = 10.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Inspector", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable { state.selectedId = null },
+                                Alignment.Center,
+                            ) {
+                                Icon(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.size(15.dp), tint = Am.HomeInk)
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            LandscapeInspector(state, addLibrary, textEdit, textUi)
+                        }
+                    }
+                }
             }
         }
     }

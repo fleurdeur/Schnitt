@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "فلم ایمولیشن: اینی میٹڈ مونوکروم گرین، ہائی لائٹس سے گرم ہیلیشن خون، بلیچ بائی پاس ڈیسیچوریشن/کنٹراسٹ، اور ویگنیٹ۔",
       "name": "فلمی نظر",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "شائع شدہ ACEScct لاگ منحنی کا استعمال کرتے ہوئے ACEScct ورکنگ اسپیس میں اور سے رنگ کی جگہ کی تبدیلی (ACEScg بنیادی رنگ، D60 سفید)۔",
+      "params": {
+        "mode": {
+          "label": "موڈ",
+          "options": [
+            "ACEScct کی طرف",
+            "ACEScct سے"
+          ]
+        },
+        "exposure": {
+          "label": "نمائش"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "فلم ہالیشن: روشن نمایاں حصوں سے کھلنے والی گرم چمک، جیسے فلم اسٹاک کے اندر بکھرتی ہوئی روشنی۔",
+      "params": {
+        "threshold": {
+          "label": "حد"
+        },
+        "radius": {
+          "label": "ریڈیس"
+        },
+        "strength": {
+          "label": "طاقت"
+        },
+        "tint": {
+          "label": "ٹنٹ"
+        },
+        "opacity": {
+          "label": "شفافیت"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 الگورتھم (EASU کنارے کے مطابق مقامی ری سیمپلنگ اور RCAS مضبوط کنٹراسٹ مطابق تیز کرنا) Schnitt کے لیے دوبارہ نافذ کیے گئے۔",
+      "params": {
+        "mode": {
+          "label": "موڈ",
+          "options": [
+            "EASU ری سیمپل",
+            "RCAS تیز کریں",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "تیزی"
+        },
+        "denoise": {
+          "label": "شور کم کریں"
+        },
+        "opacity": {
+          "label": "شفافیت"
         }
       }
     }

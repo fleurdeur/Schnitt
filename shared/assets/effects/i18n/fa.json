@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "شبیه‌سازی فیلم: دانه‌های تک رنگ متحرک، خونریزی گرم از نورهای برجسته، غیراشباع کردن/کنتراست بای پس سفیدکننده، و وینیت.",
       "name": "نگاه فیلم",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "تبدیل فضای رنگ به و از فضای کاری ACEScct (رنگ‌های اولیه ACEScg، سفید D60) با استفاده از منحنی لگاریتمی منتشرشده ACEScct.",
+      "params": {
+        "mode": {
+          "label": "حالت",
+          "options": [
+            "به ACEScct",
+            "از ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "نوردهی"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "هاله فیلم: درخشش گرمی که از قسمت‌های روشن می‌شکوفد، مانند نور پراکنده در نگاتیو فیلم.",
+      "params": {
+        "threshold": {
+          "label": "آستانه"
+        },
+        "radius": {
+          "label": "شعاع"
+        },
+        "strength": {
+          "label": "قدرت"
+        },
+        "tint": {
+          "label": "رنگ‌مایه"
+        },
+        "opacity": {
+          "label": "کدورت"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "الگوریتم‌های AMD FidelityFX FSR 1.0 (بازنمونه‌گیری فضایی تطبیقی با لبه EASU و تیزسازی مقاوم تطبیقی با کنتراست RCAS) برای Schnitt بازپیاده‌سازی شده‌اند.",
+      "params": {
+        "mode": {
+          "label": "حالت",
+          "options": [
+            "بازنمونه‌گیری EASU",
+            "تیزسازی RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "تیزی"
+        },
+        "denoise": {
+          "label": "حذف نویز"
+        },
+        "opacity": {
+          "label": "کدورت"
         }
       }
     }

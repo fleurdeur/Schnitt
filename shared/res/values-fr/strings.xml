@@ -3696,4 +3696,10 @@
 <string name="settings_media_hone_hint">"Hone est le moteur de prévisualisation optimisé : lecteurs FFamp avec repli Standard, réduction de prévisualisation plus forte et proxys pour les montages lourds. Les exports sont toujours rendus en pleine qualité."</string>
 <string name="tools_upscale_server_unreachable">"Serveur injoignable — vérifiez l’URL et le jeton, ou utilisez « Sur ce téléphone ». Si le serveur tombe, l’upscaling bascule automatiquement sur ce téléphone."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Insérer un repère médian"</string>
+<string name="caption_transcript_title">"Transcription"</string>
+<string name="caption_transcript_hint">"Coupez un segment pour retirer cette partie du clip — tout ce qui suit avance."</string>
+<string name="caption_add_captions">"Ajouter les sous-titres"</string>
+<string name="caption_segment_cut">"Couper"</string>
+<string name="caption_segment_restore">"Restaurer"</string>
 </resources>

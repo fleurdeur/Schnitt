@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone ist die optimierte Vorschau-Engine: FFamp-Reader mit Standard-Fallback, stärkere Vorschau-Reduktion und Proxies für schwere Timelines. Exporte rendern immer in voller Qualität."</string>
 <string name="tools_upscale_server_unreachable">"Server nicht erreichbar — prüfe URL und Token oder verwende stattdessen Auf diesem Handy. Wenn der Server ausfällt, wechselt das Upscaling automatisch auf dieses Handy zurück."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Mittelpunkt-Key einfügen"</string>
+<string name="caption_transcript_title">"Transkript"</string>
+<string name="caption_transcript_hint">"Schneiden Sie ein Segment heraus, um diesen Teil aus dem Clip zu entfernen — alles danach rückt nach vorne."</string>
+<string name="caption_add_captions">"Untertitel hinzufügen"</string>
+<string name="caption_segment_cut">"Ausschneiden"</string>
+<string name="caption_segment_restore">"Wiederherstellen"</string>
 </resources>

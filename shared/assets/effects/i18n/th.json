@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "การจำลองภาพยนตร์: เกรนขาวดำที่เคลื่อนไหวได้, การไล่สีแบบวอร์มฮาเลชั่นจากไฮไลท์, การเปลี่ยนสี/คอนทราสต์แบบบายพาสด้วยสารฟอกขาว และบทความสั้น",
       "name": "ดูหนัง",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "แปลงพื้นที่สีเข้าและออกจากพื้นที่ทำงาน ACEScct (แม่สี ACEScg, ขาว D60) โดยใช้เส้นโค้งล็อก ACEScct ที่เผยแพร่",
+      "params": {
+        "mode": {
+          "label": "โหมด",
+          "options": [
+            "ไป ACEScct",
+            "จาก ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "การเปิดรับแสง"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "เฮเลชันฟิล์ม: แสงอบอุ่นที่บานออกจากไฮไลต์สว่าง ราวกับแสงที่กระจายในฟิล์มสต็อก",
+      "params": {
+        "threshold": {
+          "label": "เกณฑ์"
+        },
+        "radius": {
+          "label": "รัศมี"
+        },
+        "strength": {
+          "label": "ความแรง"
+        },
+        "tint": {
+          "label": "โทนสี"
+        },
+        "opacity": {
+          "label": "ความทึบแสง"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "อัลกอริทึม AMD FidelityFX FSR 1.0 (การสุ่มตัวอย่างเชิงพื้นที่แบบปรับตามขอบ EASU และการลับคมแบบปรับคอนทราสต์ RCAS) นำมาทำใหม่สำหรับ Schnitt",
+      "params": {
+        "mode": {
+          "label": "โหมด",
+          "options": [
+            "สุ่ม EASU",
+            "ลับคม RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "ความคมชัด"
+        },
+        "denoise": {
+          "label": "ลดสัญญาณรบกวน"
+        },
+        "opacity": {
+          "label": "ความทึบแสง"
         }
       }
     }

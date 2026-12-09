@@ -33,6 +33,19 @@ data class OnlineSound(
 }
 
 /**
+ * What the preview player should open for one sound. [uri] is a remote
+ * stream ([directStream], fetch it with [headers]) or a cached/downloaded
+ * file URI. Carrying the downloader-resolved headers along is essential:
+ * a bare googlevideo stream URL played with MediaPlayer's default
+ * user-agent is answered 403, which used to fail silently.
+ */
+data class AudioPreviewSource(
+    val uri: String,
+    val headers: Map<String, String> = emptyMap(),
+    val directStream: Boolean = false,
+)
+
+/**
  * Small, dependency-free reader for public royalty-free audio pages.  It reads
  * the same preview streams the page itself plays, so pressing + on a row can
  * insert the original bytes into the project without a separate download step.
@@ -177,20 +190,41 @@ object OnlineAudio {
 
     /**
      * What the preview player should open for [sound]: a direct stream URL
-     * when the downloader resolved one, the cached download when there is
-     * one, otherwise the smallest downloaded format (cached for import).
+     * (with the headers its resolver used) when the downloader resolved
+     * one, the cached download when there is one, otherwise the smallest
+     * downloaded format (cached for import). Cache-first order is kept so
+     * preview-after-import and import-after-preview stay free.
      */
-    suspend fun previewSource(context: Context, sound: OnlineSound): String = withContext(Dispatchers.IO) {
-        if (!sound.viaDownloader) return@withContext sound.url
-        cachedFile(context, sound)?.let { return@withContext Uri.fromFile(it).toString() }
+    suspend fun previewSource(context: Context, sound: OnlineSound): AudioPreviewSource = withContext(Dispatchers.IO) {
+        if (!sound.viaDownloader) {
+            // Remote shelf previews (Mixkit/Deezer/...) also commonly 403
+            // MediaPlayer's default user-agent; send the same browser UA
+            // the HTML fetches and downloads already use.
+            val remote = sound.url.startsWith("http://") || sound.url.startsWith("https://")
+            return@withContext AudioPreviewSource(
+                sound.url,
+                if (remote) mapOf("User-Agent" to UA) else emptyMap(),
+                directStream = remote,
+            )
+        }
+        cachedFile(context, sound)?.let { return@withContext AudioPreviewSource(Uri.fromFile(it).toString()) }
         val (stream, info) = VideoDownloader.audioPreview(context, sound.page)
         stashInfo(sound.page, info)
         ensureActive()
         if (stream != null) {
-            stream
+            AudioPreviewSource(stream, VideoDownloader.audioPreviewHeaders(stream), directStream = true)
         } else {
-            Uri.fromFile(download(context, sound)).toString()
+            AudioPreviewSource(Uri.fromFile(download(context, sound)).toString())
         }
+    }
+
+    /**
+     * Drops the cached download for [sound] so the next [download]
+     * refetches it. Only for a preview that resolved to that cached file
+     * and then failed to play it (corrupt/truncated cache entry).
+     */
+    fun forgetCached(context: Context, sound: OnlineSound) {
+        runCatching { targetFile(context, sound).delete() }
     }
 
     /** Smallest audio quality, preferring AAC (remuxed as-is, no transcode). */

@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone 是優化的預覽引擎：FFamp 讀取器（可回退到標準解碼器）、更強的預覽降質，以及重型時間線的代理。匯出始終以完整品質渲染。"</string>
 <string name="tools_upscale_server_unreachable">"無法連線伺服器——請檢查 URL 和權杖，或改用「在本機上」。如果伺服器離線，放大將自動回退到本機處理。"</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"插入中點關鍵幀"</string>
+<string name="caption_transcript_title">"轉寫文字"</string>
+<string name="caption_transcript_hint">"剪掉一個片段即可從剪輯中移除該部分——後面的內容會前移。"</string>
+<string name="caption_add_captions">"新增字幕"</string>
+<string name="caption_segment_cut">"剪掉"</string>
+<string name="caption_segment_restore">"復原"</string>
 </resources>

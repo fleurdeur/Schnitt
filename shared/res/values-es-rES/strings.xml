@@ -3696,4 +3696,10 @@
 <string name="settings_media_hone_hint">"Hone es el motor de vista previa optimizado: lectores FFamp con alternativa estándar, mayor reducción en la vista previa y proxies para líneas de tiempo pesadas. Las exportaciones siempre se renderizan con calidad completa."</string>
 <string name="tools_upscale_server_unreachable">"Servidor inalcanzable: comprueba la URL y el token, o usa «En este teléfono». Si el servidor no responde, el escalado usa este teléfono automáticamente."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Insertar clave intermedia"</string>
+<string name="caption_transcript_title">"Transcripción"</string>
+<string name="caption_transcript_hint">"Corta un segmento para quitar esa parte del clip: todo lo que sigue se desplaza antes."</string>
+<string name="caption_add_captions">"Añadir subtítulos"</string>
+<string name="caption_segment_cut">"Cortar"</string>
+<string name="caption_segment_restore">"Restaurar"</string>
 </resources>

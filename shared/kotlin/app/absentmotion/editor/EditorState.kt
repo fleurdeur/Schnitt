@@ -302,6 +302,9 @@ class EditorState(
         private set
     var expressionText by mutableStateOf("")
 
+    /** Pick-whip binding chosen in the expression dialog (variable "pick"). */
+    var pickBinding by mutableStateOf<PickBinding?>(null)
+
     fun openExpression(ref: PropRef, label: String, current: FloatArray) =
         openExpression(ref, label, current.joinToString(",") { it.toString() })
 
@@ -310,6 +313,7 @@ class EditorState(
         expressionRef = ref
         expressionLabel = label
         expressionText = layer.expressionText(ref) ?: current
+        pickBinding = scene.pickBindingFor(layer.id, ref)
         expressionOpen = true
     }
 
@@ -320,7 +324,8 @@ class EditorState(
         if (text.isEmpty()) {
             edit("expression") { it.clearExpression(id, ref) }
         } else {
-            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel) }
+            val pick = pickBinding?.takeIf { Regex("\\b" + Regex.escape(it.varName) + "\\b").containsMatchIn(text) }
+            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick) }
         }
         endGesture()
         expressionOpen = false
@@ -330,6 +335,7 @@ class EditorState(
         val ref = expressionRef ?: return
         val id = selectedId ?: return
         edit("expression") { it.clearExpression(id, ref) }
+        pickBinding = null
         endGesture()
         expressionOpen = false
     }

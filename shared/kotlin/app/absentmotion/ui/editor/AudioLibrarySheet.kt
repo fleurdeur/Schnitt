@@ -1,7 +1,14 @@
 package app.absentmotion.ui.editor
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.absentmotion.R
 import app.absentmotion.audio.AudioShelf
 import app.absentmotion.audio.OnlineAudio
@@ -61,7 +70,15 @@ import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.tools.DownloadProblem
 import app.absentmotion.tools.VideoDownloader
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 @Composable
 internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
@@ -84,10 +101,25 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
     var ytdlpReady by remember { mutableStateOf(VideoDownloader.installed(context)) }
     var installing by remember { mutableStateOf(false) }
     var installProgress by remember { mutableStateOf(0f) }
+    // previewLoading: resolving/preparing (spinner). previewPlayingKey is
+    // set only after the player verified it started audible playback —
+    // the old previewKey was set before prepareAsync() even returned, so
+    // the row showed "playing" for streams that then failed silently.
     var previewLoading by remember { mutableStateOf<String?>(null) }
-    var previewKey by remember { mutableStateOf<String?>(null) }
+    var previewPlayingKey by remember { mutableStateOf<String?>(null) }
+    var previewError by remember { mutableStateOf<String?>(null) }
     val query = debounced(search)
-    val preview = remember { SoundPreview(context) }
+    val previewPlayer = remember { LibrarySoundPreview(context.applicationContext) }
+    val previewJobRef = remember { mutableStateOf<Job?>(null) }
+    fun previewFailureText(message: String): String =
+        if (message.length > 320) message.take(320).trimEnd() + "…" else message
+    fun stopPreview() {
+        previewJobRef.value?.cancel()
+        previewJobRef.value = null
+        previewPlayer.stop()
+        previewPlayingKey = null
+        previewLoading = null
+    }
     fun failureDisplay(e: Exception): String {
         val summary = if (e is DownloadProblem) context.getString(e.text) else context.getString(R.string.audio_library_error)
         val shown = app.absentmotion.i18n.failureText(summary, e)
@@ -128,14 +160,22 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
             runCatching { VideoDownloader.updateIfDue(context) }
         }
     }
-    DisposableEffect(Unit) { onDispose { preview.stop() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            previewJobRef.value?.cancel()
+            previewJobRef.value = null
+            previewPlayer.stop()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPreview() }
     LaunchedEffect(shelf, loadedSite, reload, ytdlpReady) {
         if ((shelf == AudioShelf.Custom || shelf == AudioShelf.YtDlp) && loadedSite.isBlank()) {
             items = emptyList(); loading = false; failure = null; failureNeedsInstall = false
             return@LaunchedEffect
         }
         loading = true; failure = null; failureNeedsInstall = false; moreLoading = false
-        preview.stop(); previewKey = null
+        previewError = null
+        stopPreview()
         var found: List<OnlineSound> = emptyList()
         try {
             found = OnlineAudio.load(shelf, loadedSite, context, 1)
@@ -199,26 +239,84 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
         reload++
     }
     fun previewSound(sound: OnlineSound) {
-        if (previewLoading != null) return
-        if (previewKey == sound.key && preview.uri != null) { preview.stop(); previewKey = null; return }
-        if (!sound.viaDownloader) { previewKey = sound.key; preview.toggle(sound.url); return }
+        // Tap-again on the row that is preparing or verified-playing stops
+        // it (player released, focus abandoned, job cancelled). Tapping a
+        // different row replaces whatever was playing/preparing.
+        if (previewPlayingKey == sound.key || previewLoading == sound.key) {
+            previewError = null
+            stopPreview()
+            return
+        }
+        stopPreview()
+        previewError = null
         previewLoading = sound.key
-        scope.launch {
+        val job = scope.launch {
+            suspend fun tryPlay(source: String, headers: Map<String, String>): String {
+                val result = withTimeoutOrNull(15_000) {
+                    previewPlayer.play(
+                        source, headers,
+                        onCompleted = { if (previewPlayingKey == sound.key) previewPlayingKey = null },
+                        onPlaybackError = { message ->
+                            if (previewPlayingKey == sound.key) previewPlayingKey = null
+                            previewError = previewFailureText(message)
+                            Toast.makeText(context, previewFailureText(message), Toast.LENGTH_LONG).show()
+                        },
+                    )
+                }
+                // "" means started-and-verified; null is the prepare timeout
+                // (neither OnPrepared nor OnError arrived — a stalled CDN
+                // response used to leave the row showing "playing" forever).
+                return result ?: "Audio preview timed out while preparing"
+            }
+            var firstError: String? = null
             try {
                 // Direct AAC stream when available (playback starts while
-                // it buffers), otherwise the smallest format, downloaded
-                // once and cached for import.
+                // it buffers, with the resolver's headers), the cached
+                // download when there is one, otherwise the smallest
+                // format, downloaded once and cached for import.
                 val source = OnlineAudio.previewSource(context, sound)
-                previewKey = sound.key
-                preview.toggle(source)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                ensureActive()
+                var error = tryPlay(source.uri, source.headers)
+                if (error.isNotEmpty()) {
+                    firstError = error
+                    // Fall back to the downloaded copy through yt-dlp /
+                    // the UA-authenticated download path. If the failed
+                    // source already was that cached file, drop it first
+                    // so download() refetches instead of replaying the
+                    // same unplayable bytes.
+                    if (source.uri.startsWith("file:")) OnlineAudio.forgetCached(context, sound)
+                    val file = OnlineAudio.download(context, sound)
+                    currentCoroutineContext().ensureActive()
+                    error = tryPlay(Uri.fromFile(file).toString(), emptyMap())
+                    if (error.isNotEmpty()) {
+                        val combined = previewFailureText("$firstError; downloaded preview also failed: $error")
+                        previewError = combined
+                        previewPlayingKey = null
+                        Toast.makeText(context, combined, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                }
+                // Only now — prepared, started and verified audible — may
+                // the row claim to be playing.
+                previewPlayingKey = sound.key
+                previewError = null
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, failureDisplay(e), Toast.LENGTH_LONG).show()
+                val detail = failureDisplay(e)
+                val combined = previewFailureText(
+                    if (firstError != null) "$firstError; download failed: $detail" else detail,
+                )
+                previewError = combined
+                previewPlayingKey = null
+                Toast.makeText(context, combined, Toast.LENGTH_LONG).show()
             } finally {
-                previewLoading = null
+                if (previewLoading == sound.key) previewLoading = null
+                val self = currentCoroutineContext()[Job]
+                if (previewJobRef.value === self) previewJobRef.value = null
             }
         }
+        previewJobRef.value = job
     }
     fun add(sound: OnlineSound) {
         if (adding != null) return
@@ -308,6 +406,16 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                     ) { Text("Search", color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            if (previewError != null) {
+                val text = previewError.orEmpty()
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                        .clickable { previewError = null }.padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text(text, color = Am.OnDark, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+            }
             when {
                 loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text(stringResource(R.string.audio_library_load), color = Am.OnDarkDim, fontSize = 14.sp)
@@ -346,9 +454,10 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(shown.distinctBy { it.key }, key = { index, sound -> "$index:${sound.key}" }) { _, sound ->
-                        val playing = previewKey == sound.key && preview.uri != null
+                        val playing = previewPlayingKey == sound.key
                         val loadingPreview = previewLoading == sound.key
-                        Row(Modifier.fillMaxWidth().height(62.dp).clickable(enabled = !loadingPreview) { previewSound(sound) }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Always tappable: tapping a preparing row cancels it.
+                        Row(Modifier.fillMaxWidth().height(62.dp).clickable { previewSound(sound) }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(42.dp).clip(CircleShape).background(if (playing) Am.Accent else Am.Well), Alignment.Center) {
                                 if (loadingPreview) CircularProgressIndicator(Modifier.size(17.dp), color = Am.Accent, strokeWidth = 2.dp)
                                 else Icon(if (playing) ChromeIcons.Pause else ChromeIcons.Play, null, Modifier.size(17.dp), tint = if (playing) Am.OnAccent else Am.OnDark)
@@ -380,6 +489,199 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Preview player for this sheet only (the shared SoundPreview in
+ * AudioTab.kt sets no audio attributes/focus/headers and swallows
+ * MediaPlayer errors, which made direct yt-dlp streams fail silently).
+ * [play] returns "" only after OnPrepared + start() + isPlaying verify
+ * playback actually started; every other outcome is an error string the
+ * caller surfaces and falls back from.
+ */
+private class LibrarySoundPreview(private val context: Context) {
+    private var player: MediaPlayer? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var audioManager: AudioManager? = null
+    private var generation = 0
+    private var startedGeneration = -1
+    private var onCompleted: (() -> Unit)? = null
+    private var onPlaybackError: ((String) -> Unit)? = null
+
+    fun stop() {
+        generation++
+        startedGeneration = -1
+        onCompleted = null
+        onPlaybackError = null
+        releasePlayer()
+        abandonFocus()
+    }
+
+    suspend fun play(
+        source: String,
+        headers: Map<String, String>,
+        onCompleted: () -> Unit,
+        onPlaybackError: (String) -> Unit,
+    ): String = suspendCancellableCoroutine { cont ->
+        stop()
+        val gen = ++generation
+        this.onCompleted = onCompleted
+        this.onPlaybackError = onPlaybackError
+        startedGeneration = -1
+
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+
+        // Explicit USAGE_MEDIA + transient focus: without attributes the
+        // player inherits whatever stream/route the last player left, and
+        // without focus another app (or the editor preview) can hold
+        // sound output while this row claimed to be playing.
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        audioManager = manager
+        if (manager != null) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(
+                    object : AudioManager.OnAudioFocusChangeListener {
+                        override fun onAudioFocusChange(change: Int) {
+                            if (gen != this@LibrarySoundPreview.generation) return
+                            if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+                                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+                            ) {
+                                val message = "Audio preview stopped: another app took sound output (audio focus lost)"
+                                if (cont.isActive) {
+                                    this@LibrarySoundPreview.fail(gen, cont, message)
+                                } else if (this@LibrarySoundPreview.startedGeneration == gen) {
+                                    val callback = this@LibrarySoundPreview.onPlaybackError
+                                    this@LibrarySoundPreview.stop()
+                                    callback?.invoke(message)
+                                }
+                            }
+                        }
+                    },
+                    Handler(Looper.getMainLooper()),
+                )
+                .build()
+            focusRequest = request
+            val granted = runCatching { manager.requestAudioFocus(request) }
+                .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (!granted) {
+                this@LibrarySoundPreview.onCompleted = null
+                this@LibrarySoundPreview.onPlaybackError = null
+                abandonFocus()
+                if (cont.isActive) cont.resume("Audio preview failed: sound output is busy in another app (audio focus denied)")
+                return@suspendCancellableCoroutine
+            }
+        }
+
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            mp.setAudioAttributes(attributes)
+            mp.setVolume(1f, 1f)
+            mp.setOnPreparedListener { prepared ->
+                if (gen != generation) return@setOnPreparedListener
+                try {
+                    val tracks = runCatching { prepared.trackInfo }.getOrNull()
+                    if (!tracks.isNullOrEmpty() && tracks.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO }) {
+                        fail(gen, cont, "Audio preview failed: stream has no audio track")
+                        return@setOnPreparedListener
+                    }
+                    prepared.start()
+                    if (!prepared.isPlaying) {
+                        fail(gen, cont, "Audio preview failed: player prepared but did not start")
+                        return@setOnPreparedListener
+                    }
+                    startedGeneration = gen
+                    Log.i("AMAudioPreview", "preview started, duration=${prepared.duration} ms")
+                    if (cont.isActive) cont.resume("")
+                } catch (e: Exception) {
+                    fail(gen, cont, "Audio preview failed: player start failed (${e.message ?: e.javaClass.simpleName})")
+                }
+            }
+            mp.setOnErrorListener { _, what, extra ->
+                if (gen != generation) return@setOnErrorListener true
+                val message = describePlayerError(what, extra)
+                Log.w("AMAudioPreview", "$message")
+                if (cont.isActive) {
+                    fail(gen, cont, message)
+                } else if (startedGeneration == gen) {
+                    val callback = onPlaybackError
+                    stop()
+                    callback.invoke(message)
+                }
+                true
+            }
+            mp.setOnCompletionListener {
+                if (gen != generation) return@setOnCompletionListener
+                val callback = onCompleted
+                stop()
+                callback.invoke()
+            }
+            mp.setOnInfoListener { _, what, extra ->
+                Log.i("AMAudioPreview", "preview info what=$what extra=$extra")
+                false
+            }
+            val uri = Uri.parse(source)
+            if (headers.isNotEmpty() && (uri.scheme == "http" || uri.scheme == "https")) {
+                mp.setDataSource(context, uri, headers)
+            } else {
+                mp.setDataSource(context, uri)
+            }
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            if (gen == generation) {
+                releasePlayer()
+                abandonFocus()
+            }
+            if (cont.isActive) {
+                cont.resume("Audio preview failed: cannot open audio (${e.message ?: e.javaClass.simpleName})")
+            }
+        }
+        cont.invokeOnCancellation {
+            if (gen == generation) stop()
+        }
+    }
+
+    private fun fail(gen: Int, cont: CancellableContinuation<String>, message: String) {
+        if (gen != generation) return
+        if (cont.isActive) cont.resume(message)
+    }
+
+    private fun describePlayerError(what: Int, extra: Int): String {
+        val whatText = when (what) {
+            MediaPlayer.MEDIA_ERROR_SERVER_DIED -> "server died"
+            MediaPlayer.MEDIA_ERROR_UNKNOWN -> "unknown error"
+            else -> "error $what"
+        }
+        val extraText = when (extra) {
+            MediaPlayer.MEDIA_ERROR_IO -> "I/O or HTTP failure (an expired or 403 direct stream is common)"
+            MediaPlayer.MEDIA_ERROR_MALFORMED -> "malformed media"
+            MediaPlayer.MEDIA_ERROR_UNSUPPORTED -> "unsupported format"
+            MediaPlayer.MEDIA_ERROR_TIMED_OUT -> "timed out"
+            MediaPlayer.MEDIA_ERROR_NOT_VALID_FOR_PROGRESSIVE_PLAYBACK -> "not valid for progressive playback"
+            MediaPlayer.MEDIA_ERROR_SERVER_DIED -> "server died"
+            else -> "detail $extra"
+        }
+        return "Audio preview failed: $whatText, $extraText (what=$what, extra=$extra)"
+    }
+
+    private fun releasePlayer() {
+        val old = player
+        player = null
+        if (old != null) runCatching { old.release() }
+    }
+
+    private fun abandonFocus() {
+        val request = focusRequest
+        focusRequest = null
+        val manager = audioManager
+        audioManager = null
+        if (request != null && manager != null) runCatching { manager.abandonAudioFocusRequest(request) }
     }
 }
 

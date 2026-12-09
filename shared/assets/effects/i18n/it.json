@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Emulazione pellicola: grana monocromatica animata, aloni caldi provenienti dalle alte luci, desaturazione/contrasto con bypass della candeggina e vignettatura.",
       "name": "Aspetto cinematografico",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Trasformazione dello spazio colore da e verso lo spazio di lavoro ACEScct (primari ACEScg, bianco D60) con la curva log ACEScct pubblicata.",
+      "params": {
+        "mode": {
+          "label": "Modalità",
+          "options": [
+            "A ACEScct",
+            "Da ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Esposizione"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Alone pellicola: un bagliore caldo che sboccia dalle alte luci, come la luce che si diffonde nella pellicola.",
+      "params": {
+        "threshold": {
+          "label": "Soglia"
+        },
+        "radius": {
+          "label": "Raggio"
+        },
+        "strength": {
+          "label": "Intensità"
+        },
+        "tint": {
+          "label": "Tinta"
+        },
+        "opacity": {
+          "label": "Opacità"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Algoritmi AMD FidelityFX FSR 1.0 (ricampionamento spaziale adattivo ai bordi EASU e nitidezza adattiva al contrasto RCAS) reimplementati per Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Modalità",
+          "options": [
+            "Ricampiona EASU",
+            "Affina RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Nitidezza"
+        },
+        "denoise": {
+          "label": "Riduci rumore"
+        },
+        "opacity": {
+          "label": "Opacità"
         }
       }
     }

@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone, optimize edilmiş önizleme motorudur: Standart yedekli FFamp okuyucular, daha güçlü önizleme küçültme ve ağır zaman çizelgeleri için proksiler. Dışa aktarımlar her zaman tam kalitede render edilir."</string>
 <string name="tools_upscale_server_unreachable">"Sunucuya ulaşılamıyor — URL’yi ve belirteci kontrol edin veya Bu telefonda’yı kullanın. Sunucu kapanırsa ölçek büyütme otomatik olarak bu telefona geri döner."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Orta nokta anahtarı ekle"</string>
+<string name="caption_transcript_title">"Transkript"</string>
+<string name="caption_transcript_hint">"Bir bölümü keserek o kısmı klipten çıkarın — sonrasındaki her şey öne kayar."</string>
+<string name="caption_add_captions">"Altyazı ekle"</string>
+<string name="caption_segment_cut">"Kes"</string>
+<string name="caption_segment_restore">"Geri yükle"</string>
 </resources>

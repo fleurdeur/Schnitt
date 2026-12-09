@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Emulation ng pelikula: animated na monochrome na butil, mainit na halation bleed mula sa mga highlight, bleach-bypass desaturation/contrast, at vignette.",
       "name": "Panoorin ng Pelikula",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Pagbabago ng color space papunta at mula sa ACEScct working space (ACEScg primaries, D60 white) gamit ang nailathalang ACEScct log curve.",
+      "params": {
+        "mode": {
+          "label": "Mode",
+          "options": [
+            "Papuntang ACEScct",
+            "Mula ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Exposure"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Film halation: isang mainit na liwanag na namumukadkad mula sa maliwanag na mga highlight, tulad ng liwanag na kumakalat sa film stock.",
+      "params": {
+        "threshold": {
+          "label": "Threshold"
+        },
+        "radius": {
+          "label": "Radius"
+        },
+        "strength": {
+          "label": "Lakas"
+        },
+        "tint": {
+          "label": "Tint"
+        },
+        "opacity": {
+          "label": "Opacity"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Mga algorithm ng AMD FidelityFX FSR 1.0 (EASU edge-adaptive spatial resampling at RCAS robust contrast-adaptive sharpening) na muling ipinatupad para sa Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Mode",
+          "options": [
+            "EASU resample",
+            "RCAS sharpen",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Talim"
+        },
+        "denoise": {
+          "label": "Denoise"
+        },
+        "opacity": {
+          "label": "Opacity"
         }
       }
     }

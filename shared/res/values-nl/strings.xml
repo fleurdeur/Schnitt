@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Hone is de geoptimaliseerde preview-engine: FFamp-lezers met Standard-terugval, sterkere previewreductie en proxies voor zware tijdlijnen. Exports renderen altijd op volledige kwaliteit."</string>
 <string name="tools_upscale_server_unreachable">"Server niet bereikbaar — controleer de URL en het token, of gebruik Op deze telefoon. Als de server uitvalt, schakelt het upscalen automatisch over naar deze telefoon."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Middelpunt-keyframe invoegen"</string>
+<string name="caption_transcript_title">"Transcript"</string>
+<string name="caption_transcript_hint">"Knip een segment om dat deel uit de clip te verwijderen — alles erna schuift eerder."</string>
+<string name="caption_add_captions">"Ondertitels toevoegen"</string>
+<string name="caption_segment_cut">"Knippen"</string>
+<string name="caption_segment_restore">"Herstellen"</string>
 </resources>

@@ -67,8 +67,10 @@ import androidx.compose.ui.window.PopupProperties
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.keyLayer
+import app.absentmotion.editor.canInsertMidpoint
 import app.absentmotion.editor.canPasteCurve
 import app.absentmotion.editor.copyCurve
+import app.absentmotion.editor.insertMidpoint
 import app.absentmotion.editor.easing
 import app.absentmotion.editor.gotoStretch
 import app.absentmotion.editor.hasStretch
@@ -426,6 +428,7 @@ private fun OverflowMenu(state: EditorState, bezier: Boolean, overshoot: Boolean
             MenuRow(stringResource(R.string.easing_copy_curve), true, false) { state.copyCurve(); onDismiss() }
             MenuRow(stringResource(R.string.easing_paste_curve), state.canPasteCurve, true) { state.pasteCurve(); onDismiss() }
             MenuRow(stringResource(R.string.easing_apply_to_all), state.canPasteCurve, true) { state.pasteCurveToAll(); onDismiss() }
+            MenuRow(stringResource(R.string.easing_insert_midpoint), state.canInsertMidpoint(), true) { state.insertMidpoint(); onDismiss() }
             if (bezier && state.panel != EditorPanel.Speed) MenuRow(stringResource(if (overshoot) R.string.easing_disable_overshoot else R.string.easing_enable_overshoot), true, true) {
                 toggleOvershoot()
                 onDismiss()

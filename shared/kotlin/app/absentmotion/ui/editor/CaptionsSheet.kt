@@ -59,10 +59,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.R
+import androidx.compose.ui.text.font.FontFamily
 import app.absentmotion.ai.CaptionModel
 import app.absentmotion.ai.CaptionPosition
 import app.absentmotion.ai.CaptionStyle
 import app.absentmotion.ai.addCaptions
+import app.absentmotion.ai.rippleDeleteRange
 import app.absentmotion.ai.recogniseCaptions
 import app.absentmotion.ai.srtChunks
 import app.absentmotion.ai.srtText
@@ -115,7 +117,7 @@ private fun CaptionPosition.labelRes() = when (this) {
     CaptionPosition.Bottom -> R.string.caption_position_bottom
 }
 
-private enum class Phase { Choose, Confirm, Download, Work }
+private enum class Phase { Choose, Confirm, Download, Work, Transcript }
 
 internal fun captionRemainingSeconds(elapsedMs: Long, progress: Float): Long? {
     if (elapsedMs < 2_000L || !progress.isFinite()) return null
@@ -194,9 +196,11 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
             catch (e: Exception) { message = app.absentmotion.i18n.failureText(context.getString(R.string.caption_unable), e) }
             catch (_: OutOfMemoryError) { message = context.getString(R.string.caption_out_of_memory) }
             catch (_: LinkageError) { message = context.getString(R.string.caption_unavailable_build) }
-            finally { job = null; phase = Phase.Choose }
+            finally { job = null; if (phase == Phase.Work || phase == Phase.Download) phase = Phase.Choose }
         }
     }
+    var transcriptChunks by remember { mutableStateOf<List<app.absentmotion.ai.Chunk>>(emptyList()) }
+    var cutSegments by remember { mutableStateOf<Set<Int>>(emptySet()) }
     suspend fun captions() {
         phase = Phase.Work
         progress = 0f
@@ -206,7 +210,29 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
             scope.launch { if (phase == Phase.Work && job?.isActive == true) { progress = fraction; status = text } }
         }
         coroutineContext.ensureActive()
-        state.addCaptions(chunks, style, fonts)
+        // Transcript editing: review segments first; marked segments are
+        // ripple-cut from the source clip when captions are added.
+        transcriptChunks = chunks
+        cutSegments = emptySet()
+        phase = Phase.Transcript
+    }
+    fun confirmTranscript() {
+        val clipId = chosen.singleOrNull()
+        val ranges = cutSegments.mapNotNull { transcriptChunks.getOrNull(it) }.map { it.startMs to it.endMs }
+        val applied = mutableListOf<Pair<Int, Int>>()
+        if (clipId != null && ranges.isNotEmpty() && !state.inGroup) {
+            var sc = state.scene
+            for ((s, e) in ranges.sortedByDescending { it.first }) {
+                val next = sc.rippleDeleteRange(clipId, s, e)
+                if (next != null) { sc = next; applied += s to e }
+            }
+            if (applied.isNotEmpty()) state.edit { sc }
+        }
+        val adjusted = transcriptChunks.filterIndexed { i, _ -> i !in cutSegments }.map { chunk ->
+            val shift = applied.filter { it.second <= chunk.startMs }.sumOf { it.second - it.first }
+            if (shift == 0) chunk else chunk.copy(startMs = chunk.startMs - shift, endMs = chunk.endMs - shift)
+        }
+        if (adjusted.isNotEmpty()) state.addCaptions(adjusted, style, fonts)
         onClose()
     }
     fun generate() {
@@ -261,6 +287,14 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
                         minHeight = minOf(sheetMax, 300.dp),
                         onCancel = { phase = Phase.Choose },
                         onDownload = { download() },
+                    )
+                    phase == Phase.Transcript -> TranscriptScreen(
+                        chunks = transcriptChunks,
+                        cut = cutSegments,
+                        onToggle = { i -> cutSegments = if (i in cutSegments) cutSegments - i else cutSegments + i },
+                        onCancel = { phase = Phase.Choose; transcriptChunks = emptyList(); cutSegments = emptySet() },
+                        onConfirm = ::confirmTranscript,
+                        minHeight = minOf(sheetMax, 420.dp),
                     )
                     working -> WorkingScreen(
                         phase = phase,
@@ -470,6 +504,60 @@ private fun ColumnScope.ConfirmScreen(highPrecision: Boolean, minHeight: Dp, onC
             app.absentmotion.platform.captionDownloadDescription(context, CaptionModel.name(highPrecision), CaptionModel.bytes(highPrecision)),
             Modifier.fillMaxWidth(), color = Am.OnDark, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+private fun ColumnScope.TranscriptScreen(
+    chunks: List<app.absentmotion.ai.Chunk>,
+    cut: Set<Int>,
+    onToggle: (Int) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    minHeight: Dp,
+) {
+    fun fmt(ms: Int): String = "%d:%02d".format(ms / 60_000, (ms / 1000) % 60)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = minHeight).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.caption_transcript_title), color = Am.OnDark, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.caption_transcript_hint), color = Am.OnDarkDim, fontSize = 12.sp, lineHeight = 16.sp)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            chunks.forEachIndexed { index, chunk ->
+                val off = index in cut
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.Field).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${fmt(chunk.startMs)}–${fmt(chunk.endMs)}",
+                        color = if (off) Am.OnDarkDim else Am.Accent, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        chunk.text, Modifier.weight(1f),
+                        color = if (off) Am.OnDarkDim else Am.OnDark, fontSize = 13.sp, lineHeight = 17.sp,
+                        textDecoration = if (off) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(if (off) Am.Accent else Am.Button)
+                            .clickable { onToggle(index) }.padding(horizontal = 9.dp, vertical = 6.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(if (off) R.string.caption_segment_restore else R.string.caption_segment_cut),
+                            color = if (off) Am.OnAccent else Am.OnDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Action(stringResource(R.string.action_close), Modifier.weight(1f), onClick = onCancel)
+            Action(stringResource(R.string.caption_add_captions), Modifier.weight(1f), primary = true, onClick = onConfirm)
+        }
     }
 }
 

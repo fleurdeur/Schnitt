@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "محاكاة الفيلم: حبيبات متحركة أحادية اللون، نزيف هالة دافئ من الضوء، إزالة التشبع/التباين بتجاوز التبييض، والمقالة القصيرة.",
       "name": "نظرة الفيلم",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "تحويل فضاء لوني من وإلى مساحة عمل ACEScct (ألوان ACEScg أولية، أبيض D60) باستخدام منحنى ACEScct اللوغاريتمي المنشور.",
+      "params": {
+        "mode": {
+          "label": "الوضع",
+          "options": [
+            "إلى ACEScct",
+            "من ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "التعريض"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "هالة فيلمية: توهج دافئ يتفتح من المناطق الساطعة، كالضوء المتناثر داخل مخزون الفيلم.",
+      "params": {
+        "threshold": {
+          "label": "العتبة"
+        },
+        "radius": {
+          "label": "نصف القطر"
+        },
+        "strength": {
+          "label": "الشدة"
+        },
+        "tint": {
+          "label": "الصبغة"
+        },
+        "opacity": {
+          "label": "العتامة"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "خوارزميات AMD FidelityFX FSR 1.0 (إعادة عينات مكانية متكيفة مع الحواف EASU وشحذ RCAS القوي) أعيد تنفيذها في Schnitt.",
+      "params": {
+        "mode": {
+          "label": "الوضع",
+          "options": [
+            "إعادة عينات EASU",
+            "شحذ RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "الحدة"
+        },
+        "denoise": {
+          "label": "إزالة الضوضاء"
+        },
+        "opacity": {
+          "label": "العتامة"
         }
       }
     }

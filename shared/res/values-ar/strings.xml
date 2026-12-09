@@ -3825,4 +3825,10 @@
 <string name="settings_media_hone_hint">"Hone هو محرك المعاينة المحسّن: قارئات FFamp مع بديل Standard، وتقليل أقوى للمعاينة، ووكلاء للخطوط الزمنية الثقيلة. يتم عرض التصدير دائمًا بالجودة الكاملة."</string>
 <string name="tools_upscale_server_unreachable">"تعذّر الوصول إلى الخادم — تحقق من URL والرمز، أو استخدم «على هذا الهاتف». إذا تعطّل الخادم، يتحوّل التكبير تلقائيًا إلى هذا الهاتف."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"إدراج مفتاح في المنتصف"</string>
+<string name="caption_transcript_title">"النص"</string>
+<string name="caption_transcript_hint">"قصّ مقطع لإزالة ذلك الجزء من المقطع — كل ما بعده ينتقل أبكر."</string>
+<string name="caption_add_captions">"إضافة التسميات التوضيحية"</string>
+<string name="caption_segment_cut">"قصّ"</string>
+<string name="caption_segment_restore">"استعادة"</string>
 </resources>

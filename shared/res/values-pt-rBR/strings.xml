@@ -3696,4 +3696,10 @@
 <string name="settings_media_hone_hint">"O Hone é o motor de prévia otimizado: leitores FFamp com fallback padrão, maior redução de prévia e proxies para timelines pesadas. As exportações sempre são renderizadas em qualidade máxima."</string>
 <string name="tools_upscale_server_unreachable">"Servidor inacessível — verifique a URL e o token, ou use Neste telefone. Se o servidor cair, o upscale volta automaticamente para este telefone."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Inserir keyframe central"</string>
+<string name="caption_transcript_title">"Transcrição"</string>
+<string name="caption_transcript_hint">"Corte um segmento para remover essa parte do clipe — tudo depois dele se desloca para mais cedo."</string>
+<string name="caption_add_captions">"Adicionar legendas"</string>
+<string name="caption_segment_cut">"Cortar"</string>
+<string name="caption_segment_restore">"Restaurar"</string>
 </resources>

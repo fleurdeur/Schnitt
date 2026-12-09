@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,17 +69,30 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.absentmotion.R
 import app.absentmotion.audio.AudioFx
+import app.absentmotion.audio.AudioFxJson
 import app.absentmotion.audio.AudioPresets
 import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.GainRef
 import app.absentmotion.audio.MAX_GAIN
+import app.absentmotion.audio.STEREO_LEVEL_MAX
+import app.absentmotion.audio.StereoInvertRef
+import app.absentmotion.audio.StereoLeftLevelRef
 import app.absentmotion.audio.StereoLeftPanRef
+import app.absentmotion.audio.StereoRightLevelRef
 import app.absentmotion.audio.StereoRightPanRef
+import app.absentmotion.audio.VoicePresets
+import app.absentmotion.audio.at
 import app.absentmotion.audio.audioEffects
+import app.absentmotion.audio.audioFxNumber
+import app.absentmotion.audio.audioFxRef
 import app.absentmotion.audio.fits
 import app.absentmotion.audio.gain
+import app.absentmotion.audio.keyed
+import app.absentmotion.audio.moveAudioEffect
 import app.absentmotion.audio.stereoMix
+import app.absentmotion.audio.updateAudioEffect
 import app.absentmotion.audio.withAudioEffects
+import app.absentmotion.audio.withVoicePreset
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.KeyTarget
@@ -165,13 +179,11 @@ private fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) {
                 .clickable { open = true }.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(22.dp).clip(CircleShape).background(Am.Accent.copy(alpha = 0.18f)),
-                Alignment.Center,
-            ) { Icon(icons[deck], null, Modifier.size(13.dp), tint = Am.Accent) }
+            Icon(icons[deck], null, Modifier.size(20.dp), tint = Am.Accent)
             Spacer(Modifier.width(7.dp))
-            Text(stringResource(labels[deck]), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("  ▾", color = Am.HomeMid, fontSize = 11.sp)
+            Text(stringResource(labels[deck]), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
+            Spacer(Modifier.width(4.dp))
+            Icon(IconExpandMore, null, Modifier.size(16.dp), tint = Am.HomeMid)
         }
         DropdownMenu(open, { open = false }, containerColor = Am.Card) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Am.HomeInk) {
@@ -259,6 +271,7 @@ private fun FilmstripThumb(state: EditorState, item: Layer, index: Int, selected
             item.label.ifBlank { item.kind },
             color = if (selected) Am.Accent else Am.HomeMid,
             fontSize = 9.sp, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.width(66.dp).padding(top = 2.dp),
         )
@@ -269,81 +282,37 @@ private fun FilmstripThumb(state: EditorState, item: Layer, index: Int, selected
 internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, dockedRight: Boolean = false) {
     var panel by remember { mutableStateOf(0) }
     val layer = state.selectedLayer
-    val endPad = if (dockedRight) 0.dp else 120.dp
     val tabs = listOf(
         Triple(IconWheel, "WHEELS", 0),
         Triple(IconLevels, "LEVELS", 1),
         Triple(IconMixer, "MIXER", 2),
-        Triple(IconColorDrop, "HDR", 3),
+        Triple(IconSun, "HDR", 3),
         Triple(IconQualifier, "KEY", 4),
         Triple(IconCurve, "CURVES", 5),
         Triple(IconWarp, "WARP", 6),
-        Triple(IconMediaGrid, "SPACE", 7),
+        Triple(IconSwapHoriz, "SPACE", 7),
         Triple(IconFilm, "FILM", 8),
         Triple(IconScopes, "SCOPES", 9),
         Triple(IconNodes, "NODES", 10),
         Triple(IconLut, "LUT", 11),
-        Triple(IconColorDrop, "LOOKS", 12),
+        Triple(IconPalette, "LOOKS", 12),
         Triple(IconMatch, "MATCH", 13),
         Triple(IconMaskWindow, "MASK", 14),
     )
     // AE-style layout: a persistent tool rail on the left keeps every tool
-    // one tap away at full size, and the selected tool's controls fill the
-    // remaining panel (scrolling only inside the panel when needed).
-    Row(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Column(
-            Modifier.width(76.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
-                    .border(1.dp, Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(vertical = 8.dp),
-                Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(IconColorDrop, null, Modifier.size(18.dp), tint = Am.Accent)
-                    Spacer(Modifier.height(2.dp))
-                    Text("COLOR", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false)
-                }
-            }
-            if (dockedRight) {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card)
-                        .clickable { state.settings.deckDockRight = false }.padding(vertical = 7.dp),
-                    Alignment.Center,
-                ) {
-                    Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(19.dp), tint = Am.HomeInk)
-                }
-            }
-            tabs.forEach { (icon, name, index) ->
-                val on = panel == index
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(if (on) Am.Accent else Am.Card)
-                        .border(1.dp, if (on) Am.Accent else Am.HomeLine.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                        .clickable { panel = index }.padding(vertical = 7.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Am.OnAccent else Color.Transparent))
-                    Spacer(Modifier.width(4.dp))
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape)
-                                .background(if (on) Am.OnAccent.copy(alpha = 0.22f) else Am.Accent.copy(alpha = 0.14f)),
-                            Alignment.Center,
-                        ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) Am.OnAccent else Am.HomeInk) }
-                        Spacer(Modifier.height(3.dp))
-                        Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
-                    }
-                    Spacer(Modifier.width(7.dp))
-                }
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine.copy(alpha = 0.5f)))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            // Filmstrip: every layer in the project; tap one to grade it.
+    // one tap away at full size on wide panels, and the selected tool's
+    // controls fill the remaining panel (scrolling only inside the panel
+    // when needed). On narrow panels (phone portrait, right-docked
+    // landscape) the rail becomes a horizontal tab strip above the panel
+    // so the controls keep the full deck width instead of being squeezed
+    // beside a 76dp rail. On short decks (compact landscape bottom deck)
+    // the whole right column scrolls as one so nothing sits below the fold.
+    BoxWithConstraints(modifier) {
+        val narrowTabs = maxWidth < 500.dp
+        val compactH = maxHeight < 220.dp
+        val endPad = if (dockedRight || narrowTabs) 0.dp else 120.dp
+        val headerEndPad = if (dockedRight) 0.dp else 120.dp
+        val filmstripRow: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = endPad),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -352,12 +321,9 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
                     FilmstripThumb(state, item, layerIndex, selected = item.id == layer?.id)
                 }
             }
-            if (layer == null) {
-                Text(stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
-                return@Column
-            }
-            // Serial node strip: the layer's color effects in chain order.
-            val nodes = layer.effects.mapIndexedNotNull { effectIndex, effect ->
+        }
+        val nodeStrip: @Composable (Layer) -> Unit = { lyr ->
+            val nodes = lyr.effects.mapIndexedNotNull { effectIndex, effect ->
                 ColorNodePanels[effect["id"]]?.let { (panelIndex, label) -> Triple(effectIndex, panelIndex, label) }
             }
             if (nodes.isNotEmpty()) {
@@ -372,12 +338,12 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(IconNodes, null, Modifier.size(14.dp), tint = Am.Accent)
+                        Icon(IconNodes, null, Modifier.size(16.dp), tint = Am.Accent)
                         Spacer(Modifier.width(5.dp))
-                        Text("NODES", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("NODES", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
                     }
                     nodes.forEachIndexed { nodePos, (effectIndex, panelIndex, label) ->
-                        if (nodePos > 0) Icon(IconChevronRight, null, Modifier.size(13.dp), tint = Am.HomeMid.copy(alpha = 0.7f))
+                        if (nodePos > 0) Icon(IconChevronRight, null, Modifier.size(14.dp), tint = Am.HomeMid.copy(alpha = 0.7f))
                         val on = panel == panelIndex
                         Row(
                             Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Am.Accent else Am.Card)
@@ -389,50 +355,185 @@ internal fun ColorDeck(state: EditorState, modifier: Modifier = Modifier, docked
                                 Alignment.Center,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(deckPanelIcon(panelIndex), null, Modifier.size(14.dp), tint = if (on) Am.OnAccent else Am.Accent)
+                                    Icon(deckPanelIcon(panelIndex), null, Modifier.size(16.dp), tint = if (on) Am.OnAccent else Am.Accent)
                                     Spacer(Modifier.width(5.dp))
                                     Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
                                 }
                             }
                             Box(
-                                Modifier.padding(start = 2.dp).size(22.dp).clip(CircleShape)
+                                Modifier.padding(start = 2.dp).size(24.dp).clip(RoundedCornerShape(8.dp))
                                     .background(if (on) Am.OnAccent.copy(alpha = 0.2f) else Am.PanelInset)
                                     .clickable {
                                         state.editSelected { current ->
-                                            if (current.id == layer.id) current.removeEffect(effectIndex) else current
+                                            if (current.id == lyr.id) current.removeEffect(effectIndex) else current
                                         }
                                     },
                                 Alignment.Center,
-                            ) { Text("×", color = if (on) Am.OnAccent else Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                            ) { Icon(IconCloseMark, "Remove node", Modifier.size(14.dp), tint = if (on) Am.OnAccent else Am.HomeMid) }
                             Spacer(Modifier.width(3.dp))
                         }
                     }
                 }
             }
-            Box(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(8.dp))
-                    when (panel) {
-                        0 -> WheelsPanel(state, layer)
-                        1 -> LevelsPanel(state, layer)
-                        2 -> MixerPanel(state, layer)
-                        3 -> HdrPanel(state, layer)
-                        4 -> QualifierPanel(state, layer)
-                        5 -> CurvesPanel(state, layer)
-                        6 -> WarperPanel(state, layer)
-                        7 -> SpacePanel(state, layer)
-                        8 -> FilmPanel(state, layer)
-                        9 -> ScopesPanel(state, layer)
-                        10 -> NodeGraphPanel(state, layer, onJump = { panel = it })
-                        11 -> LutPanel(state, layer)
-                        12 -> CreatorPanel(state, layer)
-                        13 -> MatchPanel(state, layer)
-                        14 -> MaskPanel(state, layer)
-                        else -> LutPanel(state, layer)
+        }
+        val panelContent: @Composable (Layer) -> Unit = { lyr ->
+            when (panel) {
+                0 -> WheelsPanel(state, lyr)
+                1 -> LevelsPanel(state, lyr)
+                2 -> MixerPanel(state, lyr)
+                3 -> HdrPanel(state, lyr)
+                4 -> QualifierPanel(state, lyr)
+                5 -> CurvesPanel(state, lyr)
+                6 -> WarperPanel(state, lyr)
+                7 -> SpacePanel(state, lyr)
+                8 -> FilmPanel(state, lyr)
+                9 -> ScopesPanel(state, lyr)
+                10 -> NodeGraphPanel(state, lyr, onJump = { panel = it })
+                11 -> LutPanel(state, lyr)
+                12 -> CreatorPanel(state, lyr)
+                13 -> MatchPanel(state, lyr)
+                14 -> MaskPanel(state, lyr)
+                else -> LutPanel(state, lyr)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (narrowTabs) {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = headerEndPad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(IconColorDrop, null, Modifier.size(24.dp), tint = Am.Accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("COLOR", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    Spacer(Modifier.weight(1f))
+                    if (dockedRight) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(Am.Card)
+                                .clickable { state.settings.deckDockRight = false }.padding(8.dp),
+                            Alignment.Center,
+                        ) {
+                            Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(20.dp), tint = Am.HomeInk)
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tabs.forEach { (icon, name, index) ->
+                        val on = panel == index
+                        Column(
+                            Modifier.width(62.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (on) Am.Accent else Am.Card)
+                                .border(1.dp, if (on) Am.Accent else Am.HomeLine.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .clickable { panel = index }.padding(vertical = 7.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(icon, null, Modifier.size(22.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Am.HomeLine.copy(alpha = 0.5f)))
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (!narrowTabs) {
+                    Column(
+                        Modifier.width(80.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                                .border(1.dp, Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(vertical = 8.dp),
+                            Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(IconColorDrop, null, Modifier.size(22.dp), tint = Am.Accent)
+                                Spacer(Modifier.height(2.dp))
+                                Text("COLOR", color = Am.HomeMid, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                            }
+                        }
+                        if (dockedRight) {
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card)
+                                    .clickable { state.settings.deckDockRight = false }.padding(vertical = 7.dp),
+                                Alignment.Center,
+                            ) {
+                                Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(20.dp), tint = Am.HomeInk)
+                            }
+                        }
+                        tabs.forEach { (icon, name, index) ->
+                            val on = panel == index
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(if (on) Am.Accent else Am.Card)
+                                    .border(1.dp, if (on) Am.Accent else Am.HomeLine.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    .clickable { panel = index }.padding(vertical = 8.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(icon, null, Modifier.size(22.dp), tint = if (on) Am.OnAccent else Am.HomeInk)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Am.HomeLine.copy(alpha = 0.5f)))
+                    Spacer(Modifier.width(10.dp))
+                }
+                if (compactH) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    ) {
+                        filmstripRow()
+                        if (layer == null) {
+                            Text(
+                                stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp,
+                                softWrap = true, modifier = Modifier.padding(top = 16.dp),
+                            )
+                        } else {
+                            nodeStrip(layer)
+                            Spacer(Modifier.height(8.dp))
+                            panelContent(layer)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+                } else {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        filmstripRow()
+                        if (layer == null) {
+                            Text(
+                                stringResource(R.string.deck_select_layer), color = Am.HomeMid, fontSize = 13.sp,
+                                softWrap = true, modifier = Modifier.padding(top = 16.dp),
+                            )
+                        } else {
+                            nodeStrip(layer)
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    panelContent(layer)
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -535,9 +636,15 @@ private fun MatchPanel(state: EditorState, layer: Layer) {
                             .clickable { refId = ref.id }.padding(9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(IconFilm, null, Modifier.size(20.dp), tint = if (on) Am.OnAccent else Am.Accent)
+                        Icon(IconFilm, null, Modifier.size(22.dp), tint = if (on) Am.OnAccent else Am.Accent)
                         Spacer(Modifier.height(5.dp))
-                        Text(ref.label.ifBlank { ref.kind }, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
+                        Text(
+                            ref.label.ifBlank { ref.kind }, color = if (on) Am.OnAccent else Am.HomeInk,
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -844,7 +951,7 @@ private fun HslRangeBars(state: EditorState, layer: Layer, index: Int) {
             Text("HUE", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             DeckReadoutChip("%.0f° ±%.0f°".format(hueC, hueW / 2f))
             Spacer(Modifier.width(6.dp))
-            Text("drag", color = Am.HomeMid, fontSize = 9.sp)
+            Text("drag to move", color = Am.HomeMid, fontSize = 9.sp, softWrap = false)
         }
         Spacer(Modifier.height(4.dp))
         Canvas(
@@ -939,9 +1046,9 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
             val bmp = frame
             if (bmp != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(IconTargetTrack, null, Modifier.size(15.dp), tint = Am.Accent)
+                    Icon(IconEyedropper, null, Modifier.size(18.dp), tint = Am.Accent)
                     Spacer(Modifier.width(6.dp))
-                    Text("Tap frame to pick HSL", color = Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tap frame to pick HSL", color = Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, softWrap = true, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
@@ -1072,14 +1179,11 @@ private fun EnsureEffectRow(state: EditorState, layer: Layer, index: Int, defini
             .border(1.dp, Am.Accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Am.Accent.copy(alpha = 0.16f)),
-            Alignment.Center,
-        ) { Icon(IconPlusMark, null, Modifier.size(18.dp), tint = Am.Accent) }
+        Icon(IconPlusMark, null, Modifier.size(26.dp), tint = Am.Accent)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Node not added", color = Am.HomeMid, fontSize = 10.sp)
+            Text(label, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = true, maxLines = 2, lineHeight = 16.sp)
+            Text("Node not added", color = Am.HomeMid, fontSize = 10.sp, softWrap = true)
         }
         Box(
             Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
@@ -1110,49 +1214,75 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
                     Triple("midtones", "Midtones", 120f),
                     Triple("highlights", "Highlights", 35f),
                 )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for ((prefix, label, defaultHue) in wheels) {
+                val wheelCol: @Composable (Triple<String, String, Float>) -> Unit = { wheel ->
+                    val (prefix, label, defaultHue) = wheel
+                    Column(
+                        Modifier.width(108.dp).clip(RoundedCornerShape(16.dp)).background(Am.PanelInset)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                label.uppercase(), color = Am.HomeInk, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f), softWrap = true, maxLines = 2, lineHeight = 11.sp,
+                            )
+                            Box(
+                                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Am.FieldHi.copy(alpha = 0.45f)).clickable {
+                                    deckSet(state, layer, masterIndex, prefix + "Hue", "angle", defaultHue)
+                                    deckSet(state, layer, masterIndex, prefix + "Amount", "float", 0f)
+                                    deckSet(state, layer, masterIndex, prefix + "Level", "float", 0f)
+                                },
+                                Alignment.Center,
+                            ) { Icon(IconResetArrow, "Reset $label", Modifier.size(14.dp), tint = Am.HomeMid) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        ColorWheel(
+                            hue = deckValue(layer, masterIndex, prefix + "Hue", defaultHue),
+                            amount = deckValue(layer, masterIndex, prefix + "Amount", 0f),
+                            onChange = { hue, amount ->
+                                deckSet(state, layer, masterIndex, prefix + "Hue", "angle", hue)
+                                deckSet(state, layer, masterIndex, prefix + "Amount", "float", amount)
+                            },
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        DeckReadoutChip(
+                            "%.0f° · %.2f".format(
+                                deckValue(layer, masterIndex, prefix + "Hue", defaultHue),
+                                deckValue(layer, masterIndex, prefix + "Amount", 0f),
+                            ),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        DeckSlider(
+                            value = deckValue(layer, masterIndex, prefix + "Level", 0f),
+                            range = -1f..1f,
+                            onChange = { deckSet(state, layer, masterIndex, prefix + "Level", "float", it) },
+                            modifier = Modifier.width(88.dp).height(24.dp),
+                            reset = 0f,
+                        )
+                        Text("LEVEL", color = Am.HomeMid.copy(alpha = 0.8f), fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    }
+                }
+                // Narrow panels get a 2+1 grid so every wheel is visible
+                // without horizontal scrolling (same pattern as WheelsPanel).
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth < 430.dp) {
                         Column(
-                            Modifier.width(108.dp).clip(RoundedCornerShape(16.dp)).background(Am.PanelInset)
-                                .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(10.dp),
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label.uppercase(), color = Am.HomeInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), softWrap = false)
-                                Box(
-                                    Modifier.size(22.dp).clip(CircleShape).background(Am.FieldHi.copy(alpha = 0.45f)).clickable {
-                                        deckSet(state, layer, masterIndex, prefix + "Hue", "angle", defaultHue)
-                                        deckSet(state, layer, masterIndex, prefix + "Amount", "float", 0f)
-                                        deckSet(state, layer, masterIndex, prefix + "Level", "float", 0f)
-                                    },
-                                    Alignment.Center,
-                                ) { Icon(IconResetArrow, "Reset $label", Modifier.size(12.dp), tint = Am.HomeMid) }
+                            wheels.chunked(2).forEach { pair ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    pair.forEach { wheelCol(it) }
+                                }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            ColorWheel(
-                                hue = deckValue(layer, masterIndex, prefix + "Hue", defaultHue),
-                                amount = deckValue(layer, masterIndex, prefix + "Amount", 0f),
-                                onChange = { hue, amount ->
-                                    deckSet(state, layer, masterIndex, prefix + "Hue", "angle", hue)
-                                    deckSet(state, layer, masterIndex, prefix + "Amount", "float", amount)
-                                },
-                            )
-                            Spacer(Modifier.height(7.dp))
-                            DeckReadoutChip(
-                                "%.0f° · %.2f".format(
-                                    deckValue(layer, masterIndex, prefix + "Hue", defaultHue),
-                                    deckValue(layer, masterIndex, prefix + "Amount", 0f),
-                                ),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            DeckSlider(
-                                value = deckValue(layer, masterIndex, prefix + "Level", 0f),
-                                range = -1f..1f,
-                                onChange = { deckSet(state, layer, masterIndex, prefix + "Level", "float", it) },
-                                modifier = Modifier.width(88.dp).height(24.dp),
-                                reset = 0f,
-                            )
-                            Text("LEVEL", color = Am.HomeMid.copy(alpha = 0.8f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            wheels.forEach { wheelCol(it) }
                         }
                     }
                 }
@@ -1189,7 +1319,12 @@ private fun CreatorPanel(state: EditorState, layer: Layer) {
                                     .background(Brush.horizontalGradient(cols)),
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
+                            Text(
+                                name, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold, softWrap = true, maxLines = 2, lineHeight = 11.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -1215,17 +1350,20 @@ private fun DeckWheelItem(state: EditorState, layer: Layer, index: Int, prefix: 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(accentColor))
-            Spacer(Modifier.width(6.dp))
-            Text(label.uppercase(), color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(IconWheel, null, Modifier.size(15.dp), tint = accentColor)
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label.uppercase(), color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f), softWrap = true, maxLines = 2, lineHeight = 12.sp,
+            )
             Box(
-                Modifier.size(22.dp).clip(CircleShape).background(Am.FieldHi.copy(alpha = 0.45f)).clickable {
+                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Am.FieldHi.copy(alpha = 0.45f)).clickable {
                     deckSet(state, layer, index, prefix + "Hue", "angle", defaultHue)
                     deckSet(state, layer, index, prefix + "Amount", "float", defaultAmount)
                     deckSet(state, layer, index, prefix + "Level", "float", 0f)
                 },
                 Alignment.Center,
-            ) { Icon(IconResetArrow, "Reset $label wheel", Modifier.size(12.dp), tint = Am.HomeMid) }
+            ) { Icon(IconResetArrow, "Reset $label wheel", Modifier.size(14.dp), tint = Am.HomeMid) }
         }
         Spacer(Modifier.height(8.dp))
         ColorWheel(
@@ -1471,17 +1609,16 @@ private fun DeckSectionHeader(title: String, icon: ImageVector? = null, subtitle
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Box(
-                    Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Am.Accent.copy(alpha = 0.16f)),
-                    Alignment.Center,
-                ) { Icon(icon, null, Modifier.size(17.dp), tint = Am.Accent) }
+                // Real Material glyph at readable size — no decorative chip disc.
+                Icon(icon, null, Modifier.size(24.dp), tint = Am.Accent)
                 Spacer(Modifier.width(9.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title.uppercase(), color = Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                if (subtitle != null) Text(subtitle, color = Am.HomeMid, fontSize = 9.sp, maxLines = 1, softWrap = false)
+                // Left-aligned at a consistent indent; wraps to a second line
+                // instead of clipping on narrow (portrait / docked) panels.
+                Text(title.uppercase(), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = true, maxLines = 2, lineHeight = 15.sp)
+                if (subtitle != null) Text(subtitle, color = Am.HomeMid, fontSize = 10.sp, softWrap = true, maxLines = 2, lineHeight = 13.sp)
             }
-            Box(Modifier.width(26.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Am.Accent))
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1508,10 +1645,10 @@ private fun DeckReadoutChip(text: String, icon: ImageVector? = null) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(13.dp), tint = Am.Accent)
+            Icon(icon, null, Modifier.size(15.dp), tint = Am.Accent)
             Spacer(Modifier.width(5.dp))
         }
-        Text(text, color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Text(text, color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, softWrap = true, maxLines = 2, lineHeight = 13.sp)
     }
 }
 
@@ -1524,12 +1661,13 @@ private fun DeckActionTile(icon: ImageVector, label: String, active: Boolean = f
             .clickable { onClick() }.padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, Modifier.size(21.dp), tint = if (active) Am.OnAccent else Am.Accent)
+        Icon(icon, null, Modifier.size(24.dp), tint = if (active) Am.OnAccent else Am.Accent)
         Spacer(Modifier.height(6.dp))
         Text(
             label, color = if (active) Am.OnAccent else Am.HomeInk, fontSize = 10.sp,
             fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            lineHeight = 12.sp, maxLines = 2,
+            lineHeight = 12.sp, maxLines = 2, softWrap = true,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -1541,7 +1679,7 @@ private fun deckPanelIcon(panelIndex: Int): ImageVector = when (panelIndex) {
     4 -> IconQualifier
     5 -> IconCurve
     6 -> IconWarp
-    7 -> IconMediaGrid
+    7 -> IconSwapHoriz
     8 -> IconFilm
     9 -> IconScopes
     10 -> IconNodes
@@ -1581,28 +1719,105 @@ private fun DeckSliderRow(
     range: ClosedFloatingPointRange<Float>,
     reset: Float? = null,
     accent: Color? = null,
+    valueText: String? = null,
+    keyOn: Boolean? = null,
+    onKeyToggle: (() -> Unit)? = null,
     onChange: (Float) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Am.HomeInk, fontSize = 12.sp, modifier = Modifier.width(84.dp), maxLines = 1, softWrap = false)
-        DeckSlider(value, range, onChange, Modifier.weight(1f).height(30.dp), accentColor = accent ?: Am.Accent, reset = reset)
-        Box(
-            Modifier.padding(start = 6.dp).width(50.dp).clip(RoundedCornerShape(8.dp))
-                .background(Am.FieldHi.copy(alpha = 0.4f)).padding(horizontal = 4.dp, vertical = 3.dp),
-            Alignment.Center,
-        ) {
-            Text("%.2f".format(value), color = Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (reset != null) {
+    // Labels are left-aligned at the row start and value readouts sit in a
+    // right-aligned chip. On narrow panels (phone portrait, right-docked
+    // landscape) the label/value line stacks above a full-width slider so
+    // neither the label nor the slider thumb is squeezed/clipped.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val valueChip: @Composable () -> Unit = {
             Box(
-                Modifier.padding(start = 6.dp).size(26.dp).clip(CircleShape)
-                    .background(Am.FieldHi.copy(alpha = 0.45f))
-                    .clickable { onChange(reset) },
+                Modifier.widthIn(min = 54.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Am.FieldHi.copy(alpha = 0.4f)).padding(horizontal = 6.dp, vertical = 3.dp),
                 Alignment.Center,
-            ) { Icon(IconResetArrow, "Reset $label", Modifier.size(14.dp), tint = Am.HomeMid) }
+            ) {
+                Text(
+                    valueText ?: "%.2f".format(value), color = Am.HomeInk, fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+        val resetButton: @Composable () -> Unit = {
+            if (reset != null) {
+                Box(
+                    Modifier.padding(start = 6.dp).size(26.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Am.FieldHi.copy(alpha = 0.45f))
+                        .clickable { onChange(reset) },
+                    Alignment.Center,
+                ) { Icon(IconResetArrow, "Reset $label", Modifier.size(15.dp), tint = Am.HomeMid) }
+            }
+        }
+        val keyButton: @Composable () -> Unit = {
+            if (onKeyToggle != null) {
+                Box(
+                    Modifier.padding(start = 6.dp).size(26.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Am.FieldHi.copy(alpha = 0.45f))
+                        .clickable { onKeyToggle() },
+                    Alignment.Center,
+                ) {
+                    Icon(
+                        IconKeyframe, "Toggle keyframe for $label", Modifier.size(14.dp),
+                        tint = if (keyOn == true) Am.Accent else Am.HomeMid,
+                    )
+                }
+            }
+        }
+        if (maxWidth < 380.dp) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        softWrap = true, maxLines = 2, lineHeight = 15.sp, modifier = Modifier.weight(1f),
+                    )
+                    valueChip()
+                    keyButton()
+                    resetButton()
+                }
+                DeckSlider(
+                    value, range, onChange, Modifier.fillMaxWidth().height(30.dp),
+                    accentColor = accent ?: Am.Accent, reset = reset,
+                )
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    label, color = Am.HomeInk, fontSize = 12.sp,
+                    modifier = Modifier.width(112.dp), maxLines = 1, softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                DeckSlider(value, range, onChange, Modifier.weight(1f).height(30.dp), accentColor = accent ?: Am.Accent, reset = reset)
+                Box(Modifier.padding(start = 6.dp), Alignment.Center) { valueChip() }
+                keyButton()
+                resetButton()
+            }
         }
     }
 }
+
+/** Value readout for an FX parameter, mirroring AudioEffectsPanel's units. */
+private fun fxParamText(param: app.absentmotion.audio.FxParam, v: Float): String = when (param.unit) {
+    "Hz" -> if (v >= 1000f) "%.2f kHz".format(v / 1000f) else "%.0f Hz".format(v)
+    "dB" -> "%.1f dB".format(v)
+    "st" -> "%+.1f st".format(v)
+    "ms" -> if (v < 10f) "%.1f ms".format(v) else "%.0f ms".format(v)
+    "%" -> "%.0f%%".format(v * 100f)
+    ":1" -> "%.1f:1".format(v)
+    "Q" -> "%.2f".format(v)
+    "rev/s" -> "%.2f".format(v)
+    else -> "%.2f".format(v)
+}
+
+/** Log-scale fraction (0..1) for [param] at [v], and its inverse. */
+private fun fxLogFraction(param: app.absentmotion.audio.FxParam, v: Float): Float =
+    (kotlin.math.ln((v / param.min).toDouble()) / kotlin.math.ln((param.max / param.min).toDouble())).toFloat().coerceIn(0f, 1f)
+
+private fun fxLogValue(param: app.absentmotion.audio.FxParam, fraction: Float): Float =
+    param.min * (param.max / param.min).pow(fraction.coerceIn(0f, 1f))
 
 @Composable
 private fun DeckSlider(
@@ -1687,7 +1902,12 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
         }
     }
     val data = scopes
-    Column(deckCardModifier()) {
+    // Standalone in the landscape right pane the available height is short
+    // and finite: shrink the scopes and scroll inside the card. Inside the
+    // Color deck's own scroll the height is unbounded, so no nested scroll.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxHeight < 360.dp
+        Column(deckCardModifier().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         DeckSectionHeader("Scopes", IconScopes, "Histogram · Waveform · CIE xy · Parade")
         if (data == null) {
             Box(
@@ -1704,7 +1924,7 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val scopeH = if (maxWidth < 380.dp) 150.dp else 190.dp
+            val scopeH = if (compact) 104.dp else if (maxWidth < 380.dp) 150.dp else 190.dp
             Row(Modifier.fillMaxWidth().height(scopeH), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
@@ -1798,7 +2018,7 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
             if (data.parRMin.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Box(
-                    Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                    Modifier.fillMaxWidth().height(if (compact) 72.dp else 110.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
                         .border(1.dp, Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -1821,6 +2041,7 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
                             .background(Am.HomeBg.copy(alpha = 0.6f)).padding(horizontal = 5.dp, vertical = 2.dp))
                 }
             }
+        }
         }
     }
 }
@@ -1875,165 +2096,325 @@ private fun computeScopes(bitmap: Bitmap): ScopeData {
 
 @Composable
 internal fun AudioDeck(state: EditorState, modifier: Modifier = Modifier, dockedRight: Boolean = false) {
-    // Fairlight-style tabs: Tracks (gain/mute per track), Mixer (vertical
+    // Fairlight-style tabs: Tracks (gain/mute/pan per track), Mixer (vertical
     // strips) and FX (per-track effects, buses, loudness, MIDI). The meter
     // bridge stays pinned above the tabs so levels are always visible.
+    // On narrow panels (phone portrait, right-docked landscape) the title
+    // and the segmented tabs stack on separate full-width rows; the old
+    // single row reserved 110dp for the deck-switch bar and squeezed the
+    // FAIRLIGHT title and tabs to nothing at 320dp. On short decks
+    // (compact landscape) the header collapses to one row and the meter
+    // bridge compacts itself (see MeterBridge).
     val tracks = state.scene.layers
     var previousGain by remember { mutableStateOf<Map<Long, Float>>(emptyMap()) }
     var tab by remember { mutableStateOf(0) }
     val endPad = if (dockedRight) 0.dp else 110.dp
-    Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(end = endPad), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(Am.Accent.copy(alpha = 0.16f)),
-                Alignment.Center,
-            ) { Icon(IconAudioWave, null, Modifier.size(18.dp), tint = Am.Accent) }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text("FAIRLIGHT", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
-                Text(stringResource(R.string.deck_audio), color = Am.HomeMid, fontSize = 9.sp, softWrap = false)
-            }
-            Row(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
-                    .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                val tabIcons = listOf(IconMusicNotes, IconMixer, IconWand)
-                listOf("Tracks", "Mixer", "FX").forEachIndexed { index, label ->
-                    val on = tab == index
-                    Box(
-                        Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) Am.Accent else Color.Transparent)
-                            .clickable { tab = index }.padding(horizontal = 11.dp, vertical = 6.dp),
-                        Alignment.Center,
+    BoxWithConstraints(modifier) {
+        val narrow = maxWidth < 500.dp
+        val compactH = maxHeight < 240.dp
+        // Short decks (compact landscape bottom/docked) scroll as a whole:
+        // header + meter bridge + a bounded tab area, so every control is
+        // reachable by scrolling the deck itself. Taller decks keep the
+        // pinned header/bridge with the tab content weighted between them.
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (compactH) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            val tabMod = if (compactH) Modifier.fillMaxWidth().height(220.dp) else Modifier.weight(1f).fillMaxWidth()
+            val tabIcons = listOf(IconMusicNotes, IconMixer, IconWand)
+            val tabLabels = listOf("Tracks", "Mixer", "FX")
+            if (narrow && compactH) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IconAudioWave, null, Modifier.size(24.dp), tint = Am.Accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("FAIRLIGHT", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    Spacer(Modifier.width(10.dp))
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(tabIcons[index], null, Modifier.size(14.dp), tint = if (on) Am.OnAccent else Am.HomeMid)
-                            Spacer(Modifier.width(5.dp))
-                            Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                        tabLabels.forEachIndexed { index, label ->
+                            val on = tab == index
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) Am.Accent else Color.Transparent)
+                                    .clickable { tab = index }.padding(horizontal = 6.dp, vertical = 6.dp),
+                                Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(tabIcons[index], null, Modifier.size(16.dp), tint = if (on) Am.OnAccent else Am.HomeMid)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                                }
+                            }
+                        }
+                    }
+                    if (dockedRight) {
+                        Box(
+                            Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(Am.Card)
+                                .clickable { state.settings.deckDockRight = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            Alignment.Center,
+                        ) {
+                            Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(16.dp), tint = Am.HomeInk)
+                        }
+                    }
+                }
+            } else if (narrow) {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = endPad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(IconAudioWave, null, Modifier.size(26.dp), tint = Am.Accent)
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("FAIRLIGHT", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                        Text(stringResource(R.string.deck_audio), color = Am.HomeMid, fontSize = 9.sp, softWrap = true, maxLines = 1)
+                    }
+                    if (dockedRight) {
+                        Box(
+                            Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(Am.Card)
+                                .clickable { state.settings.deckDockRight = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            Alignment.Center,
+                        ) {
+                            Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(16.dp), tint = Am.HomeInk)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                        .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    tabLabels.forEachIndexed { index, label ->
+                        val on = tab == index
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) Am.Accent else Color.Transparent)
+                                .clickable { tab = index }.padding(horizontal = 8.dp, vertical = 7.dp),
+                            Alignment.Center,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(tabIcons[index], null, Modifier.size(16.dp), tint = if (on) Am.OnAccent else Am.HomeMid)
+                                Spacer(Modifier.width(5.dp))
+                                Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(end = endPad), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IconAudioWave, null, Modifier.size(26.dp), tint = Am.Accent)
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("FAIRLIGHT", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                        Text(stringResource(R.string.deck_audio), color = Am.HomeMid, fontSize = 9.sp, softWrap = true, maxLines = 1)
+                    }
+                    Row(
+                        Modifier.clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        tabLabels.forEachIndexed { index, label ->
+                            val on = tab == index
+                            Box(
+                                Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) Am.Accent else Color.Transparent)
+                                    .clickable { tab = index }.padding(horizontal = 11.dp, vertical = 6.dp),
+                                Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(tabIcons[index], null, Modifier.size(15.dp), tint = if (on) Am.OnAccent else Am.HomeMid)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                                }
+                            }
+                        }
+                    }
+                    if (dockedRight) {
+                        Box(
+                            Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(Am.Card)
+                                .clickable { state.settings.deckDockRight = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            Alignment.Center,
+                        ) {
+                            Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(16.dp), tint = Am.HomeInk)
                         }
                     }
                 }
             }
-            if (dockedRight) {
-                Box(
-                    Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(Am.Card)
-                        .clickable { state.settings.deckDockRight = false }.padding(horizontal = 10.dp, vertical = 6.dp),
-                    Alignment.Center,
-                ) {
-                    Icon(IconDockBottom, "Undock deck to bottom", Modifier.size(16.dp), tint = Am.HomeInk)
+            MeterBridge(state, dockedRight)
+            Spacer(Modifier.height(8.dp))
+            when (tab) {
+                1 -> Box(tabMod) {
+                    MixerStrips(state)
                 }
-            }
-        }
-        MeterBridge(state, dockedRight)
-        Spacer(Modifier.height(8.dp))
-        when (tab) {
-            1 -> Box(Modifier.weight(1f).fillMaxWidth()) {
-                MixerStrips(state)
-            }
-            2 -> Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            ) {
-                FairlightExtras(state)
-            }
-            else -> {
-                if (tracks.isEmpty()) {
-                    Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
-                } else {
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        tracks.forEachIndexed { index, track ->
-                            val selected = state.selectedId == track.id
-                            val capable = track.kind == "audio" || track.mediaFill?.video == true
-                            val gain = track.gain
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.7f))
-                                    .border(1.dp, if (selected) Am.Accent else Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                                    .clickable { state.selectedId = track.id }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(if (capable) Am.AudioBar else Am.FieldHi))
-                                Spacer(Modifier.width(9.dp))
-                                Box(Modifier.size(width = 30.dp, height = 22.dp).clip(RoundedCornerShape(7.dp)).background(Am.AudioBar), Alignment.Center) {
-                                    Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                2 -> Column(
+                    tabMod.verticalScroll(rememberScrollState()),
+                ) {
+                    FairlightExtras(state)
+                }
+                else -> {
+                    if (tracks.isEmpty()) {
+                        Text(stringResource(R.string.deck_no_audio), color = Am.HomeMid, fontSize = 13.sp, softWrap = true, modifier = Modifier.padding(top = 16.dp))
+                    } else {
+                        Column(
+                            tabMod.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            tracks.forEachIndexed { index, track ->
+                                val selected = state.selectedId == track.id
+                                val capable = track.kind == "audio" || track.mediaFill?.video == true
+                                val gain = track.gain
+                                val muted = gain <= 0f
+                                val mix = track.stereoMix
+                                val pan = ((mix.leftPan + mix.rightPan) / 2f).coerceIn(-1f, 1f)
+                                val panText = when {
+                                    pan < -0.02f -> "L %.0f%%".format(-pan * 100f)
+                                    pan > 0.02f -> "R %.0f%%".format(pan * 100f)
+                                    else -> "C"
                                 }
-                                Spacer(Modifier.width(9.dp))
-                                Column(Modifier.width(104.dp)) {
+                                // Two-line track card: identity + level on the
+                                // first line, full-width Gain and Pan sliders
+                                // below, so no control is squeezed at 320dp.
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.7f))
+                                        .border(1.dp, if (selected) Am.Accent else Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                        .clickable { state.selectedId = track.id }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (track.kind == "audio") IconSpeaker else IconFilm, null, Modifier.size(13.dp),
-                                            tint = if (capable) Am.Accent else Am.HomeMid,
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            track.label.ifBlank { "A${index + 1}" },
-                                            color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                                        val segs = 12
-                                        val frac = if (capable) (gain / MAX_GAIN).coerceIn(0f, 1f) else 0f
-                                        val lit = (frac * segs).roundToInt().coerceIn(0, segs)
-                                        val segW = size.width / segs
-                                        for (i in 0 until segs) {
-                                            val c = when {
-                                                i < 8 -> Color(0xFF35C759)
-                                                i < 10 -> Color(0xFFFFCC00)
-                                                else -> Color(0xFFFF3B30)
+                                        Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(if (capable) Am.AudioBar else Am.FieldHi))
+                                        Spacer(Modifier.width(9.dp))
+                                        Box(Modifier.size(width = 30.dp, height = 22.dp).clip(RoundedCornerShape(7.dp)).background(Am.AudioBar), Alignment.Center) {
+                                            Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                                        }
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    if (track.kind == "audio") IconSpeaker else IconFilm, null, Modifier.size(15.dp),
+                                                    tint = if (capable) Am.Accent else Am.HomeMid,
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    track.label.ifBlank { "A${index + 1}" },
+                                                    color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
                                             }
-                                            drawRoundRect(
-                                                if (i < lit) c else Am.FieldHi.copy(alpha = 0.35f),
-                                                Offset(i * segW + segW * 0.08f, 0f),
-                                                Size(segW * 0.84f, size.height),
-                                                CornerRadius(2.dp.toPx()),
+                                            Spacer(Modifier.height(4.dp))
+                                            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                                                val segs = 12
+                                                val frac = if (capable) (gain / MAX_GAIN).coerceIn(0f, 1f) else 0f
+                                                val lit = (frac * segs).roundToInt().coerceIn(0, segs)
+                                                val segW = size.width / segs
+                                                for (i in 0 until segs) {
+                                                    val c = when {
+                                                        i < 8 -> Color(0xFF35C759)
+                                                        i < 10 -> Color(0xFFFFCC00)
+                                                        else -> Color(0xFFFF3B30)
+                                                    }
+                                                    drawRoundRect(
+                                                        if (i < lit) c else Am.FieldHi.copy(alpha = 0.35f),
+                                                        Offset(i * segW + segW * 0.08f, 0f),
+                                                        Size(segW * 0.84f, size.height),
+                                                        CornerRadius(2.dp.toPx()),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                                                .background(Am.FieldHi.copy(alpha = 0.4f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                                            Alignment.Center,
+                                        ) {
+                                            Text(
+                                                "${(gain * 100).roundToInt()}%", color = Am.HomeInk, fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            )
+                                        }
+                                        if (capable) Box(
+                                            Modifier.padding(start = 6.dp).size(34.dp).clip(RoundedCornerShape(9.dp))
+                                                .background(if (muted) Color(0xFFE5484D) else Am.PanelInset)
+                                                .border(1.dp, if (muted) Color(0xFFE5484D) else Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+                                                .clickable {
+                                                    state.selectedId = track.id
+                                                    if (muted) state.setGain(previousGain[track.id] ?: 1f)
+                                                    else {
+                                                        previousGain = previousGain + (track.id to gain)
+                                                        state.setGain(0f)
+                                                    }
+                                                },
+                                            Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                if (muted) IconMuteX else IconSpeaker,
+                                                if (muted) "Unmute track" else "Mute track",
+                                                Modifier.size(19.dp),
+                                                tint = if (muted) Color.White else Am.HomeInk,
                                             )
                                         }
                                     }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                if (capable) {
-                                    DeckSlider(
-                                        value = gain,
-                                        range = 0f..MAX_GAIN,
-                                        onChange = { if (state.selectedId == track.id) state.setGain(it) },
-                                        modifier = Modifier.weight(1f).height(28.dp),
-                                    )
-                                } else {
-                                    Box(Modifier.weight(1f).height(28.dp), Alignment.Center) {
-                                        Text("—", color = Am.HomeMid, fontSize = 12.sp)
+                                    if (capable) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "Gain", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                softWrap = false, modifier = Modifier.width(44.dp),
+                                            )
+                                            DeckSlider(
+                                                value = gain,
+                                                range = 0f..MAX_GAIN,
+                                                onChange = {
+                                                    if (state.selectedId != track.id) state.selectedId = track.id
+                                                    state.setGain(it)
+                                                },
+                                                modifier = Modifier.weight(1f).height(28.dp),
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(
+                                                Modifier.width(44.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(IconPanBalance, null, Modifier.size(14.dp), tint = Am.HomeMid)
+                                                Spacer(Modifier.width(3.dp))
+                                                Text("Pan", color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                                            }
+                                            DeckSlider(
+                                                value = pan,
+                                                range = -1f..1f,
+                                                onChange = { value ->
+                                                    if (state.selectedId != track.id) state.selectedId = track.id
+                                                    state.editSelected {
+                                                        it.withValue(StereoLeftPanRef, formatFloats(floatArrayOf(value)))
+                                                            .withValue(StereoRightPanRef, formatFloats(floatArrayOf(value)))
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f).height(28.dp),
+                                                reset = 0f,
+                                            )
+                                            Box(
+                                                Modifier.padding(start = 6.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+                                                    .background(Am.FieldHi.copy(alpha = 0.4f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                                                Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    panText, color = Am.HomeInk, fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                                Box(
-                                    Modifier.padding(start = 6.dp).width(48.dp).clip(RoundedCornerShape(8.dp))
-                                        .background(Am.FieldHi.copy(alpha = 0.4f)).padding(horizontal = 4.dp, vertical = 3.dp),
-                                    Alignment.Center,
-                                ) {
-                                    Text("${(gain * 100).roundToInt()}%", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                val muted = gain <= 0f
-                                if (capable) Box(
-                                    Modifier.padding(start = 6.dp).size(30.dp).clip(RoundedCornerShape(9.dp))
-                                        .background(if (muted) Color(0xFFE5484D) else Am.PanelInset)
-                                        .border(1.dp, if (muted) Color(0xFFE5484D) else Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
-                                        .clickable {
-                                            state.selectedId = track.id
-                                            if (muted) state.setGain(previousGain[track.id] ?: 1f)
-                                            else {
-                                                previousGain = previousGain + (track.id to gain)
-                                                state.setGain(0f)
-                                            }
-                                        },
-                                    Alignment.Center,
-                                ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                             }
+                            Spacer(Modifier.height(6.dp))
                         }
-                        Spacer(Modifier.height(6.dp))
                     }
                 }
             }
@@ -2228,7 +2609,7 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
     Column(deckCardModifier()) {
         DeckSectionHeader("Color Warper", IconWarp, "Center hue · Protected pin")
         if (!EnsureEffectRow(state, layer, index, definition, "Color Warper")) return@Column
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val centerCol: @Composable () -> Unit = {
             Column(
                 Modifier.width(112.dp).clip(RoundedCornerShape(16.dp)).background(Am.PanelInset)
                     .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(10.dp),
@@ -2243,9 +2624,11 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
                     },
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("CENTER", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("CENTER", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
                 DeckReadoutChip("%.0f° · %.2f".format(deckValue(layer, index, "hueC", 150f), deckValue(layer, index, "amount", 0.7f)))
             }
+        }
+        val pinCol: @Composable () -> Unit = {
             Column(
                 Modifier.width(112.dp).clip(RoundedCornerShape(16.dp)).background(Am.PanelInset)
                     .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(10.dp),
@@ -2257,8 +2640,31 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
                     onChange = { hue, _ -> deckSet(state, layer, index, "pinHue", "angle", hue) },
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("PIN · PROTECTED", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                Text(
+                    "PIN · PROTECTED", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    softWrap = true, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 DeckReadoutChip("%.0f°".format(deckValue(layer, index, "pinHue", 25f)), IconTargetTrack)
+            }
+        }
+        // Narrow panels stack the wheels so the pin wheel is never hidden
+        // off-edge behind a horizontal scroll.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 400.dp) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    centerCol()
+                    pinCol()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    centerCol()
+                    pinCol()
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -2273,7 +2679,7 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
     val (manageIndex, manageDef) = deckEffectIndex(state, layer, "colormanage")
     val (logIndex, logDef) = deckEffectIndex(state, layer, "cameralog")
     Column(deckCardModifier()) {
-        DeckSectionHeader("Color Space", IconMediaGrid, "Rec.709 · Display P3 · Rec.2020")
+        DeckSectionHeader("Color Space", IconSwapHoriz, "Rec.709 · Display P3 · Rec.2020")
         if (EnsureEffectRow(state, layer, manageIndex, manageDef, "Color Manage")) {
             DeckSliderRow("From", deckValue(layer, manageIndex, "fromSpace", 0f), 0f..2f, reset = 0f) { deckSet(state, layer, manageIndex, "fromSpace", "float", it.roundToInt().toFloat()) }
             DeckSliderRow("To", deckValue(layer, manageIndex, "toSpace", 1f), 0f..2f, reset = 1f) { deckSet(state, layer, manageIndex, "toSpace", "float", it.roundToInt().toFloat()) }
@@ -2328,7 +2734,7 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
             FairlightPill("Apple → P3", false, IconVideoCamera) { applyCst(5f, 1f) }
         }
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             DeckReadoutChip("LOG", IconVideoCamera)
             Icon(IconChevronRight, null, Modifier.size(13.dp), tint = Am.HomeMid)
             DeckReadoutChip("ACEScct working · 2020", IconSwapHoriz)
@@ -2451,57 +2857,112 @@ private fun MeterBridge(state: EditorState, dockedRight: Boolean = false) {
         }
     }
     fun dbOf(v: Float): Float = if (v <= 0.001f) -60f else (20.0 * kotlin.math.log10(v.toDouble())).toFloat()
-    Row(
-        Modifier.fillMaxWidth().padding(end = if (dockedRight) 0.dp else 110.dp, top = 8.dp, bottom = 8.dp)
+    // Narrow decks stack the meter-mode pills full-width below the meters
+    // (the single row squeezed meters, dB readout and pills together);
+    // short decks (compact landscape) shrink the meters instead of
+    // pushing the tab content below the fold.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 500.dp
+        val compactH = maxHeight < 240.dp
+        val meterH = if (compactH) 38.dp else 84.dp
+        val cardMod = Modifier.fillMaxWidth()
+            .padding(end = if (dockedRight || narrow || compactH) 0.dp else 110.dp, top = 8.dp, bottom = 8.dp)
             .clip(RoundedCornerShape(18.dp)).background(Am.Card)
-            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(Am.Accent.copy(alpha = 0.16f)),
-                Alignment.Center,
-            ) { Icon(IconSpeaker, null, Modifier.size(18.dp), tint = Am.Accent) }
-            Spacer(Modifier.height(4.dp))
-            Text("MAIN", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+        val modePills: @Composable (Boolean) -> Unit = { fillWidth ->
+            Row(
+                Modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                    .clip(RoundedCornerShape(12.dp)).background(Am.PanelInset)
+                    .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                listOf("Digital", "PPM", "VU").forEachIndexed { index, label ->
+                    val on = mode == index
+                    Box(
+                        Modifier.then(if (fillWidth) Modifier.weight(1f) else Modifier)
+                            .clip(RoundedCornerShape(9.dp)).background(if (on) Am.Accent else Color.Transparent)
+                            .clickable { mode = index }
+                            .padding(horizontal = if (compactH) 7.dp else 10.dp, vertical = if (compactH) 5.dp else 6.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(
+                            label, color = if (on) Am.OnAccent else Am.HomeInk,
+                            fontSize = if (compactH) 9.sp else 10.sp, fontWeight = FontWeight.Bold, softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        SegmentMeter("L", levelL, peakL)
-        Spacer(Modifier.width(8.dp))
-        SegmentMeter("R", levelR, peakR)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("%.1f dB".format(dbOf(maxOf(levelL, levelR))), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Peak %.1f dB".format(dbOf(maxOf(peakL, peakR))), color = Am.HomeMid, fontSize = 10.sp)
-            Spacer(Modifier.height(3.dp))
-            Text(listOf("DIGITAL", "PPM", "VU")[mode], color = Am.Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        val mainCol: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(IconSpeaker, null, Modifier.size(24.dp), tint = Am.Accent)
+                if (!compactH) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("MAIN", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(Am.PanelInset)
-                .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            listOf("Digital", "PPM", "VU").forEachIndexed { index, label ->
-                val on = mode == index
-                Box(
-                    Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Am.Accent else Color.Transparent)
-                        .clickable { mode = index }.padding(horizontal = 10.dp, vertical = 6.dp),
-                    Alignment.Center,
-                ) { Text(label, color = if (on) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false) }
+        val readouts: @Composable () -> Unit = {
+            Column {
+                Text("%.1f dB".format(dbOf(maxOf(levelL, levelR))), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                Text("Peak %.1f dB".format(dbOf(maxOf(peakL, peakR))), color = Am.HomeMid, fontSize = 10.sp, softWrap = false)
+                Spacer(Modifier.height(3.dp))
+                Text(listOf("DIGITAL", "PPM", "VU")[mode], color = Am.Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false)
+            }
+        }
+        if (narrow && compactH) {
+            // Tightest case (portrait deck, docked pane): short meters and
+            // inline mode pills, without the MAIN icon column, so the row
+            // fits a 320dp-wide card without squeezing the readouts.
+            Row(cardMod, verticalAlignment = Alignment.CenterVertically) {
+                SegmentMeter("L", levelL, peakL, meterH)
+                Spacer(Modifier.width(8.dp))
+                SegmentMeter("R", levelR, peakR, meterH)
+                Spacer(Modifier.width(12.dp))
+                readouts()
+                Spacer(Modifier.weight(1f))
+                modePills(false)
+            }
+        } else if (narrow && !compactH) {
+            Column(cardMod) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    mainCol()
+                    Spacer(Modifier.width(12.dp))
+                    SegmentMeter("L", levelL, peakL, meterH)
+                    Spacer(Modifier.width(8.dp))
+                    SegmentMeter("R", levelR, peakR, meterH)
+                    Spacer(Modifier.width(12.dp))
+                    readouts()
+                }
+                Spacer(Modifier.height(8.dp))
+                modePills(true)
+            }
+        } else {
+            Row(cardMod, verticalAlignment = Alignment.CenterVertically) {
+                mainCol()
+                Spacer(Modifier.width(12.dp))
+                SegmentMeter("L", levelL, peakL, meterH)
+                Spacer(Modifier.width(8.dp))
+                SegmentMeter("R", levelR, peakR, meterH)
+                Spacer(Modifier.width(12.dp))
+                readouts()
+                Spacer(Modifier.weight(1f))
+                modePills(false)
             }
         }
     }
 }
 
 @Composable
-private fun SegmentMeter(label: String, level: Float, peak: Float) {
+private fun SegmentMeter(label: String, level: Float, peak: Float, meterHeight: androidx.compose.ui.unit.Dp = 84.dp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.clip(RoundedCornerShape(9.dp)).background(Am.PanelInset)
                 .border(1.dp, Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(9.dp)).padding(3.dp),
         ) {
-            Canvas(Modifier.size(width = 17.dp, height = 84.dp)) {
+            Canvas(Modifier.size(width = 17.dp, height = meterHeight)) {
                 val segs = 20
                 val frac = level.coerceIn(0f, 1f).toDouble().pow(0.55).toFloat()
                 val lit = (frac * segs).roundToInt().coerceIn(0, segs)
@@ -2535,14 +2996,16 @@ private fun SegmentMeter(label: String, level: Float, peak: Float) {
 internal fun MixerStrips(state: EditorState) {
     val tracks = state.scene.layers.filter { it.kind == "audio" || it.mediaFill?.video == true }
     var previousGain by remember { mutableStateOf<Map<Long, Float>>(emptyMap()) }
-    Column(Modifier.fillMaxSize().padding(8.dp)) {
+    // The fader shrinks with the available height and the whole strip
+    // column scrolls internally, so the Pan/Mute controls stay reachable
+    // in short landscape decks instead of clipping below the fold.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val faderH = (maxHeight - 245.dp).coerceIn(56.dp, 140.dp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Am.Accent.copy(alpha = 0.16f)),
-                Alignment.Center,
-            ) { Icon(IconMixer, null, Modifier.size(17.dp), tint = Am.Accent) }
+            Icon(IconMixer, null, Modifier.size(24.dp), tint = Am.Accent)
             Spacer(Modifier.width(8.dp))
-            Text("Mixer", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Mixer", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = false)
             Spacer(Modifier.width(8.dp))
             DeckReadoutChip("${tracks.size} CH", IconAudioWave)
         }
@@ -2556,8 +3019,15 @@ internal fun MixerStrips(state: EditorState) {
                 val selected = state.selectedId == track.id
                 val gain = track.gain
                 val frac = (gain / MAX_GAIN).coerceIn(0f, 1f)
+                val stripMix = track.stereoMix
+                val stripPan = ((stripMix.leftPan + stripMix.rightPan) / 2f).coerceIn(-1f, 1f)
+                val stripPanText = when {
+                    stripPan < -0.02f -> "L %.0f%%".format(-stripPan * 100f)
+                    stripPan > 0.02f -> "R %.0f%%".format(stripPan * 100f)
+                    else -> "C"
+                }
                 Column(
-                    Modifier.width(74.dp).clip(RoundedCornerShape(16.dp))
+                    Modifier.width(82.dp).clip(RoundedCornerShape(16.dp))
                         .background(if (selected) Am.Card else Am.Card.copy(alpha = 0.75f))
                         .border(1.dp, if (selected) Am.Accent else Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
                         .clickable { state.selectedId = track.id }
@@ -2565,18 +3035,21 @@ internal fun MixerStrips(state: EditorState) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(width = 32.dp, height = 20.dp).clip(RoundedCornerShape(7.dp)).background(Am.AudioBar), Alignment.Center) {
-                        Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("A${index + 1}", color = Am.OnAudioBar, fontSize = 9.sp, fontWeight = FontWeight.Bold, softWrap = false)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         track.label.ifBlank { "A${index + 1}" },
                         color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        softWrap = false,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(5.dp))
                     // Graphical vertical fader (tap/drag sets the same track gain).
                     Canvas(
-                        Modifier.width(48.dp).height(140.dp).pointerInput(track.id) {
+                        Modifier.width(56.dp).height(faderH).pointerInput(track.id) {
                             detectTapGestures { at ->
                                 val f = (1f - at.y / size.height).coerceIn(0f, 1f)
                                 state.selectedId = track.id
@@ -2623,7 +3096,7 @@ internal fun MixerStrips(state: EditorState) {
                         drawLine(Am.Accent, Offset(cx - 11.dp.toPx(), thumbY - 1.dp.toPx()), Offset(cx + 11.dp.toPx(), thumbY - 1.dp.toPx()), 1.8.dp.toPx())
                     }
                     Spacer(Modifier.height(5.dp))
-                    Canvas(Modifier.width(44.dp).height(6.dp)) {
+                    Canvas(Modifier.width(56.dp).height(6.dp)) {
                         val segs = 10
                         val lit = (frac * segs).roundToInt().coerceIn(0, segs)
                         val segW = size.width / segs
@@ -2641,13 +3114,49 @@ internal fun MixerStrips(state: EditorState) {
                     }
                     Spacer(Modifier.height(5.dp))
                     Box(
-                        Modifier.clip(RoundedCornerShape(7.dp)).background(Am.FieldHi.copy(alpha = 0.4f))
+                        Modifier.widthIn(min = 44.dp).clip(RoundedCornerShape(7.dp)).background(Am.FieldHi.copy(alpha = 0.4f))
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                         Alignment.Center,
-                    ) { Text("${(gain * 100).roundToInt()}%", color = Am.HomeInk, fontSize = 9.sp, fontWeight = FontWeight.SemiBold) }
+                    ) {
+                        Text(
+                            "${(gain * 100).roundToInt()}%", color = Am.HomeInk, fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(IconPanBalance, null, Modifier.size(13.dp), tint = Am.HomeMid)
+                        Spacer(Modifier.width(3.dp))
+                        Text("PAN", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    }
+                    DeckSlider(
+                        value = stripPan,
+                        range = -1f..1f,
+                        onChange = { value ->
+                            if (state.selectedId != track.id) state.selectedId = track.id
+                            state.editSelected {
+                                it.withValue(StereoLeftPanRef, formatFloats(floatArrayOf(value)))
+                                    .withValue(StereoRightPanRef, formatFloats(floatArrayOf(value)))
+                            }
+                        },
+                        modifier = Modifier.width(60.dp).height(24.dp),
+                        reset = 0f,
+                    )
+                    Box(
+                        Modifier.widthIn(min = 40.dp).clip(RoundedCornerShape(7.dp)).background(Am.FieldHi.copy(alpha = 0.4f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(
+                            stripPanText, color = Am.HomeInk, fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                     val muted = gain <= 0f
                     Box(
-                        Modifier.padding(top = 5.dp).size(width = 42.dp, height = 27.dp).clip(RoundedCornerShape(9.dp))
+                        Modifier.padding(top = 5.dp).size(width = 44.dp, height = 28.dp).clip(RoundedCornerShape(9.dp))
                             .background(if (muted) Color(0xFFE5484D) else Am.PanelInset)
                             .border(1.dp, if (muted) Color(0xFFE5484D) else Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
                             .clickable {
@@ -2659,10 +3168,18 @@ internal fun MixerStrips(state: EditorState) {
                                 }
                             },
                         Alignment.Center,
-                    ) { Text("M", color = if (muted) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    ) {
+                        Icon(
+                            if (muted) IconMuteX else IconSpeaker,
+                            if (muted) "Unmute track" else "Mute track",
+                            Modifier.size(17.dp),
+                            tint = if (muted) Color.White else Am.HomeInk,
+                        )
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -2676,7 +3193,7 @@ private fun FairlightPill(label: String, active: Boolean, icon: ImageVector? = n
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, Modifier.size(14.dp), tint = if (active) Am.OnAccent else Am.Accent)
+                Icon(icon, null, Modifier.size(16.dp), tint = if (active) Am.OnAccent else Am.Accent)
                 Spacer(Modifier.width(6.dp))
             }
             Text(label, color = if (active) Am.OnAccent else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
@@ -2858,6 +3375,21 @@ private fun FairlightExtras(state: EditorState) {
                 .edit().putStringSet("presets", next).apply()
         }
     }
+    // JSON rack import, matching AudioEffectsPanel's import affordance.
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val imported = AudioFxJson.read(context, uri)
+            withContext(Dispatchers.Main) {
+                if (imported.isNotEmpty()) {
+                    state.editSelected { it.withAudioEffects(it.audioEffects + imported) }
+                    status = "Imported ${imported.size} effect(s)"
+                } else {
+                    status = "No effects found in that file"
+                }
+            }
+        }
+    }
 
     Column(deckCardModifier().padding(top = 2.dp)) {
         // ---- Recording & ADR -------------------------------------------------
@@ -2935,6 +3467,40 @@ private fun FairlightExtras(state: EditorState) {
                 Text("L", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterStart).padding(start = 5.dp))
                 Text("C", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp))
                 Text("R", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 5.dp))
+            }
+            // Stereo-mixer levels + phase (StereoMixerPanel parity): stored
+            // as 0..STEREO_LEVEL_MAX gain, shown here as a percentage.
+            DeckSliderRow(
+                "Left level", mix.leftLevel * 100f, 0f..(STEREO_LEVEL_MAX * 100f), reset = 100f,
+                valueText = "%.0f%%".format(mix.leftLevel * 100f),
+            ) { value ->
+                state.editSelected {
+                    it.withValue(StereoLeftLevelRef, formatFloats(floatArrayOf(value / 100f)))
+                }
+            }
+            DeckSliderRow(
+                "Right level", mix.rightLevel * 100f, 0f..(STEREO_LEVEL_MAX * 100f), reset = 100f,
+                valueText = "%.0f%%".format(mix.rightLevel * 100f),
+            ) { value ->
+                state.editSelected {
+                    it.withValue(StereoRightLevelRef, formatFloats(floatArrayOf(value / 100f)))
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeckActionTile(IconSwapHoriz, if (mix.invert) "Phase inverted" else "Invert phase", mix.invert) {
+                    state.editSelected {
+                        it.withValue(StereoInvertRef, if (it.stereoMix.invert) "false" else "true")
+                    }
+                }
+                DeckActionTile(IconResetArrow, "Reset stereo") {
+                    state.editSelected {
+                        it.withValue(StereoLeftLevelRef, "1")
+                            .withValue(StereoRightLevelRef, "1")
+                            .withValue(StereoLeftPanRef, "-1")
+                            .withValue(StereoRightPanRef, "1")
+                            .withValue(StereoInvertRef, "false")
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3037,7 +3603,7 @@ private fun FairlightExtras(state: EditorState) {
                 for (kind in FxKind.entries) {
                     val on = current.any { it.kind == kind }
                     Column(
-                        Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
+                        Modifier.width(84.dp).clip(RoundedCornerShape(14.dp))
                             .background(if (on) Am.Accent else Am.PanelInset)
                             .border(1.dp, if (on) Am.Accent else Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                             .clickable {
@@ -3050,24 +3616,202 @@ private fun FairlightExtras(state: EditorState) {
                             }.padding(vertical = 9.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(fxIconFor(kind), null, Modifier.size(20.dp), tint = if (on) Am.OnAccent else Am.Accent)
+                        Icon(fxIconFor(kind), null, Modifier.size(22.dp), tint = if (on) Am.OnAccent else Am.Accent)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             stringResource(kind.label), color = if (on) Am.OnAccent else Am.HomeInk,
-                            fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            lineHeight = 11.sp, maxLines = 2,
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            lineHeight = 12.sp, maxLines = 2, softWrap = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(5.dp))
-                        Box(
-                            Modifier.size(6.dp).clip(CircleShape)
-                                .background(if (on) Am.OnAccent else Am.HomeMid.copy(alpha = 0.5f)),
-                        )
+                        Box(Modifier.height(14.dp), Alignment.Center) {
+                            if (on) Icon(IconCheckMark, null, Modifier.size(14.dp), tint = Am.OnAccent)
+                        }
                     }
                 }
             }
             current.firstOrNull { it.kind == FxKind.Eq }?.let { eqFx ->
                 Spacer(Modifier.height(10.dp))
                 DeckEqCurve(eqFx)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(IconTune, null, Modifier.size(20.dp), tint = Am.Accent)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "FX PARAMETERS", color = Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    softWrap = true, modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val anyOn = current.any { !it.bypass }
+                FairlightPill(if (anyOn) "Bypass all" else "Turn on all", false, if (anyOn) IconEyeOff else IconEyeView) {
+                    state.editSelected { it.withAudioEffects(it.audioEffects.map { fx -> fx.withBypass(anyOn) }) }
+                }
+                if (current.isNotEmpty()) {
+                    FairlightPill("Clear rack", false, IconTrash) {
+                        state.editSelected { it.withAudioEffects(emptyList()) }
+                    }
+                }
+                FairlightPill("Import JSON", false, IconSaveDisk) {
+                    importPicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            }
+            if (current.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                DeckReadoutChip("No FX on this track — tap a tile above to add one", IconInfoBadge)
+            }
+            current.forEachIndexed { fxIndex, fx ->
+                val kind = fx.kind
+                if (kind != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(fxIconFor(kind), null, Modifier.size(20.dp), tint = if (fx.bypass) Am.HomeMid else Am.Accent)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(kind.label), color = Am.HomeInk, fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold, softWrap = true, maxLines = 2, lineHeight = 15.sp,
+                                )
+                                Text(
+                                    if (fx.bypass) "Bypassed" else "Mix %.0f%%".format(fx.mix * 100f),
+                                    color = Am.HomeMid, fontSize = 9.sp, softWrap = false,
+                                )
+                            }
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable(enabled = fxIndex > 0) {
+                                        state.editSelected { it.moveAudioEffect(fxIndex, fxIndex - 1) }
+                                    },
+                                Alignment.Center,
+                            ) {
+                                Icon(
+                                    IconArrowUp, "Move effect up", Modifier.size(16.dp),
+                                    tint = if (fxIndex > 0) Am.HomeInk else Am.HomeMid.copy(alpha = 0.5f),
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable(enabled = fxIndex < current.lastIndex) {
+                                        state.editSelected { it.moveAudioEffect(fxIndex, fxIndex + 1) }
+                                    },
+                                Alignment.Center,
+                            ) {
+                                Icon(
+                                    IconArrowDown, "Move effect down", Modifier.size(16.dp),
+                                    tint = if (fxIndex < current.lastIndex) Am.HomeInk else Am.HomeMid.copy(alpha = 0.5f),
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable { state.editSelected { it.updateAudioEffect(fxIndex) { e -> e.reset() } } },
+                                Alignment.Center,
+                            ) { Icon(IconResetArrow, "Reset effect", Modifier.size(16.dp), tint = Am.HomeInk) }
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable { state.editSelected { it.updateAudioEffect(fxIndex) { e -> e.withBypass(!e.bypass) } } },
+                                Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (fx.bypass) IconEyeOff else IconEyeView,
+                                    if (fx.bypass) "Turn effect on" else "Bypass effect",
+                                    Modifier.size(17.dp),
+                                    tint = if (fx.bypass) Color(0xFFE5484D) else Am.HomeInk,
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                    .clickable {
+                                        state.editSelected {
+                                            it.withAudioEffects(it.audioEffects.filterIndexed { i, _ -> i != fxIndex })
+                                        }
+                                    },
+                                Alignment.Center,
+                            ) { Icon(IconTrash, "Remove effect", Modifier.size(16.dp), tint = Color(0xFFE5484D)) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        DeckSliderRow("Mix", fx.mix, 0f..1f, reset = 1f, valueText = "%.0f%%".format(fx.mix * 100f)) { v ->
+                            state.editSelected { it.updateAudioEffect(fxIndex) { e -> e.withMix(v) } }
+                        }
+                        for (param in kind.params) {
+                            val ref = audioFxRef(fxIndex, param)
+                            val shown = fx.at(param, track.t)
+                            val keyOn = fx.keyed(param)?.let { track.onKeyframe(ref) == true }
+                            val onKeyToggle: (() -> Unit)? = if (fx.keyed(param) != null) {
+                                {
+                                    state.keyTarget = KeyTarget(ref, audioFxNumber(shown))
+                                    state.toggleKeyframe()
+                                }
+                            } else null
+                            val setParam: (Float) -> Unit = { actual ->
+                                val coerced = actual.coerceIn(param.min, param.max)
+                                state.editSelected("audiofx-$fxIndex-${param.key}") { l ->
+                                    if (l.audioEffects.getOrNull(fxIndex)?.keyed(param) != null) {
+                                        l.withValue(ref, audioFxNumber(coerced))
+                                    } else {
+                                        l.updateAudioEffect(fxIndex) { e -> e.with(param, coerced) }
+                                    }
+                                }
+                            }
+                            if (param.choices.isNotEmpty()) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Text(
+                                        stringResource(param.label), color = Am.HomeInk, fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold, softWrap = true, maxLines = 2,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.Card)
+                                            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(10.dp)).padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        param.choices.forEachIndexed { choiceIndex, choiceLabel ->
+                                            val choiceValue = if (choiceIndex == 0) param.min else param.max
+                                            val choiceOn = choiceValue == shown
+                                            Box(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                                    .background(if (choiceOn) Am.Accent else Color.Transparent)
+                                                    .clickable { setParam(choiceValue) }.padding(vertical = 7.dp),
+                                                Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    stringResource(choiceLabel),
+                                                    color = if (choiceOn) Am.OnAccent else Am.HomeInk,
+                                                    fontSize = 11.sp, fontWeight = FontWeight.Bold, softWrap = false,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (param.log) {
+                                DeckSliderRow(
+                                    stringResource(param.label), fxLogFraction(param, shown), 0f..1f,
+                                    reset = fxLogFraction(param, param.default),
+                                    valueText = fxParamText(param, shown),
+                                    keyOn = keyOn, onKeyToggle = onKeyToggle,
+                                ) { v -> setParam(fxLogValue(param, v)) }
+                            } else {
+                                DeckSliderRow(
+                                    stringResource(param.label), shown, param.min..param.max,
+                                    reset = param.default,
+                                    valueText = fxParamText(param, shown),
+                                    keyOn = keyOn, onKeyToggle = onKeyToggle,
+                                ) { v -> setParam(v) }
+                            }
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3080,6 +3824,20 @@ private fun FairlightExtras(state: EditorState) {
                 for (preset in AudioPresets) {
                     FairlightPill(stringResource(preset.name), false, IconStarPreset) {
                         state.editSelected { it.withAudioEffects(preset.effects) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(IconMic, null, Modifier.size(15.dp), tint = Am.Accent)
+                Spacer(Modifier.width(6.dp))
+                Text("VOICE PRESETS", color = Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false)
+            }
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (preset in VoicePresets) {
+                    FairlightPill(stringResource(preset.name), false, IconMic) {
+                        state.editSelected { it.withVoicePreset(preset) }
                     }
                 }
             }
@@ -3140,10 +3898,16 @@ private fun FairlightExtras(state: EditorState) {
     }
 
         // ---- Loudness (BS.1770) ----------------------------------------------
-        if (track != null) {
-            Spacer(Modifier.height(12.dp))
-            Column(deckCardModifier()) {
+        // Always shown: with no audio track selected it prompts for one
+        // instead of vanishing from the FX tab entirely.
+        Spacer(Modifier.height(12.dp))
+        Column(deckCardModifier()) {
             DeckSectionHeader("Loudness", IconSpeaker, "BS.1770 · Integrated LUFS")
+            if (track == null) {
+                DeckReadoutChip("Select audio/video track", IconInfoBadge)
+                Spacer(Modifier.height(8.dp))
+                LoudnessGauge("")
+            } else {
             Spacer(Modifier.height(2.dp))
             var loudnessText by remember(track.id) { mutableStateOf("") }
             var analysing by remember(track.id) { mutableStateOf(false) }
@@ -3210,15 +3974,20 @@ private fun FairlightExtras(state: EditorState) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.size(30.dp).clip(CircleShape).background(Am.AudioBar),
+                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(Am.AudioBar),
                             Alignment.Center,
-                        ) { Icon(IconAudioWave, null, Modifier.size(16.dp), tint = Am.OnAudioBar) }
+                        ) { Icon(IconAudioWave, null, Modifier.size(18.dp), tint = Am.OnAudioBar) }
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(t.label.ifBlank { "Track" }, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(
+                                t.label.ifBlank { "Track" }, color = Am.HomeInk, fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                             Text(
                                 listOfNotNull(media?.title?.takeIf { it.isNotBlank() }, if (durSec > 0) "${durSec}s" else null).joinToString(" · "),
-                                color = Am.HomeMid, fontSize = 10.sp, maxLines = 1,
+                                color = Am.HomeMid, fontSize = 10.sp, maxLines = 1, softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                         if (state.selectedId == t.id) Icon(IconCheckMark, null, Modifier.size(16.dp), tint = Am.Accent)
@@ -3258,7 +4027,12 @@ private fun BusSection(state: EditorState) {
                         )
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(bus.take(4).uppercase(), color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                    Text(
+                        bus, color = Am.HomeMid, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        softWrap = true, maxLines = 2, lineHeight = 12.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -3360,8 +4134,16 @@ private fun MidiSection(state: EditorState) {
                     Text(if (device == null) "Connect MIDI" else "Reconnect", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (device != null) Color(0xFF35C759) else Am.HomeMid))
-            if (status.isNotBlank()) Text(status, color = Am.Caption, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(
+                if (device != null) IconCheckMark else IconInfoBadge, null, Modifier.size(17.dp),
+                tint = if (device != null) Color(0xFF35C759) else Am.HomeMid,
+            )
+            if (status.isNotBlank()) {
+                Text(
+                    status, color = Am.Caption, fontSize = 11.sp, softWrap = true, maxLines = 2,
+                    lineHeight = 14.sp, modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (devices.isNotEmpty()) {
             Spacer(Modifier.height(7.dp))
@@ -3565,7 +4347,7 @@ private fun NodeGraphPanel(state: EditorState, layer: Layer, onJump: (Int) -> Un
                     Text("Delete", color = if (canMove) Color.White else Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            if (canMove) DeckReadoutChip(nodes.firstOrNull { it.effectIndex == selected }?.label ?: "", IconNodes)
+            if (canMove) DeckReadoutChip(nodes.firstOrNull { it.effectIndex == selected }?.label?.take(12) ?: "", IconNodes)
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3764,7 +4546,14 @@ private fun LutPanel(state: EditorState, layer: Layer) {
                     Text("Pick .cube", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            if (lutName.isNotBlank()) Text(lutName, color = Am.HomeInk, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            if (lutName.isNotBlank()) {
+                Text(
+                    lutName, color = Am.HomeInk, fontSize = 12.sp, maxLines = 1, softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         preview?.let { (before, after) ->
             Spacer(Modifier.height(10.dp))

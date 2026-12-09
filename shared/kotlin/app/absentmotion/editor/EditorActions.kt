@@ -29,6 +29,8 @@ import app.absentmotion.model.KeyScope
 import app.absentmotion.model.Layer
 import app.absentmotion.model.addEffect
 import app.absentmotion.model.PropRef
+import app.absentmotion.model.valueAt
+import app.absentmotion.model.withKeyframes
 import app.absentmotion.model.mediaUris
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.effectTargets
@@ -350,6 +352,36 @@ fun EditorState.pasteCurveToAll() {
     val ref = keyTarget?.ref ?: return
     val curve = compatibleCurve(ref, copiedCurve) ?: return
     editKeyValue { it.withEasingEverywhere(ref, curve) }
+}
+
+/** Whether the segment under the playhead can take a midpoint key. */
+fun EditorState.canInsertMidpoint(): Boolean {
+    val ref = keyTarget?.ref ?: return false
+    val layer = keyLayer ?: return false
+    val element = layer.element(ref) ?: return false
+    return element.stretchAt(layer.snap) in 0 until element.keyframes.lastIndex
+}
+
+/**
+ * Splits the current segment at its eased midpoint: a new keyframe lands
+ * exactly on the curve at 50%, so multi-point curves can be built (and
+ * re-shaped per half) without changing the motion at the split point.
+ */
+fun EditorState.insertMidpoint() {
+    val ref = keyTarget?.ref ?: return
+    editKeyValue { layer ->
+        val element = layer.element(ref) ?: return@editKeyValue layer
+        val keys = element.keyframes
+        val seg = element.stretchAt(layer.snap)
+        if (seg < 0 || seg >= keys.lastIndex) return@editKeyValue layer
+        val a = keys[seg]
+        val b = keys[seg + 1]
+        val midT = (a.t + b.t) / 2f
+        if (midT <= a.t || midT >= b.t) return@editKeyValue layer
+        val midV = element.valueAt(midT) ?: return@editKeyValue layer
+        val mid = app.absentmotion.model.Keyframe(midT, midV, e = a.e)
+        layer.withElement(ref, element.withKeyframes(keys.toMutableList().apply { add(seg + 1, mid) }))
+    }
 }
 
 internal fun Scene.centred(layer: Layer, timeMs: Int): Layer {

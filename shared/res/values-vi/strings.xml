@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone là công cụ xem trước được tối ưu: trình đọc FFamp với dự phòng Standard, giảm chất lượng xem trước mạnh hơn và proxy cho timeline nặng. Xuất luôn kết xuất ở chất lượng đầy đủ."</string>
 <string name="tools_upscale_server_unreachable">"Không thể kết nối máy chủ — kiểm tra URL và token, hoặc dùng Trên điện thoại này. Nếu máy chủ ngừng hoạt động, việc nâng cấp sẽ tự động chuyển về điện thoại này."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Chèn keyframe điểm giữa"</string>
+<string name="caption_transcript_title">"Bản chép lời"</string>
+<string name="caption_transcript_hint">"Cắt một đoạn để loại bỏ phần đó khỏi clip — mọi thứ sau đó sẽ dịch chuyển sớm hơn."</string>
+<string name="caption_add_captions">"Thêm phụ đề"</string>
+<string name="caption_segment_cut">"Cắt"</string>
+<string name="caption_segment_restore">"Khôi phục"</string>
 </resources>

@@ -3739,4 +3739,10 @@
 <string name="settings_media_hone_hint">"Hone — оптимізований рушій попереднього перегляду: читачі FFamp із запасною альтернативою Standard, сильніше зменшення попереднього перегляду та проксі для важких таймлайнів. Експорт завжди рендериться в повній якості."</string>
 <string name="tools_upscale_server_unreachable">"Сервер недоступний — перевірте URL і токен або скористайтеся «На цьому телефоні». Якщо сервер впаде, масштабування автоматично перемкнеться на цей телефон."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Вставити ключ посередині"</string>
+<string name="caption_transcript_title">"Транскрипт"</string>
+<string name="caption_transcript_hint">"Виріжте сегмент, щоб прибрати цю частину з кліпу — усе після нього зсунеться раніше."</string>
+<string name="caption_add_captions">"Додати субтитри"</string>
+<string name="caption_segment_cut">"Вирізати"</string>
+<string name="caption_segment_restore">"Відновити"</string>
 </resources>

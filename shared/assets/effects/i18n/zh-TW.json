@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "底片模擬：動畫單色顆粒、高光處的暖光暈滲色、漂白旁路去飽和度/對比和暈影。",
       "name": "電影外觀",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "使用已發布的 ACEScct 對數曲線，在 ACEScct 工作空間之間轉換色彩空間（ACEScg 原色，D60 白點）。",
+      "params": {
+        "mode": {
+          "label": "模式",
+          "options": [
+            "轉到 ACEScct",
+            "從 ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "曝光"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "膠片光暈：從高光綻放開來的暖光，如同在膠片中散射的光線。",
+      "params": {
+        "threshold": {
+          "label": "閾值"
+        },
+        "radius": {
+          "label": "半徑"
+        },
+        "strength": {
+          "label": "強度"
+        },
+        "tint": {
+          "label": "色調"
+        },
+        "opacity": {
+          "label": "不透明度"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 演算法（EASU 邊緣自適應空間重採樣與 RCAS 穩健對比度自適應銳化）為 Schnitt 重新實作。",
+      "params": {
+        "mode": {
+          "label": "模式",
+          "options": [
+            "EASU 重採樣",
+            "RCAS 銳化",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "銳度"
+        },
+        "denoise": {
+          "label": "降噪"
+        },
+        "opacity": {
+          "label": "不透明度"
         }
       }
     }

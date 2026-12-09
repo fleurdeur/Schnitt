@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Filmemulation: animierte monochrome Körnung, warme Lichthofbildung aus Glanzlichtern, Entsättigung/Kontrast durch Bleichbypass und Vignette.",
       "name": "Filmlook",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Farbraumtransformation in den ACEScct-Arbeitsbereich und zurück (ACEScg-Primärfarben, D60-Weiß) mit der publizierten ACEScct-Logkurve.",
+      "params": {
+        "mode": {
+          "label": "Modus",
+          "options": [
+            "Zu ACEScct",
+            "Von ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Belichtung"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Film-Halation: ein warmer Schein, der aus hellen Lichtern blüht, wie Licht, das sich im Filmmaterial streut.",
+      "params": {
+        "threshold": {
+          "label": "Schwelle"
+        },
+        "radius": {
+          "label": "Radius"
+        },
+        "strength": {
+          "label": "Stärke"
+        },
+        "tint": {
+          "label": "Tönung"
+        },
+        "opacity": {
+          "label": "Deckkraft"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0-Algorithmen (EASU kantenadaptives Spatial Resampling und RCAS robustes kontrastadaptives Schärfen), für Schnitt neu implementiert.",
+      "params": {
+        "mode": {
+          "label": "Modus",
+          "options": [
+            "EASU-Resampling",
+            "RCAS-Schärfen",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Schärfe"
+        },
+        "denoise": {
+          "label": "Entrauschen"
+        },
+        "opacity": {
+          "label": "Deckkraft"
         }
       }
     }

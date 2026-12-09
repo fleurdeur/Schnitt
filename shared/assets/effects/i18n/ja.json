@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "フィルム エミュレーション: アニメーション化されたモノクロ グレイン、ハイライトからの暖かいハレーション ブリード、ブリーチ バイパスの彩度の低下/コントラスト、およびビネット。",
       "name": "フィルムルック",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "公開されたACEScctログカーブを使った、ACEScctワーキングスペースへの/からの色空間変換（ACEScgプライマリ、D60ホワイト）。",
+      "params": {
+        "mode": {
+          "label": "モード",
+          "options": [
+            "ACEScctへ",
+            "ACEScctから"
+          ]
+        },
+        "exposure": {
+          "label": "露出"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "フィルムハレーション：フィルムストック内で散乱する光のように、明るいハイライトから広がる暖かい光。",
+      "params": {
+        "threshold": {
+          "label": "しきい値"
+        },
+        "radius": {
+          "label": "半径"
+        },
+        "strength": {
+          "label": "強さ"
+        },
+        "tint": {
+          "label": "色合い"
+        },
+        "opacity": {
+          "label": "不透明度"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 アルゴリズム（EASUエッジ適応空間リサンプリングとRCASロバストコントラスト適応シャープニング）をSchnitt向けに再実装。",
+      "params": {
+        "mode": {
+          "label": "モード",
+          "options": [
+            "EASUリサンプル",
+            "RCASシャープ",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "シャープネス"
+        },
+        "denoise": {
+          "label": "ノイズ除去"
+        },
+        "opacity": {
+          "label": "不透明度"
         }
       }
     }

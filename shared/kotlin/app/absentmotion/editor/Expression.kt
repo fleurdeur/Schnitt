@@ -33,13 +33,16 @@ import kotlin.math.tan
  * the exact same XML they already understand.
  */
 internal object Expressions {
-    private class Vars(val time: Float, val t: Float, val frame: Int, val fps: Int, val width: Int, val height: Int, val index: Int, val value: Float)
+    private class Vars(
+        val time: Float, val t: Float, val frame: Int, val fps: Int, val width: Int, val height: Int,
+        val index: Int, val value: Float, val sources: Map<String, Float> = emptyMap(),
+    )
 
     private sealed interface Node { fun eval(v: Vars): Float }
 
     private class Const(val value: Float) : Node { override fun eval(v: Vars) = value }
     private class Var(val name: String) : Node {
-        override fun eval(v: Vars): Float = when (name) {
+        override fun eval(v: Vars): Float = v.sources[name] ?: when (name) {
             "time", "seconds" -> v.time
             "t", "progress" -> v.t
             "frame" -> v.frame.toFloat()
@@ -229,8 +232,11 @@ internal object Expressions {
         return out.map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("0") }
     }
 
-    fun evaluate(text: String, time: Float, t: Float, frame: Int, fps: Int, width: Int, height: Int, index: Int, value: Float): Float =
-        runCatching { Parser(text).parse().eval(Vars(time, t, frame, fps, width, height, index, value)) }.getOrDefault(0f)
+    fun evaluate(
+        text: String, time: Float, t: Float, frame: Int, fps: Int, width: Int, height: Int,
+        index: Int, value: Float, sources: Map<String, Float> = emptyMap(),
+    ): Float =
+        runCatching { Parser(text).parse().eval(Vars(time, t, frame, fps, width, height, index, value, sources)) }.getOrDefault(0f)
 }
 
 /** Stored (raw) values for a transform property, used when the element does not exist yet. */
@@ -245,8 +251,53 @@ private fun Layer.storedValues(ref: PropRef): FloatArray? = when (ref) {
     else -> null
 }
 
+/**
+ * Pick-whip link: another layer's property becomes a named variable
+ * (`pick` by default) inside an expression, scaled by multiplier+offset.
+ * Values are read at bake time from the source layer's own animation, so
+ * exports and every importer keep working on plain baked keyframes.
+ */
+data class PickBinding(
+    val layerId: Long,
+    val ref: PropRef,
+    val multiplier: Float = 1f,
+    val offset: Float = 0f,
+    val varName: String = "pick",
+)
+
+/** UI-units value of a pick source property component at a scene time (ms). */
+internal fun Scene.pickSourceValue(pick: PickBinding, component: Int, globalMs: Int): Float {
+    val source = layer(pick.layerId) ?: return 0f
+    val element = source.element(pick.ref) ?: return 0f
+    val span = (source.endTime - source.startTime).coerceAtLeast(1)
+    val t = ((globalMs - source.startTime).toFloat() / span).coerceIn(0f, 1f)
+    val raw = element.valueAt(t)?.split(',')?.mapNotNull { it.trim().finiteFloat() } ?: return 0f
+    val stored = raw.getOrElse(component) { raw.lastOrNull() ?: 0f }
+    val ui = when (pick.ref) {
+        PropRef.Rotation -> -stored
+        PropRef.Skew -> Math.toDegrees(stored.toDouble()).toFloat()
+        else -> stored
+    }
+    return ui * pick.multiplier + pick.offset
+}
+
+/** Pick binding stored on a layer property's expression node, if any. */
+internal fun Scene.pickBindingFor(layerId: Long, ref: PropRef): PickBinding? {
+    val node = layer(layerId)?.element(ref)?.children?.firstOrNull { it.name == "expression" } ?: return null
+    val sourceId = node["pickLayer"]?.toLongOrNull() ?: return null
+    val sourceRef = listOf(
+        PropRef.Location, PropRef.Scale, PropRef.Rotation, PropRef.Opacity,
+        PropRef.Skew, PropRef.Tilt, PropRef.Pivot,
+    ).firstOrNull { it.name == node["pickRef"] } ?: return null
+    return PickBinding(
+        sourceId, sourceRef,
+        node["pickMul"]?.toFloatOrNull() ?: 1f,
+        node["pickOff"]?.toFloatOrNull() ?: 0f,
+    )
+}
+
 /** Replaces a property with baked expression keyframes and stores the source text. */
-internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = ""): Scene {
+internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null): Scene {
     val layer = layer(layerId) ?: return this
     val source = Expressions.parts(text)
     val fallback = layer.storedValues(ref)
@@ -284,11 +335,20 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
         val frameNumber = ((start + off) * fps.coerceIn(1, 240) / 1000f).roundToInt()
         val values = FloatArray(count) { i ->
             val raw = source.getOrElse(i) { source.last() }
-            toStored(Expressions.evaluate(raw, off / 1000f, t, frameNumber, fps, width, height, i, existing.getOrElse(i) { 0f }))
+            val sources = if (pick != null) mapOf(pick.varName to pickSourceValue(pick, i, start + off)) else emptyMap()
+            toStored(Expressions.evaluate(raw, off / 1000f, t, frameNumber, fps, width, height, i, existing.getOrElse(i) { 0f }, sources))
         }
         Keyframe(t, formatFloats(values), gen = "expression")
     }
-    val expression = XmlNode("expression", linkedMapOf("value" to text).also { if (label.isNotBlank()) it["label"] = label })
+    val expression = XmlNode("expression", linkedMapOf("value" to text).also { attrs ->
+        if (label.isNotBlank()) attrs["label"] = label
+        if (pick != null) {
+            attrs["pickLayer"] = pick.layerId.toString()
+            attrs["pickRef"] = pick.ref.name
+            attrs["pickMul"] = pick.multiplier.toString()
+            attrs["pickOff"] = pick.offset.toString()
+        }
+    })
     val next = element.copy(children = element.children.filterNot { it.name == "expression" } + expression).withKeyframes(keys)
     return update(layerId) { it.withElement(ref, next) }
 }

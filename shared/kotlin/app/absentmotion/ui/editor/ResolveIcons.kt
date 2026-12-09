@@ -1027,3 +1027,68 @@ internal val IconGradientColumns: ImageVector by lazy {
         },
     ).build()
 }
+
+/** Material "close" glyph (X) — replaces text "×" close buttons in the decks. */
+internal val IconCloseMark: ImageVector by lazy {
+    ImageVector.Builder("CloseMark", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            poly(
+                19f, 6.41f, 17.59f, 5f, 12f, 10.59f, 6.41f, 5f, 5f, 6.41f,
+                10.59f, 12f, 5f, 17.59f, 6.41f, 19f, 12f, 13.41f, 17.59f, 19f,
+                19f, 17.59f, 13.41f, 12f,
+            )
+        },
+    ).build()
+}
+
+/** Material "expand_more" glyph — replaces the text "▾" deck-switch chevron. */
+internal val IconExpandMore: ImageVector by lazy {
+    ImageVector.Builder("ExpandMore", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData { poly(7.41f, 8.59f, 12f, 13.17f, 16.59f, 8.59f, 18f, 10f, 12f, 16f, 6f, 10f) },
+    ).build()
+}
+
+/** Balance/pan glyph: centre knob on a beam with left/right pans. */
+internal val IconPanBalance: ImageVector by lazy {
+    ImageVector.Builder("PanBalance", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            poly(3.8f, 6.5f, 8.2f, 12f, 3.8f, 17.5f)
+            poly(20.2f, 6.5f, 15.8f, 12f, 20.2f, 17.5f)
+            rect(3f, 10.8f, 18f, 2.2f)
+            circle(12f, 12f, 2.4f)
+            rect(11.1f, 13.5f, 1.8f, 5f)
+            rect(7f, 18.8f, 10f, 2f)
+        },
+    ).build()
+}
+
+/** Eyedropper/pipette glyph for the HSL frame picker. */
+internal val IconEyedropper: ImageVector by lazy {
+    ImageVector.Builder("Eyedropper", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            poly(15.84f, 1.55f, 18.16f, 3.45f, 12.16f, 9.45f, 9.84f, 7.55f)
+            poly(9.21f, 7.05f, 12.79f, 9.95f, 10.29f, 12.45f, 6.71f, 9.55f)
+            poly(7.46f, 10.15f, 9.54f, 11.85f, 4.6f, 18.3f, 3.8f, 17.3f)
+            circle(6.5f, 20.8f, 1.1f)
+        },
+    ).build()
+}
+
+/** Visibility-off glyph (eye with slash) for FX bypass toggles. */
+internal val IconEyeOff: ImageVector by lazy {
+    ImageVector.Builder("EyeOff", 24.dp, 24.dp, 24f, 24f).addPath(
+        PathData {
+            moveTo(2.5f, 12f)
+            curveTo(6f, 6.5f, 18f, 6.5f, 21.5f, 12f)
+            curveTo(18f, 17.5f, 6f, 17.5f, 2.5f, 12f)
+            close()
+            moveTo(5.5f, 12f)
+            curveTo(8f, 9f, 16f, 9f, 18.5f, 12f)
+            curveTo(16f, 15f, 8f, 15f, 5.5f, 12f)
+            close()
+        },
+        pathFillType = PathFillType.EvenOdd,
+    ).addPath(
+        PathData { poly(3.5f, 4.5f, 5.5f, 2.5f, 20.5f, 17.5f, 18.5f, 19.5f) },
+    ).build()
+}

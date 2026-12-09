@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +44,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.Expressions
+import app.absentmotion.editor.PickBinding
 import app.absentmotion.editor.expressionText
+import app.absentmotion.editor.pickSourceValue
+import app.absentmotion.model.PropRef
+import app.absentmotion.model.shownName
 import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.theme.Am
 import kotlin.math.max
@@ -65,7 +70,8 @@ internal fun ExpressionDialog(state: EditorState) {
         } }
     }
     val stored = ref?.let { layer?.expressionText(it) }
-    val samples = remember(value.text, ref, layer?.id, state.scene.fps) {
+    val pick = state.pickBinding
+    val samples = remember(value.text, ref, layer?.id, state.scene.fps, pick) {
         val parts = Expressions.parts(value.text)
         val startMs = layer?.startTime ?: 0
         val spanMs = ((layer?.endTime ?: 1) - startMs).coerceAtLeast(1)
@@ -74,7 +80,10 @@ internal fun ExpressionDialog(state: EditorState) {
             // Preview uses the same time (seconds from the layer start) and frame
             // numbers as baking, so the live curve matches the baked result.
             val frame = ((startMs + spanMs * t) * state.scene.fps / 1000f).toInt()
-            Expressions.evaluate(parts[0], spanMs * t / 1000f, t, frame, state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f)
+            val sources = if (pick != null && Regex("\\b" + Regex.escape(pick.varName) + "\\b").containsMatchIn(value.text)) {
+                mapOf(pick.varName to state.scene.pickSourceValue(pick, 0, startMs + (spanMs * t).toInt()))
+            } else emptyMap()
+            Expressions.evaluate(parts[0], spanMs * t / 1000f, t, frame, state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f, sources)
         }
     }
     Dialog({ state.expressionOpen = false }, DialogProperties(usePlatformDefaultWidth = true)) {
@@ -142,6 +151,90 @@ internal fun ExpressionDialog(state: EditorState) {
                         ) { Text(chip, color = Am.OnDark, fontSize = 10.sp, fontFamily = FontFamily.Monospace) }
                     }
                 }
+                Text(
+                    "LINK PROPERTY (PICK WHIP)",
+                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Am.Caption, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                )
+                var mulText by remember(pick?.layerId, pick?.ref) { mutableStateOf((pick?.multiplier ?: 1f).toString()) }
+                var offText by remember(pick?.layerId, pick?.ref) { mutableStateOf((pick?.offset ?: 0f).toString()) }
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    for (src in state.scene.layers) {
+                        if (src.id == layer?.id) continue
+                        val on = pick?.layerId == src.id
+                        Box(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Button).clickable {
+                                val cur = state.pickBinding
+                                state.pickBinding = PickBinding(
+                                    src.id, cur?.ref ?: PropRef.Location,
+                                    mulText.toFloatOrNull() ?: cur?.multiplier ?: 1f,
+                                    offText.toFloatOrNull() ?: cur?.offset ?: 0f,
+                                )
+                            }.padding(horizontal = 8.dp, vertical = 5.dp),
+                        ) { Text(src.shownName(), color = if (on) Am.OnAccent else Am.OnDark, fontSize = 10.sp, maxLines = 1) }
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    for ((pref, label) in listOf(
+                        PropRef.Location to "Position", PropRef.Scale to "Scale",
+                        PropRef.Rotation to "Rotation", PropRef.Opacity to "Opacity",
+                    )) {
+                        val on = pick?.ref == pref
+                        Box(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Button).clickable {
+                                val cur = state.pickBinding
+                                val targetId = cur?.layerId ?: state.scene.layers.firstOrNull { it.id != layer?.id }?.id ?: return@clickable
+                                state.pickBinding = PickBinding(
+                                    targetId, pref,
+                                    mulText.toFloatOrNull() ?: cur?.multiplier ?: 1f,
+                                    offText.toFloatOrNull() ?: cur?.offset ?: 0f,
+                                )
+                            }.padding(horizontal = 8.dp, vertical = 5.dp),
+                        ) { Text(label, color = if (on) Am.OnAccent else Am.OnDark, fontSize = 10.sp, maxLines = 1) }
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("pick ×", color = Am.OnDarkDim, fontSize = 11.sp)
+                    Box(Modifier.widthIn(min = 64.dp, max = 96.dp).clip(RoundedCornerShape(6.dp)).background(Am.Field).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        BasicTextField(
+                            value = mulText,
+                            onValueChange = { mulText = it; state.pickBinding?.let { b -> state.pickBinding = b.copy(multiplier = it.toFloatOrNull() ?: b.multiplier) } },
+                            textStyle = TextStyle(color = Am.OnDark, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                            cursorBrush = SolidColor(Am.Accent), singleLine = true,
+                        )
+                    }
+                    Text(" + ", color = Am.OnDarkDim, fontSize = 11.sp)
+                    Box(Modifier.widthIn(min = 64.dp, max = 96.dp).clip(RoundedCornerShape(6.dp)).background(Am.Field).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        BasicTextField(
+                            value = offText,
+                            onValueChange = { offText = it; state.pickBinding?.let { b -> state.pickBinding = b.copy(offset = it.toFloatOrNull() ?: b.offset) } },
+                            textStyle = TextStyle(color = Am.OnDark, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                            cursorBrush = SolidColor(Am.Accent), singleLine = true,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(Am.Button).clickable {
+                            val insert = "pick"
+                            val text = value.text
+                            val at = value.selection.end.coerceIn(0, text.length)
+                            val next = text.substring(0, at) + insert + text.substring(at)
+                            value = TextFieldValue(next, androidx.compose.ui.text.TextRange(at + insert.length))
+                            state.expressionText = next
+                        }.padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) { Text("insert pick", color = Am.OnDark, fontSize = 10.sp, fontFamily = FontFamily.Monospace) }
+                }
+                Text(
+                    "Link reads another layer's animated property while baking: pick is that value × multiplier + offset, per component.",
+                    Modifier.padding(horizontal = 14.dp, vertical = 5.dp), color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp,
+                )
                 Text(
                     "The expression runs as soon as you add it. Its generated values stay hidden from the timeline so they never mix with your own keyframes. Clearing the text and adding removes the expression.",
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Am.Caption, fontSize = 10.sp, lineHeight = 14.sp,

@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone คือเอ็นจินพรีวิวที่ปรับแล้ว: ตัวอ่าน FFamp ที่มี Standard สำรอง การลดพรีวิวที่แรงกว่า และพร็อกซีสำหรับไทม์ไลน์หนัก การส่งออกจะเรนเดอร์คุณภาพเต็มเสมอ"</string>
 <string name="tools_upscale_server_unreachable">"ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ — ตรวจสอบ URL และโทเค็น หรือใช้ บนโทรศัพท์เครื่องนี้ แทน หากเซิร์ฟเวอร์ล่ม การอัปสเกลจะสลับกลับมายังโทรศัพท์เครื่องนี้โดยอัตโนมัติ"</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"แทรกคีย์เฟรมจุดกึ่งกลาง"</string>
+<string name="caption_transcript_title">"บทถอดเสียง"</string>
+<string name="caption_transcript_hint">"ตัดเซ็กเมนต์เพื่อนำส่วนนั้นออกจากคลิป — ทุกอย่างหลังจากนั้นจะเลื่อนมาเร็วขึ้น"</string>
+<string name="caption_add_captions">"เพิ่มคำบรรยาย"</string>
+<string name="caption_segment_cut">"ตัด"</string>
+<string name="caption_segment_restore">"คืนค่า"</string>
 </resources>

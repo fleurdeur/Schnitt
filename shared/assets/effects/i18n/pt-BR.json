@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Emulação de filme: granulação monocromática animada, sangramento de halo quente de realces, dessaturação/contraste com desvio de descoloração e vinheta.",
       "name": "Aparência de filme",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Transformação de espaço de cores para e do espaço de trabalho ACEScct (primárias ACEScg, branco D60) usando a curva log ACEScct publicada.",
+      "params": {
+        "mode": {
+          "label": "Modo",
+          "options": [
+            "Para ACEScct",
+            "De ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Exposição"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halação",
+      "description": "Halação de filme: um brilho quente que floresce a partir dos realces, como a luz se espalhando no filme.",
+      "params": {
+        "threshold": {
+          "label": "Limite"
+        },
+        "radius": {
+          "label": "Raio"
+        },
+        "strength": {
+          "label": "Força"
+        },
+        "tint": {
+          "label": "Tom"
+        },
+        "opacity": {
+          "label": "Opacidade"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Algoritmos AMD FidelityFX FSR 1.0 (re-amostragem espacial adaptativa a bordas EASU e nitidez adaptativa ao contraste RCAS robusta) reimplementados para o Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Modo",
+          "options": [
+            "Reamostrar EASU",
+            "Nitidez RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Nitidez"
+        },
+        "denoise": {
+          "label": "Reduzir ruído"
+        },
+        "opacity": {
+          "label": "Opacidade"
         }
       }
     }

@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "फ़िल्म अनुकरण: एनिमेटेड मोनोक्रोम ग्रेन, हाइलाइट्स से वार्म हेलेशन ब्लीड, ब्लीच-बाईपास डीसेचुरेशन/कॉन्ट्रास्ट, और विगनेट।",
       "name": "फ़िल्म लुक",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "ACEScct वर्किंग स्पेस में और से कलर स्पेस रूपांतरण (ACEScg प्राइमरी, D60 सफ़ेद) प्रकाशित ACEScct लॉग कर्व का उपयोग करके।",
+      "params": {
+        "mode": {
+          "label": "मोड",
+          "options": [
+            "ACEScct में",
+            "ACEScct से"
+          ]
+        },
+        "exposure": {
+          "label": "एक्सपोज़र"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "फ़िल्म हैलेशन: तेज़ हाइलाइट्स से खिलने वाली गर्म चमक, फ़िल्म स्टॉक के अंदर बिखरती रोशनी जैसी।",
+      "params": {
+        "threshold": {
+          "label": "थ्रेशोल्ड"
+        },
+        "radius": {
+          "label": "त्रिज्या"
+        },
+        "strength": {
+          "label": "शक्ति"
+        },
+        "tint": {
+          "label": "टिंट"
+        },
+        "opacity": {
+          "label": "अपारदर्शिता"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 एल्गोरिदम (EASU एज-अडैप्टिव स्पेशियल रीसैंपलिंग और RCAS रोबस्ट कॉन्ट्रास्ट-अडैप्टिव शार्पनिंग) Schnitt के लिए फिर से लागू किए गए।",
+      "params": {
+        "mode": {
+          "label": "मोड",
+          "options": [
+            "EASU रीसैंपल",
+            "RCAS शार्पन",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "शार्पनेस"
+        },
+        "denoise": {
+          "label": "शोर घटाएँ"
+        },
+        "opacity": {
+          "label": "अपारदर्शिता"
         }
       }
     }

@@ -3653,4 +3653,10 @@
 <string name="settings_media_hone_hint">"Ang Hone ang na-optimize na preview engine: mga FFamp reader na may Standard fallback, mas malakas na preview reduction at mga proxy para sa mabibigat na timeline. Laging full quality ang export."</string>
 <string name="tools_upscale_server_unreachable">"Hindi maabot ang server — tingnan ang URL at token, o gamitin ang Sa teleponong ito. Kung bumagsak ang server, awtomatikong babalik ang pag-upscale sa teleponong ito."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Maglagay ng midpoint key"</string>
+<string name="caption_transcript_title">"Transcript"</string>
+<string name="caption_transcript_hint">"Gupitin ang isang segment upang alisin ang bahaging iyon mula sa clip — lahat ng kasunod ay lilipat nang mas maaga."</string>
+<string name="caption_add_captions">"Idagdag ang mga caption"</string>
+<string name="caption_segment_cut">"Gupitin"</string>
+<string name="caption_segment_restore">"Ibalik"</string>
 </resources>

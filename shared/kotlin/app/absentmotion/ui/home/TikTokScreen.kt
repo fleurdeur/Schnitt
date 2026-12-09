@@ -98,6 +98,7 @@ import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -289,12 +290,19 @@ private fun parseSearchSummary(raw: String?): Pair<List<TikTokItem>, Boolean>? {
 
 private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
 
-// Time budgets (ms). First paint targets <10s: no source may hold the
-// empty screen hostage past FIRST_PAINT_BUDGET_MS (except a visible
-// TikTok verification, which needs the user).
-private const val FIRST_PAINT_BUDGET_MS = 9_000L
-private const val SEARCH_SETTLE_BUDGET_MS = 14_000L
-private const val WEB_SEARCH_BUDGET_MS = 12_000L
+// Time budgets (ms). First paint is a TARGET only (streaming batches
+// paint the grid the moment any source answers, usually <10s): it is
+// NOT a failure deadline and must never cancel a slower source that may
+// be the only one to succeed. A search succeeds if ANY source returns
+// items within TOTAL_SEARCH_BUDGET_MS; a visible TikTok verification
+// extends the empty-grid wait to VERIFY_SEARCH_BUDGET_MS (the user is
+// solving it). Once results paint, the settling indicator shows only
+// briefly (SETTLING_VISIBLE_MS) while sources keep merging late batches
+// silently in the background.
+private const val TOTAL_SEARCH_BUDGET_MS = 30_000L
+private const val VERIFY_SEARCH_BUDGET_MS = 60_000L
+private const val SETTLING_VISIBLE_MS = 6_000L
+private const val WEB_SEARCH_BUDGET_MS = 25_000L
 private const val HARVEST_ITEM_BUDGET_MS = 16_000L
 private const val HARVEST_CAP_PER_PAGE = 24
 private const val HARVEST_PARALLEL = 2
@@ -620,6 +628,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     // source answers; `settling` keeps a subtle progress line afterwards
     // while the remaining sources/merges finish in the background.
     var timedOut by remember { mutableStateOf(false) }
+    var searchFailureReason by remember { mutableStateOf<String?>(null) }
     var searchGen by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var loadMoreJob by remember { mutableStateOf<Job?>(null) }
@@ -791,9 +800,34 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         }
         runCatching { view.loadUrl(url) }
         var found: List<TikTokItem> = emptyList()
-        var attempts = 0
-        while (found.isEmpty() && attempts < 16) {
-            delay(500)
+        // Deadline-based polling, NOT a fixed attempt count: the old
+        // 16 attempts burned in ~8s on an about:blank/still-loading page
+        // (evaluateJavascript returns empty pre-hydration), so a slow
+        // load lost the race before TikTok's DOM existed. Only scrape
+        // once the document is parsed (readyState interactive/complete);
+        // polls before that just wait. A visible verification extends
+        // the deadline so the user can solve it and results still land.
+        val loadStartedAt = System.currentTimeMillis()
+        var poll = 0
+        while (found.isEmpty()) {
+            if (poll > 0) delay(600)
+            poll++
+            val pollBudgetMs = if (searchVisible) VERIFY_SEARCH_BUDGET_MS else WEB_SEARCH_BUDGET_MS
+            if (System.currentTimeMillis() - loadStartedAt > pollBudgetMs) break
+            val progressFraction = ((System.currentTimeMillis() - loadStartedAt).toFloat() / pollBudgetMs).coerceIn(0f, 1f)
+            bumpProgress(0.05f + 0.55f * progressFraction)
+            val readyState = withTimeoutOrNull(3_000) {
+                runCatching {
+                    suspendCancellableCoroutine<String?> { cont ->
+                        view.evaluateJavascript("document.readyState") { value ->
+                            if (!cont.isCancelled) cont.resume(value)
+                        }
+                    }
+                }.getOrNull()
+            }?.trim('"')
+            if (readyState != null && readyState != "complete" && readyState != "interactive") {
+                continue
+            }
             val raw = withTimeoutOrNull(3_000) {
                 runCatching {
                     suspendCancellableCoroutine<String?> { cont ->
@@ -811,22 +845,29 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                     searchVisible = true
                 }
             }
-            attempts++
-            bumpProgress(0.05f + 0.55f * (attempts / 16f))
         }
         runCatching { scrapeCallback?.invoke(found) }
     }
 
     suspend fun searchViaWeb(query: String, gen: Int): List<TikTokItem> {
         val result = try {
-            withTimeoutOrNull(WEB_SEARCH_BUDGET_MS) {
-                suspendCancellableCoroutine<List<TikTokItem>> { cont ->
-                    scrapeCallback = { found ->
-                        if (!cont.isCancelled) cont.resume(found)
-                    }
-                    searchWebUrl = "https://www.tiktok.com/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")
-                }
-            } ?: emptyList()
+            // Wait loop instead of a fixed withTimeoutOrNull: the budget
+            // extends while a verification is actually on screen, so a
+            // user solving it is not cut off mid-solve (old behaviour:
+            // hard 12s cap cancelled the source the search depended on).
+            val completed = CompletableDeferred<List<TikTokItem>>()
+            scrapeCallback = { found ->
+                if (!completed.isCompleted) completed.complete(found)
+            }
+            searchWebUrl = "https://www.tiktok.com/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")
+            val webStartedAt = System.currentTimeMillis()
+            while (!completed.isCompleted) {
+                val budgetMs = if (searchVisible) VERIFY_SEARCH_BUDGET_MS else WEB_SEARCH_BUDGET_MS
+                val remainingMs = webStartedAt + budgetMs - System.currentTimeMillis()
+                if (remainingMs <= 0L) break
+                withTimeoutOrNull(minOf(remainingMs, 500L)) { completed.await() }
+            }
+            if (completed.isCompleted) completed.await() else emptyList()
         } finally {
             // Cleanup must run even when this search was cancelled
             // (timeout, Retry, or a newer search superseding it).
@@ -850,6 +891,9 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             // Any arrival paints immediately — including a late batch
             // from a source that outlived its budget — so never leave
             // the failure/loading branches covering a non-empty grid.
+            // Finalisation deliberately does NOT bump searchGen, so a
+            // blocking mirror thread finishing after the search job
+            // already settled still merges here instead of being dropped.
             failed = false
             loading = false
             scheduleLinkHarvest(added, gen)
@@ -868,7 +912,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         searchGen++
         val gen = searchGen
         loading = true; moreLoading = false; settling = false
-        failed = false; timedOut = false; notice = null; page = 1; hasMore = false
+        failed = false; timedOut = false; searchFailureReason = null; notice = null; page = 1; hasMore = false
         // A new search starts from All (no reshuffle; a stale date chip
         // would otherwise hide the fresh, mostly-undated results).
         dateFilter = DateFilter.All
@@ -887,13 +931,20 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 val single = runCatching { TikTokWeb.item(directUrl, metadata = false) }.getOrNull()
                 if (single != null) appendStream(listOf(single), gen)
                 if (gen != searchGen) return@launch
+                if (single == null) {
+                    searchFailureReason = "Couldn't read that TikTok link — the page was blocked or unavailable. Tap Search above to try again."
+                }
                 searchProgress = 1f; loading = false; failed = items.isEmpty(); timedOut = false; hasMore = false
                 return@launch
             }
             // Both sources stream into the grid as batches land; nothing
             // waits for "every source done" before first paint.
+            var webFailure: String? = null
+            var engineFailure: String? = null
             val web = async {
-                runCatching { searchViaWeb(q, gen) }.getOrDefault(emptyList())
+                runCatching { searchViaWeb(q, gen) }
+                    .onFailure { webFailure = (it as? kotlinx.coroutines.CancellationException)?.let { null } ?: it.message?.takeIf { msg -> msg.isNotBlank() } }
+                    .getOrDefault(emptyList())
                     .also { if (it.isNotEmpty()) appendStream(it, gen) }
             }
             val engine = async {
@@ -902,42 +953,45 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                         q, 1,
                         onProgress = { fraction -> if (gen == searchGen) bumpProgress(0.05f + 0.9f * fraction) },
                     ) { batch -> appendStream(batch, gen) }
-                }.getOrDefault(emptyList())
+                }.onFailure { engineFailure = (it as? kotlinx.coroutines.CancellationException)?.let { null } ?: it.message?.takeIf { msg -> msg.isNotBlank() } }
+                    .getOrDefault(emptyList())
             }
-            // First-paint deadline: stop holding the spinner the moment
-            // any result exists, or when the budget expires — the user
-            // then gets progress + Retry instead of a minute-long wait.
-            // A visible TikTok verification extends the deadline (the
-            // user is solving it in the WebView above the list).
-            while (items.isEmpty() && (engine.isActive || web.isActive)) {
-                val elapsed = System.currentTimeMillis() - startedAt
-                if (elapsed >= FIRST_PAINT_BUDGET_MS && !(searchVisible && elapsed < 30_000L)) break
+            // Unified wait: first paint is a TARGET (batches paint the
+            // grid via appendStream the instant any source answers, well
+            // under the ~9s first-paint target when a source is fast), never a
+            // cancellation point. The search only fails after BOTH sources
+            // have finished or the generous total budget expires — so a
+            // slow-but-eventually-successful source is never killed by a
+            // deadline the fast source already beat differently (the old
+            // 9s first-paint break + 14s settle cap was the main source of
+            // "sometimes works" flakiness). A visible verification
+            // extends the empty-grid deadline (user is solving it).
+            // Once results exist the grid is interactive and the settling
+            // indicator is shown only briefly; sources keep merging late
+            // batches silently until they finish or the total budget hits.
+            var firstPaintAt = 0L
+            while (gen == searchGen && (engine.isActive || web.isActive)) {
+                val now = System.currentTimeMillis()
+                if (items.isNotEmpty()) {
+                    if (firstPaintAt == 0L) {
+                        firstPaintAt = now
+                        bumpProgress(0.85f)
+                    }
+                    loading = false
+                    settling = now - firstPaintAt < SETTLING_VISIBLE_MS && (engine.isActive || web.isActive)
+                }
+                val deadlineMs = if (searchVisible && items.isEmpty()) VERIFY_SEARCH_BUDGET_MS else TOTAL_SEARCH_BUDGET_MS
+                if (now - startedAt >= deadlineMs) break
                 delay(100)
             }
             if (gen != searchGen) return@launch
-            if (items.isNotEmpty()) {
-                loading = false
-                settling = engine.isActive || web.isActive
-                bumpProgress(0.85f)
-            }
-            // The slower source keeps streaming/merging in the background
-            // (list already interactive) until the settle budget, then
-            // both are stopped deterministically.
-            val remaining = (SEARCH_SETTLE_BUDGET_MS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
-            if (remaining > 0L) {
-                withTimeoutOrNull(remaining) {
-                    engine.await()
-                    if (!(searchVisible && items.isEmpty())) web.await()
-                }
-            }
-            if (searchVisible && items.isEmpty() && web.isActive) {
-                runCatching { web.await() }
-            }
+            loading = false
+            settling = false
             if (gen != searchGen) return@launch
             // Peculiar/unknown queries: mirrors are literal, so relax the
             // query (strip quotes/symbols, drop a leading @, append the
             // platform name) and retry before declaring no matches.
-            if (items.isEmpty()) {
+            if (items.isEmpty() && System.currentTimeMillis() - startedAt < TOTAL_SEARCH_BUDGET_MS) {
                 val variants = listOfNotNull(
                     q.trim('"', '\'').takeIf { it.isNotBlank() && it != q },
                     (q + " tiktok").takeIf { !q.lowercase().contains("tiktok") },
@@ -947,11 +1001,12 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 ).distinct().take(3)
                 for (variant in variants) {
                     if (gen != searchGen) return@launch
+                    if (System.currentTimeMillis() - startedAt >= TOTAL_SEARCH_BUDGET_MS + 15_000L) break
                     runCatching {
                         TikTokWeb.searchStreaming(
                             variant, 1,
-                            mirrorBudgetMs = 6_000,
-                            enrichBudgetMs = 3_000,
+                            mirrorBudgetMs = 8_000,
+                            enrichBudgetMs = 4_000,
                         ) { batch -> appendStream(batch, gen) }
                     }
                     if (items.isNotEmpty()) {
@@ -966,7 +1021,19 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             settling = false
             loading = false
             failed = items.isEmpty()
-            timedOut = failed && System.currentTimeMillis() - startedAt >= FIRST_PAINT_BUDGET_MS
+            timedOut = failed && System.currentTimeMillis() - startedAt >= TOTAL_SEARCH_BUDGET_MS
+            if (failed) {
+                // Real, retryable reason in place (the canonical retry is
+                // the Search button above — see declutter notes): say
+                // which sources were tried instead of a bare "empty".
+                val engineReason = engineFailure ?: "DuckDuckGo/Bing returned no TikTok video links"
+                val webReason = when {
+                    webFailure != null -> "TikTok web search failed ($webFailure)"
+                    searchVisible -> "TikTok verification wasn't completed"
+                    else -> "TikTok web search returned no results in time"
+                }
+                searchFailureReason = "No results found. $engineReason; $webReason. Tap Search above to try again."
+            }
             hasMore = items.isNotEmpty() && page < 12
         }
     }
@@ -1000,8 +1067,8 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                     TikTokWeb.searchStreaming(
                         q, next,
                         onProgress = { fraction -> if (gen == searchGen) bumpProgress(fraction) },
-                        mirrorBudgetMs = 6_000,
-                        enrichBudgetMs = 3_000,
+                        mirrorBudgetMs = 8_000,
+                        enrichBudgetMs = 4_000,
                     ) { batch -> appendStream(batch, gen) }
                 }.getOrDefault(emptyList())
             }
@@ -1093,7 +1160,12 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.height(44.dp).weight(1f).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable(enabled = !loading) { search() }, Alignment.Center) {
+                // Canonical (only) visible search/retry affordance on this
+                // surface: enabled while loading too, where tapping it
+                // cancels the hung search and restarts it (search() bumps
+                // the generation). This replaces the old progress-row and
+                // empty-state Retry pills that duplicated this action.
+                Box(Modifier.height(44.dp).weight(1f).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable { search() }, Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(TextIcons.Search, null, Modifier.size(18.dp), tint = Am.OnNavy)
                         Spacer(Modifier.width(8.dp))
@@ -1150,20 +1222,8 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                         }
                         Spacer(Modifier.weight(1f))
                         if (etaText.isNotBlank()) Text(etaText, color = Am.HomeMid, fontSize = 11.sp)
-                        if (loading && items.isEmpty()) {
-                            Spacer(Modifier.width(10.dp))
-                            Box(
-                                Modifier.clip(RoundedCornerShape(50)).background(Am.Accent)
-                                    .clickable { search() }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp), tint = Am.OnAccent)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Retry", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                        // No Retry pill here: the Search button above is the
+                        // one canonical restart affordance (also while loading).
                     }
                 }
             }
@@ -1218,23 +1278,18 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(stringResource(R.string.tiktok_empty), color = Am.HomeDim, fontSize = 14.sp)
+                    // Real failure reason (which sources failed and why) in
+                    // place of a bare "empty"; retry is the Search button
+                    // above — the one canonical affordance, no duplicate pill.
+                    Text(
+                        searchFailureReason ?: stringResource(R.string.tiktok_empty),
+                        color = Am.HomeDim, fontSize = 14.sp,
+                    )
                     if (timedOut) {
                         Text(
                             "This took too long — check your connection and try again.",
                             Modifier.padding(top = 6.dp), color = Am.HomeDim, fontSize = 12.sp,
                         )
-                    }
-                    Box(
-                        Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Am.Accent)
-                            .clickable { search() }
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Refresh, null, Modifier.size(16.dp), tint = Am.OnAccent)
-                            Spacer(Modifier.width(7.dp))
-                            Text("Retry", color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
                 items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
@@ -1258,13 +1313,12 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                             if (scanActive) " · still scanning… dates appear as videos are checked." else ".",
                         Modifier.padding(top = 6.dp), color = Am.HomeDim, fontSize = 12.sp,
                     )
-                    Box(
-                        Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Am.Navy)
-                            .clickable { dateFilter = DateFilter.All }
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
-                    ) {
-                        Text("Show all", color = Am.OnNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    // No "Show all" button: the All date chip above already
+                    // does exactly this and is the canonical affordance.
+                    Text(
+                        "Tap All above to show every result.",
+                        Modifier.padding(top = 14.dp), color = Am.Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    )
                 }
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(2), state = gridState, modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -1355,13 +1409,13 @@ private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
             }
             TikTokRailButton(Icons.Filled.Favorite, compactCount(info.likes))
             TikTokRailButton(M3ChatBubble, compactCount(info.comments))
-            TikTokRailButton(Icons.Filled.Share, compactCount(info.shares)) {
+            TikTokRailButton(Icons.Filled.Share, compactCount(info.shares), onClick = {
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(android.content.Intent.EXTRA_TEXT, url)
                 }
                 context.startActivity(android.content.Intent.createChooser(intent, null))
-            }
+            })
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 92.dp, bottom = 14.dp)) {
             Text("@" + info.author.removePrefix("@"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -1380,9 +1434,15 @@ private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
     }
 }
 
+/** Rail affordance: clickable ONLY when [onClick] is supplied (Share).
+ *  Likes/comments pass no action and render as plain counts — they used
+ *  to be `clickable {}` dead buttons that rippled and did nothing. */
 @Composable
-private fun TikTokRailButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit = {}) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+private fun TikTokRailButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: (() -> Unit)? = null) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+    ) {
         Box(
             Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)),
             Alignment.Center,
@@ -1450,12 +1510,20 @@ private fun TikTokPlayerPager(
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                beyondViewportPageCount = 0,
+                // Pre-compose/prepare the neighbouring page so swiping lands
+                // on a ready surface (cover or first frame) instead of a
+                // black page still building its player. The neighbour is
+                // released once it is more than one page away.
+                beyondViewportPageCount = 1,
             ) { page ->
                 val pageItem = items[page]
                 TikTokPlayerPage(
                     pageItem,
-                    isActive = page == pagerState.currentPage,
+                    // Only the SETTLED page (and not mid-swipe) may play:
+                    // currentPage flips early during a swipe, which let two
+                    // pages fight over playback/surfaces. While scrolling,
+                    // incoming pages show their cover/first frame paused.
+                    isActive = page == pagerState.settledPage && !pagerState.isScrollInProgress,
                     initialLinks = initialLinksById[pageItem.id] ?: emptyList(),
                     knownPlayUrl = knownPlayUrls[pageItem.id],
                     onXml = { links -> onXml(pageItem, links) },
@@ -1491,6 +1559,7 @@ private fun TikTokPlayerPage(
     var triedFile by remember(item.id) { mutableStateOf(false) }
     var hasFrame by remember(item.id) { mutableStateOf(false) }
     var verifying by remember(item.id) { mutableStateOf(false) }
+    var webReady by remember(item.id) { mutableStateOf(false) }
     val playerScope = rememberCoroutineScope()
     LaunchedEffect(item.id) {
         info = runCatching { TikTokWeb.itemInfo(item) }.getOrNull()
@@ -1507,6 +1576,11 @@ private fun TikTokPlayerPage(
     }
     // Custom viewer: ExoPlayer with TikTok's referer/UA headers (the CDN
     // refuses bare requests), tap to play/pause, buffering + error states.
+    // Players are built PAUSED (playWhenReady = false): neighbours composed
+    // for the swipe lookahead must prepare silently — building them with
+    // playWhenReady = true briefly blasted audio from the off-screen page
+    // before the isActive effect could pause it. The settled-page effect
+    // below is the only thing that starts playback.
     val player = remember(item.id, direct, localFile) {
         val file = localFile
         val url = direct
@@ -1524,14 +1598,14 @@ private fun TikTokPlayerPage(
                 return@runCatching androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
                     setMediaSource(source)
                     repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
-                    playWhenReady = true
+                    playWhenReady = false
                     prepare()
                 }
             }
             androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
                 setMediaItem(mediaItem)
                 repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
-                playWhenReady = true
+                playWhenReady = false
                 prepare()
             }
         }.getOrNull()
@@ -1568,8 +1642,11 @@ private fun TikTokPlayerPage(
         }
     }
     LaunchedEffect(player) { hasFrame = false }
-    LaunchedEffect(player) {
-        player?.addListener(object : androidx.media3.common.Player.Listener {
+    // Named listener so it can be REMOVED on dispose (the old anonymous
+    // listener was never removed): a disposed page's player must not keep
+    // writing state, and its surface must be freed cleanly.
+    val playerListener = remember(player) {
+        object : androidx.media3.common.Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onRenderedFirstFrame() { hasFrame = true }
             override fun onPlaybackStateChanged(state: Int) {
@@ -1579,13 +1656,23 @@ private fun TikTokPlayerPage(
                 // Stream refused/expired: download once with headers and play the file.
                 fallbackToFile()
             }
-        })
+        }
     }
-    // Only the settled pager page may play sound; neighbours composed
-    // during a swipe stay paused.
+    LaunchedEffect(player) { player?.addListener(playerListener) }
+    // Only the settled pager page may play sound; neighbours (and every
+    // page mid-swipe) stay paused. On becoming the settled page the stale
+    // frame flag is dropped so the COVER shows until this page's surface
+    // renders its first frame — the old code kept hasFrame = true from a
+    // previous attachment, so a fresh/reattached SurfaceView sat at
+    // alpha = 1 showing black until (if) a frame was redrawn.
     LaunchedEffect(player, isActive) {
         val p = player ?: return@LaunchedEffect
-        if (isActive) p.play() else p.pause()
+        if (isActive) {
+            hasFrame = false
+            p.play()
+        } else {
+            p.pause()
+        }
     }
     // Black-screen watchdog: READY but no first frame after 7s (e.g. an
     // undecodable HEVC-10 stream) falls into the same file/WebView chain.
@@ -1597,7 +1684,12 @@ private fun TikTokPlayerPage(
         }
     }
     DisposableEffect(player) {
-        onDispose { runCatching { player?.release() } }
+        onDispose {
+            runCatching {
+                player?.removeListener(playerListener)
+                player?.release()
+            }
+        }
     }
     // When the direct page fetch was walled, read the play address out of
     // the loaded player page instead (handling any verification en route).
@@ -1710,6 +1802,12 @@ private fun TikTokPlayerPage(
     }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                // Immediate placeholder under everything: swiping must show
+                // this (or the cover / first frame above it) at once, never
+                // a bare black page while the player/WebView warms up.
+                Box(Modifier.fillMaxSize().background(Am.HomeBg), Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(40.dp), tint = Am.HomeAccent)
+                }
                 if (item.cover != null) coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 if (player != null && !failed) {
                     AndroidView(
@@ -1717,6 +1815,19 @@ private fun TikTokPlayerPage(
                             androidx.media3.ui.PlayerView(ctx).apply {
                                 this.player = player
                                 useController = false
+                                // TextureView, NOT the default SurfaceView: a
+                                // SurfaceView punches a separate window layer
+                                // that ignores the pager's graphicsLayer/clip,
+                                // so during swipes it lagged/leaked as a stuck
+                                // BLACK rectangle over the page. A TextureView
+                                // is drawn in the Compose layer: it moves and
+                                // clips with the pager, honours the alpha gate
+                                // below (cover visible until first frame), and
+                                // keeps its last frame when paused. Keeping
+                                // content on player reset avoids the black
+                                // shutter flash when the source is rebuilt.
+                                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                setKeepContentOnPlayerReset(true)
                                 setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_NEVER)
                                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
@@ -1767,13 +1878,17 @@ private fun TikTokPlayerPage(
                                 settings.domStorageEnabled = true
                                 settings.mediaPlaybackRequiresUserGesture = false
                                 settings.userAgentString = UA
-                                setBackgroundColor(android.graphics.Color.BLACK)
+                                // Transparent until the page finishes: the cover /
+                                // placeholder underneath shows while TikTok's
+                                // player page loads instead of a black fill.
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 webViewClient = object : WebViewClient() {
                                     override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                                         runCatching { view.destroy() }
                                         return true
                                     }
                                     override fun onPageFinished(view: WebView?, url: String?) {
+                                        webReady = true
                                         view?.evaluateJavascript(
                                             "(function(){var t=(document.body&&document.body.innerText||'');return /verify|captcha|Please wait|drag the slider|Security check/i.test(t);})()",
                                         ) { value -> if (value == "true") verifying = true }
@@ -1782,7 +1897,10 @@ private fun TikTokPlayerPage(
                                 loadUrl("https://www.tiktok.com/player/v1/${item.id}?autoplay=1&loop=1&music_info=1&description=1")
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        // Hidden (alpha 0) until the player page has actually
+                        // loaded, so the cover/placeholder fills the swipe-in
+                        // instead of this WebView's black background.
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (webReady) 1f else 0f },
                     )
                 }
                 if (verifying) {
@@ -1870,7 +1988,6 @@ private fun TikTokPlayerPage(
             val drives = driveLinksOf(allLinks)
             val alights = alightLinksOf(allLinks)
             val xmlCandidates = xmlLinksOf(allLinks)
-            val xmlOnly = allLinks.filter { it.substringBefore('?').endsWith(".xml", true) }
             val audioFiles = audioFileLinksOf(allLinks)
             val otherLink = allLinks.firstOrNull {
                 it !in drives && it !in alights && it !in xmlCandidates && it !in audioFiles
@@ -1902,12 +2019,13 @@ private fun TikTokPlayerPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        drives.firstOrNull()?.let { url -> LinkPill("Drive", Color(0xFF2E9E63), HomeIcons.Link) { uriHandler.openUri(url) } }
+                        // External-open pills only, one per distinct link kind.
+                        // (The old "Import XML" pill here duplicated BOTH the
+                        // full-width Import Alight button above and the fixed
+                        // Import XML button below — all three called onXml.)
+                        drives.firstOrNull()?.let { url -> LinkPill("Open Drive", Color(0xFF2E9E63), HomeIcons.Link) { uriHandler.openUri(url) } }
                         alights.firstOrNull()?.let { url -> LinkPill("Open Alight link", Am.Accent, HomeIcons.Link) { uriHandler.openUri(url) } }
-                        if (xmlOnly.isNotEmpty() || drives.isNotEmpty()) {
-                            LinkPill("Import XML", Am.Accent, ExportIcons.Xml) { onXml(allLinks) }
-                        }
-                        audioFiles.firstOrNull()?.let { url -> LinkPill("Audio file", Am.Navy, HomeIcons.Audio) { uriHandler.openUri(url) } }
+                        audioFiles.firstOrNull()?.let { url -> LinkPill("Open audio file", Am.Navy, HomeIcons.Audio) { uriHandler.openUri(url) } }
                         otherLink?.let { url -> LinkPill("Link", Am.Navy, HomeIcons.Link) { uriHandler.openUri(url) } }
                     }
                 }
@@ -1954,11 +2072,19 @@ private fun TikTokPlayerPage(
                 }
             }
             Row(Modifier.fillMaxWidth().background(Am.HomeBg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Navy).clickable { onXml(allLinks) }, Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ExportIcons.Xml, null, Modifier.size(18.dp), tint = Am.OnNavy)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.tiktok_import_xml), color = Am.OnNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                // One canonical XML-import affordance per state: when an
+                // Alight link was found, the full-width "Import Alight
+                // preset" above is it (this button would be a same-action
+                // duplicate calling the same onXml). Otherwise this fixed
+                // button is the import action (it also works with no
+                // harvested links — TikTokWeb.xml scans page/comments).
+                if (alights.isEmpty()) {
+                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Navy).clickable { onXml(allLinks) }, Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(ExportIcons.Xml, null, Modifier.size(18.dp), tint = Am.OnNavy)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.tiktok_import_xml), color = Am.OnNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Card).clickable(onClick = onAudio), Alignment.Center) {
@@ -2084,17 +2210,28 @@ private object TikTokWeb {
         query: String,
         page: Int = 1,
         onProgress: (Float) -> Unit = {},
-        mirrorBudgetMs: Long = 8_000,
+        mirrorBudgetMs: Long = 12_000,
         enrichBudgetMs: Long = 6_000,
         onBatch: (List<TikTokItem>) -> Unit = {},
     ): List<TikTokItem> = withContext(Dispatchers.IO) {
         val key = query.trim()
         if (key.isEmpty()) return@withContext emptyList()
         val cacheKey = "$key#$page"
-        cache[cacheKey]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let {
-            onBatch(it.second)
+        // Cache reads/writes are synchronised (plain HashMap touched from
+        // many IO threads was a race/corruption hazard) and expired
+        // entries are evicted instead of lingering.
+        val cached = synchronized(cache) {
+            val hit = cache[cacheKey]
+            if (hit != null && System.currentTimeMillis() - hit.first >= 10 * 60_000) {
+                cache.remove(cacheKey); null
+            } else {
+                hit
+            }
+        }?.second
+        if (cached != null) {
+            onBatch(cached)
             onProgress(1f)
-            return@withContext it.second
+            return@withContext cached
         }
         val sync = Any()
         val links = LinkedHashSet<String>()
@@ -2144,7 +2281,7 @@ private object TikTokWeb {
         // Each mirror emits its bare cards as soon as it answers; the
         // slowest mirror can no longer delay the others ( previously all
         // nine were awaited, then collected, then returned).
-        withTimeoutOrNull(mirrorBudgetMs) {
+        val mirrorCompleted = withTimeoutOrNull(mirrorBudgetMs) {
             coroutineScope {
                 urls.map { url ->
                     async {
@@ -2165,7 +2302,7 @@ private object TikTokWeb {
                     }
                 }.awaitAll()
             }
-        }
+        } != null
         // Metadata (oEmbed covers/titles) fetched in parallel batches —
         // 24 sequential round trips dominated search time.
         val capped = synchronized(sync) { links.toList() }.take(80)
@@ -2174,7 +2311,7 @@ private object TikTokWeb {
         // Enrichment emits per item as covers/titles arrive (cards update
         // in place, stable keys) and is capped: it must never hold the
         // returned result — let alone first paint — hostage.
-        if (capped.isNotEmpty() && enrichBudgetMs > 0) {
+        val enrichCompleted = if (capped.isNotEmpty() && enrichBudgetMs > 0) {
             withTimeoutOrNull(enrichBudgetMs) {
                 coroutineScope {
                     capped.mapIndexed { index, link ->
@@ -2192,10 +2329,22 @@ private object TikTokWeb {
                         }
                     }.awaitAll()
                 }
-            }
+            } != null
+        } else {
+            true
         }
         val result = synchronized(sync) { emitted.values.toList() }
-        if (result.isNotEmpty()) cache[cacheKey] = System.currentTimeMillis() to result
+        // Cache ONLY complete, non-empty pages. The old code cached any
+        // non-empty result — including a partial page whose remaining
+        // mirrors were cut off by the timeout, or a bot-walled page that
+        // yielded a couple of junk links — and served that truncated
+        // list for 10 minutes, poisoning every retry of the same query.
+        // Empty pages were already skipped; partial/timed-out pages now
+        // are too (their items still paint this once, uncached, so an
+        // in-place retry re-fetches every source).
+        if (result.isNotEmpty() && mirrorCompleted && enrichCompleted) {
+            synchronized(cache) { cache[cacheKey] = System.currentTimeMillis() to result }
+        }
         onProgress(1f)
         result
     }

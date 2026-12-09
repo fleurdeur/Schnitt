@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone adalah mesin pratinjau yang dioptimalkan: pembaca FFamp dengan cadangan Standard, reduksi pratinjau yang lebih kuat, dan proxy untuk timeline berat. Ekspor selalu dirender kualitas penuh."</string>
 <string name="tools_upscale_server_unreachable">"Server tidak dapat dijangkau — periksa URL dan token, atau gunakan Di ponsel ini. Jika server mati, upscale otomatis beralih ke ponsel ini."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Sisipkan key titik tengah"</string>
+<string name="caption_transcript_title">"Transkrip"</string>
+<string name="caption_transcript_hint">"Potong segmen untuk menghapus bagian itu dari klip — semua setelahnya bergeser lebih awal."</string>
+<string name="caption_add_captions">"Tambahkan subtitle"</string>
+<string name="caption_segment_cut">"Potong"</string>
+<string name="caption_segment_restore">"Pulihkan"</string>
 </resources>

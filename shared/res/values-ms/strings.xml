@@ -3610,4 +3610,10 @@
 <string name="settings_media_hone_hint">"Hone ialah enjin pratonton yang dioptimumkan: pembaca FFamp dengan sandaran Standard, pengurangan pratonton yang lebih kuat dan proksi untuk garis masa berat. Eksport sentiasa dirender kualiti penuh."</string>
 <string name="tools_upscale_server_unreachable">"Pelayan tidak dapat dicapai — semak URL dan token, atau gunakan Pada telefon ini. Jika pelayan tergendala, peningkatan skala beralih secara automatik ke telefon ini."</string>
 <string name="settings_media_hone">"Hone"</string>
+<string name="easing_insert_midpoint">"Sisip key titik tengah"</string>
+<string name="caption_transcript_title">"Transkrip"</string>
+<string name="caption_transcript_hint">"Potong segmen untuk mengalih keluar bahagian itu daripada klip — semua selepasnya beralih lebih awal."</string>
+<string name="caption_add_captions">"Tambah sari kata"</string>
+<string name="caption_segment_cut">"Potong"</string>
+<string name="caption_segment_restore">"Pulihkan"</string>
 </resources>

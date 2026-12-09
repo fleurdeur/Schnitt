@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Mô phỏng phim: hạt đơn sắc hoạt hình, quầng sáng ấm áp xuất hiện từ các điểm nổi bật, độ bão hòa/độ tương phản bỏ qua chất tẩy trắng và họa tiết.",
       "name": "Xem phim",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Chuyển đổi không gian màu đến và từ không gian làm việc ACEScct (màu gốc ACEScg, trắng D60) bằng đường cong log ACEScct đã công bố.",
+      "params": {
+        "mode": {
+          "label": "Chế độ",
+          "options": [
+            "Sang ACEScct",
+            "Từ ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Phơi sáng"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "Quầng sáng phim: ánh sáng ấm nở ra từ vùng sáng, như ánh sáng tán xạ trong phim.",
+      "params": {
+        "threshold": {
+          "label": "Ngưỡng"
+        },
+        "radius": {
+          "label": "Bán kính"
+        },
+        "strength": {
+          "label": "Cường độ"
+        },
+        "tint": {
+          "label": "Sắc độ"
+        },
+        "opacity": {
+          "label": "Độ mờ"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Các thuật toán AMD FidelityFX FSR 1.0 (lấy mẫu lại không gian thích ứng biên EASU và làm nét thích ứng tương phản RCAS mạnh mẽ) được viết lại cho Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Chế độ",
+          "options": [
+            "Lấy mẫu lại EASU",
+            "Làm nét RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Độ nét"
+        },
+        "denoise": {
+          "label": "Khử nhiễu"
+        },
+        "opacity": {
+          "label": "Độ mờ"
         }
       }
     }

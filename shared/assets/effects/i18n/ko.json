@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "필름 에뮬레이션: 애니메이션 단색 그레인, 하이라이트의 따뜻한 헐레이션 블리드, 표백 우회 채도/대비 및 비네팅.",
       "name": "필름 룩",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "공개된 ACEScct 로그 곡선을 사용하는 ACEScct 작업 공간으로의/으로부터의 색 변환(ACEScg 기본색, D60 화이트).",
+      "params": {
+        "mode": {
+          "label": "모드",
+          "options": [
+            "ACEScct로",
+            "ACEScct에서"
+          ]
+        },
+        "exposure": {
+          "label": "노출"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "필름 할레이션: 필름 스톡 내부에 산란하는 빛처럼 밝은 하이라이트에서 피어나는 따뜻한 빛.",
+      "params": {
+        "threshold": {
+          "label": "임계값"
+        },
+        "radius": {
+          "label": "반경"
+        },
+        "strength": {
+          "label": "강도"
+        },
+        "tint": {
+          "label": "틴트"
+        },
+        "opacity": {
+          "label": "불투명도"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 알고리즘(EASU 엣지 적응형 공간 리샘플링 및 RCAS 강력한 대비 적응형 샤프닝)을 Schnitt용으로 재구현했습니다.",
+      "params": {
+        "mode": {
+          "label": "모드",
+          "options": [
+            "EASU 리샘플",
+            "RCAS 선명하게",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "선명도"
+        },
+        "denoise": {
+          "label": "노이즈 감소"
+        },
+        "opacity": {
+          "label": "불투명도"
         }
       }
     }

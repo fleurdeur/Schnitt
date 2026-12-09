@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "Emulación de película: grano monocromático animado, halo cálido, sangrado de luces, desaturación/contraste sin blanqueador y viñeta.",
       "name": "Mirada de la película",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "Transformación del espacio de color hacia y desde el espacio de trabajo ACEScct (primarias ACEScg, blanco D60) usando la curva logarítmica ACEScct publicada.",
+      "params": {
+        "mode": {
+          "label": "Modo",
+          "options": [
+            "A ACEScct",
+            "Desde ACEScct"
+          ]
+        },
+        "exposure": {
+          "label": "Exposición"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halación",
+      "description": "Halación de película: un resplandor cálido que florece desde las luces altas, como la luz dispersándose en la película.",
+      "params": {
+        "threshold": {
+          "label": "Umbral"
+        },
+        "radius": {
+          "label": "Radio"
+        },
+        "strength": {
+          "label": "Intensidad"
+        },
+        "tint": {
+          "label": "Tinte"
+        },
+        "opacity": {
+          "label": "Opacidad"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "Algoritmos AMD FidelityFX FSR 1.0 (remuestreo espacial adaptativo a bordes EASU y enfoque adaptativo al contraste RCAS) reimplementados para Schnitt.",
+      "params": {
+        "mode": {
+          "label": "Modo",
+          "options": [
+            "Remuestreo EASU",
+            "Enfoque RCAS",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "Nitidez"
+        },
+        "denoise": {
+          "label": "Reducir ruido"
+        },
+        "opacity": {
+          "label": "Opacidad"
         }
       }
     }

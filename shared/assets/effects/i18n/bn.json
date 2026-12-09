@@ -10724,9 +10724,6 @@
       }
     },
     "filmlook": {
-      "aliases": [
-        "Halation"
-      ],
       "description": "ফিল্ম ইমুলেশন: অ্যানিমেটেড একরঙা শস্য, হাইলাইট থেকে উষ্ণ হ্যালেশন ব্লিড, ব্লিচ-বাইপাস ডিস্যাচুরেশন/কন্ট্রাস্ট এবং ভিননেট।",
       "name": "ফিল্ম লুক",
       "params": {
@@ -10928,6 +10925,66 @@
         },
         "intensity": {
           "label": "Intensity"
+        }
+      }
+    },
+    "acescct": {
+      "name": "ACEScct CST",
+      "description": "ACEScct ওয়ার্কিং স্পেসে ও থেকে কালার স্পেস রূপান্তর (ACEScg প্রাইমারি, D60 সাদা) প্রকাশিত ACEScct লগ কার্ভ ব্যবহার করে।",
+      "params": {
+        "mode": {
+          "label": "মোড",
+          "options": [
+            "ACEScct-তে",
+            "ACEScct থেকে"
+          ]
+        },
+        "exposure": {
+          "label": "এক্সপোজার"
+        }
+      }
+    },
+    "halation": {
+      "name": "Halation",
+      "description": "ফিল্ম হ্যালেশন: উজ্জ্বল হাইলাইট থেকে ফোটা উষ্ণ আভা, ফিল্ম স্টকের ভিতরে ছড়িয়ে পড়া আলোর মতো।",
+      "params": {
+        "threshold": {
+          "label": "থ্রেশোল্ড"
+        },
+        "radius": {
+          "label": "ব্যাসার্ধ"
+        },
+        "strength": {
+          "label": "শক্তি"
+        },
+        "tint": {
+          "label": "টিন্ট"
+        },
+        "opacity": {
+          "label": "অস্বচ্ছতা"
+        }
+      }
+    },
+    "fsr": {
+      "name": "FSR",
+      "description": "AMD FidelityFX FSR 1.0 অ্যালগরিদম (EASU এজ-অ্যাডাপ্টিভ স্পেসিয়াল রিস্যাম্পলিং এবং RCAS রোবাস্ট কন্ট্রাস্ট-অ্যাডাপ্টিভ শার্পেনিং) Schnitt-এর জন্য পুনরায় বাস্তবায়িত।",
+      "params": {
+        "mode": {
+          "label": "মোড",
+          "options": [
+            "EASU রিস্যাম্পল",
+            "RCAS শার্পেন",
+            "EASU + RCAS"
+          ]
+        },
+        "sharpness": {
+          "label": "শার্পনেস"
+        },
+        "denoise": {
+          "label": "ডিনয়েজ"
+        },
+        "opacity": {
+          "label": "অস্বচ্ছতা"
         }
       }
     }

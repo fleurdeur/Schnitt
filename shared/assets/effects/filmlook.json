@@ -1,9 +1,6 @@
 {
   "id": "filmlook",
   "name": "Film Look",
-  "aliases": [
-    "Halation"
-  ],
   "category": "color",
   "description": "Film emulation: animated monochrome grain, warm halation bleed from highlights, bleach-bypass desaturation/contrast, and vignette.",
   "params": [
