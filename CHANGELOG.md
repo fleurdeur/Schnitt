@@ -1,5 +1,43 @@
 # Changelog
 
+## [5.29.0] - 2026-12-09
+
+### Editor
+
+- Landscape on short phones now keeps both the preview and the timeline usable: preview size is reserved first (resize handle counted), Media Pool shows from narrower widths, timeline runs full-width below (CapCut PC structure), side panels scroll internally. Non-compact landscape is unchanged.
+- Timeline keyframe dragging is scoped: tapping a layer only moves its transform keyframes — or the keyframes of the effect you actually have open. Other effects' keyframes render dimmed and can no longer be grabbed by accident.
+- New **Adjustment layer** button in the Media FAB tools: creates a full-frame layer that lifts the composite below it, so the effects after it grade/shake everything underneath.
+- **Pre-export** next to Pre-render in the play button's long-press menu: bakes the whole timeline from frame zero following the current preview quality.
+- Easing editor gains a **Value/Speed graph** toggle: the Speed view shows the derivative (velocity) of the curve, computed live from the same samples; handles hide there because they are value-space.
+- **Low-RAM preview tiers**: devices with 6 GB RAM or less (Helio G85 class and below) default to lighter preview (Quarter on 2–3 GB), cheaper audio resampling, and no background preview cache. Spin Blur, Directional Blur, Fractal Warp, Circular Ripple and Polar Displacement got preview-only optimizations (stepped sampling, octave caps, early-outs) with byte-identical export output.
+
+### Collaboration
+
+- Joining a session now copies the host's project resolution, frame rate, background and export settings automatically.
+- Layer adds/edits — including media import, effects, keyframes, trims, time remap and deck (Color/Fairlight) changes — sync to both timelines and previews. Remote layer adds no longer glitch/duplicate. Media added mid-session transfers losslessly, is cached and saved on the receiving device, and layer references now point at the received files. Deck edits apply on both sides even when the other client is on a different deck.
+
+### Discord
+
+- Presence gateway rebuilt on the proven Kizzy-style protocol: string app id, minimal v10 identify, session RESUME after drops (no re-login loop), stale-socket race fix, token refresh off the heartbeat thread, and an honest Settings status that only claims "Showing on your Discord profile" once the presence actually queued. Sign-in code exchange now uses the embedded app id. OAuth-only; no manual account token anywhere.
+
+### Web tools
+
+- **yt-dlp audio**: flat search returns the first 10 results in ~5s (no per-video extraction), Load more pages properly, playback streams/caches the smallest AAC instead of downloading everything, and import reuses the previewed file.
+- **Pinterest**: images that never loaded now do — broader URL parsing, reliable 236x thumbnails with ordered fallbacks, and browser headers on grid requests.
+- **TikTok tool**: streaming search paints first results inside a 9s budget, cards gain fps/duration/bitrate progressively from bounded lazy probing, Load more appends without clearing, and caption/comment link-hunting runs after the list paints.
+
+### TikTok upload
+
+- The optimizer now reads TikTok's own delivered file data (lane, definition, ladder gears with DataSize-measured bitrates, VQScore, loudness), inspects the served file's container (ftyp, moov position, encoder tag, GOP from sync samples), and verifies MD5 against TikTok's FileHash where size permits. Check-a-video shows all of it with progress.
+- New standalone profile worker (`schnitt-tiktok-profile.darkest.workers.dev`, separate from Community) aggregates anonymized readbacks from all installs into a consensus pipeline profile. The app fetches it in the background and applies the current encoder tag/ftyp traits, so when TikTok patches its pipeline the optimizer adapts without an app update. An admin override endpoint can force a profile instantly.
+- Original resolution is followed first: HEVC up to 120 fps packages losslessly at native size; re-encodes target original dimensions (only TikTok's hard draft/8K caps trim afterwards). Fixed a latent ftyp minor-version corruption in the container writer.
+
+### Community privacy
+
+- Emails are never returned raw — only masked (`*******@domain`) — and email/reset index keys are hashed instead of plaintext (legacy accounts migrate on next sign-in).
+- People search now requires sign-in, a 2+ character query, and is rate-limited (no username harvesting); followers/following lists are rate-limited too.
+- Uploads and reports gained per-account hourly rate limits; asset uploads are whitelisted to known kinds with per-kind size caps. Admin/password comparisons are constant-time. No master secrets are embedded in the app — only public endpoints and per-user session tokens. (Hardened worker deployed live with this release.)
+
 ## [5.26.2] - 2026-12-06
 
 ### Community
