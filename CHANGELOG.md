@@ -1,5 +1,27 @@
 # Changelog
 
+## [5.29.3] - 2026-12-09
+
+### Reliability
+
+- TikTok search no longer randomly fails: one any-source deadline replaces racing caps, partial pages are never cached, late batches always merge, and failures show the real reason with in-place retry. Duplicate buttons removed across the tool; the preview pager no longer flashes a stuck black screen while swiping.
+- Collab jitter fixed: host-owned revisions with guest sequence numbers, merge-apply instead of wholesale order replacement, split sync/editor bases so remote applies never echo back as local reverts, and in-progress drags rebase instead of snapping.
+- Collab media transfer fixed (the `collab-stage-*.tmp: ENOENT` failure): the staged file was renamed away before being sent. Staging now lives in a verified cache dir, transfers are paced with retry and abort handling, LAN framing reassembles fragments, and received files are digest-verified into the media store with correct extensions and layer references — imported media shows real content on both devices, LAN or relay.
+- yt-dlp preview is audible: stream headers reach the player, media audio attributes/focus are set, the UI only claims playing after verified start, and failures fall back to download with real error text.
+
+### Editor
+
+- Landscape: media pool, inspector and decks anchor into the black space beside the preview (confined above the transport bar, so play buttons are never covered), with column fallbacks when no black space exists. The Layers/Color/Audio dropdown now lives inside the preview. Media/right widths are drag-resizable and remembered.
+- Decks: every gesture is exactly one Undo step (keyed edits + gesture end), a visible Material × closes decks from every host mode, squeezed text rebuilt, and all Tracks/Mixer/FX properties visible again in portrait and landscape.
+- Easing: Value/Speed toggles moved into the button column (no graph overlay); Insert Midpoint Key fixed (the segment index is the END key) and works for transform and effect properties.
+- Expressions never touch other properties: baking writes only the target element, preserves exact component counts and current values, so adding an expression no longer jumps the layer or bakes position/scale keys.
+- Transcript editing, pick-whip property linking, and the ACEScct CST / Halation / FSR effects ship (see 5.29.2 notes for the feature list; transcript and pick-whip landed in this build).
+
+### Imports and Discord
+
+- Alight Motion imports now carry fonts over: missing families are fetched as TTF/OTF from Google Fonts at import time and registered, instead of showing font-not-installed fallbacks; unresolvable fonts are listed in the import report.
+- Discord direct sign-in (Kizzy-style): paste your account token in Settings — no developer portal, no OAuth consent needed. The token is stored encrypted on-device, identify uses the proven desktop-client shape, presence uses afk/since semantics, and OAuth sign-in remains available as an alternative.
+
 ## [5.29.2] - 2026-12-09
 
 ### TikTok tool
