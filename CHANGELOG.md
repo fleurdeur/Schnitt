@@ -1,5 +1,33 @@
 # Changelog
 
+## [5.29.2] - 2026-12-09
+
+### TikTok tool
+
+- Search reliability fixed: one generous any-source deadline (30s, extended while verification is on screen) replaces racing caps that cancelled the only viable source; partial pages are no longer cached, so retries re-fetch fully instead of replaying truncated results; failures show the real reason with in-place retry.
+- Duplicate buttons removed (progress/failed-state retry pills, the redundant "Show all" button, duplicate XML imports in preview, dead rail buttons).
+- Preview pager black-screen glitch fixed: cover shows until first frame, only the settled page plays, neighbours pre-prepare, surfaces cannot leak as stuck black rectangles while swiping.
+
+### Editor
+
+- Landscape layer inspector is now an overlay card: selecting a layer never resizes the preview or timeline; dismiss via ×, canvas tap, or re-tapping the row. Media pool and right-side widths are drag-resizable and remembered.
+- Trim modes (Standard/Ripple/Rolling/Slip) and a magnetic beat grid (ruler ticks + snapping) on the timeline.
+- Transcript editing: recognized captions open as a segment list; cutting a segment ripple-deletes that range from the source clip before captions are added at their shifted times.
+- Pick-whip linking in the expression editor: bind another layer's animated Position/Scale/Rotation/Opacity (× multiplier + offset) into any expression; values bake like ordinary expressions.
+- Easing editor: insert a midpoint key exactly on the current curve to build multi-point curves.
+- Color/Audio deck fixes: squeezed text rebuilt (adaptive wrapped slider rows, right-aligned readouts, centered tile labels), all Tracks/Mixer/FX properties visible again (per-effect parameter cards, pan, stereo levels/phase, voice presets, loudness always shown), decorative icon discs replaced with real Material icons, and both decks adapt to portrait and landscape host widths/heights.
+
+### Effects and color
+
+- New **ACEScct CST** effect: published ACEScct log curve with ACEScg primaries and Bradford D60 adaptation, to/from Rec.709.
+- New **Halation** effect: warm highlight bloom with threshold/radius/strength/tint.
+- New **FSR** effect: AMD FidelityFX FSR 1.0 EASU edge-adaptive spatial resampling and RCAS robust contrast-adaptive sharpening, reimplemented for Schnitt's preview/export pipeline (research-informed Hone nourishment; Vulkan-only engines from ThiyaMediaEngine/sk_renderer were evaluated and not adopted to keep 32-bit and older-GPU compatibility).
+
+### Media and community
+
+- yt-dlp preview is audible again: stream headers reach the player, media audio attributes/focus are set, "playing" only shows after verified start, failures surface real errors, and a download fallback covers dead streams.
+- Community search errors are no longer masked as connection failures; Search People prompts sign-in when signed out.
+
 ## [5.29.1] - 2026-12-09
 
 ### Editor
