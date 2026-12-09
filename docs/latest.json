@@ -1,48 +1,48 @@
 {
-  "tag": "v5.28.0",
-  "name": "Schnitt 5.28.0",
-  "published": "2026-12-08T23:40:06Z",
-  "notes": "# What's new in 5.28.0\n\nA big fixes-and-features release: the landscape preview stays visible, Fairlight and Color decks show and wire their full toolsets, Discord presence actually reaches your profile, TikTok tools get faster with real frame-rate probing, and the AbsentMotion 5.5.2-5.5.4 features land (real crop, keyframe loops, beat link, bone dynamics, Star/Polygon/Multifoil shapes, Bump Map 2).\n\n## Fixes\n\n- **Landscape preview no longer disappears** - on phone-height landscape the timeline, play bar and tab bar shrink compactly, side panels narrow, and the preview always keeps a usable height and width instead of being squeezed away.\n- **Discord presence shows on your profile** - activity timestamps are now sent in the milliseconds Discord expects (seconds put the start in 1970 and the activity never rendered), the activity always carries the embedded Discord app id, the gateway identify matches proven social-layer clients, and Settings shows the live connection state (Connecting / Showing on your Discord profile / rejected reason) under the preview so failures are visible instead of silent. Expired sign-ins now prompt Reconnect instead of retrying a dead token.\n- **Announcement popup follows the theme** - the popup is now a themed green card with readable text and proper Open/Close actions instead of the stock dialog look.\n- **TikTok tool loads faster and Load more works** - web search and search-engine mirrors now race each other, Load more keeps paging until it actually finds new videos, captions are read from the full page description, and comments are paged through fully (API up to 10 pages, plus the browser harvest opens the comments panel first). Shortened links are followed before Drive/Alight classification.\n- **Check a video is fast and reads real fps** - probing is time-bounded (seconds, not minutes), the embed page is tried in parallel, the browser scrape polls faster, and the result shows TikTok's actual ladder rungs (gear names like lower_540_0 / adapt_lower_720_1) with fps counted from real stream timestamps.\n- **TikTok upload GM upscaler model fixed** - GM Anime/Soul were opening downloadable models instead of the bundled ones and reporting them missing. They now run on the bundled models with a one-time on-device install (Prepare button in the upload tool, then ready forever). Starved sources are also re-encoded at TikTok ladder bitrate density, and a detected downgrade switches you to the Inbox draft lane immediately.\n- **Group Pre-render on the group itself** - the layer menu for a group (or while editing inside one) now has a Pre-render action that bakes the group into the playback cache; editing afterwards invalidates only the changed ranges.\n\n## Fairlight deck, completed\n\n- Recording & ADR button, precision editing (razor split, trims, fade/crossfade gain keys, transient detection with bookmarks), time-stretch entry, pan slider, gain keyframe automation, dialogue ducking measured from the dialogue audio, the full FX rack (now including Limiter, Expander, Clipper, Chorus, De-Esser and 8D Audio rotation), every built-in preset, saveable track presets, BS.1770 loudness, Digital/PPM/VU meter ballistics, project sounds list, buses and MIDI.\n\n## Color deck, completed\n\n- New MATCH tab: shot matching to a reference layer and gray-world auto balance, measured from the actual frames.\n- New MASK tab: power-window mask brush, cut-to-layer, point tracker, stabilizer, Magic Mask (AI) and the full Resolve FX browser, all wired to their real tools.\n- SPACE gains CST presets (S-Log3/LogC3/RED/V-Log/Apple Log into Rec.709, Display P3 or Rec.2020), camera metadata reading (EXIF/RAW info), and the LUT panel can export the picked .cube back out. Scopes gain an RGB Parade under the histogram, waveform and CIE plots.\n\n## From AbsentMotion 5.5.2 - 5.5.4\n\n- **Real crop** in the Crop tool (destructive picture crop for image/video shape layers, alongside the classic crop effect).\n- **Keyframe loops**: repeat / ping-pong / pause looping on any keyframed property, live without baking keys.\n- **Cyclic easing** Repeat and Ping-Pong chips in the easing graph.\n- **Beat Link**: audio-reactive keyframes generated exactly on beats (with Unlink to remove only those).\n- **Bone Dynamics**: spring follow-through for rigged model bones, with stiffness/damping/delay and bake.\n- **More shapes**: Star 4/6/8/12, Polygon Triangle/Pentagon/Octagon/Decagon, Multifoil 3/6/12.\n- **Bump Map 2** with six surface textures, **Light Sweep**, plus fixes for Chroma Key, Contour Gradient, Radial Wipe, Tiles sampling inset, Flip depth travel, and closer Alight Motion import (Noise Fade, VHS Distort, Lens Blur presets; prefer-rule and texture-aware conversions).\n- **Time stretch to playhead** buttons in the Speed panel, faster editor scene scans and easing (cached parses, flag-gated matte following), and smaller graph/text handles.\n\n## 8D Audio\n\n- New 8D Audio effect: slow constant-power rotation around the listener's head with adjustable speed and depth, in the Fairlight rack, the full audio FX panel, and exports.\n",
+  "tag": "v5.29.0",
+  "name": "Schnitt 5.29.0",
+  "published": "2026-12-09T08:47:31Z",
+  "notes": "# What's new in 5.29.0\n\nA stability and speed release: landscape editing keeps both the preview and the timeline usable on short phones, collab actually carries layers and media between devices, Discord presence uses a proven gateway handshake, heavy effects preview faster without changing exports, web tools load in seconds, and the TikTok optimizer now learns from TikTok's own served files — on-device and from a separate profile worker.\n\n## Fixes\n\n- **Landscape layout** — on phone-height landscape the preview is reserved its minimum size first (timeline handle counted), the Media Pool appears from narrower widths, the timeline runs full-width below like CapCut PC, and side panels scroll internally instead of squeezing the preview away.\n- **Collab that actually syncs** — joining now copies the host's project resolution, frame rate, background and export settings; layer adds/edits (including effects, keyframes, trims and deck changes) appear on both timelines and previews; the remote-add glitch (duplicated/overlapping layer) is fixed; media added mid-session transfers losslessly with cached, saved files and correct layer references on the receiving side.\n- **Discord presence rebuilt** — the gateway now follows the proven Kizzy-style protocol: string app id, minimal v10 identify, session RESUME after drops instead of re-login loops, a stale-socket race fix, and a Settings status line that only claims \"Showing on your Discord profile\" once the presence really queued. Sign-in now exchanges the code with the embedded app id.\n- **Keyframes can't be moved by accident** — tapping/dragging a layer in the timeline only moves transform keyframes (or the keyframes of the effect you actually have open); other effects' keyframes render dimmed and never capture drags.\n- **TikTok tool loads in seconds** — search streams results in mirror-by-mirror (first paint inside a 9s budget even on slow networks), cards show fps/duration/bitrate progressively via bounded lazy probing, Load more appends without clearing, and caption/comment link-hunting runs after the list paints.\n- **yt-dlp audio is fast now** — flat search (no per-video extraction), 10 results per page with working Load more, playback streams the smallest AAC directly or reuses cache, and import reuses the previewed file instead of re-downloading.\n- **Pinterest images load** — parsing accepts every size variant, thumbnails use the reliable 236x grid size with ordered fallbacks, and grid requests now send browser headers so rows no longer stay blank.\n- **Community privacy hardening** — emails are never returned raw (only masked as `*******@domain`), email/reset index keys are hashed instead of plaintext, people search requires sign-in with a minimum query length and rate limits (no username harvesting), and admin/password compares are constant-time. The hardened worker is already live.\n\n## Performance on low-end phones\n\n- Devices with 6 GB RAM or less (Helio G85 class included) now default to lighter preview (Quarter on 2–3 GB devices), cheaper audio resampling, and no background cache — heavy projects stay playable instead of choking at Full quality.\n- Spin Blur, Directional Blur, Fractal Warp, Circular Ripple and Polar Displacement preview much cheaper (stepped sampling, preview octave caps, zero-strength and outside-region early-outs) with **byte-identical export output** at full quality.\n\n## TikTok optimizer that tracks TikTok\n\n- Check-a-video now reads TikTok's delivered file data (lane, definition, ladder gears with **measured** bitrates from DataSize, VQScore, loudness), inspects the served file's real container (ftyp, moov position, fragmentation, encoder tag, GOP from sync samples), and verifies MD5 against TikTok's FileHash where size permits.\n- A separate profile worker (`schnitt-tiktok-profile.darkest.workers.dev`) aggregates anonymized readbacks from all installs into a consensus pipeline profile. The app fetches it in the background and applies the current encoder tag and ftyp traits, so when TikTok patches a lane the optimizer adapts without waiting for an app update. An admin override can force a profile instantly.\n- Original resolution is always followed first: HEVC up to 120 fps packages losslessly at native size for TikTok's original-passthrough lane, and re-encodes target the original dimensions (only TikTok's hard draft/8K caps trim afterwards). Long-form uploads warn that TikTok laddered the long reference sample while short ones passed through.\n\n## New\n\n- **Pre-export** next to Pre-render in the play button's long-press menu: bakes the whole timeline from frame zero following the current preview quality.\n- **Adjustment layer** button in the Media FAB tools (Material icon, matching neighbors): creates a full-frame layer whose first effect lifts the composite below it, so following effects grade/shake everything underneath.\n- **Speed graph** in the easing editor: toggle between the Value curve and its live derivative (dv/du) to shape velocity ramps; handles hide in Speed view.\n- **Low-RAM preview tiers** and the anti-scrape community hardening above, both on by default where they belong.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 152478620,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-arm64-v8a.apk"
+      "size": 152574452,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 147918247,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-armeabi-v7a.apk"
+      "size": 148014079,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 136052576,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-compatible-arm64-v8a.apk"
+      "size": 136145624,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 131457095,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-compatible-armeabi-v7a.apk"
+      "size": 131550143,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 170842266,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/app-universal.apk"
+      "size": 170938098,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.28.0-compatible-32bit.apk",
-      "size": 131457095,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-compatible-32bit.apk"
+      "name": "Schnitt-5.29.0-compatible-32bit.apk",
+      "size": 131550143,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/Schnitt-5.29.0-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.28.0-compatible.apk",
-      "size": 136052576,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-compatible.apk"
+      "name": "Schnitt-5.29.0-compatible.apk",
+      "size": 136145624,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/Schnitt-5.29.0-compatible.apk"
     },
     {
-      "name": "Schnitt-5.28.0-foss.apk",
-      "size": 152478620,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.28.0/Schnitt-5.28.0-foss.apk"
+      "name": "Schnitt-5.29.0-foss.apk",
+      "size": 152574452,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.0/Schnitt-5.29.0-foss.apk"
     }
   ]
 }
