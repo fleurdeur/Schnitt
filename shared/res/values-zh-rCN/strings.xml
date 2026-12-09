@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"添加字幕"</string>
 <string name="caption_segment_cut">"剪掉"</string>
 <string name="caption_segment_restore">"恢复"</string>
+<string name="discord_token_label">"Discord 令牌"</string>
+<string name="discord_token_hint">"像 Kizzy 一样直接登录：粘贴你的 Discord 账户令牌——无需开发者门户。仅加密存储在本机上。"</string>
+<string name="discord_token_save">"保存令牌"</string>
+<string name="discord_token_clear">"清除令牌"</string>
 </resources>

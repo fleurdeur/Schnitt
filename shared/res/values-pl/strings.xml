@@ -3745,4 +3745,8 @@
 <string name="caption_add_captions">"Dodaj napisy"</string>
 <string name="caption_segment_cut">"Wytnij"</string>
 <string name="caption_segment_restore">"Przywróć"</string>
+<string name="discord_token_label">"Token Discord"</string>
+<string name="discord_token_hint">"Bezpośrednie logowanie jak w Kizzy: wklej token swojego konta Discord — portal dewelopera nie jest potrzebny. Przechowywany zaszyfrowany tylko na tym telefonie."</string>
+<string name="discord_token_save">"Zapisz token"</string>
+<string name="discord_token_clear">"Wyczyść token"</string>
 </resources>

@@ -405,6 +405,10 @@ class FontLibrary(context: Context) {
     private fun styleCss(font: FontName): String? = runCatching {
         request("https://fonts.googleapis.com/css2?family=${Uri.encode(font.family)}:ital,wght@${if (font.italic) 1 else 0},${font.weight}") { it.reader().readText() }
     }.getOrElse { if (it is app.absentmotion.platform.MobileDataRefused) throw it else null }
+    /** Blocking variant for synchronous import pipelines (already on IO). */
+    fun fetchMissingBlocking(scene: Scene): List<String> =
+        kotlinx.coroutines.runBlocking { fetchMissing(scene) }
+
     suspend fun fetchMissing(scene: Scene, again: (suspend () -> Boolean)? = null): List<String> {
         val missing = scene.fontNames().filter { FontName.parse(it).source != "imported" && resolve(it, download = true) == null }
         if (missing.isEmpty() || again?.invoke() != true) return missing

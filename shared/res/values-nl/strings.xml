@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"Ondertitels toevoegen"</string>
 <string name="caption_segment_cut">"Knippen"</string>
 <string name="caption_segment_restore">"Herstellen"</string>
+<string name="discord_token_label">"Discord-token"</string>
+<string name="discord_token_hint">"Direct inloggen zoals Kizzy: plak je Discord-accounttoken — geen ontwikkelaarsportaal nodig. Alleen versleuteld op deze telefoon opgeslagen."</string>
+<string name="discord_token_save">"Token opslaan"</string>
+<string name="discord_token_clear">"Token wissen"</string>
 </resources>

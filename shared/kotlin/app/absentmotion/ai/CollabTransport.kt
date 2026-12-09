@@ -188,12 +188,15 @@ internal object CollabLan {
         private class Client(val socket: Socket, val input: InputStream, val output: OutputStream) : Closeable {
             val lock = Any()
             @Volatile var alive = true
-            fun send(text: String) {
+            fun send(text: String): Boolean {
                 val frame = CollabWire.encodeFrame(CollabWire.OP_TEXT, text.toByteArray(Charsets.UTF_8))
                 synchronized(lock) {
-                    if (!alive) return
-                    output.write(frame)
-                    output.flush()
+                    if (!alive) return false
+                    return runCatching {
+                        output.write(frame)
+                        output.flush()
+                        true
+                    }.getOrDefault(false)
                 }
             }
             override fun close() {
@@ -211,13 +214,20 @@ internal object CollabLan {
             }, "collab-accept").apply { isDaemon = true; start() }
         }
 
-        /** target==null broadcasts to every connected guest. */
-        fun sendTo(target: String?, text: String) {
+        /** target==null broadcasts to every connected guest. Returns whether
+         *  the frame was written somewhere (a broadcast to an empty room
+         *  counts as delivered: there is nobody to lose it to, and guests
+         *  receive the full scene on join). Callers retry on false instead
+         *  of silently dropping patches/media chunks. */
+        fun sendTo(target: String?, text: String): Boolean {
             if (target == null) {
-                clients.values.forEach { runCatching { it.send(text) } }
-            } else {
-                byPeer[target]?.let { runCatching { it.send(text) } }
+                var delivered = clients.isEmpty()
+                clients.values.forEach {
+                    if (runCatching { it.send(text) }.getOrDefault(false)) delivered = true
+                }
+                return delivered
             }
+            return byPeer[target]?.let { runCatching { it.send(text) }.getOrDefault(false) } ?: false
         }
 
         val clientCount: Int get() = clients.size
@@ -237,7 +247,7 @@ internal object CollabLan {
                 var windowStart = System.currentTimeMillis()
                 var windowCount = 0
                 while (running) {
-                    val (opcode, payload) = CollabWire.readFrame(input) ?: break
+                    val (opcode, payload, fin) = CollabWire.readFrameWithFin(input) ?: break
                     val now = System.currentTimeMillis()
                     if (now - windowStart > 60_000) {
                         windowStart = now
@@ -252,7 +262,15 @@ internal object CollabLan {
                         CollabWire.OP_CLOSE -> break
                         CollabWire.OP_TEXT, CollabWire.OP_CONTINUATION -> {
                             buffer.append(String(payload, Charsets.UTF_8))
-                            if (opcode == CollabWire.OP_TEXT) {
+                            // Reassembled-message cap: continuation frames
+                            // are individually capped at 16 MiB but nothing
+                            // bounded their total before.
+                            if (buffer.length > 16 * 1024 * 1024) break
+                            // Only a FIN frame completes a message. The old
+                            // dispatch-on-TEXT truncated any message the
+                            // client fragmented (large media chunks and
+                            // patches), feeding partial JSON to onText.
+                            if (fin) {
                                 val text = buffer.toString()
                                 buffer.clear()
                                 runCatching {

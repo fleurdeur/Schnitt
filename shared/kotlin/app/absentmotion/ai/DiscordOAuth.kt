@@ -50,7 +50,12 @@ internal object DiscordOAuth {
     // Pre-OAuth builds stored a manually pasted Discord account token here.
     // It is never read anymore; clearing the slot on upgrade/sign-in deletes
     // that risky credential from device storage.
-    private const val LEGACY_MANUAL_TOKEN_SLOT = "discord_token"
+    /** Direct Discord account token (Kizzy-style sign-in), stored encrypted. */
+    const val MANUAL_TOKEN_SLOT = "discord_token"
+    private const val LEGACY_MANUAL_TOKEN_SLOT = MANUAL_TOKEN_SLOT
+
+    fun manualToken(context: Context): String =
+        AgentSecrets.readSlot(context.applicationContext, MANUAL_TOKEN_SLOT).trim()
 
     private const val REDIRECT_SLOT = "discord_oauth_redirect"
 

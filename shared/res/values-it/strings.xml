@@ -3702,4 +3702,8 @@
 <string name="caption_add_captions">"Aggiungi sottotitoli"</string>
 <string name="caption_segment_cut">"Taglia"</string>
 <string name="caption_segment_restore">"Ripristina"</string>
+<string name="discord_token_label">"Token Discord"</string>
+<string name="discord_token_hint">"Accesso diretto come Kizzy: incolla il token del tuo account Discord — nessun portale sviluppatore necessario. Salvato crittografato solo su questo telefono."</string>
+<string name="discord_token_save">"Salva token"</string>
+<string name="discord_token_clear">"Cancella token"</string>
 </resources>

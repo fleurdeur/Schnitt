@@ -339,13 +339,70 @@ internal fun EditorRows(settings: AppSettings) {
             }
         }
         Text(stringResource(R.string.discord_app_id_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
+        var tokenText by remember { mutableStateOf(runCatching { app.absentmotion.ai.DiscordOAuth.manualToken(discordContext) }.getOrDefault("")) }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.discord_token_label), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+            Box(
+                Modifier.width(170.dp).clip(RoundedCornerShape(8.dp)).background(Am.PanelInset)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = tokenText,
+                    onValueChange = { tokenText = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Am.OnDark, fontSize = 13.sp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Am.Accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Text(stringResource(R.string.discord_token_hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Am.Accent).clickable {
+                    runCatching {
+                        app.absentmotion.ai.AgentSecrets.writeSlot(
+                            discordContext.applicationContext,
+                            app.absentmotion.ai.DiscordOAuth.MANUAL_TOKEN_SLOT,
+                            tokenText.trim(),
+                        )
+                    }
+                    app.absentmotion.ai.DiscordPresence.refresh(
+                        discordContext,
+                        settings.discordDetails.ifBlank { "Editing in Schnitt" },
+                        settings.discordStateText.ifBlank { null },
+                    )
+                }.padding(horizontal = 14.dp, vertical = 8.dp),
+            ) { Text(stringResource(R.string.discord_token_save), color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Am.Card).clickable {
+                    tokenText = ""
+                    runCatching {
+                        app.absentmotion.ai.AgentSecrets.writeSlot(
+                            discordContext.applicationContext,
+                            app.absentmotion.ai.DiscordOAuth.MANUAL_TOKEN_SLOT,
+                            "",
+                        )
+                    }
+                    app.absentmotion.ai.DiscordPresence.clear()
+                }.padding(horizontal = 14.dp, vertical = 8.dp),
+            ) { Text(stringResource(R.string.discord_token_clear), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+        val gatewayStatus = app.absentmotion.ai.DiscordGateway.status
+        if (gatewayStatus.isNotBlank()) {
+            Text(gatewayStatus, color = Am.Accent, fontSize = 12.sp, modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 6.dp))
+        }
         var signedIn by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.signedIn(discordContext)) }
         var accountName by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.accountName(discordContext)) }
         var scopesOk by remember { mutableStateOf(app.absentmotion.ai.DiscordOAuth.hasRequiredScopes(discordContext)) }
         LaunchedEffect(Unit) {
-            // OAuth sign-in is the only Discord credential now; delete any
-            // manually pasted account token left by an older build.
-            app.absentmotion.ai.DiscordOAuth.clearLegacyManualToken(discordContext)
+            // Direct token sign-in and OAuth sign-in coexist: a pasted
+            // account token (above) takes precedence when present.
             app.absentmotion.ai.DiscordAuthCoordinator.redirects.collect { uri ->
                 runCatching {
                     app.absentmotion.ai.DiscordOAuth.completeAuthorization(discordContext, uri, settings.discordAppId)

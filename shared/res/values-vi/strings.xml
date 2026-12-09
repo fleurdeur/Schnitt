@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"Thêm phụ đề"</string>
 <string name="caption_segment_cut">"Cắt"</string>
 <string name="caption_segment_restore">"Khôi phục"</string>
+<string name="discord_token_label">"Token Discord"</string>
+<string name="discord_token_hint">"Đăng nhập trực tiếp như Kizzy: dán token tài khoản Discord của bạn — không cần cổng nhà phát triển. Chỉ lưu được mã hóa trên điện thoại này."</string>
+<string name="discord_token_save">"Lưu token"</string>
+<string name="discord_token_clear">"Xóa token"</string>
 </resources>

@@ -305,6 +305,15 @@ class EditorState(
     /** Pick-whip binding chosen in the expression dialog (variable "pick"). */
     var pickBinding by mutableStateOf<PickBinding?>(null)
 
+    /**
+     * UI-unit value of [expressionRef] captured when the dialog opened.
+     * Passed to the bake as the expression's `value` input so applying an
+     * expression to one property cannot jump that property (or touch any
+     * other) to a first-key/default value. Opening/applying/removing an
+     * expression never moves the playhead or changes layer timing.
+     */
+    private var expressionCurrent: FloatArray? = null
+
     fun openExpression(ref: PropRef, label: String, current: FloatArray) =
         openExpression(ref, label, current.joinToString(",") { it.toString() })
 
@@ -313,6 +322,7 @@ class EditorState(
         expressionRef = ref
         expressionLabel = label
         expressionText = layer.expressionText(ref) ?: current
+        expressionCurrent = current.split(',').mapNotNull { it.trim().toFloatOrNull() }.toFloatArray().takeIf { it.isNotEmpty() }
         pickBinding = scene.pickBindingFor(layer.id, ref)
         expressionOpen = true
     }
@@ -325,8 +335,10 @@ class EditorState(
             edit("expression") { it.clearExpression(id, ref) }
         } else {
             val pick = pickBinding?.takeIf { Regex("\\b" + Regex.escape(it.varName) + "\\b").containsMatchIn(text) }
-            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick) }
+            val current = expressionCurrent
+            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current) }
         }
+        expressionCurrent = null
         endGesture()
         expressionOpen = false
     }
@@ -336,6 +348,7 @@ class EditorState(
         val id = selectedId ?: return
         edit("expression") { it.clearExpression(id, ref) }
         pickBinding = null
+        expressionCurrent = null
         endGesture()
         expressionOpen = false
     }

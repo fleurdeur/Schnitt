@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"Tambah sari kata"</string>
 <string name="caption_segment_cut">"Potong"</string>
 <string name="caption_segment_restore">"Pulihkan"</string>
+<string name="discord_token_label">"Token Discord"</string>
+<string name="discord_token_hint">"Log masuk terus seperti Kizzy: tampal token akaun Discord anda — portal pembangun tidak diperlukan. Disimpan disulitkan pada telefon ini sahaja."</string>
+<string name="discord_token_save">"Simpan token"</string>
+<string name="discord_token_clear">"Padam token"</string>
 </resources>

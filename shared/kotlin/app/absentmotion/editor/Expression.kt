@@ -239,7 +239,14 @@ internal object Expressions {
         runCatching { Parser(text).parse().eval(Vars(time, t, frame, fps, width, height, index, value, sources)) }.getOrDefault(0f)
 }
 
-/** Stored (raw) values for a transform property, used when the element does not exist yet. */
+/**
+ * Stored (raw) values for a transform property, used ONLY when the target
+ * element does not exist yet (or is empty). These are the engine defaults
+ * for a missing element; they are never written to any other property. Note
+ * the Layer here is at t=0, so for a missing element this is exactly the
+ * default, while a present element's own raw value takes precedence in
+ * [bakeExpression].
+ */
 private fun Layer.storedValues(ref: PropRef): FloatArray? = when (ref) {
     PropRef.Location -> location
     PropRef.Pivot -> pivot
@@ -296,10 +303,21 @@ internal fun Scene.pickBindingFor(layerId: Long, ref: PropRef): PickBinding? {
     )
 }
 
-/** Replaces a property with baked expression keyframes and stores the source text. */
-internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null): Scene {
+/**
+ * Replaces ONE property with baked expression keyframes and stores the source
+ * text. Only the target element is written (via `withElement(ref, ...)`): no
+ * other property — position, scale, rotation or otherwise — gains or loses
+ * keyframes, and layer timing is untouched. [current] is the property's
+ * UI-unit value captured when the dialog was opened; it becomes the
+ * expression's `value` input so value-relative expressions stay continuous
+ * at apply time instead of jumping to the first key or a padded default.
+ */
+internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null, current: FloatArray? = null): Scene {
     val layer = layer(layerId) ?: return this
     val source = Expressions.parts(text)
+    val elementExists = layer.element(ref) != null
+    // Stored-unit defaults, used only when the target element is missing or
+    // empty; never applied to any other property.
     val fallback = layer.storedValues(ref)
     val element = layer.element(ref) ?: fallback?.let { XmlNode(ref.name, mapOf("value" to formatFloats(it))) } ?: return this
     // Expressions work in the units shown in the panels: rotation is stored
@@ -314,8 +332,19 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
         PropRef.Skew -> Math.toRadians(v.toDouble()).toFloat()
         else -> v
     }
-    val existing = (element["value"] ?: element.valueAt(0f) ?: fallback?.joinToString(",") ?: "0").split(',').mapNotNull { it.trim().finiteFloat() }.map { toUi(it) }.ifEmpty { listOf(0f) }
-    val count = max(source.size, existing.size).coerceAtLeast(1)
+    // The target element's own stored value at its EXACT component count:
+    // parse the raw string without the FloatArray getters' default padding
+    // (which would invent e.g. a third location component for a vec2 value).
+    val existing = (element["value"] ?: element.valueAt(0f) ?: fallback?.joinToString(",") ?: "0")
+        .split(',').mapNotNull { it.trim().finiteFloat() }.map { toUi(it) }.ifEmpty { listOf(0f) }
+    // `value` input per component: the captured current value when supplied,
+    // otherwise the element's own value above.
+    fun valueFor(i: Int): Float = current?.getOrNull(i) ?: existing.getOrElse(i) { 0f }
+    // An existing element keeps exactly its component count (extended only
+    // when the expression itself writes more parts); a missing element gets
+    // exactly the components the expression wrote — never padded defaults.
+    val count = if (elementExists) max(source.size, existing.size) else source.size
+    val bakeCount = count.coerceAtLeast(1)
     val start = layer.startTime
     val end = layer.endTime
     val span = (end - start).coerceAtLeast(1)
@@ -333,10 +362,15 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
     val keys = offsets.map { off ->
         val t = off.toFloat() / span
         val frameNumber = ((start + off) * fps.coerceIn(1, 240) / 1000f).roundToInt()
-        val values = FloatArray(count) { i ->
-            val raw = source.getOrElse(i) { source.last() }
-            val sources = if (pick != null) mapOf(pick.varName to pickSourceValue(pick, i, start + off)) else emptyMap()
-            toStored(Expressions.evaluate(raw, off / 1000f, t, frameNumber, fps, width, height, i, existing.getOrElse(i) { 0f }, sources))
+        val values = FloatArray(bakeCount) { i ->
+            // Components beyond the expression's own parts HOLD their current
+            // value; re-evaluating the last part there would overwrite (and
+            // jump) untouched components of the same property.
+            if (i >= source.size) toStored(valueFor(i))
+            else {
+                val sources = if (pick != null) mapOf(pick.varName to pickSourceValue(pick, i, start + off)) else emptyMap()
+                toStored(Expressions.evaluate(source[i], off / 1000f, t, frameNumber, fps, width, height, i, valueFor(i), sources))
+            }
         }
         Keyframe(t, formatFloats(values), gen = "expression")
     }

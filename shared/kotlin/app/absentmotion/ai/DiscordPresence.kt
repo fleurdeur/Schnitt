@@ -54,7 +54,8 @@ internal object DiscordPresence {
             AgentSecrets.readSlot(context.applicationContext, DiscordOAuth.ACCESS_SLOT).isNotBlank() &&
                 DiscordOAuth.presenceScopeGranted(context.applicationContext)
         }.getOrDefault(false)
-        if (appId.isBlank() && !oauthPresent) {
+        val manualPresent = runCatching { DiscordOAuth.manualToken(context.applicationContext).isNotBlank() }.getOrDefault(false)
+        if (appId.isBlank() && !oauthPresent && !manualPresent) {
             clear()
             return
         }
@@ -75,7 +76,7 @@ internal object DiscordPresence {
         // elapsed clock starts at discordSessionStart) — sending seconds
         // put the start in 1970 and the activity never rendered.
         sessionStartMs = if (settings.discordElapsed) settings.discordSessionStart else 0L
-        if (oauthPresent) {
+        if (oauthPresent || manualPresent) {
             DiscordGateway.update(context, details, state, sessionStartMs, force, appId)
         }
         if (appId.isNotBlank()) {

@@ -45,7 +45,13 @@ internal object CollabWire {
 
     /** Reads one client frame, unmasking when present. Returns opcode to
      *  payload, or null on clean EOF before a header. */
-    fun readFrame(stream: InputStream): Pair<Int, ByteArray>? {
+    fun readFrame(stream: InputStream): Pair<Int, ByteArray>? =
+        readFrameWithFin(stream)?.let { (opcode, payload, _) -> opcode to payload }
+
+    /** As [readFrame], also returning the FIN bit so callers can reassemble
+     *  fragmented messages instead of dispatching the first fragment as a
+     *  complete (truncated) message. */
+    fun readFrameWithFin(stream: InputStream): Triple<Int, ByteArray, Boolean>? {
         val first = stream.read()
         if (first < 0) return null
         val second = readByte(stream)
@@ -66,7 +72,7 @@ internal object CollabWire {
             read += n
         }
         if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
-        return ((first and 0x0F) to payload)
+        return Triple(first and 0x0F, payload, first and 0x80 != 0)
     }
 
     /** Client-to-server frame with a fixed-ish mask; used by tests and any

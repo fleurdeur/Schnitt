@@ -742,11 +742,23 @@ internal val IconSpeaker: ImageVector by lazy {
     ).build()
 }
 
+/** Material "volume_down" recreation: speaker cone + single low-volume arc.
+ *  (The previous path drew a clipped speaker half and a stray triangle.) */
 internal val IconVolumeDown: ImageVector by lazy {
     ImageVector.Builder("VolumeDown", 24.dp, 24.dp, 24f, 24f).addPath(
         PathData {
-            poly(3.5f, 9.5f, 7.5f, 9.5f, 12.5f, 5f, 12.5f, 15f, 9f, 12f, 7.5f, 12f, 3.5f, 12f)
-            poly(16.5f, 15.5f, 21.5f, 15.5f, 19f, 19f)
+            moveTo(3f, 9f)
+            lineTo(7f, 9f)
+            lineTo(12f, 4f)
+            lineTo(12f, 20f)
+            lineTo(7f, 15f)
+            lineTo(3f, 15f)
+            close()
+            moveTo(16.5f, 12f)
+            curveTo(16.5f, 10.23f, 15.48f, 8.71f, 14f, 7.97f)
+            lineTo(14f, 16.02f)
+            curveTo(15.48f, 15.29f, 16.5f, 13.77f, 16.5f, 12f)
+            close()
         },
     ).build()
 }

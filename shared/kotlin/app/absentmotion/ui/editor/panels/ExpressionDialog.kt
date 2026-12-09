@@ -49,6 +49,7 @@ import app.absentmotion.editor.expressionText
 import app.absentmotion.editor.pickSourceValue
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.shownName
+import app.absentmotion.model.valueAt
 import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.theme.Am
 import kotlin.math.max
@@ -60,8 +61,12 @@ internal fun ExpressionDialog(state: EditorState) {
     val layer = state.selected
     val ref = state.expressionRef
     var value by remember { mutableStateOf(TextFieldValue(state.expressionText)) }
-    val existing = remember(ref, layer?.id) {
-        val raw = ref?.let { layer?.element(it)?.get("value") }?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }.orEmpty()
+    val existing = remember(ref, layer?.id, layer?.t) {
+        // Match baking (and the captured `value` input): read the value at
+        // the playhead, not only the static `value` attribute — a keyframed
+        // element has no `value` attribute and previously previewed as 0.
+        val t = layer?.t ?: 0f
+        val raw = ref?.let { layer?.element(it)?.valueAt(t) }?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }.orEmpty()
         // Match baking: rotation is stored negated, skew in radians.
         raw.map { v -> when (ref) {
             app.absentmotion.model.PropRef.Rotation -> -v

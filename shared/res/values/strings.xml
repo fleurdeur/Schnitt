@@ -1850,6 +1850,10 @@
     <string name="part_none_found">No person found to split in this image</string>
     <string name="part_group_name">Split · %1$s</string>
     <string name="discord_app_id">Discord Application ID</string>
+    <string name="discord_token_label">Discord token</string>
+    <string name="discord_token_hint">Direct sign-in like Kizzy: paste your Discord account token — no developer portal needed. Stored encrypted on this phone only.</string>
+    <string name="discord_token_save">Save token</string>
+    <string name="discord_token_clear">Clear token</string>
     <string name="discord_app_id_hint">Create a free app at discord.com/developers/applications and paste its Application ID here. Desktop presence uses it over local IPC; on a phone, use Sign in with Discord below (official OAuth consent) — the phone Discord app itself exposes no local presence to other apps.</string>
     <string name="landscape_mode">Landscape layout</string>
     <string name="discord_signin">Sign in with Discord</string>

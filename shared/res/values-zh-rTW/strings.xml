@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"新增字幕"</string>
 <string name="caption_segment_cut">"剪掉"</string>
 <string name="caption_segment_restore">"復原"</string>
+<string name="discord_token_label">"Discord 權杖"</string>
+<string name="discord_token_hint">"像 Kizzy 一樣直接登入：貼上你的 Discord 帳戶權杖——無需開發者入口。僅加密儲存在這台手機上。"</string>
+<string name="discord_token_save">"儲存權杖"</string>
+<string name="discord_token_clear">"清除權杖"</string>
 </resources>

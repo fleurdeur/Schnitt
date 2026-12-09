@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"Tambahkan subtitle"</string>
 <string name="caption_segment_cut">"Potong"</string>
 <string name="caption_segment_restore">"Pulihkan"</string>
+<string name="discord_token_label">"Token Discord"</string>
+<string name="discord_token_hint">"Masuk langsung seperti Kizzy: tempel token akun Discord Anda — tidak perlu portal pengembang. Disimpan terenkripsi hanya di ponsel ini."</string>
+<string name="discord_token_save">"Simpan token"</string>
+<string name="discord_token_clear">"Hapus token"</string>
 </resources>

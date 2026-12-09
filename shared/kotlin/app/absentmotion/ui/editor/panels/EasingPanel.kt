@@ -154,8 +154,8 @@ internal fun EasingPanel(state: EditorState, modifier: Modifier = Modifier) {
             state.overshoot = !overshoot
             disableOvershoot = overshoot
             lockOvershoot = !overshoot
-        }, Modifier.weight(168f).fillMaxHeight())
-        Graph(state, easing, overshoot, speedGraph, { speedGraph = it }, Modifier.weight(575f).fillMaxHeight().tutorialTarget("easing_graph".takeIf { deskLayout }))
+        }, speedGraph, { speedGraph = it }, Modifier.weight(168f).fillMaxHeight())
+        Graph(state, easing, overshoot, speedGraph, Modifier.weight(575f).fillMaxHeight().tutorialTarget("easing_graph".takeIf { deskLayout }))
         Presets(state, easing, family, Modifier.weight(169f).fillMaxHeight())
         Families(state, family, Modifier.weight(168f).fillMaxHeight())
     }
@@ -170,7 +170,7 @@ private fun ColumnScope.Cell(enabled: Boolean = true, modifier: Modifier = Modif
 }
 
 @Composable
-private fun LeftColumn(state: EditorState, easing: Easing, basic: Boolean, overshoot: Boolean, toggleOvershoot: () -> Unit, modifier: Modifier) {
+private fun LeftColumn(state: EditorState, easing: Easing, basic: Boolean, overshoot: Boolean, toggleOvershoot: () -> Unit, speedGraph: Boolean, onSpeedGraph: (Boolean) -> Unit, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     Column(modifier) {
         Cell(modifier = Modifier.tutorialTarget("back".takeIf { deskLayout }), onClick = { state.easingOpen = false }) { PanelIcon(PanelIcons.Back, Am.OnDark, size = 26.dp, description = stringResource(R.string.topbar_back)); HoldName(stringResource(R.string.topbar_back)) }
@@ -180,12 +180,30 @@ private fun LeftColumn(state: EditorState, easing: Easing, basic: Boolean, overs
                 Text(stringResource(R.string.easing_ease_out_back), color = if (overshoot) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
                 HoldName(label)
             }
+        } else if (easing.type == "cyclic") {
+            val crest = easing.p.getOrNull(2) ?: 0.5f
+            val repeat = crest >= 0.9f
+            Cell(onClick = { state.setEasing(easing.with(2, if (repeat) 0.5f else 1f)) }) {
+                val label = stringResource(if (repeat) R.string.loop_repeat else R.string.loop_ping_pong)
+                Text(label, color = Am.Accent, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+                HoldName(label)
+            }
         } else Cell(enabled = false) {}
         val reversed = easing.reversed()
         Cell(enabled = reversed != null, onClick = { reversed?.let { state.setEasing(it) } }) {
             val reverse = stringResource(R.string.a11y_reverse_curve)
             ReverseIcon(Am.OnDark, (if (reversed != null) Modifier else Modifier.dimmed()).semantics { contentDescription = reverse })
             HoldName(reverse)
+        }
+        Cell(onClick = { onSpeedGraph(false) }) {
+            val label = stringResource(R.string.easing_graph_value)
+            Text(label, color = if (!speedGraph) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+            HoldName(label)
+        }
+        Cell(onClick = { onSpeedGraph(true) }) {
+            val label = stringResource(R.string.easing_graph_speed)
+            Text(label, color = if (speedGraph) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+            HoldName(label)
         }
         Cell(onClick = { menu = true }) {
             PanelIcon(PanelIcons.More, Am.OnDark, size = 26.dp, description = stringResource(R.string.effects_more))
@@ -220,7 +238,7 @@ private fun geoOf(size: IntSize, easing: Easing, overshoot: Boolean): Geo? {
 }
 
 @Composable
-private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, speedGraph: Boolean, onSpeedGraph: (Boolean) -> Unit, modifier: Modifier) {
+private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, speedGraph: Boolean, modifier: Modifier) {
     val samples = remember(easing) { NativeEngine.ease(easing.toString(), FloatArray(SAMPLES) { it / (SAMPLES - 1f) }) }
     val displaySamples = remember(samples, speedGraph) { if (speedGraph) speedSamples(samples) else samples }
     val handles = easing.handles()
@@ -274,23 +292,12 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, speedG
         ) {
             if (geo != null) scale(geo.k, geo.k, Offset.Zero) { drawGraph(geo, displaySamples, handles, progress, easing.type == "random" && "reverse" !in easing.prefixes, showHandles = !speedGraph) }
         }
-        Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RampChip(stringResource(R.string.easing_graph_value), true, !speedGraph) { onSpeedGraph(false) }
-            RampChip(stringResource(R.string.easing_graph_speed), true, speedGraph) { onSpeedGraph(true) }
-        }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(98.px), verticalAlignment = Alignment.CenterVertically) {
             StretchButton(state, -1)
             Box(Modifier.weight(1f), Alignment.Center) {
                 Text(stringResource(EasingCatalog.presetOf(easing).label), color = CaptionColour, fontSize = deskSp(9f), maxLines = 1, softWrap = false)
             }
             StretchButton(state, 1)
-        }
-        if (easing.type == "cyclic") {
-            val crest = easing.p.getOrNull(2) ?: 0.5f
-            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RampChip(stringResource(R.string.loop_repeat), true, crest >= 0.9f) { state.setEasing(easing.with(2, 1f)) }
-                RampChip(stringResource(R.string.loop_ping_pong), true, crest < 0.9f) { state.setEasing(easing.with(2, 0.5f)) }
-            }
         }
     }
 }

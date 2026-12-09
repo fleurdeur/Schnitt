@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"字幕を追加"</string>
 <string name="caption_segment_cut">"カット"</string>
 <string name="caption_segment_restore">"復元"</string>
+<string name="discord_token_label">"Discordトークン"</string>
+<string name="discord_token_hint">"Kizzyのように直接サインイン：Discordアカウントトークンを貼り付けてください。開発者ポータルは不要です。この端末にのみ暗号化して保存されます。"</string>
+<string name="discord_token_save">"トークンを保存"</string>
+<string name="discord_token_clear">"トークンを消去"</string>
 </resources>

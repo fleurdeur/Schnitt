@@ -3745,4 +3745,8 @@
 <string name="caption_add_captions">"Додати субтитри"</string>
 <string name="caption_segment_cut">"Вирізати"</string>
 <string name="caption_segment_restore">"Відновити"</string>
+<string name="discord_token_label">"Токен Discord"</string>
+<string name="discord_token_hint">"Прямий вхід як у Kizzy: вставте токен вашого облікового запису Discord — портал розробника не потрібен. Зберігається зашифровано лише на цьому телефоні."</string>
+<string name="discord_token_save">"Зберегти токен"</string>
+<string name="discord_token_clear">"Очистити токен"</string>
 </resources>

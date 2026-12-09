@@ -74,7 +74,9 @@ internal object DiscordGateway {
     @Volatile private var lastText = ""
     @Volatile private var lastWireSentAt = 0L
     @Volatile private var pending: JSONObject? = null
-    @Volatile private var legacyManualTokenCleared = false
+    /** True when the live credential is a directly pasted account token
+     *  (Kizzy-style) rather than an OAuth Bearer token. */
+    @Volatile private var manualMode = false
     @Volatile private var lastAck = true
     // Bumped on every connect() and stop(). Listener/heartbeat callbacks
     // capture the generation they were created for and ignore themselves
@@ -114,20 +116,22 @@ internal object DiscordGateway {
      */
     fun update(context: Context, details: String, state: String?, startMs: Long, force: Boolean = false, clientId: String = "") {
         val appCtx = context.applicationContext
-        if (!legacyManualTokenCleared) {
-            legacyManualTokenCleared = true
-            runCatching { DiscordOAuth.clearLegacyManualToken(appCtx) }
-        }
-        val oauthAccess = runCatching { AgentSecrets.readSlot(appCtx, DiscordOAuth.ACCESS_SLOT) }
-            .getOrDefault("")
-        if (oauthAccess.isBlank()) {
+        // Direct token sign-in (Kizzy-style) wins over OAuth when present:
+        // no developer portal, no scopes, no expiry refresh dance.
+        val manualToken = runCatching { DiscordOAuth.manualToken(appCtx) }.getOrDefault("")
+        val oauthAccess = if (manualToken.isBlank()) {
+            runCatching { AgentSecrets.readSlot(appCtx, DiscordOAuth.ACCESS_SLOT) }.getOrDefault("")
+        } else ""
+        manualMode = manualToken.isNotBlank()
+        if (manualToken.isBlank() && oauthAccess.isBlank()) {
             stop()
             updateStatus("")
             return
         }
-        // Automatic scope check: never identify with a token Discord did
-        // not grant the presence scope to (Settings offers Reconnect).
-        if (!DiscordOAuth.presenceScopeGranted(appCtx)) {
+        // Automatic scope check (OAuth only): never identify with a token
+        // Discord did not grant the presence scope to (Settings offers
+        // Reconnect). Direct account tokens need no scopes.
+        if (manualToken.isBlank() && !DiscordOAuth.presenceScopeGranted(appCtx)) {
             updateStatus("Missing Discord presence permission — tap Reconnect Discord")
             stop()
             return
@@ -162,6 +166,12 @@ internal object DiscordGateway {
             return
         }
         lastText = text
+        if (manualToken.isNotBlank()) {
+            val resume = resumeEligible() && manualToken == tokenUsed
+            if (manualToken != tokenUsed || socket == null) connect(manualToken, resume)
+            else if (ready) sendPresenceNow()
+            return
+        }
         val expiresAt = runCatching {
             AgentSecrets.readSlot(appCtx, DiscordOAuth.EXPIRES_SLOT).toLongOrNull()
         }.getOrNull() ?: 0L
@@ -328,7 +338,10 @@ internal object DiscordGateway {
             stopped = true
             clearSession()
             sequence = null
-            updateStatus("Discord rejected the sign-in token — tap Reconnect Discord")
+            updateStatus(
+                if (manualMode) "Discord rejected your token — paste a fresh token"
+                else "Discord rejected the sign-in token — tap Reconnect Discord"
+            )
             return
         }
         // Non-resumable gateway closes (auth failed, bad intents/version):
@@ -339,7 +352,8 @@ internal object DiscordGateway {
             sequence = null
             updateStatus(
                 when (closeCode) {
-                    4004 -> "Discord rejected the sign-in token — tap Reconnect Discord"
+                    4004 -> if (manualMode) "Discord rejected your token — paste a fresh token"
+                        else "Discord rejected the sign-in token — tap Reconnect Discord"
                     4013, 4014 -> "Discord rejected the presence request — tap Reconnect Discord"
                     else -> "Discord closed the presence connection ($closeCode) — tap Reconnect Discord"
                 }
@@ -450,6 +464,19 @@ internal object DiscordGateway {
         // intents block — this session sends presence and receives no
         // guild events. The "Bearer " OAuth token selects the
         // social-layer presence session type.
+        // Direct account tokens identify exactly like Kizzy's proven shape
+        // (desktop-client properties); OAuth Bearer keeps Schnitt's own.
+        val properties = if (manualMode) {
+            JSONObject()
+                .put("os", "Windows")
+                .put("browser", "Discord Client")
+                .put("device", "ktor")
+        } else {
+            JSONObject()
+                .put("os", "Android")
+                .put("browser", "Schnitt")
+                .put("device", "Schnitt")
+        }
         val payload = JSONObject()
             .put("op", 2)
             .put(
@@ -458,12 +485,7 @@ internal object DiscordGateway {
                     .put("capabilities", 65)
                     .put("compress", false)
                     .put("large_threshold", 100)
-                    .put(
-                        "properties", JSONObject()
-                            .put("os", "Android")
-                            .put("browser", "Schnitt")
-                            .put("device", "Schnitt"),
-                    ),
+                    .put("properties", properties),
             )
         runCatching { webSocket.send(payload.toString()) }
     }
@@ -483,14 +505,18 @@ internal object DiscordGateway {
     private fun presencePayload(activity: JSONObject?): String {
         val activities = JSONArray()
         if (activity != null) activities.put(activity)
+        // Kizzy shape: afk=true with since = session start (ms) — the
+        // combination Discord renders most reliably for custom presence.
+        val since = activity?.optJSONObject("timestamps")?.optLong("start", 0L)?.takeIf { it > 0 }
+            ?: System.currentTimeMillis()
         return JSONObject()
             .put("op", 3)
             .put(
                 "d", JSONObject()
-                    .put("since", JSONObject.NULL)
+                    .put("since", since)
                     .put("activities", activities)
                     .put("status", "online")
-                    .put("afk", false),
+                    .put("afk", true),
             )
             .toString()
     }

@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"Idagdag ang mga caption"</string>
 <string name="caption_segment_cut">"Gupitin"</string>
 <string name="caption_segment_restore">"Ibalik"</string>
+<string name="discord_token_label">"Discord token"</string>
+<string name="discord_token_hint">"Direktang pag-sign in tulad ng Kizzy: i-paste ang token ng iyong Discord account — hindi kailangan ng developer portal. Naka-encrypt lang itong nakaimbak sa teleponong ito."</string>
+<string name="discord_token_save">"I-save ang token"</string>
+<string name="discord_token_clear">"Burahin ang token"</string>
 </resources>

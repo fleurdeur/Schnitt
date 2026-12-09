@@ -11,6 +11,8 @@ import app.absentmotion.model.XmlNode
  * file rewritten to a local URI on the receiving phone still matches.
  */
 internal data class CollabPatch(
+    /** Root(scene) attrs changed vs the diff base; apply() merges them
+     *  onto the receiver's root attrs instead of replacing them. */
     val rootAttrs: Map<String, String>,
     val upserts: List<String>,
     val removes: List<String>,
@@ -61,7 +63,11 @@ internal object CollabSync {
         }
         val removes = oldKids.keys.filter { it !in newKids }
         return CollabPatch(
-            rootAttrs = LinkedHashMap(newRoot.attrs),
+            // Changed-only: apply() merges these onto the receiver's root
+            // attrs, so a patch computed against an older base cannot
+            // revert settings a newer concurrent edit changed (the full
+            // map previously made every patch a settings take-over).
+            rootAttrs = newRoot.attrs.filter { (k, v) -> oldRoot.attrs[k] != v },
             upserts = upsertEntries.map { it.value.toXml() },
             removes = removes,
             order = newKids.keys.toList(),
@@ -131,7 +137,18 @@ internal object CollabSync {
             // lost the intended child (the remote-add glitch).
             if (node != null && used.add(node)) children.add(node)
         }
-        return XmlNode(root.name, LinkedHashMap(patch.rootAttrs), children, root.text).toXml()
+        // Preserve children the patch order does not mention (added
+        // locally/concurrently since the patch's base): a patch must
+        // upsert/remove only what it knows about, never silently drop a
+        // concurrent local layer — that disappearance-and-return was
+        // half of the simultaneous-edit jitter. Sequential patches list
+        // every child in order, so this changes nothing for them.
+        for (node in pool.values) {
+            if (used.add(node)) children.add(node)
+        }
+        // Root attrs merge changed-only onto ours (see diff()).
+        val mergedAttrs = LinkedHashMap(root.attrs).apply { putAll(patch.rootAttrs) }
+        return XmlNode(root.name, mergedAttrs, children, root.text).toXml()
     }
 
     private fun disambiguate(counts: HashMap<String, Int>, base: String): String {

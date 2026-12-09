@@ -354,34 +354,68 @@ fun EditorState.pasteCurveToAll() {
     editKeyValue { it.withEasingEverywhere(ref, curve) }
 }
 
+/**
+ * Index of the END key of the segment a midpoint key would split, or -1 when
+ * the property has fewer than two usable keys. [stretchAt] already returns
+ * the end-key index (the segment's easing lives on that key), so the start
+ * key is `end - 1`. When the playhead sits outside the keyed range the
+ * nearest segment is chosen, matching the parking choice in [openEasing].
+ */
+internal fun XmlNode.midpointSegmentEnd(snap: ClosedFloatingPointRange<Float>): Int {
+    val keys = keyframes
+    if (keys.size < 2) return -1
+    val end = stretchAt(snap)
+    val chosen = when {
+        end in 1..keys.lastIndex -> end
+        snap.endInclusive < keys.first().t -> 1
+        snap.start > keys.last().t -> keys.lastIndex
+        else -> -1
+    }
+    return if (chosen in 1..keys.lastIndex && keys[chosen].t > keys[chosen - 1].t) chosen else -1
+}
+
 /** Whether the segment under the playhead can take a midpoint key. */
 fun EditorState.canInsertMidpoint(): Boolean {
     val ref = keyTarget?.ref ?: return false
     val layer = keyLayer ?: return false
     val element = layer.element(ref) ?: return false
-    return element.stretchAt(layer.snap) in 0 until element.keyframes.lastIndex
+    return element.midpointSegmentEnd(layer.snap) >= 0
 }
 
 /**
  * Splits the current segment at its eased midpoint: a new keyframe lands
  * exactly on the curve at 50%, so multi-point curves can be built (and
  * re-shaped per half) without changing the motion at the split point.
+ * The playhead is parked on the new key afterwards, as in [openEasing].
  */
 fun EditorState.insertMidpoint() {
     val ref = keyTarget?.ref ?: return
-    editKeyValue { layer ->
-        val element = layer.element(ref) ?: return@editKeyValue layer
-        val keys = element.keyframes
-        val seg = element.stretchAt(layer.snap)
-        if (seg < 0 || seg >= keys.lastIndex) return@editKeyValue layer
-        val a = keys[seg]
-        val b = keys[seg + 1]
-        val midT = (a.t + b.t) / 2f
-        if (midT <= a.t || midT >= b.t) return@editKeyValue layer
-        val midV = element.valueAt(midT) ?: return@editKeyValue layer
-        val mid = app.absentmotion.model.Keyframe(midT, midV, e = a.e)
-        layer.withElement(ref, element.withKeyframes(keys.toMutableList().apply { add(seg + 1, mid) }))
+    val layer = keyLayer ?: return
+    val element = layer.element(ref) ?: return
+    val end = element.midpointSegmentEnd(layer.snap)
+    if (end < 0) return
+    val keys = element.keyframes
+    val midT = (keys[end - 1].t + keys[end].t) / 2f
+    editKeyValue { current ->
+        val el = current.element(ref) ?: return@editKeyValue current
+        val segEnd = el.midpointSegmentEnd(current.snap)
+        if (segEnd < 0) return@editKeyValue current
+        val ks = el.keyframes
+        val a = ks[segEnd - 1]
+        val b = ks[segEnd]
+        val t = (a.t + b.t) / 2f
+        if (t <= a.t || t >= b.t) return@editKeyValue current
+        val midV = el.valueAt(t) ?: return@editKeyValue current
+        // The new key carries the split segment's easing (stored on its END
+        // key, b) so the first half keeps the curve it was split from; the
+        // second half keeps the same easing on b. Both halves can then be
+        // reshaped independently.
+        val mid = app.absentmotion.model.Keyframe(t, midV, e = b.e)
+        current.withElement(ref, el.withKeyframes(ks.toMutableList().apply { add(segEnd, mid) }))
     }
+    val time = if (ref == SpeedRef) layer.startTime + VideoTiming(layer).localMs(midT.toDouble() / 1_000_000).roundToInt()
+        else layer.timeOf(midT)
+    frame = scene.frameAt(time)
 }
 
 internal fun Scene.centred(layer: Layer, timeMs: Int): Layer {

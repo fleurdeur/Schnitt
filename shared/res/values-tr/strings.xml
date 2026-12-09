@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"Altyazı ekle"</string>
 <string name="caption_segment_cut">"Kes"</string>
 <string name="caption_segment_restore">"Geri yükle"</string>
+<string name="discord_token_label">"Discord belirteci"</string>
+<string name="discord_token_hint">"Kizzy gibi doğrudan giriş: Discord hesap belirtecinizi yapıştırın — geliştirici portalı gerekmez. Yalnızca bu telefonda şifreli saklanır."</string>
+<string name="discord_token_save">"Belirteci kaydet"</string>
+<string name="discord_token_clear">"Belirteci temizle"</string>
 </resources>

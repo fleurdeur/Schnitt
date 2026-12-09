@@ -3831,4 +3831,8 @@
 <string name="caption_add_captions">"إضافة التسميات التوضيحية"</string>
 <string name="caption_segment_cut">"قصّ"</string>
 <string name="caption_segment_restore">"استعادة"</string>
+<string name="discord_token_label">"رمز Discord"</string>
+<string name="discord_token_hint">"تسجيل دخول مباشر مثل Kizzy: الصق رمز حساب Discord الخاص بك — لا حاجة لبوابة المطور. يُحفظ مشفّرًا على هذا الهاتف فقط."</string>
+<string name="discord_token_save">"حفظ الرمز"</string>
+<string name="discord_token_clear">"مسح الرمز"</string>
 </resources>

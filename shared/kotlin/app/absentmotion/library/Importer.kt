@@ -117,6 +117,8 @@ class Importer(
     private val limits: ImportLimits = ImportLimits(),
     private val fonts: File? = null,
     private val asElement: Boolean? = null,
+    /** Downloads any missing scene fonts (e.g. Alight fonts via Google Fonts). */
+    private val fontFetch: (Scene) -> List<String> = { emptyList() },
 ) {
     fun import(open: () -> InputStream?): List<ImportReport> = try {
         CrashLogs.note("import")
@@ -343,7 +345,10 @@ class Importer(
             val missing = scene.node.mediaUris().filterNot { access.allows(it) && exists(it) }
             for (uri in missing) scene = scene.withMedia(MediaDeclaration(XmlNode("media", mapOf("uri" to uri))))
             scene = Scene(scene.node.copy(children = scene.node.children.map { if (it.name == "media" && it["uri"] in missing) it.with("missing", "true") else it }))
-            val result = ImportReport(id, scene.title, scene.node["type"] == "element", sections + report(scene, missing, migrated))
+            // Carry fonts over: fetch missing families (Google Fonts TTF/OTF)
+            // so imported text renders with its real font, not a fallback.
+            val missingFonts = runCatching { fontFetch(scene) }.getOrDefault(emptyList())
+            val result = ImportReport(id, scene.title, scene.node["type"] == "element", sections + report(scene, missing, migrated, missingFonts))
             store.save(id, scene)
             return result
         } catch (t: Throwable) {
@@ -352,7 +357,7 @@ class Importer(
         }
     }
 
-    private fun report(scene: Scene, missing: List<String>, migrated: EffectMigration.Result?): List<Pair<UiText, List<UiText>>> {
+    private fun report(scene: Scene, missing: List<String>, migrated: EffectMigration.Result?, missingFonts: List<String> = emptyList()): List<Pair<UiText, List<UiText>>> {
         val layers = allLayers(scene.node).toList()
         val unknown = sortedSetOf<String>()
         scene.node.children.filter { it.name !in Scene.LAYER_TAGS && it.name != "media" && it.name != "bookmark" }.forEach { unknown += "<${it.name}>" }
@@ -362,8 +367,8 @@ class Importer(
                 !canRun(id) && !(id.startsWith(AddedEffectPrefix) && addedEffectKey.matches(id.removePrefix(AddedEffectPrefix)))
             }
             .map { (id, n) -> UiText.plural(R.plurals.library_report_effect_layers, n, id.substringAfterLast('.'), n.toString()) }
-        val fonts = layers.filter { it.name == "text" }.mapNotNull { it["font"] }.filter { it.startsWith("imported") && !hasFont(it) }
-            .map { FontName.parse(it).family }.distinct()
+        val fonts = (layers.filter { it.name == "text" }.mapNotNull { it["font"] }.filter { it.startsWith("imported") && !hasFont(it) }
+            .map { FontName.parse(it).family } + missingFonts.map { FontName.parse(it).family }).distinct()
         val names = missing.map { uri -> scene.media(uri)?.filename?.takeIf { it.isNotEmpty() } ?: uri.substringAfterLast('/') }
         return listOf(
             txt(R.string.library_report_unknown) to unknown.map(::reportText), txt(R.string.library_report_cannot_run) to effects,
@@ -505,6 +510,7 @@ class Importer(
                 migration = EffectMigration.read(context, catalog),
                 fonts = File(context.filesDir, "fonts/imported"),
                 asElement = asElement,
+                fontFetch = { scene -> fonts.fetchMissingBlocking(scene) },
             )
         }
     }

@@ -3616,4 +3616,8 @@
 <string name="caption_add_captions">"เพิ่มคำบรรยาย"</string>
 <string name="caption_segment_cut">"ตัด"</string>
 <string name="caption_segment_restore">"คืนค่า"</string>
+<string name="discord_token_label">"โทเค็น Discord"</string>
+<string name="discord_token_hint">"เข้าสู่ระบบโดยตรงแบบ Kizzy: วางโทเค็นบัญชี Discord ของคุณ — ไม่ต้องใช้พอร์ทัลนักพัฒนา เก็บเข้ารหัสบนโทรศัพท์เครื่องนี้เท่านั้น"</string>
+<string name="discord_token_save">"บันทึกโทเค็น"</string>
+<string name="discord_token_clear">"ล้างโทเค็น"</string>
 </resources>

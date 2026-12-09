@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"कैप्शन जोड़ें"</string>
 <string name="caption_segment_cut">"काटें"</string>
 <string name="caption_segment_restore">"वापस लाएँ"</string>
+<string name="discord_token_label">"Discord टोकन"</string>
+<string name="discord_token_hint">"Kizzy की तरह सीधा साइन-इन: अपना Discord अकाउंट टोकन पेस्ट करें — डेवलपर पोर्टल की ज़रूरत नहीं। केवल इस फ़ोन पर एन्क्रिप्ट करके रखा जाता है।"</string>
+<string name="discord_token_save">"टोकन सहेजें"</string>
+<string name="discord_token_clear">"टोकन हटाएँ"</string>
 </resources>

@@ -88,9 +88,16 @@ internal object CollabRuntime {
     private var presenceJob: Job? = null
     private var activeState: EditorState? = null
 
-    @Volatile private var pendingRemote: String? = null
+    @Volatile private var pendingRemote: Pair<String, Boolean>? = null
     @Volatile private var remoteApplying = false
     private val remoteLock = Any()
+
+    /** Editor XML last sent by the watcher or adopted from a remote
+     *  scene, as the panel itself observed it. Current editor XML equal
+     *  to this means no local edit happened since, so a remote scene can
+     *  be adopted verbatim; divergence means the user is mid-edit, so
+     *  the remote diff is rebased onto the live document instead. */
+    @Volatile private var lastSyncedEditorXml: String? = null
 
     fun attach(state: EditorState, context: android.content.Context) {
         // Re-entering the editor with a live session creates a new
@@ -98,8 +105,9 @@ internal object CollabRuntime {
         // observing (and applying to) the previous, dead instance.
         val newState = activeState !== state
         activeState = state
-        CollabSession.attachContext(context.applicationContext)
-        CollabSession.onApplyRemote = { xml ->
+        val appContext = context.applicationContext
+        CollabSession.attachContext(appContext)
+        CollabSession.onApplyRemote = { xml, authoritative ->
             // Coalesce bursts (transform drags): apply at most ~20/s, always
             // ending on the latest scene instead of dropping or jumping.
             // The flag check and the pending-scene check below are under
@@ -108,27 +116,50 @@ internal object CollabRuntime {
             // lost until some later patch happened to arrive.
             var start = false
             synchronized(remoteLock) {
-                pendingRemote = xml
+                pendingRemote = xml to authoritative
                 start = !remoteApplying
                 if (start) remoteApplying = true
             }
             if (start) {
                 scope.launch {
                     while (true) {
-                        var next: String? = null
+                        var next: Pair<String, Boolean>? = null
                         synchronized(remoteLock) {
                             next = pendingRemote
                             pendingRemote = null
                             if (next == null) remoteApplying = false
                         }
-                        if (next == null) break
+                        val delivery = next ?: break
                         val current = activeState
                         if (current == null) {
                             synchronized(remoteLock) { remoteApplying = false }
                             break
                         }
+                        val currentXml = current.project.node.toXml()
+                        // Adopt verbatim only when nothing local happened
+                        // since the editor was last in sync. Otherwise the
+                        // delivered snapshot is stale relative to the live
+                        // document (the user is mid-drag): adopting it
+                        // wholesale overwrote the drag, which then
+                        // re-emitted from the adopted state — the jitter
+                        // when both users move layers at once. Rebase the
+                        // remote diff onto the live document instead:
+                        // remote-changed layers win, local in-progress
+                        // edits to other layers survive.
+                        val targetXml = if (delivery.second || currentXml == lastSyncedEditorXml) {
+                            delivery.first
+                        } else {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    CollabSession.rebaseRemoteOnto(appContext, currentXml)
+                                }
+                            } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                delivery.first
+                            }
+                        }
                         runCatching {
-                            val parsed = XmlNode.parse(next, XmlNode.PROJECT_NODES)
+                            val parsed = XmlNode.parse(targetXml, XmlNode.PROJECT_NODES)
                             if (current.project.node.toXml() != parsed.toXml()) {
                                 // Root replace, not a user edit: remote
                                 // settings/layers always land (no lock or
@@ -136,7 +167,9 @@ internal object CollabRuntime {
                                 // is kept when it still exists remotely.
                                 current.adoptRemoteRoot(Scene(parsed))
                             }
-                            CollabSession.noteApplied(current.project.node.toXml())
+                            val nowXml = current.project.node.toXml()
+                            lastSyncedEditorXml = nowXml
+                            CollabSession.noteApplied(nowXml)
                         }
                         kotlinx.coroutines.delay(50)
                     }
@@ -162,31 +195,58 @@ internal object CollabRuntime {
             // frames go out immediately every ~80 ms and the latest trailing
             // frame is flushed after, so the other side moves in realtime
             // instead of jumping once at drag end.
+            //
+            // Every flush re-reads the editor's freshest document instead
+            // of sending a captured one: a remote adopt landing while a
+            // previous send was in flight used to let the stale captured
+            // XML go out afterwards as a "local edit", reverting the
+            // remote move — half of the simultaneous-drag jitter. When
+            // the fresh document already equals the session's editor
+            // baseline (remote just adopted / nothing changed) there is
+            // nothing to send at all.
             var lastSentAt = 0L
-            var pendingXml: String? = null
             var trailing: Job? = null
+            suspend fun flush() {
+                while (true) {
+                    val xml = state.project.node.toXml()
+                    if (xml == CollabSession.syncedEditorXml()) {
+                        lastSyncedEditorXml = xml
+                        return
+                    }
+                    lastSentAt = System.currentTimeMillis()
+                    withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, xml) }
+                    lastSyncedEditorXml = xml
+                    if (state.project.node.toXml() == xml) return
+                    delay(80)
+                }
+            }
             snapshotFlow { state.project.node }
                 .distinctUntilChanged()
                 .collect { node ->
                     val xml = node.toXml()
+                    if (xml == CollabSession.syncedEditorXml()) {
+                        lastSyncedEditorXml = xml
+                        return@collect
+                    }
                     val now = System.currentTimeMillis()
                     if (now - lastSentAt >= 80) {
-                        lastSentAt = now
-                        pendingXml = null
-                        withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, xml) }
-                    } else {
-                        pendingXml = xml
-                        if (trailing?.isActive != true) {
-                            trailing = scope.launch {
-                                while (true) {
-                                    val wait = 80 - (System.currentTimeMillis() - lastSentAt)
-                                    if (wait > 0) delay(wait)
-                                    val next = pendingXml ?: break
-                                    pendingXml = null
-                                    lastSentAt = System.currentTimeMillis()
-                                    withContext(Dispatchers.IO) { CollabSession.onLocalXml(context.applicationContext, next) }
-                                    if (pendingXml == null) break
+                        flush()
+                    } else if (trailing?.isActive != true) {
+                        trailing = scope.launch {
+                            while (true) {
+                                val wait = 80 - (System.currentTimeMillis() - lastSentAt)
+                                if (wait > 0) delay(wait)
+                                if (state.project.node.toXml() == CollabSession.syncedEditorXml()) {
+                                    lastSyncedEditorXml = state.project.node.toXml()
+                                    break
                                 }
+                                // flush() itself loops over fresh documents
+                                // until the editor is stable, so one paced
+                                // flush is enough; looping here would retry
+                                // a permanently failing send forever. The
+                                // next editor change re-triggers via collect.
+                                flush()
+                                break
                             }
                         }
                     }
@@ -240,8 +300,9 @@ internal object CollabRuntime {
             name = name,
             initialXml = state.project.node.toXml(),
             send = { target, text ->
-                runCatching { server.sendTo(target, text) }
-                relayClient?.send(text)
+                var delivered = runCatching { server.sendTo(target, text) }.getOrDefault(false)
+                if (relayClient?.send(text) == true) delivered = true
+                delivered
             },
             keyMaterial = token,
         )

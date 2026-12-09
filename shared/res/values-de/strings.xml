@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"Untertitel hinzufügen"</string>
 <string name="caption_segment_cut">"Ausschneiden"</string>
 <string name="caption_segment_restore">"Wiederherstellen"</string>
+<string name="discord_token_label">"Discord-Token"</string>
+<string name="discord_token_hint">"Direkte Anmeldung wie bei Kizzy: Fügen Sie Ihr Discord-Konto-Token ein — kein Entwicklerportal nötig. Wird nur auf diesem Handy verschlüsselt gespeichert."</string>
+<string name="discord_token_save">"Token speichern"</string>
+<string name="discord_token_clear">"Token löschen"</string>
 </resources>

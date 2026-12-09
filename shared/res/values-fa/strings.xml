@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"افزودن زیرنویس‌ها"</string>
 <string name="caption_segment_cut">"بُرش"</string>
 <string name="caption_segment_restore">"بازگرداندن"</string>
+<string name="discord_token_label">"توکن دیسکورد"</string>
+<string name="discord_token_hint">"ورود مستقیم مانند Kizzy: توکن حساب دیسکورد خود را بچسبانید — نیازی به پورتال توسعه‌دهنده نیست. فقط روی این گوشی به‌صورت رمزنگاری‌شده ذخیره می‌شود."</string>
+<string name="discord_token_save">"ذخیره توکن"</string>
+<string name="discord_token_clear">"پاک‌کردن توکن"</string>
 </resources>

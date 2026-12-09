@@ -3659,4 +3659,8 @@
 <string name="caption_add_captions">"کیپشن شامل کریں"</string>
 <string name="caption_segment_cut">"کاٹیں"</string>
 <string name="caption_segment_restore">"بحال کریں"</string>
+<string name="discord_token_label">"Discord ٹوکن"</string>
+<string name="discord_token_hint">"Kizzy کی طرح براہ راست سائن ان: اپنا Discord اکاؤنٹ ٹوکن پیسٹ کریں — ڈویلپر پورٹل کی ضرورت نہیں۔ صرف اس فون پر خفیہ ذخیرہ ہوتا ہے۔"</string>
+<string name="discord_token_save">"ٹوکن محفوظ کریں"</string>
+<string name="discord_token_clear">"ٹوکن صاف کریں"</string>
 </resources>
