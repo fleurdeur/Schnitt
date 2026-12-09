@@ -448,13 +448,13 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.emojiStyle, resources, state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
+        CacheKey(state.projectId, state.scene, state.settings.effectivePreviewDivisor(), state.settings.emojiStyle, resources, state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
 
     fun render(state: EditorState, context: Context, scope: CoroutineScope, allFrames: Boolean = false) {
         if (phase == Phase.Rendering) return
         val app = context.applicationContext
         val scene = state.scene
-        val divisor = state.settings.previewQuality.divisor
+        val divisor = state.settings.effectivePreviewDivisor()
         val (width, height) = cacheFrameSize(scene.width, scene.height, fit, divisor)
         val manager = app.getSystemService(ActivityManager::class.java)
         val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)

@@ -59,6 +59,7 @@ import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.addAudio
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.tools.DownloadProblem
 import app.absentmotion.tools.VideoDownloader
 import kotlinx.coroutines.launch
 
@@ -73,7 +74,8 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
     var reload by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<OnlineSound>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var failureNeedsInstall by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(1) }
     var hasMore by remember { mutableStateOf(false) }
     var moreLoading by remember { mutableStateOf(false) }
@@ -86,18 +88,64 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
     var previewKey by remember { mutableStateOf<String?>(null) }
     val query = debounced(search)
     val preview = remember { SoundPreview(context) }
+    fun failureDisplay(e: Exception): String {
+        val summary = if (e is DownloadProblem) context.getString(e.text) else context.getString(R.string.audio_library_error)
+        val shown = app.absentmotion.i18n.failureText(summary, e)
+        return if (shown.length > 320) shown.take(320).trimEnd() + "…" else shown
+    }
+    fun installEngine(reinstall: Boolean) {
+        if (installing) return
+        installing = true; installProgress = 0f
+        scope.launch {
+            try {
+                val needsRestart = if (reinstall) {
+                    VideoDownloader.reinstallEngine(context) { installProgress = it }
+                } else {
+                    VideoDownloader.install(context) { installProgress = it }
+                    false
+                }
+                ytdlpReady = VideoDownloader.installed(context)
+                if (needsRestart) {
+                    failure = context.getString(R.string.downloader_restart); failureNeedsInstall = false
+                } else {
+                    failure = null; failureNeedsInstall = false; reload++
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, app.absentmotion.i18n.failureText("yt-dlp could not be installed", e), Toast.LENGTH_LONG).show()
+                ytdlpReady = VideoDownloader.installed(context)
+            } finally { installing = false }
+        }
+    }
+    LaunchedEffect(shelf) { ytdlpReady = VideoDownloader.installed(context) }
     LaunchedEffect(shelf, ytdlpReady) {
-        if (shelf == AudioShelf.YtDlp && ytdlpReady) runCatching { VideoDownloader.warmUp(context) }
+        if (shelf == AudioShelf.YtDlp && ytdlpReady) {
+            runCatching { VideoDownloader.warmUp(context) }
+            // The daily engine refresh the video page already does; an
+            // audio-only user otherwise never updates and the shelf rots
+            // quietly when YouTube changes its player.
+            runCatching { VideoDownloader.updateIfDue(context) }
+        }
     }
     DisposableEffect(Unit) { onDispose { preview.stop() } }
     LaunchedEffect(shelf, loadedSite, reload, ytdlpReady) {
         if ((shelf == AudioShelf.Custom || shelf == AudioShelf.YtDlp) && loadedSite.isBlank()) {
-            items = emptyList(); loading = false; failed = false
+            items = emptyList(); loading = false; failure = null; failureNeedsInstall = false
             return@LaunchedEffect
         }
-        loading = true; failed = false; moreLoading = false
+        loading = true; failure = null; failureNeedsInstall = false; moreLoading = false
         preview.stop(); previewKey = null
-        val found = runCatching { OnlineAudio.load(shelf, loadedSite, context, 1) }.getOrElse { emptyList() }
+        var found: List<OnlineSound> = emptyList()
+        try {
+            found = OnlineAudio.load(shelf, loadedSite, context, 1)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failure = failureDisplay(e)
+            failureNeedsInstall = e is DownloadProblem &&
+                (e.text == R.string.downloader_engine_missing || e.text == R.string.downloader_engine_broken || e.text == R.string.downloader_restart)
+        }
         items = found
         page = 1
         // yt-dlp search returns one window per page: another page exists
@@ -106,7 +154,16 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
             AudioShelf.YtDlp -> found.size >= OnlineAudio.PAGE_SIZE
             AudioShelf.Sfx, AudioShelf.Music, AudioShelf.Custom -> found.isNotEmpty()
         }
-        failed = found.isEmpty()
+        if (failure == null && found.isEmpty()) {
+            // No exception: not every empty shelf is a failure. A yt-dlp
+            // search that ran and found nothing shows "nothing found";
+            // the HTML shelves keep their generic unreachable/hint text.
+            failure = when (shelf) {
+                AudioShelf.Custom -> context.getString(R.string.audio_library_custom_hint)
+                AudioShelf.YtDlp -> null
+                else -> context.getString(R.string.audio_library_error)
+            }
+        }
         loading = false
     }
     fun loadMore() {
@@ -114,7 +171,15 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
         moreLoading = true
         scope.launch {
             val next = page + 1
-            val found = runCatching { OnlineAudio.load(shelf, loadedSite, context, next) }.getOrElse { emptyList() }
+            val found = try {
+                OnlineAudio.load(shelf, loadedSite, context, next)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hasMore = false; moreLoading = false
+                Toast.makeText(context, failureDisplay(e), Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val merged = (items + found).distinctBy { it.key }
             hasMore = found.isNotEmpty() && merged.size > items.size
             items = merged
@@ -149,7 +214,7 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, app.absentmotion.i18n.failureText(context.getString(R.string.audio_library_error), e), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, failureDisplay(e), Toast.LENGTH_LONG).show()
             } finally {
                 previewLoading = null
             }
@@ -225,15 +290,7 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(3.dp).background(Am.Well)) { Box(Modifier.fillMaxWidth(installProgress.coerceIn(0f, 1f)).height(3.dp).background(Am.Accent)) }
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent).clickable(enabled = !installing) {
-                        installing = true; installProgress = 0f
-                        scope.launch {
-                            try {
-                                VideoDownloader.install(context) { installProgress = it }
-                                ytdlpReady = VideoDownloader.installed(context)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, app.absentmotion.i18n.failureText("yt-dlp could not be installed", e), Toast.LENGTH_LONG).show()
-                            } finally { installing = false }
-                        }
+                        installEngine(reinstall = false)
                     }, Alignment.Center) { Text(if (installing) "Installing…" else "Download yt-dlp", color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             }
@@ -255,11 +312,34 @@ internal fun AudioLibrarySheet(state: EditorState, onClose: () -> Unit) {
                 loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text(stringResource(R.string.audio_library_load), color = Am.OnDarkDim, fontSize = 14.sp)
                 }
-                failed && items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                    Text(
-                        if (shelf == AudioShelf.Custom) stringResource(R.string.audio_library_custom_hint) else stringResource(R.string.audio_library_error),
-                        color = Am.OnDarkDim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
+                failure != null && items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
+                    val text = failure.orEmpty()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text,
+                            color = Am.OnDarkDim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (shelf == AudioShelf.Sfx || shelf == AudioShelf.Music || loadedSite.isNotBlank()) {
+                                Box(
+                                    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Well)
+                                        .clickable(enabled = !loading) { failure = null; reload++ }.padding(horizontal = 16.dp),
+                                    Alignment.Center,
+                                ) { Text("Retry", color = Am.OnDark, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                            }
+                            if (failureNeedsInstall) {
+                                Box(
+                                    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent)
+                                        .clickable(enabled = !installing) { installEngine(reinstall = true) }.padding(horizontal = 16.dp),
+                                    Alignment.Center,
+                                ) { Text(if (installing) "Installing…" else "Download yt-dlp", color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                        if (installing) {
+                            Spacer(Modifier.height(10.dp))
+                            Box(Modifier.width(180.dp).height(3.dp).background(Am.Well)) { Box(Modifier.fillMaxWidth(installProgress.coerceIn(0f, 1f)).height(3.dp).background(Am.Accent)) }
+                        }
+                    }
                 }
                 shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                     Text(stringResource(R.string.audio_library_empty), color = Am.OnDarkDim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

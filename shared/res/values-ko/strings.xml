@@ -3600,4 +3600,14 @@
     <string name="a11y_crop_page_effect">자르기 효과</string>
     <string name="a11y_crop_page_real">사진 자르기</string>
     <string name="crop_real_unavailable">실제 자르기는 이미지 및 비디오 레이어에서만 작동합니다.</string>
+<string name="trim_mode_standard">"표준"</string>
+<string name="trim_mode_ripple">"리플"</string>
+<string name="trim_mode_rolling">"롤링"</string>
+<string name="trim_mode_slip">"슬립"</string>
+<string name="beat_snap">"비트에 스냅"</string>
+<string name="tools_upscale_test_server">"서버 테스트"</string>
+<string name="tools_upscale_checking_server">"서버 확인 중…"</string>
+<string name="settings_media_hone_hint">"Hone은 최적화된 미리보기 엔진입니다. FFamp 리더(표준으로 대체 가능), 더 강한 미리보기 축소, 무거운 타임라인을 위한 프록시를 사용합니다. 내보내기는 항상 전체 품질로 렌더링됩니다."</string>
+<string name="tools_upscale_server_unreachable">"서버에 연결할 수 없습니다. URL과 토큰을 확인하거나 ’이 휴대폰에서’를 사용하세요. 서버가 중단되면 업스케일은 자동으로 이 휴대폰으로 전환됩니다."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

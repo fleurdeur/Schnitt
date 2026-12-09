@@ -3600,4 +3600,14 @@
     <string name="a11y_crop_page_effect">作物效果</string>
     <string name="a11y_crop_page_real">裁剪图片</string>
     <string name="crop_real_unavailable">真实裁剪仅适用于图像和视频层。</string>
+<string name="trim_mode_standard">"标准"</string>
+<string name="trim_mode_ripple">"波纹"</string>
+<string name="trim_mode_rolling">"滚动"</string>
+<string name="trim_mode_slip">"滑动"</string>
+<string name="beat_snap">"吸附节拍"</string>
+<string name="tools_upscale_test_server">"测试服务器"</string>
+<string name="tools_upscale_checking_server">"正在检查服务器…"</string>
+<string name="settings_media_hone_hint">"Hone 是优化的预览引擎：FFamp 读取器（可回退到标准解码器）、更强的预览降质，以及重型时间线的代理。导出始终以完整质量渲染。"</string>
+<string name="tools_upscale_server_unreachable">"无法连接服务器——请检查 URL 和令牌，或改用“在本机上”。如果服务器离线，放大将自动回退到本机处理。"</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">Bijsnijdeffect</string>
     <string name="a11y_crop_page_real">Afbeelding bijsnijden</string>
     <string name="crop_real_unavailable">Echte uitsnede werkt alleen op afbeeldings- en videolagen.</string>
+<string name="trim_mode_standard">"Standaard"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rollend"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Beat-snap"</string>
+<string name="tools_upscale_test_server">"Server testen"</string>
+<string name="tools_upscale_checking_server">"Server controleren…"</string>
+<string name="settings_media_hone_hint">"Hone is de geoptimaliseerde preview-engine: FFamp-lezers met Standard-terugval, sterkere previewreductie en proxies voor zware tijdlijnen. Exports renderen altijd op volledige kwaliteit."</string>
+<string name="tools_upscale_server_unreachable">"Server niet bereikbaar — controleer de URL en het token, of gebruik Op deze telefoon. Als de server uitvalt, schakelt het upscalen automatisch over naar deze telefoon."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

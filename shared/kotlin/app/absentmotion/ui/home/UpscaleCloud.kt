@@ -17,6 +17,26 @@ import java.net.URL
  * The server is the user's own GPU host — URL/token come from settings.
  */
 internal object UpscaleCloud {
+    /** Reachability check against the server's /health endpoint. */
+    suspend fun ping(baseUrl: String, token: String): String = withContext(Dispatchers.IO) {
+        val base = baseUrl.trim().trimEnd('/')
+        require(base.startsWith("http://") || base.startsWith("https://")) { "bad server url" }
+        val conn = (URL("$base/health").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${token.trim()}")
+        }
+        try {
+            val code = conn.responseCode
+            check(code in 200..299) { "server HTTP $code" }
+            val status = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            check(status.optBoolean("ok", false)) { "bad health reply" }
+            if (status.optBoolean("busy", false)) "Server reachable (busy with another job)" else "Server reachable (idle)"
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     suspend fun upscale(
         context: Context,
         uri: Uri,

@@ -43,7 +43,12 @@ class AppSettings(private val context: Context) {
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
     private var openGlState by mutableStateOf(prefs.getBoolean("graphicsOpenGl", false))
-    private var ffampState by mutableStateOf(app.absentmotion.media.ffampChosen(prefs))
+    private var previewEngineState by mutableStateOf(
+        PreviewEngine.entries.firstOrNull { it.name == prefs.getString("previewEngine", null) }
+            ?: if (prefs.contains(app.absentmotion.media.FFAMP_PREF)) {
+                if (prefs.getBoolean(app.absentmotion.media.FFAMP_PREF, true)) PreviewEngine.Ffamp else PreviewEngine.Standard
+            } else PreviewEngine.Ffamp
+    )
 
     private var mcpEnabledState by mutableStateOf(prefs.getBoolean("mcpEnabled", false))
     private var mcpPortState by mutableIntStateOf(prefs.getInt("mcpPort", 8765))
@@ -190,9 +195,32 @@ class AppSettings(private val context: Context) {
         get() = openGlState
         set(value) { openGlState = value; prefs.edit().putBoolean("graphicsOpenGl", value).apply() }
 
+    // Preview/media engine: Standard (system decoders), FFamp (native
+    // readers), or Hone — FFamp readers with Standard fallback plus an
+    // optimized preview path (stronger preview divisor; exports untouched).
+    var previewEngine: PreviewEngine
+        get() = previewEngineState
+        set(value) {
+            previewEngineState = value
+            prefs.edit()
+                .putString("previewEngine", value.name)
+                .putBoolean(app.absentmotion.media.FFAMP_PREF, value != PreviewEngine.Standard)
+                .apply()
+            app.absentmotion.media.MediaReader.invalidate()
+            app.absentmotion.media.VideoProxies.settingChanged()
+        }
+
     var ffamp: Boolean
-        get() = ffampState
-        set(value) { ffampState = value; prefs.edit().putBoolean(app.absentmotion.media.FFAMP_PREF, value).apply() }
+        get() = previewEngineState != PreviewEngine.Standard
+        set(value) { previewEngine = if (value) PreviewEngine.Ffamp else PreviewEngine.Standard }
+
+    val honePreview: Boolean get() = previewEngineState == PreviewEngine.Hone
+
+    /** Extra preview reduction in Hone mode; export always renders full quality. */
+    val honeDivisorBoost: Int get() = if (honePreview) 2 else 1
+
+    fun effectivePreviewDivisor(quality: PreviewQuality = previewQuality): Int =
+        quality.divisor * honeDivisorBoost
 
     var vibration: Boolean
         get() = vibrationState
@@ -203,6 +231,18 @@ class AppSettings(private val context: Context) {
     var scrubSnap: Boolean
         get() = scrubSnapState
         set(value) { scrubSnapState = value; prefs.edit().putBoolean("scrubSnapBookmarks", value).apply() }
+
+    // Timeline trim mode: 0 Standard, 1 Ripple, 2 Rolling, 3 Slip.
+    private var trimModeState by mutableIntStateOf(prefs.getInt("trimMode", 0).coerceIn(0, 3))
+    var trimMode: Int
+        get() = trimModeState
+        set(value) { trimModeState = value.coerceIn(0, 3); prefs.edit().putInt("trimMode", trimModeState).apply() }
+
+    // Magnetic snapping to beat-link markers on the ruler.
+    private var beatSnapState by mutableStateOf(prefs.getBoolean("beatSnap", true))
+    var beatSnap: Boolean
+        get() = beatSnapState
+        set(value) { beatSnapState = value; prefs.edit().putBoolean("beatSnap", value).apply() }
 
     private var transitionInPreviewState by mutableStateOf(prefs.getBoolean("transitionInPreview", false))
 
@@ -478,6 +518,13 @@ class AppSettings(private val context: Context) {
     var tiktokServerProfile: String
         get() = tiktokServerProfileState
         set(value) { tiktokServerProfileState = value; prefs.edit().putString("tiktokServerProfile", value).apply() }
+
+    // TikTok optimizer source: server-assisted (profile worker traits +
+    // readback reporting) or local-only (this device's fingerprint + seed).
+    private var tiktokOptimizerServerState by mutableStateOf(prefs.getBoolean("tiktokOptimizerServer", true))
+    var tiktokOptimizerServer: Boolean
+        get() = tiktokOptimizerServerState
+        set(value) { tiktokOptimizerServerState = value; prefs.edit().putBoolean("tiktokOptimizerServer", value).apply() }
 
     // MCP permission groups (AureaMCP-style): groups the agent may use.
     // Stored as the comma-separated list of *disabled* groups; when the
@@ -768,6 +815,10 @@ enum class PreviewQuality(val divisor: Int, @StringRes val label: Int) {
         fun chosen(stored: String?, draft: Boolean): PreviewQuality? = entries.firstOrNull { it.name == stored } ?: if (draft) Half else null
     }
 }
+
+/** Preview/media engine: system decoders, FFamp native readers, or Hone
+ *  (FFamp-first with Standard fallback + optimized preview; export unchanged). */
+enum class PreviewEngine { Standard, Ffamp, Hone }
 
 data class NewProjectChoice(
     val aspect: String,

@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">Kırpma efekti</string>
     <string name="a11y_crop_page_real">Resmi kırp</string>
     <string name="crop_real_unavailable">Gerçek kırpma yalnızca görüntü ve video katmanlarında çalışır.</string>
+<string name="trim_mode_standard">"Standart"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Beat’e yapıştır"</string>
+<string name="tools_upscale_test_server">"Sunucuyu test et"</string>
+<string name="tools_upscale_checking_server">"Sunucu kontrol ediliyor…"</string>
+<string name="settings_media_hone_hint">"Hone, optimize edilmiş önizleme motorudur: Standart yedekli FFamp okuyucular, daha güçlü önizleme küçültme ve ağır zaman çizelgeleri için proksiler. Dışa aktarımlar her zaman tam kalitede render edilir."</string>
+<string name="tools_upscale_server_unreachable">"Sunucuya ulaşılamıyor — URL’yi ve belirteci kontrol edin veya Bu telefonda’yı kullanın. Sunucu kapanırsa ölçek büyütme otomatik olarak bu telefona geri döner."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

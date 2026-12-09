@@ -3,6 +3,7 @@ package app.absentmotion.audio
 import android.content.Context
 import android.net.Uri
 import app.absentmotion.tools.AudioCodec
+import app.absentmotion.tools.DownloadProblem
 import app.absentmotion.tools.LinkInfo
 import app.absentmotion.tools.SaveMode
 import app.absentmotion.tools.VideoDownloader
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 enum class AudioShelf { Sfx, Music, Custom, YtDlp }
 
@@ -66,17 +68,21 @@ object OnlineAudio {
         }
         if (url.isBlank()) return@withContext emptyList()
         if (shelf == AudioShelf.YtDlp) {
-            if (context == null || !VideoDownloader.installed(context)) return@withContext emptyList()
+            // Failures propagate with their real reason (engine missing or
+            // broken, network, bot/login wall, ...). Returning an empty
+            // list here made every failure look like "the library could
+            // not be reached", indistinguishable from no results.
+            if (context == null || !VideoDownloader.installed(context)) {
+                throw DownloadProblem(app.absentmotion.R.string.downloader_engine_missing)
+            }
             // customSite is the raw query or link the user entered; `url`
             // above may already have a "&page=" suffix glued on, which a
             // search must not see. One flat window per page, on demand.
             val raw = customSite.trim()
             val offset = (page.coerceAtLeast(1) - 1) * PAGE_SIZE
-            return@withContext runCatching {
-                VideoDownloader.searchAudio(context, raw, offset, PAGE_SIZE).map { hit ->
-                    OnlineSound(hit.id.ifBlank { hit.page }, hit.title, "", hit.page, hit.page, shelf, viaDownloader = true)
-                }
-            }.getOrDefault(emptyList())
+            return@withContext VideoDownloader.searchAudio(context, raw, offset, PAGE_SIZE).map { hit ->
+                OnlineSound(hit.id.ifBlank { hit.page }, hit.title, "", hit.page, hit.page, shelf, viaDownloader = true)
+            }
         }
         if (url.contains("mixkit.co", true)) {
             val html = fetch(url) ?: return@withContext emptyList()
@@ -86,11 +92,18 @@ object OnlineAudio {
             if (found.isEmpty()) found = siteSpecific(url, shelf)
             if (found.isEmpty() && context != null && VideoDownloader.available && VideoDownloader.installed(context)) {
                 val offset = (page.coerceAtLeast(1) - 1) * PAGE_SIZE
-                found = runCatching {
+                // Secondary fallback for the Custom shelf: its failure is
+                // not the page's main answer, so it stays an empty result
+                // (but cancellation must not be swallowed as one).
+                found = try {
                     VideoDownloader.searchAudio(context, url, offset, PAGE_SIZE).map { hit ->
                         OnlineSound(hit.id.ifBlank { hit.page }, hit.title, "", hit.page, hit.page, shelf, viaDownloader = true)
                     }
-                }.getOrDefault(emptyList())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
             }
             found
         }
@@ -198,7 +211,10 @@ object OnlineAudio {
         // the download, the other one reuses the file as-is.
         if (target.isFile && target.length() > 1024) return@withContext target
         if (sound.viaDownloader) {
-            val info = takeInfo(sound.page) ?: VideoDownloader.check(context, sound.page).also { stashInfo(sound.page, it) }
+            // Import without a prior preview resolves through the same
+            // JS-less-first audio path as previewSource, so the smallest
+            // AAC choice below comes from the same format list either way.
+            val info = takeInfo(sound.page) ?: VideoDownloader.audioPreview(context, sound.page).second.also { stashInfo(sound.page, it) }
             val saved = VideoDownloader.download(context, sound.page, info, SaveMode.AudioOnly, smallestAudioChoice(info)) {}
             val first = saved.firstOrNull() ?: error("no audio")
             val temp = File(folder, target.name + ".part")

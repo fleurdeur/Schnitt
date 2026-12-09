@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">फसल पर प्रभाव</string>
     <string name="a11y_crop_page_real">चित्र काटें</string>
     <string name="crop_real_unavailable">वास्तविक क्रॉप केवल छवि और वीडियो परतों पर काम करता है।</string>
+<string name="trim_mode_standard">"मानक"</string>
+<string name="trim_mode_ripple">"रिपल"</string>
+<string name="trim_mode_rolling">"रोलिंग"</string>
+<string name="trim_mode_slip">"स्लिप"</string>
+<string name="beat_snap">"बीट पर स्नैप"</string>
+<string name="tools_upscale_test_server">"सर्वर टेस्ट करें"</string>
+<string name="tools_upscale_checking_server">"सर्वर जांचा जा रहा है…"</string>
+<string name="settings_media_hone_hint">"Hone ऑप्टिमाइज़ किया गया प्रीव्यू इंजन है: स्टैंडर्ड फॉलबैक के साथ FFamp रीडर, मज़बूत प्रीव्यू कमी और भारी टाइमलाइन के लिए प्रॉक्सी। एक्सपोर्ट हमेशा पूर्ण गुणवत्ता में रेंडर होता है।"</string>
+<string name="tools_upscale_server_unreachable">"सर्वर तक नहीं पहुँचा जा सका — URL और टोकन जांचें, या इसके बजाय इस फ़ोन पर का उपयोग करें। यदि सर्वर बंद हो जाए तो अपस्केल स्वतः इस फ़ोन पर वापस आ जाएगा।"</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

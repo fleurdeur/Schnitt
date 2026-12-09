@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">Crop-Effekt</string>
     <string name="a11y_crop_page_real">Bild zuschneiden</string>
     <string name="crop_real_unavailable">Echtes Zuschneiden funktioniert nur auf Bild- und Videoebenen.</string>
+<string name="trim_mode_standard">"Standard"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Beat-Snap"</string>
+<string name="tools_upscale_test_server">"Server testen"</string>
+<string name="tools_upscale_checking_server">"Server wird geprüft…"</string>
+<string name="settings_media_hone_hint">"Hone ist die optimierte Vorschau-Engine: FFamp-Reader mit Standard-Fallback, stärkere Vorschau-Reduktion und Proxies für schwere Timelines. Exporte rendern immer in voller Qualität."</string>
+<string name="tools_upscale_server_unreachable">"Server nicht erreichbar — prüfe URL und Token oder verwende stattdessen Auf diesem Handy. Wenn der Server ausfällt, wechselt das Upscaling automatisch auf dieses Handy zurück."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

@@ -3729,4 +3729,14 @@
     <string name="a11y_crop_page_effect">Эффект обрезки</string>
     <string name="a11y_crop_page_real">Обрезать изображение</string>
     <string name="crop_real_unavailable">Настоящее кадрирование работает только со слоями изображения и видео.</string>
+<string name="trim_mode_standard">"Стандартная"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Привязка к биту"</string>
+<string name="tools_upscale_test_server">"Проверить сервер"</string>
+<string name="tools_upscale_checking_server">"Проверка сервера…"</string>
+<string name="settings_media_hone_hint">"Hone — оптимизированный движок предпросмотра: читалки FFamp с запасным стандартным вариантом, более сильное снижение качества предпросмотра и прокси для тяжёлых таймлайнов. Экспорт всегда рендерится в полном качестве."</string>
+<string name="tools_upscale_server_unreachable">"Сервер недоступен — проверьте URL и токен или используйте «На этом телефоне». Если сервер упадёт, апскейл автоматически переключится на этот телефон."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

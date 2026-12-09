@@ -3729,4 +3729,14 @@
     <string name="a11y_crop_page_effect">Efekt uprawy</string>
     <string name="a11y_crop_page_real">Przytnij zdjęcie</string>
     <string name="crop_real_unavailable">Prawdziwe kadrowanie działa tylko na warstwach obrazu i wideo.</string>
+<string name="trim_mode_standard">"Standard"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Dociąganie do beatów"</string>
+<string name="tools_upscale_test_server">"Przetestuj serwer"</string>
+<string name="tools_upscale_checking_server">"Sprawdzanie serwera…"</string>
+<string name="settings_media_hone_hint">"Hone to zoptymalizowany silnik podglądu: czytniki FFamp z fallbackiem Standard, silniejsza redukcja podglądu i proxy dla ciężkich osi czasu. Eksport zawsze renderuje się w pełnej jakości."</string>
+<string name="tools_upscale_server_unreachable">"Serwer niedostępny — sprawdź URL i token albo użyj „Na tym telefonie. Jeśli serwer padnie, skalowanie automatycznie przełączy się na ten telefon."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

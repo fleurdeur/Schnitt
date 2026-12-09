@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">اثر برش</string>
     <string name="a11y_crop_page_real">برش عکس</string>
     <string name="crop_real_unavailable">برش واقعی فقط روی لایه های تصویر و ویدیو کار می کند.</string>
+<string name="trim_mode_standard">"استاندارد"</string>
+<string name="trim_mode_ripple">"ریپل"</string>
+<string name="trim_mode_rolling">"رولینگ"</string>
+<string name="trim_mode_slip">"اسلیپ"</string>
+<string name="beat_snap">"اسنپ به ضرب‌آهنگ"</string>
+<string name="tools_upscale_test_server">"آزمایش سرور"</string>
+<string name="tools_upscale_checking_server">"در حال بررسی سرور…"</string>
+<string name="settings_media_hone_hint">"Hone موتور پیش‌نمایش بهینه‌سازی‌شده است: خواننده‌های FFamp با جایگزین استاندارد، کاهش قوی‌تر پیش‌نمایش و پروکسی برای تایم‌لاین‌های سنگین. خروجی همیشه با کیفیت کامل رندر می‌شود."</string>
+<string name="tools_upscale_server_unreachable">"سرور در دسترس نیست — URL و توکن را بررسی کنید یا از «روی این گوشی» استفاده کنید. اگر سرور متوقف شود، بزرگ‌نمایی به‌طور خودکار به این گوشی برمی‌گردد."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

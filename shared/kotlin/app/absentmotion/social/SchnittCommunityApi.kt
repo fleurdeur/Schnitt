@@ -256,6 +256,10 @@ class SchnittCommunityApi(private val token: String = "") {
             return runCatching { JSONObject(text) }.getOrElse { throw SchnittSocialException("invalid_response") }
         } catch (e: IOException) {
             throw e
+        } catch (e: SchnittSocialException) {
+            // Typed server errors (unauthorized, rate_limited, ...) must reach
+            // the UI intact — masking them as "unavailable" hid real causes.
+            throw e
         } catch (e: Exception) {
             throw SchnittSocialException("community_unavailable")
         } finally {

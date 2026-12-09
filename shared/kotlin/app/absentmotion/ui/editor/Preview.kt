@@ -152,7 +152,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
     var gesture by remember { mutableIntStateOf(IDLE) }
-    val divisor = if (state.settings.quickerWhileMoving && (state.playing || gesture != IDLE)) PreviewQuality.Quarter.divisor else state.settings.previewQuality.divisor
+    val divisor = state.settings.effectivePreviewDivisor(
+        if (state.settings.quickerWhileMoving && (state.playing || gesture != IDLE)) PreviewQuality.Quarter else state.settings.previewQuality
+    )
     val quality = 1f / divisor
     val selection = if (MultiSelect.ids.isNotEmpty()) MultiSelect.ids.toList() else listOfNotNull(state.selectedId)
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f

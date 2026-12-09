@@ -108,6 +108,7 @@ import app.absentmotion.media.VideoProxies
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import app.absentmotion.library.AppSettings
+import app.absentmotion.library.PreviewEngine
 import app.absentmotion.library.PreviewQuality
 import app.absentmotion.ui.theme.Accents
 import app.absentmotion.ui.theme.Am
@@ -566,13 +567,25 @@ internal fun PlaybackAdvancedRows(settings: AppSettings) {
         }
         Divider(10.dp)
     }
-    if (!DESK && app.absentmotion.platform.PlatformFeatures.ffamp) {
-        val reading = stringResource(if (app.absentmotion.media.MediaReader.ffamp(LocalContext.current)) R.string.settings_media_ffamp else R.string.settings_media_standard)
+    if (!DESK) {
+        val reading = stringResource(when (settings.previewEngine) {
+            PreviewEngine.Hone -> R.string.settings_media_hone
+            PreviewEngine.Ffamp -> R.string.settings_media_ffamp
+            PreviewEngine.Standard -> R.string.settings_media_standard
+        })
         ChoicesBlock(R.string.settings_media, note = {
-            Text(stringResource(R.string.settings_graphics_note, reading) + " " + stringResource(R.string.settings_media_hint), Modifier.padding(horizontal = 10.dp),
+            val hint = stringResource(if (settings.previewEngine == PreviewEngine.Hone) R.string.settings_media_hone_hint else R.string.settings_media_hint)
+            Text(stringResource(R.string.settings_graphics_note, reading) + " " + hint, Modifier.padding(horizontal = 10.dp),
                 color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
         }) {
-            Choices(listOf(R.string.settings_media_standard, R.string.settings_media_ffamp), if (settings.ffamp) 1 else 0) { settings.ffamp = it == 1 }
+            Choices(
+                listOf(R.string.settings_media_standard, R.string.settings_media_ffamp, R.string.settings_media_hone),
+                settings.previewEngine.ordinal,
+            ) { idx ->
+                val engine = PreviewEngine.entries[idx]
+                settings.previewEngine = engine
+                if (engine == PreviewEngine.Hone) settings.useProxies = true
+            }
         }
         Divider(10.dp)
     }

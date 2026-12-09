@@ -1510,8 +1510,8 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     }
     // Background-refresh the server-side TikTok pipeline profile so the
     // optimizer follows TikTok's current pipeline without an app update.
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { fetchTikTokServerProfile(settings) }
+    LaunchedEffect(settings.tiktokOptimizerServer) {
+        if (settings.tiktokOptimizerServer) withContext(Dispatchers.IO) { fetchTikTokServerProfile(settings) }
     }
     LaunchedEffect(videoView, previewPlaying) {
         while (previewPlaying && !scrubbing) {
@@ -1690,11 +1690,14 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val learnedLavfTag = learned?.encoderTag?.takeIf { it.startsWith("Lavf") }
                 // Server consensus profile: second source for patch traits
                 // (encoder tag + ftyp brands), refreshed in the background.
-                val serverProfile = effectiveTikTokServerProfile(settings)
+                // Local mode ignores the server entirely (device fingerprint
+                // + built-in seed defaults only).
+                val useServerProfile = settings.tiktokOptimizerServer
+                val serverProfile = if (useServerProfile) effectiveTikTokServerProfile(settings) else TikTokServerProfile.SEED
                 val patchEncoderTag = learnedLavfTag
-                    ?: serverProfile.encoderTag.takeIf { it.startsWith("Lavf") }
+                    ?: serverProfile.encoderTag.takeIf { useServerProfile && it.startsWith("Lavf") }
                     ?: "Lavf58.76.100"
-                val serverText = if (serverProfile.samples > 0) {
+                val serverText = if (useServerProfile && serverProfile.samples > 0) {
                     " · server profile (${serverProfile.samples} samples): ${serverProfile.encoderTag} · ${serverProfile.ftypMajor}"
                 } else ""
                 // HEVC files at ≤120 fps are
@@ -1937,7 +1940,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         if (served.fingerprintJson.isNotBlank()) settings.tiktokFingerprint = served.fingerprintJson
                         // Feed the consensus profile worker (anonymized specs
                         // only) so every install tracks TikTok's pipeline.
-                        reportTikTokReadback(served.reportJson)
+                        if (settings.tiktokOptimizerServer) reportTikTokReadback(served.reportJson)
                         if (downgraded) {
                             settings.tiktokPreferDraft = true
                             withContext(Dispatchers.Main) { postMode = 2 }
@@ -2110,6 +2113,25 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
             }
         }
         if (source != null) {
+            Spacer(Modifier.height(14.dp))
+            Text("OPTIMIZER SOURCE", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Chips(
+                listOf(stringResource(R.string.tools_upscale_local), "Optimizer server"),
+                if (settings.tiktokOptimizerServer) 1 else 0, busy == null,
+            ) { settings.tiktokOptimizerServer = it == 1 }
+            val fetchedProfile = parseTikTokServerProfile(settings.tiktokServerProfile)
+            Text(
+                when {
+                    !settings.tiktokOptimizerServer ->
+                        "Local only: optimizer traits come from this device's own readbacks."
+                    fetchedProfile != null ->
+                        "Optimizer server online: ${fetchedProfile.samples} samples · ${fetchedProfile.encoderTag} · ${fetchedProfile.ftypMajor}" +
+                            if (fetchedProfile.originalObserved) " · original lane seen (${fetchedProfile.originalSamples})" else " · original lane not seen yet"
+                    else -> "Optimizer server: not fetched yet — using built-in seed traits until it connects."
+                },
+                color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp),
+            )
             Spacer(Modifier.height(14.dp))
             Text("UPSCALE FIRST (OPTIONAL)", color = Am.HomeMid, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
@@ -3851,9 +3873,11 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                     // adapts to whatever TikTok's pipeline does right now.
                     val fp = buildTikTokFingerprint(servedData, servedTraits, servedW, servedH, servedFps, servedBitrate, servedTraits?.hashVerified)
                     appSettings?.tiktokFingerprint = fp.toJson()
-                    reportTikTokReadback(
-                        buildTikTokReportJson(servedData, servedTraits, servedW, servedH, servedFps, servedBitrate, durationSec, "check")
-                    )
+                    if (appSettings?.tiktokOptimizerServer == true) {
+                        reportTikTokReadback(
+                            buildTikTokReportJson(servedData, servedTraits, servedW, servedH, servedFps, servedBitrate, durationSec, "check")
+                        )
+                    }
                 }
                 val result = TikServed(
                     width = servedW,
@@ -4083,6 +4107,19 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                         if (s.lane == "original") "Original file — kept untouched" else "Re-encoded ladder",
                         "—",
                         verdict = null,
+                    )
+                    val survives = when {
+                        s.lane == "original" && s.hashVerified == true ->
+                            "Yes — byte-for-byte (MD5 matches TikTok hash)" to "Held ✓"
+                        s.lane == "original" ->
+                            "Yes — TikTok served the original file" to "Held ✓"
+                        else -> "No — TikTok re-encoded this video" to "Re-encoded ↓"
+                    }
+                    CheckCompareRow(
+                        "Survives compression",
+                        survives.first,
+                        original?.let { "${it.width}×${it.height} upload" } ?: "—",
+                        verdict = survives.second,
                     )
                 }
                 if (s.definition.isNotBlank() && s.definition != "·") {

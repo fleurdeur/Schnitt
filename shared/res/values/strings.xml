@@ -151,6 +151,8 @@
     <string name="settings_media">Media engine</string>
     <string name="settings_media_standard">Standard</string>
     <string name="settings_media_ffamp">FFamp</string>
+    <string name="settings_media_hone">Hone</string>
+    <string name="settings_media_hone_hint">Hone is the optimized preview engine: FFamp readers with Standard fallback, stronger preview reduction and proxies for heavy timelines. Exports always render at full quality.</string>
     <string name="settings_media_hint">FFamp is Schnitt\'s own engine for videos and sounds: faster, and it opens more file types. Standard uses the phone\'s own decoders. A change takes effect the next time Schnitt starts.</string>
     <string name="playback_resampling">Playback Resampling</string>
     <string name="settings">Settings</string>
@@ -164,6 +166,11 @@
     <string name="settings_open_xml">Show the import card in the project list</string>
     <string name="settings_vibration">Vibration</string>
     <string name="settings_scrub_snap">Playhead sticks to bookmarks</string>
+    <string name="trim_mode_standard">Standard</string>
+    <string name="trim_mode_ripple">Ripple</string>
+    <string name="trim_mode_rolling">Rolling</string>
+    <string name="trim_mode_slip">Slip</string>
+    <string name="beat_snap">Beat snap</string>
     <string name="settings_discord_status">Show in Discord status</string>
     <string name="settings_drag_past_edge">Drag past the screen edge</string>
     <string name="discord_editing_video">Editing a video</string>
@@ -2501,6 +2508,9 @@
     <string name="tools_upscale_server_url">Server URL</string>
     <string name="tools_upscale_server_token">Server token</string>
     <string name="tools_upscale_need_server">Add your upscale server URL first</string>
+    <string name="tools_upscale_test_server">Test server</string>
+    <string name="tools_upscale_checking_server">Checking server…</string>
+    <string name="tools_upscale_server_unreachable">Server unreachable — check the URL and token, or use On this phone instead. If the server is down, upscaling falls back to this phone automatically.</string>
     <string name="tools_ai_pick">Choose a video</string>
     <string name="tools_ai_pick_first">Choose a video first.</string>
     <string name="tools_ai_about">How it works</string>
@@ -3503,6 +3513,7 @@
 <string name="social_sort_popular">Popular</string>
 <string name="social_sort_oldest">Oldest</string>
 <string name="social_search_people">Search people</string>
+<string name="social_search_signin">Sign in to search people. Accounts stay private — searching needs a signed-in session.</string>
 <string name="social_delete_post">Delete post</string>
 <string name="social_delete_comment">Delete comment</string>
 <string name="social_username_hint">Username: 3–24 letters a–z, numbers or _.</string>

@@ -12,18 +12,25 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +38,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +47,9 @@ import app.absentmotion.R
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.PointMode
+import app.absentmotion.editor.addShape
+import app.absentmotion.editor.addText
+import app.absentmotion.model.ShapeCatalog
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.enterFade
@@ -139,7 +151,12 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
                 Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
                     TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
-                        Timeline(state, Modifier.fillMaxSize())
+                        // Inspector lives in the right column here, so no
+                        // portrait panel overlays the timeline: selection
+                        // must never truncate/hide lane rows (see Timeline).
+                        CompositionLocalProvider(LocalTimelineUncovered provides true) {
+                            Timeline(state, Modifier.fillMaxSize())
+                        }
                     }
                 }
                 if (deckSwitchOn) PageTabBar(state, tabBarH)
@@ -173,7 +190,9 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                         TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
                         Box(Modifier.fillMaxWidth().height(timelineH).background(Am.TimelineBg).tutorialTarget("timeline")) {
                             TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false, rightDocked = rightDocked) {
-                                Timeline(state, Modifier.fillMaxSize())
+                                CompositionLocalProvider(LocalTimelineUncovered provides true) {
+                                    Timeline(state, Modifier.fillMaxSize())
+                                }
                             }
                         }
                     }
@@ -207,6 +226,11 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
 
 @Composable
 private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) {
+    // 0 Media, 1 Shapes, 2 Audio. Text is a direct quick-add tile (like the
+    // phone FAB QuickBar), not a page. Each page is a lazy grid that scrolls
+    // inside this fixed-width column, so the bin never squeezes the preview:
+    // width stays `width` and the page only takes the column's own height.
+    var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.width(width).fillMaxHeight().background(Am.Panel)) {
         Row(
             Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
@@ -216,7 +240,78 @@ private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) 
             Spacer(Modifier.width(6.dp))
             Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
-        MediaTab(state, Modifier.weight(1f).fillMaxWidth(), addLibrary)
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LandscapeBinTab(IconMediaGrid, stringResource(R.string.add_tab_media), tab == 0, Modifier.weight(1f).fillMaxHeight()) { tab = 0 }
+            LandscapeBinTab(IconShapes, stringResource(R.string.add_tab_shape), tab == 1, Modifier.weight(1f).fillMaxHeight()) { tab = 1 }
+            LandscapeBinTab(IconMusicNote, stringResource(R.string.add_tab_audio), tab == 2, Modifier.weight(1f).fillMaxHeight()) { tab = 2 }
+            LandscapeBinTab(IconTextTitle, stringResource(R.string.add_quick_text), false, Modifier.weight(1f).fillMaxHeight()) { state.addText() }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                1 -> LandscapeShapes(state, Modifier.fillMaxSize())
+                // Side-library mode lays both tabs out as vertical grids in
+                // the narrow column (the phone popup uses horizontal grids).
+                2 -> CompositionLocalProvider(LocalSideLibrary provides true) {
+                    AudioTab(state, Modifier.fillMaxSize(), addLibrary)
+                }
+                else -> CompositionLocalProvider(LocalSideLibrary provides true) {
+                    MediaTab(state, Modifier.fillMaxSize(), addLibrary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeBinTab(icon: ImageVector, label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (active) Am.Accent else Am.HomeMid
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .background(if (active) Am.Accent.copy(alpha = 0.16f) else Am.Card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = tint)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label, color = tint, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Shapes quick-add grid: same add action as the phone FAB shape pages (`state.addShape(def)`). */
+@Composable
+private fun LandscapeShapes(state: EditorState, modifier: Modifier = Modifier) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(72.dp), modifier,
+        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(ShapeCatalog.all) { _, def ->
+            Column(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                    .clickable { state.addShape(def) }
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ShapeThumbnail(def, state.engine, Modifier.size(40.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(def.title), color = Am.HomeInk, fontSize = 10.sp, lineHeight = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().height(24.dp),
+                )
+            }
+        }
     }
 }
 

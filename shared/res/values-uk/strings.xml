@@ -3729,4 +3729,14 @@
     <string name="a11y_crop_page_effect">Кроп ефект</string>
     <string name="a11y_crop_page_real">Обрізати зображення</string>
     <string name="crop_real_unavailable">Справжнє кадрування працює лише на шарах зображень і відео.</string>
+<string name="trim_mode_standard">"Стандартна"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Прив’язка до біту"</string>
+<string name="tools_upscale_test_server">"Перевірити сервер"</string>
+<string name="tools_upscale_checking_server">"Перевірка сервера…"</string>
+<string name="settings_media_hone_hint">"Hone — оптимізований рушій попереднього перегляду: читачі FFamp із запасною альтернативою Standard, сильніше зменшення попереднього перегляду та проксі для важких таймлайнів. Експорт завжди рендериться в повній якості."</string>
+<string name="tools_upscale_server_unreachable">"Сервер недоступний — перевірте URL і токен або скористайтеся «На цьому телефоні». Якщо сервер впаде, масштабування автоматично перемкнеться на цей телефон."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

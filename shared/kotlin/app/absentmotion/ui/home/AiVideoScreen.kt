@@ -3,6 +3,7 @@ package app.absentmotion.ui.home
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -59,6 +61,7 @@ import app.absentmotion.tools.Compressed
 import app.absentmotion.editor.videoLayer
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -87,6 +90,8 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
     var cloudUpscale by rememberSaveable { mutableStateOf(false) }
     var serverUrl by rememberSaveable { mutableStateOf(settings.upscaleServerUrl) }
     var serverToken by rememberSaveable { mutableStateOf(settings.upscaleServerToken) }
+    var serverStatus by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val upscaleMode = mode == AiVideoMode.GmAnime || mode == AiVideoMode.GmSoul
     val media by produceState<MediaDeclaration?>(null, picked?.uri) {
         value = picked?.let { withContext(Dispatchers.IO) { videoDeclaration(context, it.uri) } }
@@ -116,8 +121,13 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
                 val output = if (cloudUpscale && upscaleMode) {
                     val url = serverUrl.trim()
                     require(url.isNotBlank()) { context.getString(R.string.tools_upscale_need_server) }
-                    val file = UpscaleCloud.upscale(context, found.uri, url, serverToken) { value -> progress(value) }
-                    AiMedia(file, source)
+                    // Server-first with automatic local fallback: a down or
+                    // unreachable server never blocks the upscale.
+                    val cloudFile = runCatching {
+                        UpscaleCloud.upscale(context, found.uri, url, serverToken) { value -> progress(value) }
+                    }.getOrNull()
+                    if (cloudFile != null) AiMedia(cloudFile, source)
+                    else runAiVideo(context, mode, engine, found.uri, source, factor) { value -> progress(value) }
                 } else {
                     runAiVideo(context, mode, engine, found.uri, source, factor) { value -> progress(value) }
                 }
@@ -141,6 +151,25 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
                 Spacer(Modifier.height(10.dp))
                 Label(stringResource(R.string.tools_upscale_server_token))
                 UpscaleField(serverToken, !work.running) { serverToken = it; settings.upscaleServerToken = it }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
+                        .clickable(enabled = !work.running) {
+                            serverStatus = context.getString(R.string.tools_upscale_checking_server)
+                            scope.launch {
+                                serverStatus = runCatching {
+                                    UpscaleCloud.ping(serverUrl, serverToken)
+                                }.getOrElse { context.getString(R.string.tools_upscale_server_unreachable) }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(stringResource(R.string.tools_upscale_test_server), color = Am.Accent, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+                if (serverStatus.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(serverStatus, color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
+                }
                 Spacer(Modifier.height(10.dp))
             }
         }

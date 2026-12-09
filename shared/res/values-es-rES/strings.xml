@@ -3686,4 +3686,14 @@
     <string name="a11y_crop_page_effect">Efecto cultivo</string>
     <string name="a11y_crop_page_real">Recortar imagen</string>
     <string name="crop_real_unavailable">El recorte real solo funciona en capas de imágenes y videos.</string>
+<string name="trim_mode_standard">"Estándar"</string>
+<string name="trim_mode_ripple">"Ripple"</string>
+<string name="trim_mode_rolling">"Rolling"</string>
+<string name="trim_mode_slip">"Slip"</string>
+<string name="beat_snap">"Ajuste al ritmo"</string>
+<string name="tools_upscale_test_server">"Probar servidor"</string>
+<string name="tools_upscale_checking_server">"Comprobando servidor…"</string>
+<string name="settings_media_hone_hint">"Hone es el motor de vista previa optimizado: lectores FFamp con alternativa estándar, mayor reducción en la vista previa y proxies para líneas de tiempo pesadas. Las exportaciones siempre se renderizan con calidad completa."</string>
+<string name="tools_upscale_server_unreachable">"Servidor inalcanzable: comprueba la URL y el token, o usa «En este teléfono». Si el servidor no responde, el escalado usa este teléfono automáticamente."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

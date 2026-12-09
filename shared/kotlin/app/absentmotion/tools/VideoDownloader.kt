@@ -74,6 +74,7 @@ object VideoDownloader : VideoFetcher {
     override val revision = changes.asStateFlow()
     @Volatile private var running = false
     @Volatile private var restartNeeded = false
+    @Volatile private var startAttempted = false
 
     override val downloadBytes: Long get() = python.bytes + ENGINE_ESTIMATE
 
@@ -86,7 +87,7 @@ object VideoDownloader : VideoFetcher {
     private fun prefs(context: Context) = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
 
     override fun installed(context: Context): Boolean =
-        File(home(context), ".ok").let { it.isFile && it.readText() == python.sha256 } && engine(context).isFile
+        File(home(context), ".ok").let { it.isFile && it.readText() == python.sha256 } && engine(context).length() > 100_000L
 
     override fun storedBytes(context: Context): Long = folder(context).walk().filter { it.isFile }.sumOf { it.length() }
 
@@ -123,6 +124,25 @@ object VideoDownloader : VideoFetcher {
             prefs(context).edit().putString("engine", tag).putLong("checked", System.currentTimeMillis()).apply()
         }
         progress(1f)
+    }
+
+    /**
+     * Re-downloads the current yt-dlp engine over whatever is installed
+     * (the recovery path for a broken or incompatible engine, where
+     * [install] alone would keep the existing file). Returns true when
+     * this process already initialized Python — successfully or not — so
+     * the fresh engine file only takes effect on the next app start; the
+     * caller should then say so instead of retrying in-process.
+     */
+    suspend fun reinstallEngine(context: Context, progress: (Float) -> Unit): Boolean = lock.withLock {
+        withContext(Dispatchers.IO) {
+            engine(context).delete()
+            nextEngine(context).delete()
+            File(folder(context), "yt-dlp.prev").delete()
+            prefs(context).edit().remove("engine").remove("pending").remove("bad").remove("previous").apply()
+            install(context, progress)
+            running || startAttempted
+        }
     }
 
     override suspend fun updateIfDue(context: Context): Unit = withContext(Dispatchers.IO) {
@@ -228,6 +248,7 @@ object VideoDownloader : VideoFetcher {
         val lib = File(home, "lib")
         val paths = listOf(engine(context).path, dir.path).joinToString(", ") { path -> "bytes.fromhex('${path.toByteArray().joinToString("") { "%02x".format(it) }}').decode()" }
         val boot = "import sys\nsys.path[0:0] = [$paths]\nimport am_dl\n"
+        startAttempted = true
         try {
             PyEngine.start(listOf("libcrypto_python.so", "libssl_python.so", PYTHON_LIB).map { File(lib, it).path }, home.path, boot)
         } catch (e: Exception) {
@@ -333,23 +354,30 @@ object VideoDownloader : VideoFetcher {
             JSONObject().put("op", "check").put("url", target)
                 .put("flat", true).put("playlist_items", window),
         )
-        val items = data.optJSONArray("items") ?: return emptyList()
+        // A successful answer without items is an engine/parse failure,
+        // not an empty search: say so instead of returning no hits.
+        val items = data.optJSONArray("items")
+            ?: throw DownloadProblem(R.string.downloader_engine_broken, "search returned no items")
         val hits = ArrayList<AudioSearchHit>(items.length())
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            val page = item.optString("page").ifBlank { item.optString("url") }
-            if (!page.startsWith("http://") && !page.startsWith("https://")) continue
+            // Flat hits carry their page in different fields depending on
+            // the extractor: 'page', then the raw entry 'url', then the
+            // stub format's url. A synthetic search string leaked into
+            // 'page' by an older engine must not shadow the real url.
+            val stubUrl = item.optJSONArray("formats")?.optJSONObject(0)?.optString("url")
+            val page = listOf(item.optString("page"), item.optString("url"), stubUrl)
+                .firstOrNull { it != null && (it.startsWith("http://") || it.startsWith("https://")) }
+                .orEmpty()
+            if (page.isEmpty()) continue
             val title = item.optString("title").ifBlank { page }
             hits += AudioSearchHit(item.optString("id"), title, page, item.optDouble("duration", 0.0))
         }
         // Defensive windowing if the extractor ignored playlist_items and
         // returned the full prefix instead of just the requested page.
-        val windowed = when {
-            hits.size > boundedLimit && hits.size >= boundedOffset + boundedLimit ->
-                hits.subList(boundedOffset, boundedOffset + boundedLimit)
-            hits.size > boundedLimit -> hits.takeLast(boundedLimit)
-            else -> hits
-        }
+        val windowed = if (hits.size > boundedLimit) {
+            if (boundedOffset < hits.size) hits.subList(boundedOffset, minOf(boundedOffset + boundedLimit, hits.size)) else emptyList()
+        } else hits
         return windowed.distinctBy { it.page }
     }
 
@@ -363,7 +391,21 @@ object VideoDownloader : VideoFetcher {
      * stream is available.
      */
     suspend fun audioPreview(context: Context, url: String): Pair<String?, LinkInfo> {
-        val data = python(context, JSONObject().put("op", "check").put("url", url))
+        // 'visionos' is yt-dlp's JS-less YouTube client: it yields direct
+        // https AAC (m4a) streams with no player-JS challenge, which is
+        // fast and reliable on Android, where the JS runtime is a borrowed
+        // WebView (the default client set tries that first). Only when
+        // visionos yields no formats at all (gated videos) fall back to
+        // the default clients, which may solve a JS challenge instead.
+        val (stream, info) = audioPreviewWith(context, url, listOf("visionos"))
+        if (stream != null || info.first?.formats?.isNotEmpty() == true) return stream to info
+        return audioPreviewWith(context, url, null)
+    }
+
+    private suspend fun audioPreviewWith(context: Context, url: String, playerClients: List<String>?): Pair<String?, LinkInfo> {
+        val request = JSONObject().put("op", "check").put("url", url)
+        if (!playerClients.isNullOrEmpty()) request.put("player_clients", JSONArray(playerClients))
+        val data = python(context, request)
         val info = parseLinkInfo(data.toString())
         val items = data.optJSONArray("items") ?: return null to info
         val first = items.optJSONObject(0) ?: return null to info
@@ -726,6 +768,9 @@ internal fun safeName(title: String): String {
 internal fun problemFor(raw: String): Int {
     val text = raw.lowercase()
     return when {
+        "js challenge" in text || "challenge solver" in text || "javascript runtime" in text || "no supported javascript" in text -> R.string.downloader_engine_broken
+        "no suitable extractor" in text || "no extractor found" in text -> R.string.downloader_error_unsupported
+        "http error 429" in text -> R.string.downloader_error_blocked
         "unsupported url" in text -> R.string.downloader_error_unsupported
         "not a bot" in text -> R.string.downloader_error_bot
         "sign in" in text || "login" in text || "log in" in text || "authentication" in text || "cookies" in text || "age-restricted" in text || "confirm your age" in text -> R.string.downloader_error_login

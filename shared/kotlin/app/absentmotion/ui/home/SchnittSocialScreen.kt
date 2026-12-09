@@ -2031,7 +2031,7 @@ private fun SearchPeopleDialog(onClose: () -> Unit, onOpenProfile: (String) -> U
     val results = remember { mutableStateListOf<SchnittProfile>() }
     var searched by remember { mutableStateOf(false) }
     LaunchedEffect(query) {
-        if (query.trim().length < 2) { results.clear(); searched = false; return@LaunchedEffect }
+        if (!SchnittSession.signedIn || query.trim().length < 2) { results.clear(); searched = false; return@LaunchedEffect }
         kotlinx.coroutines.delay(350)
         runCatching { SchnittCommunityApi(SchnittSession.token).searchProfiles(query) }
             .onSuccess { list -> withContext(Dispatchers.Main) { results.clear(); results.addAll(list); searched = true } }
@@ -2057,6 +2057,13 @@ private fun SearchPeopleDialog(onClose: () -> Unit, onOpenProfile: (String) -> U
                 }
             }
             Spacer(Modifier.height(12.dp))
+            if (!SchnittSession.signedIn) {
+                Text(
+                    stringResource(R.string.social_search_signin),
+                    color = Am.HomeMid, fontSize = 14.sp, lineHeight = 19.sp,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(results, key = { it.id }) { person ->
                     Row(

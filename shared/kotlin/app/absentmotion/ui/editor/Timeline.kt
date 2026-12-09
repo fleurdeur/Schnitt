@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.model.mediaLengthMs
 import app.absentmotion.model.withEdgeMotions
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.tutorial.tutorialGuard
@@ -16,7 +17,9 @@ import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -56,7 +60,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -150,6 +157,7 @@ import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.PreviewCache
+import app.absentmotion.editor.beatLinks
 import app.absentmotion.editor.toggleBookmark
 import app.absentmotion.editor.removeAllBookmarks
 import app.absentmotion.editor.toggleHidden
@@ -192,6 +200,16 @@ import app.absentmotion.ui.home.DialogPill
 
 private val RulerHeight = 42.dp
 private val RowHeight get() = if (deskLayout) 30.dp else 28.dp
+
+/**
+ * True when the host layout puts the layer panel outside the timeline
+ * (landscape phone: inspector is a side column, nothing overlays the
+ * timeline's bottom). The portrait phone panel does overlay the timeline,
+ * which is what TimelineView's `covered` truncation models; applying that
+ * truncation in landscape collapses the lane area (panelTop goes above the
+ * ruler on compact timelines) and every row vanishes on selection.
+ */
+internal val LocalTimelineUncovered = compositionLocalOf { false }
 
 
 private val PlayheadWidth = 1.5.dp
@@ -309,6 +327,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
     val wide = LocalWide.current
+    val uncovered = LocalTimelineUncovered.current
     val view = remember(state, density) {
         TimelineView(state, density, scope).also { v ->
             v.onTick = { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
@@ -316,6 +335,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     }
     view.wide = wide
     view.rail = LocalRail.current
+    view.uncovered = uncovered
     val measurer = rememberTextMeasurer(cacheSize = if (deskLayout) 512 else 256)
     val font = androidx.compose.material3.LocalTextStyle.current.fontFamily
     val styles = remember(Am.palette, font) { TimelineStyles(font) }
@@ -345,7 +365,10 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     }
 
     LoadWaveforms(state.scene)
-    LaunchedEffect(view, state.selectedId, state.revealCount) { if (deskLayout) view.revealRow() else view.revealSelected() }
+    // view.size is a key so a resize (rotation, timeline resize, right pane
+    // appearing) re-centres the selected row in the new lane area instead of
+    // leaving it scrolled out of the visible rows.
+    LaunchedEffect(view, state.selectedId, state.revealCount, view.size) { if (deskLayout) view.revealRow() else view.revealSelected() }
     if (deskLayout) LaunchedEffect(view, view.layers.isEmpty()) { view.refit() }
     val appear = remember(state.selectedId) { Animatable(if (state.selectedId == null) 1f else 0f) }
     LaunchedEffect(appear) { appear.animateTo(1f, Motion.enter()) }
@@ -408,6 +431,39 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
         HeaderPictures(view) { drawLifted(view, measurer, styles, eye, eyeOff, locks, outline, mediaPictures, appear.value) }
         RowSemantics(view)
         TimingStrip(view)
+        if (view.timingId == null && !state.lookOnly) {
+            Row(
+                Modifier.align(Alignment.TopEnd).zIndex(3f).padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val modeLabels = listOf(
+                    stringResource(R.string.trim_mode_standard), stringResource(R.string.trim_mode_ripple),
+                    stringResource(R.string.trim_mode_rolling), stringResource(R.string.trim_mode_slip),
+                )
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Am.Field).clickable {
+                        if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        state.settings.trimMode = (state.settings.trimMode + 1) % 4
+                    }.padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(modeLabels[state.settings.trimMode], color = Am.OnDark, fontSize = 11.sp, maxLines = 1)
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (state.settings.beatSnap) Am.Accent else Am.Field)
+                        .clickable {
+                            if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            state.settings.beatSnap = !state.settings.beatSnap
+                        }.padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.beat_snap),
+                        color = if (state.settings.beatSnap) Am.OnAccent else Am.OnDark, fontSize = 11.sp, maxLines = 1,
+                    )
+                }
+            }
+        }
         LockMenu(view)
         if (!state.lookOnly) LaunchedEffect(view) {
             val reveal = Animatable(lockReveal)
@@ -710,6 +766,11 @@ internal object TimelineMath {
         }
     }
 
+    /** Beat-link marker frames across the scene (magnetic beat grid). */
+    fun beatFrames(scene: Scene): Set<Int> = buildSet {
+        for (layer in scene.layers) for (link in layer.beatLinks) addAll(link.beats)
+    }
+
     fun groupTarget(scene: Scene, grabbed: Layer, others: List<Layer>, found: MoveTarget): MoveTarget {
         if (others.isEmpty()) return found
         val first = scene.firstShownFrame(grabbed.startTime)
@@ -781,6 +842,7 @@ private const val MOVE_EDIT = "clip-move"
 private class TimelineView(val state: EditorState, density: Density, private val scope: CoroutineScope) {
     var wide = false
     var rail = false
+    var uncovered = false
     private val scale = density.density
     private val Dp.px get() = value * scale
     private val decay = splineBasedDecay<Float>(density)
@@ -826,6 +888,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var dragId = 0L
     private var edgeMs = 0f
     private var trimBase: Layer? = null
+    private var slipEdge0 = 0f
     private var trimScene: Scene? = null
     private var trimGroup: List<Layer> = emptyList()
     var limits by mutableStateOf<Map<Long, Boolean>>(emptyMap())
@@ -1115,7 +1178,10 @@ private class TimelineView(val state: EditorState, density: Density, private val
     fun resizeHeader(x: Float) { headerDp = (x / scale).coerceIn(120f, 320f); DeskTimelineControls.headerDp = headerDp; refit() }
     fun nearHeaderEdge(x: Float) = x <= headerWidth && x >= headerWidth - 5.dp.px
 
-    private val covered: Boolean get() = !wide && !deskLayout && state.selectedId != null
+    // Portrait only: the bottom panel overlays the timeline when a layer is
+    // selected. Landscape hosts set `uncovered` (panel lives in a side
+    // column), so selection must never truncate the lane area there.
+    private val covered: Boolean get() = !uncovered && !wide && !deskLayout && state.selectedId != null
 
     private val multiBar: Float get() = when {
         deskLayout || rail -> 0f
@@ -1127,7 +1193,16 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private val panelTop: Float get() = size.height - PanelHeight.px
 
     private val rowsBottom: Float
-        get() = TimelineMath.rowsBottom(size.height.toFloat(), if (covered) panelTop else null, multiBar)
+        get() {
+            val raw = TimelineMath.rowsBottom(size.height.toFloat(), if (covered) panelTop else null, multiBar)
+            // Defensive: never let the covering panel collapse the lane area
+            // below one row. On short timelines panelTop can rise above the
+            // ruler, which made visibleRows() an empty range and hid every
+            // row (including the selected one) on selection. Keeping at
+            // least one row means revealSelected() centres that row in view.
+            val oneRow = minOf(size.height.toFloat(), rulerH + rowH)
+            return maxOf(raw, oneRow)
+        }
 
     val scroll: Float
         get() = scrollPx.coerceIn(0f, TimelineMath.maxScroll(layers.size, rowH, rulerH, rowsBottom))
@@ -1250,7 +1325,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         scrollPx = TimelineMath.centredScroll(layers.lastIndex - index, rowH, rulerH, rowsBottom)
     }
 
-    fun isCovered(at: Offset): Boolean = (covered && at.y >= panelTop) || (multiBar > 0f && at.y >= size.height - multiBar)
+    fun isCovered(at: Offset): Boolean = (covered && at.y >= maxOf(panelTop, rowsBottom)) || (multiBar > 0f && at.y >= size.height - multiBar)
 
     fun dismissZone(at: Offset): Boolean = state.addOpen && TimelineMath.aboveAddMenu(at.y, size.height.toFloat(), AddPopupHeight.px, rulerH)
 
@@ -1436,7 +1511,9 @@ private class TimelineView(val state: EditorState, density: Density, private val
                 edgeMs = (if (hit.start) layer?.startTime else layer?.endTime?.plus(1))?.toFloat() ?: 0f
                 timingBase = layer
                 timingId = layer?.id
-                snapTargets = TimelineMath.snapTargets(state.scene, trimGroup.map { it.id }.toSet() + hit.id, state.playheadFrame)
+                slipEdge0 = edgeMs
+                snapTargets = TimelineMath.snapTargets(state.scene, trimGroup.map { it.id }.toSet() + hit.id, state.playheadFrame) +
+                    if (state.settings.beatSnap) TimelineMath.beatFrames(state.scene) else emptySet()
                 if (hit.start) Drag.TrimStart else Drag.TrimEnd
             }
             hit is Hit.Handle && !state.lookOnly -> {
@@ -1592,11 +1669,66 @@ private class TimelineView(val state: EditorState, density: Density, private val
         if (shown.layer(dragId) == null) return
         val base = trimBase ?: return
         val from = trimScene ?: return
+        val mode = state.settings.trimMode
+        if (mode == 3) {
+            // Slip: slide the source window inside fixed timeline edges.
+            val delta = (edgeMs - slipEdge0).roundToInt()
+            if (delta != 0) {
+                val bases = listOf(base) + trimGroup
+                val slipped = bases.map { layer ->
+                    val mediaMs = from.mediaLengthMs(layer)
+                    val inT = layer.node["inTime"]?.toIntOrNull() ?: 0
+                    val outT = layer.node["outTime"]?.toIntOrNull() ?: mediaMs
+                    val len = (outT - inT).coerceAtLeast(0)
+                    val newIn = (inT + delta).coerceIn(0, (mediaMs - len).coerceAtLeast(0))
+                    layer.copy(node = layer.node.with("inTime", newIn.toString()).with("outTime", (newIn + len).toString()))
+                }
+                val changedIdx = bases.indices.filter { i -> shown.layer(bases[i].id)?.node != slipped[i].node }
+                if (changedIdx.isNotEmpty()) state.edit("slip") { s -> changedIdx.fold(s) { acc, i -> acc.withClip(bases[i].id, slipped[i], from) } }
+            }
+            return
+        }
         val snap = snapNear(edgeMs)
         val bases = listOf(base) + trimGroup
         val trims = TimelineMath.trimmedEdges(from, base, trimGroup, start, snap?.let { TimelineMath.frameTimeMs(it, fps) } ?: edgeMs)
+        // Rolling: the grabbed edge is a shared cut — move the neighbour's
+        // touching edge by the same amount so total duration is preserved.
+        var rollingTrim: EdgeTrim? = null
+        if (mode == 2) {
+            val tolerance = (1000f / fps).roundToInt().coerceAtLeast(1)
+            val neighbour = if (start) {
+                from.layers.firstOrNull { it.id != base.id && abs(it.endTime - base.startTime) <= tolerance }
+            } else {
+                from.layers.firstOrNull { it.id != base.id && abs(it.startTime - base.endTime) <= tolerance }
+            }
+            if (neighbour != null) rollingTrim = TimelineMath.trimmedEdge(from, neighbour, !start, trims[0].time.toFloat())
+        }
         val changed = bases.indices.filter { i -> shown.layer(bases[i].id)?.let { trims[i].time != if (start) it.startTime else it.endTime } == true }
-        if (changed.isNotEmpty()) state.edit(if (start) "trim-start" else "trim-end") { s -> changed.fold(s) { acc, i -> acc.withClip(bases[i].id, trims[i].layer, from) } }
+        val rollChanged = rollingTrim != null &&
+            shown.layer(rollingTrim.layer.id)?.let { rollingTrim.time != if (!start) it.startTime else it.endTime } == true
+        if (changed.isNotEmpty() || rollChanged) {
+            state.edit(if (start) "trim-start" else "trim-end") { s ->
+                var acc = changed.fold(s) { a, i -> a.withClip(bases[i].id, trims[i].layer, from) }
+                if (rollChanged) {
+                    val rt = checkNotNull(rollingTrim)
+                    acc = acc.withClip(rt.layer.id, rt.layer, from)
+                }
+                if (mode == 1 && changed.isNotEmpty()) {
+                    // Ripple: everything after the trimmed edge follows by
+                    // the same delta so no gap/overlap opens up.
+                    val delta = trims[0].time - (if (start) base.startTime else base.endTime)
+                    if (delta != 0) {
+                        val baseIds = bases.map { it.id }.toSet()
+                        for (layer in from.layers) {
+                            if (layer.id in baseIds) continue
+                            val after = if (start) layer.startTime >= base.startTime else layer.startTime >= base.endTime
+                            if (after) acc = acc.withClip(layer.id, layer.withTimes(layer.startTime + delta, layer.endTime + delta), from)
+                        }
+                    }
+                }
+                acc
+            }
+        }
         val hits = bases.indices.filter { trims[it].limited }.associate { bases[it].id to start }
         if (hits.isNotEmpty() && limits.isEmpty()) onTick()
         limits = hits
@@ -2162,7 +2294,7 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     val desktop = deskLayout
     if (desktop) drawDeskRuler(view, time, measurer, styles)
     else {
-        if (view.layers.isNotEmpty()) drawRuler(time, fps, state.scene.lastFrame, step)
+        if (view.layers.isNotEmpty()) drawRuler(time, fps, state.scene.lastFrame, step, if (state.settings.beatSnap) TimelineMath.beatFrames(state.scene) else emptySet())
         if (view.layers.isNotEmpty() && (state.scene.isElement || state.inGroup)) drawRetimeMarks(state.scene, time)
     }
     if (view.layers.isNotEmpty() && !state.inGroup) drawCacheBar(state, time, fps, if (desktop) view.headerWidth else 0f, view.rulerH)
@@ -2366,7 +2498,7 @@ private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, fps: Int
     }
 }
 
-private fun DrawScope.drawRuler(time: TimeScale, fps: Int, lastFrame: Int, tickFrames: Int) {
+private fun DrawScope.drawRuler(time: TimeScale, fps: Int, lastFrame: Int, tickFrames: Int, beatFrames: Set<Int> = emptySet()) {
     val width = TickWidth.toPx()
     val firstSecond = floor(time.time(0f) / 1000f).toInt().coerceAtLeast(0)
     val lastSecond = min(floor(time.time(size.width) / 1000f).toInt(), lastFrame / fps)
@@ -2380,6 +2512,15 @@ private fun DrawScope.drawRuler(time: TimeScale, fps: Int, lastFrame: Int, tickF
                 else -> TickShort
             }
             drawRect(TickColor, Offset(time.x(TimelineMath.frameTimeMs(frame, fps)), 0f), Size(width, height.toPx()))
+        }
+    }
+    // Magnetic beat grid: accent ticks at beat-link marker frames.
+    if (beatFrames.isNotEmpty()) {
+        for (frame in beatFrames) {
+            if (frame < 0 || frame > lastFrame) continue
+            val x = time.x(TimelineMath.frameTimeMs(frame, fps))
+            if (x < 0f || x > size.width) continue
+            drawRect(Am.Accent.copy(alpha = 0.85f), Offset(x, 0f), Size(width, TickSecond.toPx()))
         }
     }
 }

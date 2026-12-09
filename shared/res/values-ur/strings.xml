@@ -3643,4 +3643,14 @@
     <string name="a11y_crop_page_effect">فصل کا اثر</string>
     <string name="a11y_crop_page_real">تصویر کو تراشیں۔</string>
     <string name="crop_real_unavailable">اصلی فصل صرف تصویر اور ویڈیو کی تہوں پر کام کرتی ہے۔</string>
+<string name="trim_mode_standard">"معیاری"</string>
+<string name="trim_mode_ripple">"رِپل"</string>
+<string name="trim_mode_rolling">"رولنگ"</string>
+<string name="trim_mode_slip">"سلِپ"</string>
+<string name="beat_snap">"بیٹ پر اسنیپ"</string>
+<string name="tools_upscale_test_server">"سرور ٹیسٹ کریں"</string>
+<string name="tools_upscale_checking_server">"سرور چیک کیا جا رہا ہے…"</string>
+<string name="settings_media_hone_hint">"Hone بہتر شدہ پری ویو انجن ہے: اسٹینڈرڈ متبادل کے ساتھ FFamp ریڈرز، مضبوط پری ویو کمی، اور بھاری ٹائم لائنز کے لیے پراکسیز۔ ایکسپورٹ ہمیشہ مکمل کوالٹی میں رینڈر ہوتا ہے۔"</string>
+<string name="tools_upscale_server_unreachable">"سرور تک رسائی نہیں ہو سکی — URL اور ٹوکن چیک کریں، یا اس کے بجائے اس فون پر استعمال کریں۔ اگر سرور بند ہو جائے تو اپ اسکیل خودکار طور پر اسی فون پر واپس آ جائے گا۔"</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

@@ -3600,4 +3600,14 @@
     <string name="a11y_crop_page_effect">Hiệu ứng cắt xén</string>
     <string name="a11y_crop_page_real">Cắt ảnh</string>
     <string name="crop_real_unavailable">Cắt thực sự chỉ hoạt động trên các lớp hình ảnh và video.</string>
+<string name="trim_mode_standard">"Tiêu chuẩn"</string>
+<string name="trim_mode_ripple">"Gợn sóng"</string>
+<string name="trim_mode_rolling">"Trôi"</string>
+<string name="trim_mode_slip">"Trượt"</string>
+<string name="beat_snap">"Bám nhịp"</string>
+<string name="tools_upscale_test_server">"Kiểm tra máy chủ"</string>
+<string name="tools_upscale_checking_server">"Đang kiểm tra máy chủ…"</string>
+<string name="settings_media_hone_hint">"Hone là công cụ xem trước được tối ưu: trình đọc FFamp với dự phòng Standard, giảm chất lượng xem trước mạnh hơn và proxy cho timeline nặng. Xuất luôn kết xuất ở chất lượng đầy đủ."</string>
+<string name="tools_upscale_server_unreachable">"Không thể kết nối máy chủ — kiểm tra URL và token, hoặc dùng Trên điện thoại này. Nếu máy chủ ngừng hoạt động, việc nâng cấp sẽ tự động chuyển về điện thoại này."</string>
+<string name="settings_media_hone">"Hone"</string>
 </resources>

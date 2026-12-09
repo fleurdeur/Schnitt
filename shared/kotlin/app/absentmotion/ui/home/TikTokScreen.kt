@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -37,9 +46,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,12 +65,18 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,9 +86,10 @@ import androidx.compose.ui.window.DialogProperties
 import app.absentmotion.R
 import app.absentmotion.tools.SaveMode
 import app.absentmotion.tools.VideoDownloader
-import app.absentmotion.ui.editor.SearchField
+import app.absentmotion.ui.editor.TextIcons
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.theme.withUiFont
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -109,6 +126,10 @@ internal data class TikTokItem(
     val durationSec: Int? = null,
     val fps: Float? = null,
     val bitrateKbps: Int? = null,
+    /** Video-page `createTime` (unix seconds) when a harvest/probe read it;
+     *  null for bare search/mirror cards until then. Date filters hide
+     *  nulls (counted in the UI note); "All" always shows them. */
+    val createTimeSec: Long? = null,
 )
 
 /** Merges a later copy of the same video (new source batch / probe result)
@@ -127,6 +148,7 @@ private fun mergeTikTokItem(old: TikTokItem, new: TikTokItem): TikTokItem {
         durationSec = new.durationSec ?: old.durationSec,
         fps = new.fps ?: old.fps,
         bitrateKbps = new.bitrateKbps ?: old.bitrateKbps,
+        createTimeSec = old.createTimeSec ?: new.createTimeSec,
     )
 }
 
@@ -145,6 +167,73 @@ internal fun cardMetaLabel(item: TikTokItem): String? {
     return parts.joinToString(" · ").takeIf { it.isNotBlank() }
 }
 
+/** Date-filter chips. [windowSec] null = All (no filtering, unknown-date
+ *  items stay visible). Any other chip keeps only items whose known
+ *  create time falls inside the window; unknown-date items are hidden
+ *  but counted in the UI note (see TikTokScreen). Order never changes:
+ *  filtering only drops items, it never sorts/reshuffles. */
+private enum class DateFilter(val label: String, val windowSec: Long?) {
+    Day("Recently added · 24h", 24L * 3_600L),
+    Week("Last week", 7L * 86_400L),
+    Month("Last month", 30L * 86_400L),
+    Year("Last year", 365L * 86_400L),
+    All("All", null),
+}
+
+private fun dateFilterMatches(item: TikTokItem, filter: DateFilter, nowSec: Long): Boolean {
+    val window = filter.windowSec ?: return true
+    val created = item.createTimeSec ?: return false
+    return created >= nowSec - window
+}
+
+/** Short relative age for a card whose create time is known. */
+internal fun relativeDateLabel(createTimeSec: Long, nowSec: Long): String {
+    val diff = (nowSec - createTimeSec).coerceAtLeast(0L)
+    return when {
+        diff < 60L -> "just now"
+        diff < 3_600L -> "${diff / 60} min ago"
+        diff < 86_400L -> "${diff / 3_600}h ago"
+        diff < 7L * 86_400L -> "${diff / 86_400} days ago"
+        diff < 30L * 86_400L -> "${diff / (7L * 86_400L)}w ago"
+        diff < 365L * 86_400L -> "${diff / (30L * 86_400L)} mo ago"
+        else -> "${diff / (365L * 86_400L)}y ago"
+    }
+}
+
+/** First plausible `createTime` (unix seconds, or ms normalised down)
+ *  in a video page. TikTok's itemStruct carries it as a quoted string. */
+internal fun parseCreateTimeSec(page: String): Long? {
+    val raw = Regex(""""(?:createTime|create_time)"\s*:\s*"?(\d{10,16})""").find(page)
+        ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
+    val sec = if (raw >= 100_000_000_000L) raw / 1_000L else raw
+    return sec.takeIf { it in 1_000_000_000L..4_102_444_800L }
+}
+
+/** Caption candidates from a video page: every `"desc":"…"` JSON string
+ *  (the itemStruct one is the full caption; truncated oEmbed/search
+ *  summaries are NOT used here) plus meta/og descriptions. Longest
+ *  first, de-duplicated, capped — callers scan all of them for links. */
+internal fun extractDescCandidates(page: String): List<String> {
+    val out = mutableListOf<String>()
+    Regex(""""desc"\s*:\s*"((?:[^"\\]|\\.)*)"""").findAll(page).forEach { match ->
+        val raw = match.groupValues[1]
+        val decoded = runCatching { JSONObject("{\"d\":\"$raw\"}").optString("d") }
+            .getOrDefault(raw)
+        if (decoded.isNotBlank()) out += decoded
+    }
+    Regex("""<meta[^>]+(?:name|property)\s*=\s*"(?:description|og:description)"[^>]*\bcontent\s*=\s*"([^"]*)""")
+        .findAll(page).forEach { match ->
+            val value = match.groupValues[1].replace("&quot;", "\"").replace("&amp;", "&").trim()
+            if (value.isNotBlank()) out += value
+        }
+    Regex("""<meta[^>]+content\s*=\s*"([^"]*)"[^>]*(?:name|property)\s*=\s*"(?:description|og:description)""")
+        .findAll(page).forEach { match ->
+            val value = match.groupValues[1].replace("&quot;", "\"").replace("&amp;", "&").trim()
+            if (value.isNotBlank()) out += value
+        }
+    return out.distinct().sortedByDescending { it.length }.take(3)
+}
+
 /** Bounded parallelism for per-card probing (fps/frame) across the whole
  *  screen: at most two probes touch the network/decoders at once, however
  *  fast the user scrolls. Waiters are cancelled with their card. */
@@ -158,6 +247,7 @@ private data class TikTokInfo(
     val comments: Long = 0,
     val shares: Long = 0,
     val plays: Long = 0,
+    val createTimeSec: Long? = null,
 )
 
 internal fun compactCount(value: Long): String = when {
@@ -186,6 +276,12 @@ private fun parseSearchSummary(raw: String?): Pair<List<TikTokItem>, Boolean>? {
             id, url, title, "@$author",
             o.optString("cover").takeIf { it.startsWith("http") },
             durationSec = o.optInt("dur").takeIf { it > 0 },
+            // Web-search scrape may carry an approximate age (see
+            // TIKTOK_SEARCH_JS); exact createTime arrives via harvest.
+            createTimeSec = (o.optLong("ct", 0L).takeIf { it > 0 }
+                ?: o.optLong("createTime", 0L).takeIf { it > 0 })?.let { raw ->
+                (if (raw >= 100_000_000_000L) raw / 1_000L else raw).takeIf { it >= 1_000_000_000L }
+            },
         )
     }.distinctBy { it.id }
     return out to root.optBoolean("verify")
@@ -199,17 +295,42 @@ private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrom
 private const val FIRST_PAINT_BUDGET_MS = 9_000L
 private const val SEARCH_SETTLE_BUDGET_MS = 14_000L
 private const val WEB_SEARCH_BUDGET_MS = 12_000L
-private const val HARVEST_ITEM_BUDGET_MS = 9_000L
+private const val HARVEST_ITEM_BUDGET_MS = 16_000L
 private const val HARVEST_CAP_PER_PAGE = 24
 private const val HARVEST_PARALLEL = 2
+// Background comment paging after first paint (never blocks the grid):
+// up to 6 API pages (~300 comments vs the old 2), each with short socket
+// timeouts, and a hard internal deadline so a partial result is RETURNED
+// instead of being discarded by the caller's outer timeout.
+private const val HARVEST_COMMENT_PAGES = 6
+private const val HARVEST_COMMENT_BUDGET_MS = 11_000L
 
+/** Quick-search seeds ("Popular" chips shown before typing). These are
+ *  search TERMS users actually type (mirrored by TikTok's own suggestion
+ *  service) — tapping one runs a normal search; they are never results. */
+private val TikTokSearchSeeds = listOf(
+    "alight motion preset",
+    "xml alight motion",
+    "mlbb alight motion",
+    "alight motion xml",
+    "alight motion preset link",
+)
+
+/** Link action pill with a real Material/Home icon and a >=36dp touch
+ *  target (the old text-only 24dp pill was easy to miss/tap-through). */
 @Composable
-private fun LinkPill(label: String, color: Color, onClick: () -> Unit) {
+private fun LinkPill(label: String, color: Color, icon: ImageVector? = null, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(color).clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, null, Modifier.size(16.dp), tint = Color.White)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -259,6 +380,7 @@ private fun TikTokCard(
     }
     val drive = remember(item.id, links) { driveLinksOf(links).firstOrNull() }
     val alight = remember(item.id, links) { alightLinksOf(links).firstOrNull() }
+    val audioFile = remember(item.id, links) { audioFileLinksOf(links).firstOrNull() }
     val metaLabel = remember(item.id, item.fps, item.durationSec, item.bitrateKbps) { cardMetaLabel(item) }
     Column {
         Box(
@@ -291,12 +413,23 @@ private fun TikTokCard(
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(10.dp)) {
                 Text(item.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(item.author, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                item.createTimeSec?.let { created ->
+                    Text(
+                        relativeDateLabel(created, System.currentTimeMillis() / 1_000L),
+                        color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, maxLines = 1,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                }
             }
         }
-        if (drive != null || alight != null) {
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (drive != null) LinkPill("Drive", Color(0xFF2E9E63)) { uriHandler.openUri(drive) }
-                if (alight != null) LinkPill("Alight", Am.Accent) { uriHandler.openUri(alight) }
+        if (drive != null || alight != null || audioFile != null) {
+            Row(
+                Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (drive != null) LinkPill("Drive", Color(0xFF2E9E63), HomeIcons.Link) { uriHandler.openUri(drive) }
+                if (alight != null) LinkPill("Alight", Am.Accent, HomeIcons.ImportFile) { uriHandler.openUri(alight) }
+                if (audioFile != null) LinkPill("Audio", Am.Navy, HomeIcons.Audio) { uriHandler.openUri(audioFile) }
             }
         }
     }
@@ -312,6 +445,7 @@ internal fun scanLinks(text: String): List<String> {
     val knownHosts = listOf(
         "drive.google.com", "drive.usercontent.google.com", "alightcreative.com",
         "alight.link", "dropbox.com", "bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "rb.gy",
+        "vt.tiktok.com", "vm.tiktok.com", "tiny.cc",
     )
     Regex("""(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[^\s<>"')\]}]*)?""").findAll(text).forEach { match ->
         val value = clean(match.value)
@@ -330,6 +464,24 @@ internal fun driveLinksOf(links: List<String>): List<String> =
 internal fun alightLinksOf(links: List<String>): List<String> =
     links.filter { it.contains("alightcreative.com", true) || it.contains("alight.link", true) || it.contains("/alight", true) }
 
+/** Importer-candidate classification, shared by the cards, the preview
+ *  buttons and [TikTokWeb.xml] so every surface agrees: Drive/Dropbox
+ *  file links, direct .xml files, Drive `/file/d/` shares and Alight
+ *  preset links are exactly what the XML importer tries to download. */
+internal fun isXmlCandidate(link: String): Boolean {
+    val lower = link.lowercase()
+    val path = lower.substringBefore('?')
+    return lower.contains("drive.google.com") || lower.contains("drive.usercontent.google.com") ||
+        lower.contains("dropbox.com") || path.endsWith(".xml") || lower.contains("/file/d/") ||
+        lower.contains("alightcreative.com") || lower.contains("alight.link")
+}
+
+internal fun xmlLinksOf(links: List<String>): List<String> = links.filter(::isXmlCandidate)
+
+/** Direct audio-file links (.mp3/.m4a/…) mentioned in caption/comments. */
+internal fun audioFileLinksOf(links: List<String>): List<String> =
+    links.filter { Regex("""\.(mp3|m4a|wav|ogg|opus|flac)(\?.*)?$""", RegexOption.IGNORE_CASE).containsMatchIn(it.substringBefore('#')) }
+
 /** Extracts the playable address from a loaded TikTok player page. */
 internal const val TIKTOK_PLAY_JS =
     """(function(){try{var s=document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')||document.getElementById('SIGI_STATE');if(!s)return '';var r=JSON.parse(s.textContent);function f(n){if(!n||typeof n!=='object')return null;if(n.itemStruct)return n.itemStruct;for(var k in n){var x=f(n[k]);if(x)return x;}return null;}var v=(f(r)||{}).video||{};if(typeof v.playAddr==='string'&&v.playAddr)return v.playAddr;var bi=v.bitrateInfo||[];for(var i=0;i<bi.length;i++){var p=bi[i].PlayAddr;if(p&&p.UrlList&&p.UrlList[0])return p.UrlList[0];}var pa=v.playAddr||v.PlayAddr;if(pa&&pa.UrlList&&pa.UrlList[0])return pa.UrlList[0];return '';}catch(e){return '';}})()"""
@@ -342,7 +494,59 @@ internal fun parsePlayArg(raw: String?): String? {
 
 /** Reads TikTok's own search results from the rendered search page DOM. */
 internal const val TIKTOK_SEARCH_JS =
-    """(function(){try{var a=document.querySelectorAll('a[href*="/video/"]');var seen={},out=[];for(var i=0;i<a.length&&out.length<48;i++){var h=(a[i].href||'').split('?')[0];if(!h||seen[h])continue;seen[h]=1;var holder=a[i];for(var j=0;j<6&&holder;j++){if(holder.innerText&&holder.innerText.trim().length>12)break;holder=holder.parentElement;}var img=a[i].querySelector('img')||(holder?holder.querySelector('img'):null);var tx=(holder?holder.innerText:'');var dm=tx.match(/(\d{1,2}):(\d{2})/);var dur=dm?(+dm[1])*60+(+dm[2]):0;out.push({url:h,cover:img?(img.src||''):'' ,text:tx.slice(0,240),dur:dur});}var t=(document.body&&document.body.innerText||'').slice(0,3000);var verify=/verify|captcha|Please wait|drag the slider|Security check/i.test(t)&&out.length===0;return JSON.stringify({items:out,verify:verify});}catch(e){return '';}})()"""
+    """(function(){try{var a=document.querySelectorAll('a[href*="/video/"]');var seen={},out=[];for(var i=0;i<a.length&&out.length<48;i++){var h=(a[i].href||'').split('?')[0];if(!h||seen[h])continue;seen[h]=1;var holder=a[i];for(var j=0;j<6&&holder;j++){if(holder.innerText&&holder.innerText.trim().length>12)break;holder=holder.parentElement;}var img=a[i].querySelector('img')||(holder?holder.querySelector('img'):null);var tx=(holder?holder.innerText:'');var dm=tx.match(/(\d{1,2}):(\d{2})/);var dur=dm?(+dm[1])*60+(+dm[2]):0;var rm=tx.match(/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s*ago/i);var ct=0;if(rm){var nn=+rm[1],uu=rm[2].toLowerCase();var mult=uu=='minute'?60:uu=='hour'?3600:uu=='day'?86400:uu=='week'?604800:uu=='month'?2592000:uu=='year'?31536000:1;ct=Math.floor(Date.now()/1000)-nn*mult;}out.push({url:h,cover:img?(img.src||''):'' ,text:tx.slice(0,240),dur:dur,ct:ct});}var t=(document.body&&document.body.innerText||'').slice(0,3000);var verify=/verify|captcha|Please wait|drag the slider|Security check/i.test(t)&&out.length===0;return JSON.stringify({items:out,verify:verify});}catch(e){return '';}})()"""
+
+/** TikTok search field with a WORKING IME action: the shared
+ *  SearchField's onSearch only clears focus (SearchField.kt:107), which
+ *  is why the keyboard Go/Search key did nothing here. This field wires
+ *  Search/Go/Send to [onSubmit] and hides the keyboard on submit. */
+@Composable
+private fun TikTokSearchField(
+    text: String,
+    onChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submit = {
+        keyboard?.hide()
+        onSubmit()
+    }
+    Row(
+        modifier.clip(RoundedCornerShape(10.dp)).background(Am.Card).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(TextIcons.Search, null, Modifier.size(18.dp), tint = Am.HomeDim)
+        BasicTextField(
+            value = text,
+            onValueChange = onChange,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            textStyle = TextStyle(color = Am.Navy, fontSize = 15.sp).withUiFont(),
+            singleLine = true,
+            cursorBrush = SolidColor(Am.Navy),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = { submit() },
+                onGo = { submit() },
+                onSend = { submit() },
+            ),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (text.isEmpty()) {
+                        Text(hint, color = Am.HomeDim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    inner()
+                }
+            },
+        )
+        if (text.isNotEmpty()) {
+            Box(Modifier.size(36.dp).clickable { onChange("") }, Alignment.Center) {
+                Icon(HomeIcons.Close, "Clear search", Modifier.size(18.dp), tint = Am.Navy)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
@@ -376,8 +580,42 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         }
         etaText = ""
     }
-    var open by remember { mutableStateOf<TikTokItem?>(null) }
+    // Preview pager snapshot: opening a card captures the CURRENT
+    // (filtered) result list + index, so swiping pages through exactly
+    // those results and closing scrolls the grid to the same card.
+    var previewOpen by remember { mutableStateOf(false) }
+    var previewItems by remember { mutableStateOf<List<TikTokItem>>(emptyList()) }
+    var previewIndex by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var dateFilter by remember { mutableStateOf(DateFilter.All) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lastSubmittedQuery by remember { mutableStateOf("") }
+    val gridState = rememberLazyGridState()
+    // Filtered view of the results: same order, unknown-date items kept
+    // only under All (hidden+counted under a date chip — see UI note).
+    val filteredItems = remember(items, dateFilter) {
+        val nowSec = System.currentTimeMillis() / 1_000L
+        items.filter { dateFilterMatches(it, dateFilter, nowSec) }
+    }
+    val unknownDateCount = remember(items) { items.count { it.createTimeSec == null } }
+
+    // Realtime suggestions: >=2 chars, ~300ms debounce (the key change
+    // cancels/restarts this effect), 3s bounded fetch, TikTok's own
+    // suggestion service, cached in TikTokWeb. Never blocks/substitutes
+    // a real search: submitting hides them and sets lastSubmittedQuery.
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2 || q.equals(lastSubmittedQuery, ignoreCase = true)) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(300)
+        val fetched = withTimeoutOrNull(3_000) { TikTokWeb.suggestions(q) } ?: emptyList()
+        suggestions = fetched
+            .filter { !it.equals(q, ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+            .take(8)
+    }
     // Streaming/progressive state: first results paint as soon as any
     // source answers; `settling` keeps a subtle progress line afterwards
     // while the remaining sources/merges finish in the background.
@@ -390,6 +628,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     var scanActive by remember { mutableStateOf(false) }
     var scannedCount by remember { mutableIntStateOf(0) }
     var scanTotal by remember { mutableIntStateOf(0) }
+    var scanCommentsChecked by remember { mutableIntStateOf(0) }
     // Serializes every items/map mutation (streaming callbacks arrive on
     // IO threads); harvest bookkeeping lives here too, off snapshot state.
     val mergeLock = remember { Any() }
@@ -430,10 +669,13 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
     }
 
     /** Background caption+comment link hunt, started only after results
-     *  paint: two items at a time, 9s each, badges land in place. Capped
-     *  per page (then reset by Load more) so a 60-result search doesn't
-     *  fan out into 60 page+comment fetches at once. */
-    fun scheduleLinkHarvest(fresh: List<TikTokItem>, gen: Int) {
+     *  paint: two items at a time, badges land in place. Capped per page
+     *  (then reset by Load more) so a 60-result search doesn't fan out
+     *  into 60 page+comment fetches at once. [forceRefreshAllowance]
+     *  (date-filter tap) resets the cap once so unknown-date items get
+     *  a bounded background pass to learn their create time. */
+    fun scheduleLinkHarvest(fresh: List<TikTokItem>, gen: Int, forceRefreshAllowance: Boolean = false) {
+        if (forceRefreshAllowance) synchronized(mergeLock) { harvestTaken = 0 }
         val toHarvest = mutableListOf<TikTokItem>()
         synchronized(mergeLock) {
             for (item in fresh) {
@@ -460,9 +702,10 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                                             playUrls = playUrls + (item.id to play)
                                         }
                                         scannedCount++
+                                        scanCommentsChecked += outcome?.commentsChecked ?: 0
                                     }
                                     if (outcome != null &&
-                                        (outcome.durationSec != null || outcome.declaredFps != null || outcome.bitrateKbps != null)
+                                        (outcome.durationSec != null || outcome.declaredFps != null || outcome.bitrateKbps != null || outcome.createTimeSec != null)
                                     ) {
                                         mergeIntoItems(
                                             listOf(
@@ -470,6 +713,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                                                     durationSec = outcome.durationSec ?: item.durationSec,
                                                     fps = outcome.declaredFps ?: item.fps,
                                                     bitrateKbps = outcome.bitrateKbps ?: item.bitrateKbps,
+                                                    createTimeSec = outcome.createTimeSec ?: item.createTimeSec,
                                                 ),
                                             ),
                                             onlyExisting = true,
@@ -499,6 +743,29 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         }
         synchronized(mergeLock) { harvestQueued.clear() }
         scanActive = false
+    }
+
+    /** Preview scans report their links back so the grid badge appears
+     *  and re-opening the same video shows the Alight/Drive actions
+     *  instantly instead of rescanning from zero. */
+    fun recordPreviewLinks(itemId: String, links: List<String>) {
+        if (links.isEmpty()) return
+        synchronized(mergeLock) {
+            val merged = ((harvestedLinks[itemId] ?: emptyList()) + links).distinct()
+            if (merged.size != (harvestedLinks[itemId]?.size ?: 0)) {
+                harvestedLinks = harvestedLinks + (itemId to merged)
+            }
+        }
+    }
+
+    /** Date-chip tap: switch filter, and (background only, bounded by
+     *  the harvest cap) learn create times for unknown-date items so
+     *  known ones can join the filtered grid as they are found. */
+    fun selectDateFilter(filter: DateFilter) {
+        dateFilter = filter
+        if (filter == DateFilter.All) return
+        val unknown = items.filter { it.createTimeSec == null }
+        if (unknown.isNotEmpty()) scheduleLinkHarvest(unknown, searchGen, forceRefreshAllowance = true)
     }
 
     // TikTok's own search, read from the rendered search page in a browser:
@@ -589,22 +856,40 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
         }
     }
 
-    fun search() {
-        if (query.isBlank()) return
+    /** [submitText] lets suggestion/seed taps search their exact term
+     *  without depending on snapshot timing of the query state. */
+    fun search(submitText: String? = null) {
+        val q = (submitText ?: query).trim()
+        if (q.isBlank()) return
+        query = q
+        lastSubmittedQuery = q
+        suggestions = emptyList()
         cancelBackgroundWork()
         searchGen++
         val gen = searchGen
-        val q = query.trim()
         loading = true; moreLoading = false; settling = false
         failed = false; timedOut = false; notice = null; page = 1; hasMore = false
+        // A new search starts from All (no reshuffle; a stale date chip
+        // would otherwise hide the fresh, mostly-undated results).
+        dateFilter = DateFilter.All
+        previewOpen = false; previewItems = emptyList(); previewIndex = 0
         items = emptyList()
         harvestedLinks = emptyMap(); playUrls = emptyMap()
-        scannedCount = 0; scanTotal = 0
+        scannedCount = 0; scanTotal = 0; scanCommentsChecked = 0
         synchronized(mergeLock) { harvestTaken = 0 }
         searchProgress = 0f
         searchStartedAt = System.currentTimeMillis()
         val startedAt = searchStartedAt
         searchJob = scope.launch {
+            // A pasted video link is a one-item search, no fan-out needed.
+            val directUrl = Regex("""https?://(?:www\.|m\.)?tiktok\.com/@[\w.\-]+/video/\d+""").find(q)?.value
+            if (directUrl != null) {
+                val single = runCatching { TikTokWeb.item(directUrl, metadata = false) }.getOrNull()
+                if (single != null) appendStream(listOf(single), gen)
+                if (gen != searchGen) return@launch
+                searchProgress = 1f; loading = false; failed = items.isEmpty(); timedOut = false; hasMore = false
+                return@launch
+            }
             // Both sources stream into the grid as batches land; nothing
             // waits for "every source done" before first paint.
             val web = async {
@@ -649,6 +934,33 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 runCatching { web.await() }
             }
             if (gen != searchGen) return@launch
+            // Peculiar/unknown queries: mirrors are literal, so relax the
+            // query (strip quotes/symbols, drop a leading @, append the
+            // platform name) and retry before declaring no matches.
+            if (items.isEmpty()) {
+                val variants = listOfNotNull(
+                    q.trim('"', '\'').takeIf { it.isNotBlank() && it != q },
+                    (q + " tiktok").takeIf { !q.lowercase().contains("tiktok") },
+                    q.replace(Regex("[^\\p{L}\\p{N} ]+"), " ").trim().replace(Regex("\\s+"), " ")
+                        .takeIf { it.isNotBlank() && it.length > 1 && it != q },
+                    q.removePrefix("@").takeIf { q.startsWith("@") && q.length > 2 },
+                ).distinct().take(3)
+                for (variant in variants) {
+                    if (gen != searchGen) return@launch
+                    runCatching {
+                        TikTokWeb.searchStreaming(
+                            variant, 1,
+                            mirrorBudgetMs = 6_000,
+                            enrichBudgetMs = 3_000,
+                        ) { batch -> appendStream(batch, gen) }
+                    }
+                    if (items.isNotEmpty()) {
+                        notice = "Showing results for \u2018$variant\u2019"
+                        break
+                    }
+                }
+            }
+            if (gen != searchGen) return@launch
             web.cancel(); engine.cancel()
             searchProgress = 1f
             settling = false
@@ -675,25 +987,27 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
             // Batches append into the existing grid as they arrive —
             // current results are never cleared or re-blocked.
             var next = page
-            var anyNew = false
+            var pageItems: List<TikTokItem> = emptyList()
             var tries = 0
-            val sizeBefore = items.size
-            while (!anyNew && tries < 3 && next < 12) {
+            // Advance until a page actually returns results (even if all
+            // are duplicates already on screen — the NEXT click then goes
+            // further). Only three consecutive empty pages count as the
+            // true end of this search.
+            while (pageItems.isEmpty() && tries < 3 && next < 12) {
                 next++
                 tries++
-                runCatching {
+                pageItems = runCatching {
                     TikTokWeb.searchStreaming(
                         q, next,
                         onProgress = { fraction -> if (gen == searchGen) bumpProgress(fraction) },
                         mirrorBudgetMs = 6_000,
                         enrichBudgetMs = 3_000,
                     ) { batch -> appendStream(batch, gen) }
-                }
-                anyNew = items.size > sizeBefore
+                }.getOrDefault(emptyList())
             }
             if (gen != searchGen) return@launch
             page = next
-            hasMore = anyNew && next < 12
+            hasMore = pageItems.isNotEmpty() && next < 12
             searchProgress = 1f
             moreLoading = false
         }
@@ -737,11 +1051,88 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 }
                 Text("TikTok · Alight Motion", Modifier.weight(1f), color = Am.Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            SearchField(query, { query = it }, Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(40.dp),
-                hint = stringResource(R.string.tiktok_search), background = Am.Card, content = Am.Navy, faint = Am.HomeDim)
+            TikTokSearchField(query, { query = it }, onSubmit = { search() },
+                Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(44.dp),
+                hint = stringResource(R.string.tiktok_search))
+            // Popular-search seeds (before typing) / live TikTok suggestions.
+            if (query.isBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(TextIcons.Recent, null, Modifier.size(16.dp), tint = Am.HomeDim)
+                    Text("Popular:", color = Am.HomeDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    TikTokSearchSeeds.forEach { seed ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+                                .clickable { query = seed; search(seed) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(seed, color = Am.Navy, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
+            } else if (suggestions.isNotEmpty() && !query.trim().equals(lastSubmittedQuery, ignoreCase = true)) {
+                Column(
+                    Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp)).background(Am.Card)
+                        .heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    suggestions.forEach { suggestion ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { query = suggestion; search(suggestion) }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(TextIcons.Search, null, Modifier.size(16.dp), tint = Am.HomeDim)
+                            Spacer(Modifier.width(10.dp))
+                            Text(suggestion, color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.height(40.dp).weight(1f).clip(RoundedCornerShape(20.dp)).background(Am.Navy).clickable(enabled = !loading) { search() }, Alignment.Center) {
-                    Text(if (loading) stringResource(R.string.tiktok_searching) else stringResource(R.string.tiktok_search_button), color = Am.OnNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.height(44.dp).weight(1f).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable(enabled = !loading) { search() }, Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(TextIcons.Search, null, Modifier.size(18.dp), tint = Am.OnNavy)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (loading) stringResource(R.string.tiktok_searching) else stringResource(R.string.tiktok_search_button), color = Am.OnNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (items.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(TextIcons.Recent, null, Modifier.size(16.dp), tint = Am.HomeDim)
+                    DateFilter.entries.forEach { filter ->
+                        val selected = dateFilter == filter
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(if (selected) Am.Navy else Am.Card)
+                                .clickable { selectDateFilter(filter) }
+                                .padding(horizontal = 13.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                filter.label,
+                                color = if (selected) Am.OnNavy else Am.Navy,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (dateFilter != DateFilter.All) {
+                    Text(
+                        "${items.size - filteredItems.size} hidden by date · $unknownDateCount without a known date" +
+                            if (scanActive) " · scanning for dates…" else "",
+                        Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        color = Am.HomeDim, fontSize = 11.sp,
+                    )
                 }
             }
             if (loading || moreLoading || settling) {
@@ -764,17 +1155,23 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(Am.Accent)
                                     .clickable { search() }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                             ) {
-                                Text("Retry", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp), tint = Am.OnAccent)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Retry", color = Am.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
             }
             if (scanActive && items.isNotEmpty()) {
+                val foundLinks = harvestedLinks.values.sumOf { it.size }
                 Text(
-                    "Scanning captions and comments for Drive/Alight/XML links… $scannedCount/$scanTotal",
+                    "Scanning captions and comments for Drive/Alight/XML links… " +
+                        "$scannedCount/$scanTotal videos · $scanCommentsChecked comments checked · $foundLinks links found",
                     Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     color = Am.HomeDim, fontSize = 11.sp,
                 )
@@ -831,9 +1228,13 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                     Box(
                         Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Am.Accent)
                             .clickable { search() }
-                            .padding(horizontal = 20.dp, vertical = 9.dp),
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
                     ) {
-                        Text("Retry", color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Refresh, null, Modifier.size(16.dp), tint = Am.OnAccent)
+                            Spacer(Modifier.width(7.dp))
+                            Text("Retry", color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
@@ -842,34 +1243,94 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                         color = Am.HomeDim, fontSize = 14.sp,
                     )
                 }
+                filteredItems.isEmpty() -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(TextIcons.Recent, null, Modifier.size(36.dp), tint = Am.HomeDim)
+                    Text(
+                        "No videos in this date range",
+                        Modifier.padding(top = 12.dp), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "${items.size - filteredItems.size} hidden by date · $unknownDateCount without a known date yet" +
+                            if (scanActive) " · still scanning… dates appear as videos are checked." else ".",
+                        Modifier.padding(top = 6.dp), color = Am.HomeDim, fontSize = 12.sp,
+                    )
+                    Box(
+                        Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Am.Navy)
+                            .clickable { dateFilter = DateFilter.All }
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                    ) {
+                        Text("Show all", color = Am.OnNavy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 else -> LazyVerticalGrid(
-                    GridCells.Fixed(2), Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    GridCells.Fixed(2), state = gridState, modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    items(items, key = { it.id }) { item ->
+                    itemsIndexed(filteredItems, key = { _, item -> item.id }) { index, item ->
                         TikTokCard(
                             item,
                             harvestedLinks = harvestedLinks[item.id] ?: emptyList(),
                             knownPlayUrl = playUrls[item.id],
                             onMeta = { updated -> mergeIntoItems(listOf(updated), onlyExisting = true) },
-                        ) { open = item }
+                        ) {
+                            previewItems = filteredItems
+                            previewIndex = index
+                            previewOpen = true
+                        }
+                    }
+                    if (!hasMore && !moreLoading && page > 1 && items.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "tiktok-end") {
+                            Text(
+                                "No more results for this search",
+                                color = Am.HomeMid, fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
                     }
                     if (hasMore) item(span = { GridItemSpan(maxLineSpan) }, key = "tiktok-load-more") {
                         Box(
-                            Modifier.fillMaxWidth().padding(vertical = 10.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card)
+                            Modifier.fillMaxWidth().padding(vertical = 10.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Card)
                                 .clickable(enabled = !moreLoading) { loadMore() },
                             Alignment.Center,
                         ) {
-                            Text(if (moreLoading) "Loading…" else "Load more", color = Am.HomeAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(HomeIcons.ChevronDown, null, Modifier.size(18.dp), tint = Am.HomeAccent)
+                                Spacer(Modifier.width(7.dp))
+                                Text(if (moreLoading) "Loading…" else "Load more", color = Am.HomeAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
         }
     }
-    open?.let { item -> TikTokPlayer(item, onClose = { open = null }, onXml = { links -> importXml(item, links) }, onAudio = { importAudio(item) }) }
+    if (previewOpen && previewItems.isNotEmpty()) {
+        TikTokPlayerPager(
+            items = previewItems,
+            initialIndex = previewIndex,
+            initialLinksById = harvestedLinks,
+            knownPlayUrls = playUrls,
+            onClosePager = {
+                previewOpen = false
+                // Return the grid to the card last watched in the pager.
+                val currentId = previewItems.getOrNull(previewIndex)?.id
+                val gridIndex = currentId?.let { id -> filteredItems.indexOfFirst { it.id == id } } ?: -1
+                if (gridIndex >= 0) scope.launch { runCatching { gridState.scrollToItem(gridIndex) } }
+            },
+            onPageChanged = { previewIndex = it },
+            onXml = { item, links -> importXml(item, links) },
+            onAudio = { item -> importAudio(item) },
+            onLinksFound = { itemId, links -> recordPreviewLinks(itemId, links) },
+            onMeta = { updated -> mergeIntoItems(listOf(updated), onlyExisting = true) },
+        )
+    }
 }
 
 @Composable
@@ -889,7 +1350,7 @@ private fun TikTokOverlay(info: TikTokInfo, title: String, url: String) {
                 )
             } else {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), Alignment.Center) {
-                    Text(info.author.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Filled.Person, null, Modifier.size(26.dp), tint = Color.White)
                 }
             }
             TikTokRailButton(Icons.Filled.Favorite, compactCount(info.likes))
@@ -932,12 +1393,96 @@ private fun TikTokRailButton(icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
+/** Scrollable preview: a vertical pager through the current search
+ *  results (snapshot taken when a card was tapped). Swipe up/down or
+ *  use the header chevrons; only the settled page plays audio, and
+ *  closing reports the last page so the grid scrolls back to it.
+ *  Grid-harvested links/play URLs are passed in so a video whose
+ *  caption/comments were already scanned shows its Alight/Drive
+ *  actions immediately, before any re-scan. */
 @Composable
-private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<String>) -> Unit, onAudio: () -> Unit) {
+private fun TikTokPlayerPager(
+    items: List<TikTokItem>,
+    initialIndex: Int,
+    initialLinksById: Map<String, List<String>>,
+    knownPlayUrls: Map<String, String>,
+    onClosePager: () -> Unit,
+    onPageChanged: (Int) -> Unit,
+    onXml: (TikTokItem, List<String>) -> Unit,
+    onAudio: (TikTokItem) -> Unit,
+    onLinksFound: (String, List<String>) -> Unit,
+    onMeta: (TikTokItem) -> Unit,
+) {
+    if (items.isEmpty()) return
+    val pagerState = rememberPagerState(initialIndex.coerceIn(0, items.lastIndex)) { items.size }
+    val pagerScope = rememberCoroutineScope()
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { onPageChanged(it) }
+    }
+    Dialog(onClosePager, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).navigationBarsPadding()) {
+            val current = pagerState.currentPage.coerceIn(0, items.lastIndex)
+            Row(Modifier.fillMaxWidth().height(56.dp).background(Am.HomeBg), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).clickable(onClick = onClosePager), Alignment.Center) {
+                    Icon(HomeIcons.Close, "Close preview", Modifier.size(24.dp), tint = Am.Navy)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(items[current].title, color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${current + 1} / ${items.size}", color = Am.HomeDim, fontSize = 11.sp)
+                }
+                Box(
+                    Modifier.size(44.dp).clickable(enabled = current > 0) {
+                        pagerScope.launch { pagerState.animateScrollToPage((current - 1).coerceAtLeast(0)) }
+                    },
+                    Alignment.Center,
+                ) {
+                    Icon(HomeIcons.ChevronUp, "Previous video", Modifier.size(24.dp), tint = if (current > 0) Am.Navy else Am.HomeDim)
+                }
+                Box(
+                    Modifier.size(44.dp).clickable(enabled = current < items.lastIndex) {
+                        pagerScope.launch { pagerState.animateScrollToPage((current + 1).coerceAtMost(items.lastIndex)) }
+                    },
+                    Alignment.Center,
+                ) {
+                    Icon(HomeIcons.ChevronDown, "Next video", Modifier.size(24.dp), tint = if (current < items.lastIndex) Am.Navy else Am.HomeDim)
+                }
+            }
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                beyondViewportPageCount = 0,
+            ) { page ->
+                val pageItem = items[page]
+                TikTokPlayerPage(
+                    pageItem,
+                    isActive = page == pagerState.currentPage,
+                    initialLinks = initialLinksById[pageItem.id] ?: emptyList(),
+                    knownPlayUrl = knownPlayUrls[pageItem.id],
+                    onXml = { links -> onXml(pageItem, links) },
+                    onAudio = { onAudio(pageItem) },
+                    onLinksFound = { links -> onLinksFound(pageItem.id, links) },
+                    onMeta = onMeta,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TikTokPlayerPage(
+    item: TikTokItem,
+    isActive: Boolean = true,
+    initialLinks: List<String> = emptyList(),
+    knownPlayUrl: String? = null,
+    onXml: (List<String>) -> Unit,
+    onAudio: () -> Unit,
+    onLinksFound: (List<String>) -> Unit = {},
+    onMeta: (TikTokItem) -> Unit = {},
+) {
     val context = LocalContext.current
-    var direct by remember(item.id) { mutableStateOf<String?>(null) }
+    var direct by remember(item.id) { mutableStateOf<String?>(knownPlayUrl?.takeIf { it.startsWith("http") }) }
     var failed by remember(item.id) { mutableStateOf(false) }
-    var loading by remember(item.id) { mutableStateOf(true) }
+    var loading by remember(item.id) { mutableStateOf(knownPlayUrl == null) }
     val fallbackWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
     var playing by remember(item.id) { mutableStateOf(false) }
     var buffering by remember(item.id) { mutableStateOf(true) }
@@ -947,10 +1492,17 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
     var hasFrame by remember(item.id) { mutableStateOf(false) }
     var verifying by remember(item.id) { mutableStateOf(false) }
     val playerScope = rememberCoroutineScope()
-    LaunchedEffect(item.id) { info = runCatching { TikTokWeb.itemInfo(item) }.getOrNull() }
     LaunchedEffect(item.id) {
-        direct = runCatching { TikTokWeb.playUrl(item) }.getOrNull()
-        failed = direct == null
+        info = runCatching { TikTokWeb.itemInfo(item) }.getOrNull()
+        // The info page fetch also yields createTime: feed it back so
+        // the grid/date filter learns this video's date for free.
+        info?.createTimeSec?.let { created -> onMeta(item.copy(createTimeSec = created)) }
+    }
+    LaunchedEffect(item.id) {
+        if (direct == null) {
+            direct = runCatching { TikTokWeb.playUrl(item) }.getOrNull()
+            failed = direct == null
+        }
         loading = false
     }
     // Custom viewer: ExoPlayer with TikTok's referer/UA headers (the CDN
@@ -1029,6 +1581,12 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
             }
         })
     }
+    // Only the settled pager page may play sound; neighbours composed
+    // during a swipe stay paused.
+    LaunchedEffect(player, isActive) {
+        val p = player ?: return@LaunchedEffect
+        if (isActive) p.play() else p.pause()
+    }
     // Black-screen watchdog: READY but no first frame after 7s (e.g. an
     // undecodable HEVC-10 stream) falls into the same file/WebView chain.
     LaunchedEffect(player, hasFrame) {
@@ -1084,39 +1642,73 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
     val uriHandler = LocalUriHandler.current
     var commentLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
     var harvestedLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
+    var descLinks by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
     var harvest by remember(item.id) { mutableStateOf(false) }
     var linkScanDone by remember(item.id) { mutableStateOf(false) }
     var scanProgress by remember(item.id) { mutableStateOf(0.05f) }
     var scanStartedAt by remember(item.id) { mutableStateOf(0L) }
+    var scanStatus by remember(item.id) { mutableStateOf("Scanning description and comments for project links…") }
+    var scanCommentsChecked by remember(item.id) { mutableIntStateOf(0) }
+    var scanRestart by remember(item.id) { mutableIntStateOf(0) }
     val harvestWeb = remember(item.id) { arrayOfNulls<WebView>(1) }
-    var fullDesc by remember(item.id) { mutableStateOf("") }
-    LaunchedEffect(item.id) {
+    // Caption (full video-page desc) and comments are fetched
+    // CONCURRENTLY (previously sequential: a slow caption fetch delayed
+    // every comment by up to its full timeout), comments are paged
+    // deeper with short timeouts, and short links are resolved BEFORE
+    // classification. Principled order: page desc texts -> scan ->
+    // resolve -> classify (drive/alight/xml/audio).
+    LaunchedEffect(item.id, scanRestart) {
         scanStartedAt = System.currentTimeMillis()
-        scanProgress = 0.15f
-        fullDesc = runCatching { TikTokWeb.description(item.url) }.getOrDefault("")
-        commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
+        scanProgress = 0.12f
+        scanStatus = "Reading the full caption…"
+        linkScanDone = false
+        harvest = false
+        commentLinks = emptyList()
+        harvestedLinks = emptyList()
+        descLinks = emptyList()
+        scanCommentsChecked = 0
+        runCatching {
+            coroutineScope {
+                val descDeferred = async { TikTokWeb.description(item.url) }
+                val commentsDeferred = async {
+                    TikTokWeb.commentLinks(item.id) { checked ->
+                        scanCommentsChecked = checked
+                        scanStatus = "Scanning comments… $checked checked"
+                    }
+                }
+                val fullDesc = descDeferred.await()
+                val rawDescLinks = scanLinks(item.title + "\n" + fullDesc)
+                descLinks = withContext(Dispatchers.IO) {
+                    TikTokWeb.resolveShortLinks(rawDescLinks, timeoutMs = 3_000, maxResolve = 4)
+                }
+                scanProgress = 0.4f
+                scanStatus = "Scanning comments… $scanCommentsChecked checked"
+                commentLinks = commentsDeferred.await()
+            }
+        }
         scanProgress = 0.45f
         // TikTok's comment API is frequently blocked without a browser
         // session; fall back to harvesting the rendered page's comments.
         if (commentLinks.isEmpty()) {
+            scanStatus = "Comment API gave nothing — reading comments on the page…"
             harvest = true
         } else {
             linkScanDone = true
             scanProgress = 1f
+            scanStatus = "Checked the caption and $scanCommentsChecked comments"
         }
     }
-    val descLinks = remember(item.title, fullDesc) { scanLinks(item.title + "\n" + fullDesc) }
-    val allLinks = remember(item.id, descLinks, commentLinks, harvestedLinks) {
-        (descLinks + commentLinks + harvestedLinks).distinct()
+    val titleLinks = remember(item.title) { scanLinks(item.title) }
+    // Grid-harvested links (initialLinks) come FIRST so the Alight/
+    // Drive actions show instantly when the background scan already
+    // found them; this page's own scan then merges in behind them.
+    val allLinks = remember(item.id, initialLinks, titleLinks, descLinks, commentLinks, harvestedLinks) {
+        (initialLinks + descLinks + titleLinks + commentLinks + harvestedLinks).distinct()
     }
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(52.dp).background(Am.HomeBg), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clickable(onClick = onClose), Alignment.Center) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.action_close), Modifier.size(24.dp), tint = Am.Navy)
-                }
-                Text(item.title, Modifier.weight(1f), color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    LaunchedEffect(allLinks) {
+        if (allLinks.isNotEmpty()) onLinksFound(allLinks)
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 if (item.cover != null) coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 if (player != null && !failed) {
@@ -1233,6 +1825,7 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                                                             "(function(){try{var c=document.querySelector('[data-e2e=\"comment-list\"]');if(c){c.scrollTop+=1500;if(c.parentElement)c.parentElement.scrollTop+=1500;}window.scrollBy(0,1500);return 'ok';}catch(e){return 'err';}})()",
                                                         ) {}
                                                         scanProgress = 0.45f + 0.5f * ((step + 1) / 10f)
+                                                        scanStatus = "Reading comments on the page… scroll ${step + 1}/10"
                                                     }
                                                     delay(900)
                                                 }
@@ -1244,17 +1837,21 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                                                             val links = runCatching {
                                                                 val inner = JSONTokener(value ?: "[]").nextValue() as? String ?: "[]"
                                                                 val arr = JSONArray(inner)
+                                                                scanCommentsChecked = arr.length()
                                                                 (0 until arr.length()).flatMap { scanLinks(arr.optString(it)) }
                                                             }.getOrDefault(emptyList())
                                                             cont.resume(links.distinct())
                                                         }
                                                     }
                                                 }
-                                                val resolved = withContext(Dispatchers.IO) { TikTokWeb.resolveShortLinks(found) }
+                                                val resolved = withContext(Dispatchers.IO) {
+                                                    TikTokWeb.resolveShortLinks(found, timeoutMs = 3_000, maxResolve = 6)
+                                                }
                                                 withContext(Dispatchers.Main) {
                                                     harvestedLinks = resolved
                                                     linkScanDone = true
                                                     scanProgress = 1f
+                                                    scanStatus = "Checked the caption and $scanCommentsChecked comments on the page"
                                                 }
                                             }
                                         }
@@ -1272,19 +1869,47 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
             }
             val drives = driveLinksOf(allLinks)
             val alights = alightLinksOf(allLinks)
-            val xmlLinks = allLinks.filter { it.contains(".xml", true) }
-            val otherLink = allLinks.firstOrNull { it !in drives && it !in alights && it !in xmlLinks }
-            if (drives.isNotEmpty() || alights.isNotEmpty() || xmlLinks.isNotEmpty() || otherLink != null) {
-                Row(
+            val xmlCandidates = xmlLinksOf(allLinks)
+            val xmlOnly = allLinks.filter { it.substringBefore('?').endsWith(".xml", true) }
+            val audioFiles = audioFileLinksOf(allLinks)
+            val otherLink = allLinks.firstOrNull {
+                it !in drives && it !in alights && it !in xmlCandidates && it !in audioFiles
+            }
+            if (drives.isNotEmpty() || alights.isNotEmpty() || xmlCandidates.isNotEmpty() || audioFiles.isNotEmpty() || otherLink != null) {
+                Column(
                     Modifier.fillMaxWidth().background(Am.HomeBg).padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    drives.firstOrNull()?.let { url -> LinkPill("Drive", Color(0xFF2E9E63)) { uriHandler.openUri(url) } }
-                    alights.firstOrNull()?.let { url -> LinkPill("Alight", Am.Accent) { uriHandler.openUri(url) } }
-                    if (xmlLinks.isNotEmpty() || drives.isNotEmpty()) {
-                        LinkPill("XML", Am.Accent) { onXml(allLinks) }
+                    if (alights.isNotEmpty()) {
+                        // PRIMARY Alight action: full-width, icon, >=48dp —
+                        // the old 24dp text pill here opened the link in a
+                        // browser and was effectively untappable. Tapping
+                        // imports via the XML importer (Alight candidates
+                        // first, then every other harvested link).
+                        Row(
+                            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Accent)
+                                .clickable { onXml((alights + xmlCandidates + allLinks).distinct()) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(HomeIcons.ImportFile, null, Modifier.size(20.dp), tint = Am.OnAccent)
+                            Spacer(Modifier.width(9.dp))
+                            Text("Import Alight preset", color = Am.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    otherLink?.let { url -> LinkPill("Link", Am.Card) { uriHandler.openUri(url) } }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        drives.firstOrNull()?.let { url -> LinkPill("Drive", Color(0xFF2E9E63), HomeIcons.Link) { uriHandler.openUri(url) } }
+                        alights.firstOrNull()?.let { url -> LinkPill("Open Alight link", Am.Accent, HomeIcons.Link) { uriHandler.openUri(url) } }
+                        if (xmlOnly.isNotEmpty() || drives.isNotEmpty()) {
+                            LinkPill("Import XML", Am.Accent, ExportIcons.Xml) { onXml(allLinks) }
+                        }
+                        audioFiles.firstOrNull()?.let { url -> LinkPill("Audio file", Am.Navy, HomeIcons.Audio) { uriHandler.openUri(url) } }
+                        otherLink?.let { url -> LinkPill("Link", Am.Navy, HomeIcons.Link) { uriHandler.openUri(url) } }
+                    }
                 }
             } else {
                 val elapsedSec = if (scanStartedAt > 0) (System.currentTimeMillis() - scanStartedAt) / 1000.0 else 0.0
@@ -1297,8 +1922,11 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (linkScanDone) "No Drive/Alight/XML links found in the description or comments yet"
-                            else "Scanning description and comments for project links…",
+                            if (linkScanDone) {
+                                "No Drive/Alight/XML links found (caption + $scanCommentsChecked comments checked)"
+                            } else {
+                                scanStatus
+                            },
                             color = Am.HomeMid, fontSize = 12.sp,
                         )
                         if (!linkScanDone) {
@@ -1317,35 +1945,30 @@ private fun TikTokPlayer(item: TikTokItem, onClose: () -> Unit, onXml: (List<Str
                     }
                     if (linkScanDone) {
                         Spacer(Modifier.width(8.dp))
-                        LinkPill("Retry scan", Am.Accent) {
-                            linkScanDone = false
-                            scanProgress = 0.05f
-                            scanStartedAt = System.currentTimeMillis()
-                            commentLinks = emptyList()
-                            harvestedLinks = emptyList()
-                            playerScope.launch {
-                                commentLinks = runCatching { TikTokWeb.commentLinks(item.id) }.getOrDefault(emptyList())
-                                scanProgress = 0.45f
-                                if (commentLinks.isEmpty()) {
-                                    harvest = true
-                                } else {
-                                    linkScanDone = true
-                                    scanProgress = 1f
-                                }
-                            }
+                        LinkPill("Retry scan", Am.Accent, Icons.Filled.Refresh) {
+                            // Rerun the whole bounded scan (caption +
+                            // comments) via the keyed effect above.
+                            scanRestart++
                         }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().background(Am.HomeBg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Navy).clickable { onXml(allLinks) }, Alignment.Center) {
-                    Text(stringResource(R.string.tiktok_import_xml), color = Am.OnNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Navy).clickable { onXml(allLinks) }, Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ExportIcons.Xml, null, Modifier.size(18.dp), tint = Am.OnNavy)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.tiktok_import_xml), color = Am.OnNavy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).clickable(onClick = onAudio), Alignment.Center) {
-                    Text(stringResource(R.string.tiktok_import_audio), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Am.Card).clickable(onClick = onAudio), Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(HomeIcons.Audio, null, Modifier.size(18.dp), tint = Am.HomeInk)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.tiktok_import_audio), color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        }
     }
     DisposableEffect(item.id) {
         onDispose {
@@ -1361,12 +1984,92 @@ private object TikTokWeb {
     private val gate = Mutex()
     private var lastRequest = 0L
     private val cache = HashMap<String, Pair<Long, List<TikTokItem>>>()
+    private val suggestionCache = HashMap<String, Pair<Long, List<String>>>()
     private const val MAX_STREAM_RESULTS = 60
 
     /** Blocking (collect-all) search kept for compatibility; the screen
      *  uses [searchStreaming] so results paint as each source answers. */
     suspend fun search(query: String, page: Int = 1, onProgress: (Float) -> Unit = {}): List<TikTokItem> =
         searchStreaming(query, page, onProgress)
+
+    /**
+     * TikTok's own search suggestions, best-effort and cached (10 min).
+     * The signed web endpoint the search page uses
+     * (`/api/search/suggested_general/list/`) answers
+     * `{"status_msg":"url doesn't match"}` to unsigned requests
+     * (verified live), so the primary source is TikTok's mobile
+     * suggestion service (`aweme/v1/search/sug`, `sug_list[].content`,
+     * also verified live, no signature needed); the web endpoint is
+     * tried as a fallback and parsed generically. Callers bound the
+     * whole thing with a timeout — suggestions never block a search.
+     */
+    suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext emptyList()
+        val key = trimmed.lowercase()
+        synchronized(suggestionCache) {
+            suggestionCache[key]?.takeIf { System.currentTimeMillis() - it.first < 600_000 }?.let {
+                return@withContext it.second
+            }
+        }
+        val enc = URLEncoder.encode(trimmed, "UTF-8")
+        var out = parseSuggestions(
+            fetch("https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/search/sug/?keyword=$enc&count=10&aid=1233", 2_000, 2_500),
+        )
+        if (out.isEmpty()) {
+            out = parseSuggestions(
+                fetch(
+                    "https://www.tiktok.com/api/search/suggested_general/list/?aid=1988&app_name=tiktok_web" +
+                        "&device_platform=web_pc&browser_language=en&cookie_enabled=true&count=10&offset=0" +
+                        "&from_page=search&search_keyword=$enc",
+                    2_000, 2_500,
+                ),
+            )
+        }
+        out = out.filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+            .take(10)
+        if (out.isNotEmpty()) {
+            synchronized(suggestionCache) { suggestionCache[key] = System.currentTimeMillis() to out }
+        }
+        out
+    }
+
+    /** Parses both suggestion shapes: mobile `sug_list[].content` and
+     *  the web endpoint's nested `data`/`suggest` objects. */
+    private fun parseSuggestions(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val sugList = root.optJSONArray("sug_list")
+        if (sugList != null) {
+            return (0 until sugList.length()).mapNotNull { i ->
+                val o = sugList.optJSONObject(i) ?: return@mapNotNull null
+                o.optString("content").takeIf { it.isNotBlank() }
+                    ?: o.optJSONObject("word_record")?.optString("words_content")?.takeIf { it.isNotBlank() }
+            }
+        }
+        val out = mutableListOf<String>()
+        fun collect(node: Any?, depth: Int) {
+            if (depth > 6 || out.size >= 16) return
+            when (node) {
+                is JSONObject -> {
+                    for (field in listOf("content", "words_content", "word", "keyword", "text", "suggest")) {
+                        val value = node.optString(field).takeIf { it.isNotBlank() }
+                        if (value != null) { out += value; break }
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k in listOf("content", "words_content", "word", "keyword", "text", "suggest")) continue
+                        collect(node.opt(k), depth + 1)
+                    }
+                }
+                is JSONArray -> for (i in 0 until node.length()) collect(node.opt(i), depth + 1)
+            }
+        }
+        collect(root, 0)
+        return out
+    }
 
     /**
      * Streaming search: every mirror batch is emitted via [onBatch] the
@@ -1516,6 +2219,7 @@ private object TikTokWeb {
             comments = count(page, "commentCount"),
             shares = count(page, "shareCount"),
             plays = count(page, "playCount"),
+            createTimeSec = parseCreateTimeSec(page),
         )
     }
 
@@ -1534,34 +2238,82 @@ private object TikTokWeb {
             .firstOrNull { it.startsWith("http") }
     }
 
-    /** Links mentioned in the video's comments (top-level, best effort). */
-    suspend fun commentLinks(videoId: String): List<String> = withContext(Dispatchers.IO) {
-        resolveShortLinks(commentTextsBlocking(videoId).flatMap(::scanLinks)).distinct()
+    /** Links mentioned in the video's comments (top-level, best effort).
+     *  Bounded by default (6 pages, short socket timeouts, partial
+     *  results kept) so the preview scan finishes in seconds, and with
+     *  [onChecked] reporting how many comment texts were examined. */
+    suspend fun commentLinks(
+        videoId: String,
+        maxPages: Int = HARVEST_COMMENT_PAGES,
+        connectMs: Int = 2_500,
+        readMs: Int = 4_000,
+        resolveTimeoutMs: Int = 3_000,
+        maxResolve: Int = 6,
+        onChecked: (Int) -> Unit = {},
+    ): List<String> = withContext(Dispatchers.IO) {
+        val texts = commentTextsBlocking(videoId, maxPages, connectMs, readMs, onProgressTexts = onChecked)
+        resolveShortLinks(texts.flatMap(::scanLinks), timeoutMs = resolveTimeoutMs, maxResolve = maxResolve).distinct()
     }
 
-    /** Follows shortener redirects (bit.ly & friends) so pinned project
-     *  links hidden behind them are classified as Drive/Alight/XML.
-     *  [timeoutMs] bounds each hop; [maxResolve] caps how many shorteners
-     *  are followed (0 = unlimited, the historical behaviour). */
-    fun resolveShortLinks(links: List<String>, timeoutMs: Int = 8_000, maxResolve: Int = 0): List<String> {
-        val shorteners = listOf("bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "shorturl.at", "rb.gy")
+    /** Follows shortener redirects (bit.ly, vt/vm.tiktok.com & friends)
+     *  so pinned project links hidden behind them are classified as
+     *  Drive/Alight/XML before any classifier sees them. Redirects are
+     *  followed MANUALLY (HttpURLConnection will not cross http<->https
+     *  hops, which is how several shorteners bounce). [timeoutMs] bounds
+     *  each hop; [maxResolve] caps how many shorteners are followed
+     *  (0 = unlimited); [deadlineEpochMs] (>0) stops resolving entirely
+     *  so callers keep their partial harvest instead of timing out. */
+    fun resolveShortLinks(
+        links: List<String>,
+        timeoutMs: Int = 8_000,
+        maxResolve: Int = 0,
+        deadlineEpochMs: Long = 0L,
+    ): List<String> {
+        val shorteners = setOf(
+            "bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "shorturl.at", "rb.gy",
+            "vt.tiktok.com", "vm.tiktok.com", "tiny.cc",
+        )
+        fun isShortener(link: String): Boolean {
+            val host = link.substringAfter("://", link).substringBefore('/').lowercase()
+            return host in shorteners || shorteners.any { host.endsWith(".$it") }
+        }
+        fun followRedirects(start: String): String? {
+            var current = start
+            var hops = 0
+            while (hops < 5) {
+                val conn = runCatching {
+                    (URL(current).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = timeoutMs
+                        readTimeout = timeoutMs
+                        setRequestProperty("User-Agent", UA)
+                        setRequestProperty("Accept", "*/*")
+                    }
+                }.getOrNull() ?: return null
+                try {
+                    val code = conn.responseCode
+                    val location = conn.getHeaderField("Location")
+                    if (code in 300..399 && !location.isNullOrBlank()) {
+                        current = URL(URL(current), location).toString()
+                        hops++
+                        continue
+                    }
+                    return current
+                } catch (_: Exception) {
+                    return null
+                } finally {
+                    runCatching { conn.disconnect() }
+                }
+            }
+            return current
+        }
         var resolvedCount = 0
         return links.flatMap { link ->
-            if (shorteners.none { link.contains(it, true) }) return@flatMap listOf(link)
+            if (!isShortener(link)) return@flatMap listOf(link)
             if (maxResolve > 0 && resolvedCount >= maxResolve) return@flatMap listOf(link)
+            if (deadlineEpochMs > 0 && System.currentTimeMillis() > deadlineEpochMs) return@flatMap listOf(link)
             resolvedCount++
-            val resolved = runCatching {
-                val conn = (java.net.URL(link).openConnection() as java.net.HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = timeoutMs
-                    readTimeout = timeoutMs
-                    setRequestProperty("User-Agent", UA)
-                }
-                conn.connect()
-                val finalUrl = conn.url.toString()
-                conn.disconnect()
-                finalUrl
-            }.getOrNull()
+            val resolved = followRedirects(link)
             listOfNotNull(link, resolved?.takeIf { it != link })
         }.distinct()
     }
@@ -1571,12 +2323,26 @@ private object TikTokWeb {
         commentTextsBlocking(videoId)
     }
 
-    /** Full caption text from the video page (oEmbed titles truncate). */
+    /** Full caption text from the video page: every `desc` candidate on
+     *  the page (itemStruct full caption first) plus meta/og
+     *  descriptions. Previously only the FIRST `"desc"` match of a
+     *  default-timeout (20s/25s) fetch was read — when that fetch was
+     *  walled/slow the caption silently fell back to the truncated
+     *  search-summary title and caption links vanished. Short timeouts
+     *  here; oEmbed title only as a last-resort fallback. */
     suspend fun description(url: String): String = withContext(Dispatchers.IO) {
         runCatching {
-            val page = unescape(fetch(url) ?: return@withContext "")
-            val match = Regex(""""desc"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(page) ?: return@withContext ""
-            runCatching { JSONObject("{\"d\":\"${match.groupValues[1]}\"}").optString("d") }.getOrDefault(match.groupValues[1])
+            val page = unescape(fetch(url, connectMs = 5_000, readMs = 8_000) ?: return@withContext "")
+            val candidates = extractDescCandidates(page)
+            if (candidates.isNotEmpty()) {
+                candidates.joinToString("\n")
+            } else {
+                val oembedTitle = runCatching {
+                    fetch("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(url, "UTF-8"), 3_000, 5_000)
+                        ?.let { JSONObject(it) }?.optString("title")
+                }.getOrNull().orEmpty()
+                oembedTitle
+            }
         }.getOrDefault("")
     }
 
@@ -1586,6 +2352,8 @@ private object TikTokWeb {
         val bitrateKbps: Int? = null,
         val declaredFps: Float? = null,
         val playUrl: String? = null,
+        val createTimeSec: Long? = null,
+        val commentsChecked: Int = 0,
     )
 
     internal data class CardProbe(
@@ -1597,17 +2365,20 @@ private object TikTokWeb {
 
     /**
      * One bounded background pass per card, run only after results paint:
-     * a single short-timeout page fetch yields caption links, declared
-     * duration/bitrate/fps and the play URL the card probe can reuse;
-     * comments are capped at two pages with short socket timeouts.
-     * The caller wraps this in a hard timeout.
+     * a single short-timeout page fetch yields FULL caption links
+     * (every desc candidate, not just the first/stale summary),
+     * createTime, declared duration/bitrate/fps and the play URL the
+     * card probe can reuse; comments are paged deeper (6 pages) with
+     * short socket timeouts under an internal deadline — so a slow
+     * comment API returns what it has instead of the caller discarding
+     * the WHOLE outcome at its outer timeout (the old 2-page/9s cut
+     * lost caption links and playUrl together). Short links are
+     * resolved (deadline-bounded) before classification.
      */
     suspend fun harvestItem(item: TikTokItem): HarvestOutcome = withContext(Dispatchers.IO) {
+        val startedAt = System.currentTimeMillis()
         val page = fetch(item.url, connectMs = 4_000, readMs = 6_000)?.let(::unescape).orEmpty()
-        val desc = Regex(""""desc"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(page)?.let { match ->
-            runCatching { JSONObject("{\"d\":\"${match.groupValues[1]}\"}").optString("d") }
-                .getOrDefault(match.groupValues[1])
-        } ?: ""
+        val desc = extractDescCandidates(page).joinToString("\n")
         val durationSec = Regex(""""duration"\s*:\s*(\d+)""").find(page)
             ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..3_600 }
         val rawBitrate = Regex(""""(?:Bitrate|bitrate)"\s*:\s*(\d+)""").find(page)
@@ -1615,12 +2386,19 @@ private object TikTokWeb {
         val bitrateKbps = rawBitrate?.let { if (it > 10_000) it / 1000 else it }?.takeIf { it > 0 }
         val declaredFps = Regex(""""[Ff]rame[Rr]ate"\s*:\s*([0-9]+(?:\.[0-9]+)?)""").find(page)
             ?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { it > 0f }
-        val commentLinks = commentTextsBlocking(
-            item.id, maxPages = 2, connectMs = 3_000, readMs = 5_000,
-        ).flatMap(::scanLinks)
+        val commentTexts = commentTextsBlocking(
+            item.id,
+            maxPages = HARVEST_COMMENT_PAGES,
+            connectMs = 2_500,
+            readMs = 4_000,
+            deadlineEpochMs = startedAt + HARVEST_COMMENT_BUDGET_MS,
+        )
+        val commentLinks = commentTexts.flatMap(::scanLinks)
         val links = resolveShortLinks(
             (scanLinks(item.title + "\n" + desc) + commentLinks).distinct(),
-            timeoutMs = 3_000, maxResolve = 3,
+            timeoutMs = 2_500,
+            maxResolve = 6,
+            deadlineEpochMs = startedAt + HARVEST_ITEM_BUDGET_MS - 1_000L,
         )
         HarvestOutcome(
             links = links.distinct(),
@@ -1628,6 +2406,8 @@ private object TikTokWeb {
             bitrateKbps = bitrateKbps,
             declaredFps = declaredFps,
             playUrl = extractPlayUrl(page),
+            createTimeSec = parseCreateTimeSec(page),
+            commentsChecked = commentTexts.size,
         )
     }
 
@@ -1727,20 +2507,26 @@ private object TikTokWeb {
         maxPages: Int = 10,
         connectMs: Int = 20_000,
         readMs: Int = 25_000,
+        deadlineEpochMs: Long = 0L,
+        onProgressTexts: (Int) -> Unit = {},
     ): List<String> {
         val texts = ArrayList<String>()
         var cursor = 0L
         repeat(maxPages) {
+            if (deadlineEpochMs > 0 && System.currentTimeMillis() > deadlineEpochMs) return texts
             val body = fetch(
                 "https://www.tiktok.com/api/comment/list/?aweme_id=$videoId&cursor=$cursor&count=50&aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc",
                 connectMs, readMs,
             ) ?: return texts
             val json = runCatching { JSONObject(body) }.getOrNull() ?: return texts
+            // A walled/blocked API page (status_code != 0, no comments
+            // array) ends paging with what we have — never spins on.
             val arr = json.optJSONArray("comments") ?: return texts
             if (arr.length() == 0) return texts
             for (i in 0 until arr.length()) {
                 arr.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }?.let(texts::add)
             }
+            onProgressTexts(texts.size)
             val next = json.optLong("cursor", -1L)
             if (next <= cursor) return texts
             cursor = next
@@ -1748,7 +2534,7 @@ private object TikTokWeb {
         return texts
     }
 
-    private suspend fun item(url: String, metadata: Boolean = true, connectMs: Int = 20_000, readMs: Int = 25_000): TikTokItem? {
+    internal suspend fun item(url: String, metadata: Boolean = true, connectMs: Int = 20_000, readMs: Int = 25_000): TikTokItem? {
         val id = Regex("""/video/(\d+)""").find(url)?.groupValues?.get(1) ?: return null
         val author = url.substringAfter("@", "").substringBefore("/")
         var title = "TikTok · @$author".trim()
@@ -1772,10 +2558,8 @@ private object TikTokWeb {
         xmlIn(text)?.let { return@withContext it }
         fun xmlCandidates(source: String): List<String> =
             Regex("""https?://[^\s"'<>]+""").findAll(source).map { it.value.trimEnd('.', ',', ')', ']', '}') }
-                .filter { candidate ->
-                    candidate.contains("drive.google.com", true) || candidate.contains("drive.usercontent.google.com", true) ||
-                        candidate.contains("dropbox.com", true) || candidate.contains(".xml", true) || candidate.contains("/file/d/", true)
-                }.distinct().take(8).toList()
+                // Same classification the cards/preview use (isXmlCandidate).
+                .filter(::isXmlCandidate).distinct().take(8).toList()
         suspend fun tryCandidates(candidates: List<String>): String? {
             if (candidates.isEmpty()) return null
             // Candidate downloads in parallel (bounded): sequential fetches
@@ -1804,11 +2588,7 @@ private object TikTokWeb {
             emptyList()
         }
         xmlIn(comments.joinToString("\n"))?.let { return@withContext it }
-        tryCandidates(resolveShortLinks((extraLinks + comments.flatMap(::scanLinks)).distinct()).filter { candidate ->
-            candidate.contains(".xml", true) || candidate.contains("drive.google.com", true) ||
-                candidate.contains("drive.usercontent.google.com", true) || candidate.contains("dropbox.com", true) ||
-                candidate.contains("/file/d/", true)
-        })?.let { return@withContext it }
+        tryCandidates(resolveShortLinks((extraLinks + comments.flatMap(::scanLinks)).distinct()).filter(::isXmlCandidate))?.let { return@withContext it }
         tryCandidates(extraLinks)?.let { return@withContext it }
         null
     }

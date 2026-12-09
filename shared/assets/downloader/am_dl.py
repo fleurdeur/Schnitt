@@ -5,13 +5,24 @@ import os
 import time
 
 import yt_dlp
-from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
-from yt_dlp.extractor.youtube.jsc.provider import JsChallengeProviderError, register_preference, register_provider
 from yt_dlp.utils import DownloadCancelled
+
+# The WebView JS-challenge provider below is an enhancement, not a
+# requirement: flat search needs no JS at all, and a full YouTube check can
+# fall back to yt-dlp's JS-less clients. Guard the import so an engine too
+# old (or too new) for the EJS provider API degrades to that path instead
+# of failing to import this glue module and bricking every request.
+try:
+    from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
+    from yt_dlp.extractor.youtube.jsc.provider import JsChallengeProviderError, register_preference, register_provider
+except Exception:
+    EJSBaseJCP = None
+    JsChallengeProviderError = Exception
 
 _lib = None
 _last = {}
 _warned = []
+_errors = []
 _KEEP = 20 * 60
 
 
@@ -32,24 +43,30 @@ def call(message):
         _lib.am_free(pointer)
 
 
-@register_provider
-class AbsentWebViewJCP(EJSBaseJCP):
-    PROVIDER_NAME = 'webview'
-    JS_RUNTIME_NAME = 'webview'
+if EJSBaseJCP is not None:
+    try:
+        @register_provider
+        class AbsentWebViewJCP(EJSBaseJCP):
+            PROVIDER_NAME = 'webview'
+            JS_RUNTIME_NAME = 'webview'
 
-    def is_available(self):
-        return self._available
+            def is_available(self):
+                return self._available
 
-    def _run_js_runtime(self, stdin, /):
-        answer = json.loads(call({'op': 'js', 'code': stdin}) or '{}')
-        if 'out' not in answer:
-            raise JsChallengeProviderError(answer.get('error') or 'the JavaScript engine gave no answer')
-        return answer['out']
+            def _run_js_runtime(self, stdin, /):
+                answer = json.loads(call({'op': 'js', 'code': stdin}) or '{}')
+                if 'out' not in answer:
+                    raise JsChallengeProviderError(answer.get('error') or 'the JavaScript engine gave no answer')
+                return answer['out']
 
 
-@register_preference(AbsentWebViewJCP)
-def _prefer(provider, requests):
-    return 1000
+        @register_preference(AbsentWebViewJCP)
+        def _prefer(provider, requests):
+            return 1000
+    except Exception:
+        # Already registered, or the provider API changed under us: the
+        # JS-less client fallback still covers search and audio checks.
+        pass
 
 
 class _Logger:
@@ -65,6 +82,7 @@ class _Logger:
             call({'op': 'log', 'level': 'warning', 'text': text})
 
     def error(self, text):
+        _errors.append(text)
         call({'op': 'log', 'level': 'error', 'text': text})
 
 
@@ -107,14 +125,27 @@ def _options(request, **extra):
         'overwrites': True,
         'format': lambda context: [],
     }
+    # Explicit player clients, used by the audio path to ask for yt-dlp's
+    # JS-less 'visionos' client first (direct https AAC streams, no player
+    # JS challenge through the borrowed WebView). Absent means yt-dlp's own
+    # defaults, as YTDLnis leaves them when the user configured none.
+    clients = request.get('player_clients')
+    if isinstance(clients, (list, tuple)) and clients:
+        options['extractor_args'] = {'youtube': {'player_client': [str(client) for client in clients]}}
     if request.get('flat'):
         # Listing/search only: return flat playlist entries (id, title, page)
         # for the requested window instead of fully extracting every hit
         # (formats, player JS challenges, ...). That full extraction of a
         # dozen videos is what made search take minutes. Bounded retries
         # keep a stalled listing from hanging the single python lock.
+        # lazy_playlist + ignoreerrors mirror YTDLnis data fetching: only
+        # the entries in the requested window are materialized, and one
+        # broken entry does not fail the whole listing (_check below turns
+        # a totally empty, error-logged listing back into a real error).
         options['extract_flat'] = 'in_playlist'
         options['playlist_items'] = request.get('playlist_items') or '1:10'
+        options['lazy_playlist'] = True
+        options['ignoreerrors'] = True
         options['socket_timeout'] = 10
         options['retries'] = 1
         options['extractor_retries'] = 1
@@ -126,11 +157,36 @@ def _entries(info):
     if info.get('_type') == 'playlist':
         found = [entry for entry in (info.get('entries') or []) if entry]
         for entry in found:
-            for key in ('extractor', 'extractor_key', 'webpage_url', 'original_url', 'webpage_url_basename', 'webpage_url_domain'):
+            # Only inherit extractor identity. Inheriting webpage_url /
+            # original_url from the playlist info is wrong per entry: for
+            # a ytsearch listing that value is the synthetic search string
+            # ('ytsearch10:...'), and for a playlist link it is the playlist
+            # page itself. Either way the per-entry page URL (entry['url'])
+            # was shadowed and every search hit was discarded downstream
+            # as a non-http page, leaving an empty library.
+            for key in ('extractor', 'extractor_key'):
                 if entry.get(key) is None and info.get(key) is not None:
                     entry[key] = info[key]
         return found
     return [info]
+
+
+def _page(entry):
+    url = entry.get('url') or ''
+    webpage = entry.get('webpage_url') or ''
+    # Flat entries are stubs whose own 'url' is the item page; a full
+    # extraction's 'url' may be a media stream, so webpage_url wins there.
+    if entry.get('_type') == 'url' and isinstance(url, str) and url.startswith('http'):
+        return url
+    if isinstance(webpage, str) and webpage.startswith('http'):
+        return webpage
+    if isinstance(url, str) and url.startswith('http'):
+        return url
+    ident = entry.get('id')
+    site = str(entry.get('extractor_key') or entry.get('extractor') or '').lower()
+    if ident and 'youtube' in site:
+        return 'https://www.youtube.com/watch?v=' + str(ident)
+    return webpage if isinstance(webpage, str) else ''
 
 
 def _formats(entry):
@@ -193,12 +249,23 @@ def _describe(entry):
         # single-video page is what preview/import must act on, not the
         # search URL the hits came from.
         'id': entry.get('id') or '',
-        'page': entry.get('webpage_url') or entry.get('url') or '',
+        'page': _page(entry),
+        'url': entry.get('url') or '',
+        'site': entry.get('extractor_key') or entry.get('extractor') or '',
     }
+
+
+_ERROR_HINTS = (
+    'unable to download', 'unable to extract', 'http error', 'sign in to confirm',
+    'please log in', 'not a bot', 'timed out', 'unsupported url', 'no suitable extractor',
+    'getaddrinfo', 'network is unreachable', 'connection refused', 'connection reset',
+    'remote end closed', 'too many requests', 'age-restricted',
+)
 
 
 def _check(request):
     _warned.clear()
+    _errors.clear()
     with yt_dlp.YoutubeDL(_options(request)) as ydl:
         info = ydl.extract_info(request['url'], download=False)
         # Flat listing entries are tiny already; keep their url/webpage_url
@@ -206,8 +273,15 @@ def _check(request):
         if not request.get('flat'):
             info = ydl.sanitize_info(info)
     entries = _entries(info)
+    if not entries:
+        # With ignoreerrors a blocked/failed listing can come back empty
+        # instead of raising. Surface the logged reason so the caller can
+        # show it; a genuinely empty result has no such log line.
+        bad = next((text for text in (_errors + _warned) if any(hint in text.lower() for hint in _ERROR_HINTS)), None)
+        if bad:
+            raise RuntimeError(bad)
     if entries and not any(_formats(entry) for entry in entries):
-        bot = next((text for text in _warned if 'not a bot' in text or 'HTTP Error 429' in text), None)
+        bot = next((text for text in (_errors + _warned) if 'not a bot' in text or 'HTTP Error 429' in text), None)
         if bot:
             raise RuntimeError('not a bot: ' + bot)
     _last.clear()
