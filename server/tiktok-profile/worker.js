@@ -36,6 +36,10 @@ const SEED_PROFILE = {
   hasFree: true,
   noBtrt: true,
   originalLane: { observed: true, samples: 3 },
+  // All measured passthrough deliveries (Haze/Zilem) are 9:16 portrait; a
+  // square 1:1 upload was laddered to lower_540_0 despite being short.
+  originalAspects: ["9:16"],
+  ladderAspects: ["16:9"],
   ladderTop: { gear: "adapt_lower_720_1", codec: "hevc", width: 1280, height: 720, actualKbps: 461 },
   audioKbps: 65,
   notes: [
@@ -114,6 +118,36 @@ function modeOf(values) {
   return best;
 }
 
+function gcd(a, b) {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y) { const t = x % y; x = y; y = t; }
+  return x || 1;
+}
+
+// Reduced aspect bucket ("9:16", "1:1") from served dimensions. Served
+// aspect equals source aspect on both lanes (ladders preserve it), so
+// these buckets track which shapes TikTok lets pass through untouched.
+function aspectBucket(width, height) {
+  const w = Math.round(width);
+  const h = Math.round(height);
+  if (!(w > 0) || !(h > 0)) return "";
+  const g = gcd(w, h);
+  const rw = w / g;
+  const rh = h / g;
+  if (rw <= 64 && rh <= 64) return `${rw}:${rh}`;
+  return `${(w / h).toFixed(2)}:1`;
+}
+
+function aspectModes(rows) {
+  const counts = new Map();
+  for (const r of rows) {
+    const b = aspectBucket(r.width, r.height);
+    if (b) counts.set(b, (counts.get(b) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([b]) => b);
+}
+
 function median(nums) {
   const sorted = nums.filter((n) => n > 0).sort((a, b) => a - b);
   if (!sorted.length) return 0;
@@ -126,9 +160,13 @@ function aggregate(reports) {
   const lavfTags = reports.map((r) => r.encoderTag).filter((t) => t.startsWith("Lavf"));
   const ftypMajors = reports.map((r) => r.ftypMajor);
   const compatStr = modeOf(reports.map((r) => r.ftypCompatStr));
-  const moovCount = reports.filter((r) => r.moovFirst).length;
-  const freeCount = reports.filter((r) => r.hasFree).length;
-  const btrtCount = reports.filter((r) => r.hasBtrt).length;
+  // Layout majorities count only reports that actually scanned container
+  // traits (ftypMajor present); trait-less reports default every flag to
+  // false and would otherwise vote the profile moov-last/no-free blindly.
+  const traitRows = reports.filter((r) => r.ftypMajor);
+  const moovCount = traitRows.filter((r) => r.moovFirst).length;
+  const freeCount = traitRows.filter((r) => r.hasFree).length;
+  const btrtCount = traitRows.filter((r) => r.hasBtrt).length;
   const topGear = modeOf(ladder.map((r) => r.gear));
   const topRows = topGear ? ladder.filter((r) => r.gear === topGear) : [];
   const topRow = topRows[0] || null;
@@ -140,10 +178,14 @@ function aggregate(reports) {
     encoderTag: modeOf(lavfTags) || SEED_PROFILE.encoderTag,
     ftypMajor: modeOf(ftypMajors) || SEED_PROFILE.ftypMajor,
     ftypCompat: compatStr ? compatStr.split(/\s+/).filter(Boolean).slice(0, 6) : SEED_PROFILE.ftypCompat,
-    moovFirst: reports.length ? moovCount * 2 >= reports.length : SEED_PROFILE.moovFirst,
-    hasFree: reports.length ? freeCount * 2 >= reports.length : SEED_PROFILE.hasFree,
-    noBtrt: reports.length ? btrtCount * 2 < reports.length : SEED_PROFILE.noBtrt,
+    moovFirst: traitRows.length ? moovCount * 2 >= traitRows.length : SEED_PROFILE.moovFirst,
+    hasFree: traitRows.length ? freeCount * 2 >= traitRows.length : SEED_PROFILE.hasFree,
+    noBtrt: traitRows.length ? btrtCount * 2 < traitRows.length : SEED_PROFILE.noBtrt,
     originalLane: { observed: originals.length > 0, samples: originals.length },
+    // Fall back to the measured seed buckets until that lane has reports,
+    // so one ladder-only report can't erase the known 9:16 passthrough.
+    originalAspects: aspectModes(originals).length ? aspectModes(originals) : SEED_PROFILE.originalAspects,
+    ladderAspects: aspectModes(ladder).length ? aspectModes(ladder) : SEED_PROFILE.ladderAspects,
     ladderTop: topRow
       ? {
           gear: topRow.gear,
@@ -234,6 +276,8 @@ export default {
       if (typeof body.noBtrt === "boolean") override.noBtrt = body.noBtrt;
       if (body.ladderTop && typeof body.ladderTop === "object") override.ladderTop = body.ladderTop;
       if (typeof body.audioKbps === "number") override.audioKbps = clampNum(body.audioKbps, 0, 512);
+      if (Array.isArray(body.originalAspects)) override.originalAspects = body.originalAspects.map((s) => String(s).slice(0, 16)).slice(0, 6);
+      if (Array.isArray(body.ladderAspects)) override.ladderAspects = body.ladderAspects.map((s) => String(s).slice(0, 16)).slice(0, 6);
       if (Array.isArray(body.notes)) override.notes = body.notes.map((s) => String(s).slice(0, 200)).slice(0, 8);
       override.updatedAt = Date.now();
       await env.TIKTOK_KV.put(OVERRIDE_KEY, JSON.stringify(override));

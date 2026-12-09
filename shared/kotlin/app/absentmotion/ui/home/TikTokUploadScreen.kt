@@ -447,6 +447,56 @@ private fun probeFull(file: File): TikProbeFull {
 }
 
 /**
+ * Average bitrate in kbps from a file length + duration. (The check pane
+ * once passed bare bits/sec through this path, so a 10.6 Mbps upload
+ * displayed as "10617716 kbps" — keep the /1000 here, once, in one place.)
+ */
+internal fun bitrateKbpsOf(fileLengthBytes: Long, durationMs: Long): Int {
+    if (fileLengthBytes <= 0L || durationMs <= 0L) return 0
+    return ((fileLengthBytes * 8L * 1000L / durationMs) / 1000L).toInt()
+}
+
+/** Reduced aspect bucket ("9:16", "1:1", "16:9") from display dimensions. */
+internal fun tikTokAspectBucket(width: Int, height: Int): String {
+    if (width <= 0 || height <= 0) return ""
+    var a = width
+    var b = height
+    while (b != 0) {
+        val t = a % b
+        a = b
+        b = t
+    }
+    val g = if (a > 0) a else 1
+    val rw = width / g
+    val rh = height / g
+    return if (rw <= 64 && rh <= 64) "$rw:$rh"
+    else "%.2f:1".format(java.util.Locale.US, width.toDouble() / height)
+}
+
+/**
+ * Advisory for the optimizer status line. Every measured TikTok original-
+ * lane passthrough so far (Haze/Zilem deliveries) is 1080x1920 portrait;
+ * a square 1072x1072 upload was laddered to lower_540_0 despite short
+ * duration (16s) and healthy bitrate density. When the server profile has
+ * never seen this aspect pass through, say so before posting — advisory
+ * only, the file itself is never cropped, padded, or re-encoded for this.
+ */
+internal fun tikTokAspectAdvisory(
+    width: Int,
+    height: Int,
+    originalAspects: List<String>,
+    ladderAspects: List<String>,
+): String {
+    val bucket = tikTokAspectBucket(width, height)
+    if (bucket.isEmpty() || originalAspects.isEmpty() || bucket in originalAspects) return ""
+    val seen = originalAspects.distinct().take(3).joinToString(", ")
+    val ladderNote = if (bucket in ladderAspects) " — this aspect has been laddered before" else ""
+    return " · aspect note: $bucket has never been observed passing through untouched" +
+        " (originals observed: $seen)$ladderNote — TikTok may ladder it down (e.g. to 540p);" +
+        " verify the served spec after posting"
+}
+
+/**
  * HEVC sources shaped like the files TikTok delivers untouched on its
  * original passthrough lane (≤120 fps, display-sized): keeping the bitstream
  * (lossless remux + container patch) gives that lane its chance, instead of
@@ -1219,6 +1269,42 @@ private fun mp4DecodeSmoke(file: File): Boolean {
     }
 }
 
+/** Geometry of the patched file layout (see [applyContainerPatches]). */
+internal data class Mp4PatchLayout(
+    val moovOffset: Long,
+    val mdatPayloadOffset: Long,
+    /** New mdat payload offset minus the source's: chunk offsets shift by this. */
+    val delta: Long,
+)
+
+/**
+ * Where moov and the mdat payload land in the patched file, for both
+ * layouts TikTok's pipeline has been measured serving: moov-first
+ * (faststart: ftyp, moov, free?, mdat) and moov-last (ftyp, free?, mdat,
+ * moov — the Zilem-delivered shape). The profile's consensus picks the
+ * layout; the default (moov-first + free) is byte-identical to the
+ * historical patch. The delta is what every chunk offset shifts by, so
+ * the original packets keep their exact bytes at their new home.
+ */
+internal fun mp4PatchLayout(
+    ftypSize: Int,
+    moovLength: Int,
+    mdatLength: Long,
+    mdatHeaderSize: Int,
+    hasFree: Boolean,
+    moovFirst: Boolean,
+    oldMdatPayloadOffset: Long,
+): Mp4PatchLayout {
+    val freeSize = if (hasFree) 8L else 0L
+    val payload = if (moovFirst) {
+        ftypSize + moovLength + freeSize + mdatHeaderSize
+    } else {
+        ftypSize + freeSize + mdatHeaderSize
+    }
+    val moovAt = if (moovFirst) ftypSize.toLong() else payload + mdatLength
+    return Mp4PatchLayout(moovAt, payload, payload - oldMdatPayloadOffset)
+}
+
 private fun applyContainerPatches(
     source: File,
     forceIdentityMatrix: Boolean = false,
@@ -1229,6 +1315,11 @@ private fun applyContainerPatches(
     // and mp41 are always appended so the header stays truthful.
     ftypMajor: String = "isom",
     ftypCompat: List<String>? = null,
+    // Layout consensus from the pipeline profile: TikTok has served both
+    // moov-first and moov-last files untouched on its original lane, so
+    // the patch follows whichever shape the current pipeline favours.
+    moovFirst: Boolean = true,
+    hasFree: Boolean = true,
     onProgress: (Float) -> Unit,
 ): File {
     val length = source.length()
@@ -1334,12 +1425,23 @@ private fun applyContainerPatches(
         putInt(512)
         compatBrands.forEach { put(it.padEnd(4, ' ').take(4).toByteArray(Charsets.US_ASCII)) }
     }.array()
-    // Reference layout: ftyp, moov, an 8-byte free box, then mdat.
+    // Reference layouts: ftyp, moov, an 8-byte free box, then mdat — or
+    // the moov-last mirror (ftyp, free, mdat, moov) when the pipeline
+    // profile favours it. Chunk offsets shift by the layout delta.
     val freeBox = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).apply {
         putInt(0, 8)
         put("free".toByteArray(Charsets.US_ASCII))
     }.array()
-    val delta = newFtyp.size.toLong() + newMoovLen + freeBox.size + mdatHeaderSize - mdatPayloadOffset
+    val layout = mp4PatchLayout(
+        ftypSize = newFtyp.size,
+        moovLength = newMoovLen,
+        mdatLength = mdatLength,
+        mdatHeaderSize = mdatHeaderSize,
+        hasFree = hasFree,
+        moovFirst = moovFirst,
+        oldMdatPayloadOffset = mdatPayloadOffset,
+    )
+    val delta = layout.delta
     if (delta != 0L) mp4ShiftChunkOffsets(moov, delta)
     val newMoov = moov.serialize()
 
@@ -1364,8 +1466,12 @@ private fun applyContainerPatches(
                 }
                 stream.write(newFtyp)
                 onProgress(0.05f)
-                stream.write(newMoov)
-                stream.write(freeBox)
+                if (moovFirst) {
+                    stream.write(newMoov)
+                    if (hasFree) stream.write(freeBox)
+                } else if (hasFree) {
+                    stream.write(freeBox)
+                }
                 onProgress(0.1f)
                 if (mdatHeaderSize == 16) {
                     val header = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN)
@@ -1380,6 +1486,7 @@ private fun applyContainerPatches(
                     stream.write(header.array())
                 }
                 copyRange(mdatPayloadOffset, mdatLength, 0.1f, 0.97f)
+                if (!moovFirst) stream.write(newMoov)
                 onProgress(1f)
             }
         }
@@ -1392,7 +1499,7 @@ private fun applyContainerPatches(
     val reparsed = runCatching {
         val data = ByteArray(newMoov.size)
         RandomAccessFile(out, "r").use { raf ->
-            raf.seek(newFtyp.size.toLong())
+            raf.seek(layout.moovOffset)
             raf.readFully(data)
         }
         parseMp4Boxes(data).firstOrNull()
@@ -1662,7 +1769,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                     (postMode == 1 && privacyOptions.none { it.first == "SELF_ONLY" })
                 val portraitLimit = if (draftRoute) 1920 else 7680
                 val preset = EncPresets.getOrNull(encPreset)?.takeIf { encPreset > 0 }
-                srcKbps = if (full.durationMs > 0) (working.length() * 8 / (full.durationMs / 1000) / 1000).toInt() else 0
+                srcKbps = bitrateKbpsOf(working.length(), full.durationMs)
                 // Low-bitrate HD sources get re-encoded at 4x bitrate: TikTok's
                 // ladder treats a starved file as low quality no matter how it
                 // is packaged, so feed it a full-rate encode instead.
@@ -1722,13 +1829,17 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 val longFormText = if (dur > 60_000L) {
                     " · long-form: TikTok laddered the long (343s) reference sample while short ones passed through — verify the served spec after posting"
                 } else ""
-                optimizeStatus = "Analyzed ${full.width}×${full.height} · ${full.fps.toInt()} fps · $srcKbps kbps — $routeText$learnedText$serverText$longFormText"
+                val aspectText = tikTokAspectAdvisory(
+                    full.width, full.height,
+                    serverProfile.originalAspects, serverProfile.ladderAspects,
+                )
+                optimizeStatus = "Analyzed ${full.width}×${full.height} · ${full.fps.toInt()} fps · $srcKbps kbps — $routeText$learnedText$serverText$longFormText$aspectText"
                 // Full OQM pipeline: patch the ORIGINAL packets directly when
                 // the file is patch-ready (no remux at all); remux or
                 // transcode first only when the source needs it, then patch.
                 val direct = if (!needsTranscode) {
                     runCatching {
-                        applyContainerPatches(working, encoderTag = patchEncoderTag, ftypMajor = serverProfile.ftypMajor, ftypCompat = serverProfile.ftypCompat) { fraction ->
+                        applyContainerPatches(working, encoderTag = patchEncoderTag, ftypMajor = serverProfile.ftypMajor, ftypCompat = serverProfile.ftypCompat, moovFirst = serverProfile.moovFirst, hasFree = serverProfile.hasFree) { fraction ->
                             progress = up0 + fraction * 0.9f * (1f - up0)
                             eta = etaText(fraction.coerceAtLeast(0.001f), startedAt)
                         }
@@ -1784,7 +1895,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                         }.getOrThrow()
                     }
                     val patched = runCatching {
-                        applyContainerPatches(base, forceIdentityMatrix = full.rotation != 0, encoderTag = patchEncoderTag, ftypMajor = serverProfile.ftypMajor, ftypCompat = serverProfile.ftypCompat) { fraction -> progress = up0 + (0.55f + fraction * 0.35f) * (1f - up0) }
+                        applyContainerPatches(base, forceIdentityMatrix = full.rotation != 0, encoderTag = patchEncoderTag, ftypMajor = serverProfile.ftypMajor, ftypCompat = serverProfile.ftypCompat, moovFirst = serverProfile.moovFirst, hasFree = serverProfile.hasFree) { fraction -> progress = up0 + (0.55f + fraction * 0.35f) * (1f - up0) }
                     }.getOrDefault(base)
                     if (patched.absolutePath != base.absolutePath) {
                         patched
@@ -2126,9 +2237,14 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 when {
                     !settings.tiktokOptimizerServer ->
                         "Local only: optimizer traits come from this device's own readbacks."
-                    fetchedProfile != null ->
+                    fetchedProfile != null -> {
+                        val aspectsText = if (fetchedProfile.originalAspects.isNotEmpty()) {
+                            " · original aspects: ${fetchedProfile.originalAspects.distinct().take(3).joinToString(", ")}"
+                        } else ""
                         "Optimizer server online: ${fetchedProfile.samples} samples · ${fetchedProfile.encoderTag} · ${fetchedProfile.ftypMajor}" +
-                            if (fetchedProfile.originalObserved) " · original lane seen (${fetchedProfile.originalSamples})" else " · original lane not seen yet"
+                            if (fetchedProfile.originalObserved) " · original lane seen (${fetchedProfile.originalSamples})" else " · original lane not seen yet" +
+                            aspectsText
+                    }
                     else -> "Optimizer server: not fetched yet — using built-in seed traits until it connects."
                 },
                 color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp),
@@ -2348,8 +2464,7 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                 appSettings = settings,
                 original = (optimized ?: source)?.let { probeFull(it) },
                 originalBitrateKbps = ((optimized ?: source)?.let { f ->
-                    val p = probeFull(f)
-                    if (p.durationMs > 0) (f.length() * 8 / (p.durationMs / 1000)).toInt() else 0
+                    bitrateKbpsOf(f.length(), probeFull(f).durationMs)
                 } ?: 0),
                 onClose = { checkOpen = false },
             )
@@ -2899,15 +3014,30 @@ private fun analyzeServedTikFile(
  * the check pane can play it and read real fps from its own timestamps.
  * Reuses an identical-size cached file; capped at 256 MB (larger videos
  * keep the head-probe path). Returns null on any failure.
+ *
+ * Completion is judged by the HTTP transfer itself, NOT by TikTok's
+ * declared DataSize alone: that field describes a specific rung/file and
+ * the CDN can serve a byte count that differs from it (that mismatch used
+ * to reject perfectly good downloads, leaving the check pane with no file,
+ * no player, and fps stuck at "—"). A transfer counts as complete when
+ * the received bytes match EITHER the server's Content-Length OR the
+ * declared size, or — for chunked responses with no length — when the
+ * stream ends cleanly with bytes on disk. Failures are reported through
+ * [onFailure] so the pane log can say exactly what happened.
  */
 private fun downloadTikTokVideoFile(
     context: android.content.Context,
     url: String,
     videoId: String,
     expectedSize: Long,
+    onFailure: (String) -> Unit = {},
     onProgress: (Float) -> Unit,
 ): File? {
-    if (expectedSize > 256L * 1024 * 1024) return null
+    val capBytes = 256L * 1024 * 1024
+    if (expectedSize > capBytes) {
+        onFailure("TikTok declares $expectedSize bytes, over the 256 MB check cap")
+        return null
+    }
     val dir = File(context.cacheDir, "check-video").apply { mkdirs() }
     val dest = File(dir, "tiktok-$videoId.mp4")
     if (expectedSize > 0 && dest.isFile && dest.length() == expectedSize) {
@@ -2922,8 +3052,16 @@ private fun downloadTikTokVideoFile(
         setRequestProperty("Referer", "https://www.tiktok.com/")
     }
     return try {
-        if (conn.responseCode !in 200..299) return null
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            onFailure("download refused by TikTok CDN (HTTP $code)")
+            return null
+        }
         val total = conn.contentLengthLong
+        if (total > capBytes) {
+            onFailure("served file is $total bytes, over the 256 MB check cap")
+            return null
+        }
         var received = 0L
         conn.inputStream.use { input ->
             part.outputStream().use { out ->
@@ -2937,7 +3075,11 @@ private fun downloadTikTokVideoFile(
                 }
             }
         }
-        if (expectedSize > 0 && received != expectedSize) {
+        val complete = (total > 0 && received == total) ||
+            (expectedSize > 0 && received == expectedSize) ||
+            (total <= 0 && received > 0)
+        if (!complete) {
+            onFailure("download incomplete: got $received bytes (server said $total, TikTok declared $expectedSize)")
             part.delete()
             return null
         }
@@ -2946,7 +3088,8 @@ private fun downloadTikTokVideoFile(
             part.delete()
         }
         dest
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        onFailure("download failed (${e.message ?: e.javaClass.simpleName})")
         part.delete()
         null
     } finally {
@@ -3093,6 +3236,8 @@ internal data class TikTokServerProfile(
     val noBtrt: Boolean = true,
     val originalObserved: Boolean = false,
     val originalSamples: Int = 0,
+    val originalAspects: List<String> = emptyList(),
+    val ladderAspects: List<String> = emptyList(),
     val ladderGear: String = "",
     val ladderCodec: String = "",
     val ladderWidth: Int = 0,
@@ -3110,6 +3255,8 @@ internal data class TikTokServerProfile(
             ftypCompat = listOf("isom", "iso2", "avc1", "mp41"),
             moovFirst = true, hasFree = true, noBtrt = true,
             originalObserved = true, originalSamples = 3,
+            // All measured passthrough deliveries (Haze/Zilem) are 9:16.
+            originalAspects = listOf("9:16"), ladderAspects = listOf("16:9"),
             ladderGear = "adapt_lower_720_1", ladderCodec = "hevc",
             ladderWidth = 1280, ladderHeight = 720, ladderKbps = 461,
             audioKbps = 65, samples = 4, updatedAt = 0,
@@ -3124,6 +3271,15 @@ internal fun parseTikTokServerProfile(json: String?): TikTokServerProfile? {
         val ladder = o.optJSONObject("ladderTop")
         val original = o.optJSONObject("originalLane")
         val compatArr = o.optJSONArray("ftypCompat")
+        // Aspect buckets arrive as plain strings; tolerate {aspect,samples}
+        // objects too so the worker format can grow without breaking apps.
+        fun aspectList(key: String): List<String> {
+            val arr = o.optJSONArray(key) ?: return emptyList()
+            return List(arr.length()) { i ->
+                val v = arr.opt(i)
+                if (v is JSONObject) v.optString("aspect") else v?.toString().orEmpty()
+            }.filter { it.isNotBlank() }
+        }
         TikTokServerProfile(
             encoderTag = o.optString("encoderTag"),
             ftypMajor = o.optString("ftypMajor"),
@@ -3133,6 +3289,8 @@ internal fun parseTikTokServerProfile(json: String?): TikTokServerProfile? {
             noBtrt = o.optBoolean("noBtrt", true),
             originalObserved = original?.optBoolean("observed", false) ?: false,
             originalSamples = original?.optInt("samples", 0) ?: 0,
+            originalAspects = aspectList("originalAspects"),
+            ladderAspects = aspectList("ladderAspects"),
             ladderGear = ladder?.optString("gear").orEmpty(),
             ladderCodec = ladder?.optString("codec").orEmpty(),
             ladderWidth = ladder?.optInt("width", 0) ?: 0,
@@ -3958,10 +4116,14 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                 } else null
                 // Download the actual served file (temporary) so the pane can
                 // play it and fps comes from its real timestamps.
+                var downloadFailure = ""
                 val downloadedFile = if (topPlayUrl != null) {
                     withContext(Dispatchers.Main) { log("downloading served file for playback + real fps…") }
                     probeWithTimeout(180_000) {
-                        downloadTikTokVideoFile(context, topPlayUrl, videoId, servedData?.primarySize ?: 0L) { f ->
+                        downloadTikTokVideoFile(
+                            context, topPlayUrl, videoId, servedData?.primarySize ?: 0L,
+                            onFailure = { downloadFailure = it },
+                        ) { f ->
                             checkProgress = 0.5f + f * 0.35f
                         }
                     }
@@ -4017,6 +4179,9 @@ private fun TikTokCheckPane(appSettings: AppSettings?, original: TikProbeFull?, 
                         val mb = downloadedFile.length() / (1024 * 1024)
                         log("downloaded served file for playback (${mb} MB, temporary)")
                         if (localProbe != null && localProbe.fps > 0) log("fps read from the actual file: ${localProbe.fps}")
+                    } else if (topPlayUrl != null) {
+                        val why = downloadFailure.ifBlank { "no file was returned" }
+                        log("couldn't download the served file ($why) — fps falls back to the stream probe")
                     }
                     ladderLines.distinct().forEach { log("ladder: $it") }
                     if (servedData?.isOriginal == true) {

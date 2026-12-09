@@ -280,6 +280,74 @@ class TikTokFileDataTest {
         assertFalse(o.has("url"))
     }
 
+    @Test fun bitrateKbpsOfUsesKbpsNotBps() {
+        // Screenshot regression: a 1072x1072, 16s upload at 10,617,716 bps
+        // displayed as "10617716 kbps" (bare bps passed as kbps).
+        assertEquals(10617, bitrateKbpsOf(21_235_432L, 16_000L))
+        assertEquals(460, bitrateKbpsOf(19_786_893L, 343_400L))
+        assertEquals(0, bitrateKbpsOf(0L, 16_000L))
+        assertEquals(0, bitrateKbpsOf(21_235_432L, 0L))
+    }
+
+    @Test fun aspectBucketsReduceByGcd() {
+        assertEquals("9:16", tikTokAspectBucket(1080, 1920))
+        assertEquals("1:1", tikTokAspectBucket(1072, 1072))
+        assertEquals("16:9", tikTokAspectBucket(1024, 576))
+        assertEquals("", tikTokAspectBucket(0, 1920))
+    }
+
+    @Test fun aspectAdvisoryWarnsOnlyForUnseenOriginalAspects() {
+        // Measured passthroughs are all 9:16; the square screenshot upload
+        // was laddered to lower_540_0 despite 16s duration + 10.6 Mbps.
+        val square = tikTokAspectAdvisory(1072, 1072, listOf("9:16"), listOf("1:1"))
+        assertTrue(square, square.contains("1:1"))
+        assertTrue(square, square.contains("never been observed"))
+        assertTrue(square, square.contains("laddered before"))
+        // A 9:16 source matches the observed originals: no warning.
+        assertEquals("", tikTokAspectAdvisory(1080, 1920, listOf("9:16"), listOf("16:9")))
+        // No profile data yet: stay silent rather than guessing.
+        assertEquals("", tikTokAspectAdvisory(1072, 1072, emptyList(), listOf("1:1")))
+        // Seed profile carries the measured buckets.
+        assertEquals(listOf("9:16"), TikTokServerProfile.SEED.originalAspects)
+    }
+
+    @Test fun serverProfileParsesAspectBuckets() {
+        val parsed = parseTikTokServerProfile(
+            """
+            {"encoderTag":"Lavf58.76.100","ftypMajor":"isom",
+             "originalAspects":["9:16"],"ladderAspects":["1:1","16:9"]}
+            """.trimIndent(),
+        )
+        assertNotNull(parsed)
+        assertEquals(listOf("9:16"), parsed!!.originalAspects)
+        assertEquals(listOf("1:1", "16:9"), parsed.ladderAspects)
+        // Object-form buckets (future worker format) parse too.
+        val objForm = parseTikTokServerProfile(
+            """
+            {"encoderTag":"Lavf58.76.100","ftypMajor":"isom",
+             "originalAspects":[{"aspect":"9:16","samples":3}]}
+            """.trimIndent(),
+        )
+        assertEquals(listOf("9:16"), objForm!!.originalAspects)
+    }
+
+    @Test fun patchLayoutFollowsProfileConsensus() {
+        // Default (moov-first + free): ftyp24 + moov1000 + free8 + hdr8.
+        val fast = mp4PatchLayout(24, 1000, 5000L, 8, hasFree = true, moovFirst = true, oldMdatPayloadOffset = 40L)
+        assertEquals(24L, fast.moovOffset)
+        assertEquals(1040L, fast.mdatPayloadOffset)
+        assertEquals(1000L, fast.delta)
+        // Moov-last (the Zilem-delivered shape): ftyp24 + free8 + hdr8, moov after mdat.
+        val last = mp4PatchLayout(24, 1000, 5000L, 8, hasFree = true, moovFirst = false, oldMdatPayloadOffset = 40L)
+        assertEquals(40L, last.mdatPayloadOffset)
+        assertEquals(5040L, last.moovOffset)
+        assertEquals(0L, last.delta)
+        // No free box, moov-first.
+        val bare = mp4PatchLayout(24, 1000, 5000L, 8, hasFree = false, moovFirst = true, oldMdatPayloadOffset = 40L)
+        assertEquals(1032L, bare.mdatPayloadOffset)
+        assertEquals(992L, bare.delta)
+    }
+
     @Test fun scrapeScriptReadsOriginalLaneFields() {
         assertTrue(TIKTOK_SCRAPE_JS.contains("playAddrStruct"))
         assertTrue(TIKTOK_SCRAPE_JS.contains("encodedType"))
