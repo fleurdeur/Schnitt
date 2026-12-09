@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.29.5] - 2026-12-09
+
+### TikTok upload optimizer
+
+- Screenshot fixes from the square-upload check: the original bitrate no longer displays bits/sec as kbps ("10617716 kbps" for a 10.6 Mbps file), and the Held/Compressed verdict compares matching units.
+- Check-a-video download is tolerant: a served file is accepted when the HTTP transfer completes (Content-Length or TikTok's declared size), instead of being rejected on a DataSize mismatch that left fps at "—" with no player. Failures now log the exact reason (HTTP code, byte counts, error).
+- The optimizer follows the original file (native size/resolution/fps/codec, packets untouched for H.264) and adapts its packaging to TikTok's current pipeline profile: muxer tag, ftyp brands, and container layout (moov-first vs moov-last, free box) all come from the server consensus, verified byte-for-byte before acceptance.
+- Aspect advisory: the optimizer server aggregates which aspects TikTok passes through untouched vs ladders. All measured passthroughs are 9:16; the optimizer now warns before posting when your format (e.g. square) has never been observed passing through. The worker's layout majorities also no longer count trait-less reports.
+
+### Check a video
+
+- Downloads the actual served TikTok file into temporary storage, plays it in the pane (tap play/pause, real Material icons), reads real fps from its timestamps, and offers a permanent download button saving to Movies/Schnitt. (Landed in 5.29.4, whose incomplete release was withdrawn; included here.)
+
+### Editor
+
+- Landscape deck dropdown (Layers/Color/Audio) now sits inside the preview-mode panel directly below the zoom-out button. (From 5.29.4, included here.)
+
 ## [5.29.3] - 2026-12-09
 
 ### Reliability
