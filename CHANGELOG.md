@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.29.6] - 2026-12-10
+
+### Editor
+
+- Landscape media pool no longer disappears when the Color/Audio deck is open, and it shows on ordinary phone widths again; the bin tabs drop their labels in narrow overlays so every button stays fully visible.
+- Deck switch moved: portrait now hosts Layers/Color/Audio inside the preview-mode panel below zoom (tap cycles the label, layout follows); the row under the timeline is gone. Landscape shows it in its own row below the timeline again.
+
+### TikTok upload optimizer
+
+- Learned from a fresh pass over TikTok's upload pipeline (web bundles, live traffic, shipped code): the client only probes the file and sizes upload chunks; compression happens in TikTok's server-side transcode (Lavf58.76.100 ladder), and upload "optimizer" behavior is server-steered - Schnitt's packaging-for-the-original-lane plus optimizer-server profile remains the right shape.
+- Lossless remux now preserves original timestamps per track (one shared origin only): no fake CFR rewrite in decode order, no audio offset by the video's first PTS, so A/V sync cannot drift. B-frame sources (PTS backwards in decode order) route to the re-encode path that keeps frame order instead of being reordered by the muxer.
+- Upload working files (tiktok-source/tiktok-optimized) are deleted when the tool opens and closes, so a few large uploads can't fill the cache.
+- Encoder comment corrected: hardware encoders are bitrate-targeted, not CRF.
+
 ## [5.29.5] - 2026-12-09
 
 ### TikTok upload optimizer
