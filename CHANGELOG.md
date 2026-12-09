@@ -1,5 +1,34 @@
 # Changelog
 
+## [5.29.1] - 2026-12-09
+
+### Editor
+
+- Landscape layer-vanish bug fixed: selecting a layer no longer hides timeline rows in landscape (portrait panel-overlay math was collapsing the visible row range). The selected row re-centres on rotate/resize, and rows can never collapse to empty.
+- Media Pool in landscape is now tabbed — Media / Shapes / Audio plus a Text tile — reusing the phone add actions, scrolling inside the column.
+- New **Hone** preview engine beside Standard and FFamp in Settings: FFamp readers with Standard fallback, stronger preview divisor, proxies preferred for heavy timelines; exports always render full quality. Shown on every phone (32-bit falls back to Standard reading but keeps the preview optimizations).
+- Timeline trim modes: Standard, Ripple, Rolling and Slip from the ruler chip; magnetic beat grid draws beat-link ticks on the ruler and snaps trims to them.
+- Color and Audio decks redesigned DaVinci-style: icon section headers, grouped cards, graphical sliders with readouts/resets, framed scopes, drawn EQ curve, LUFS gauge, meter bridge, mixer faders and icon FX tiles. All previously wired actions retained.
+- ACEScct-style working preset in the Color deck SPACE tab (log decode into a wide-gamut 2020 working space).
+
+### TikTok tool
+
+- Preview is a scrollable pager through current results (swipe/chevrons, counter, settled-page audio, grid scroll-back on close) with a full-width Import Alight preset button when an Alight link is known.
+- Date filters (24h / week / month / year / All) with unknown-date counts and background date scanning; order never reshuffles.
+- Live search suggestions from TikTok's suggestion service plus popular-search seeds; keyboard Search/Go now submits.
+- Load more really pages: it advances mirror offsets until a page returns results (three empty pages = true end, stated explicitly in the grid). Peculiar queries auto-relax (quotes/symbols/@ stripped, platform suffix) and pasted video links open directly.
+- Link scan finds Drive/Alight/XML links in descriptions and comments again: full caption candidates, deeper comment paging with partials kept, short links resolved before classification, shared classification with the importer.
+
+### TikTok upload
+
+- Check-a-video now answers "Survives compression?" directly: byte-for-byte passthrough (MD5-verified) counts as survived; re-encoded ladders do not.
+- Optimizer source switch (On this phone / Optimizer server) with a live status line; server mode fetches consensus traits and reports anonymized readbacks, local mode uses device readbacks only, and unreachable servers fall back to built-in seed traits instead of failing.
+
+### Audio library and community
+
+- yt-dlp "library could not be reached" fixed: flat search no longer inherits the playlist page URL into every hit (the regression that emptied all results), errors surface their real reason with Retry/install actions, the shelf refreshes the engine from the latest yt-dlp release (2026.12.06), and preview resolves visionos-first direct AAC without a JS-solver round trip. Playback/import keep the cache-first smallest-AAC path.
+- Community Search people: typed server errors are no longer masked as connection failures, and the dialog prompts sign-in when signed out.
+
 ## [5.29.0] - 2026-12-09
 
 ### Editor
