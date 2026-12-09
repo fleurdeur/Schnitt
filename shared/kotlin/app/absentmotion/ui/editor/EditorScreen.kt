@@ -316,7 +316,11 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                     if (state.sculptOpen && state.sculptSession != null) app.absentmotion.ui.editor.panels.MotionSculptOverlay(state, Modifier.fillMaxSize())
-                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
+                    // The Layers/Color/Audio switch lives inside the
+                    // preview-mode panel (below zoom), not below the
+                    // timeline: clicking it cycles the label and the deck
+                    // layout follows it.
+                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true), showDeckSwitch = true) }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
@@ -334,7 +338,10 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 TimelineResizeHandle(state, lower, (available * 0.62f).coerceAtLeast(320.dp))
                 Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted && !(state.settings.timelineDeckSwitch && state.timelineDeck != 0))) {
                     Box(Modifier.fillMaxWidth().height(wanted)) {
-                        TimelineDeckContent(state, Modifier.fillMaxSize()) { Timeline(state, Modifier.fillMaxSize()) }
+                        // No deck bar here: the switch is in the preview-mode
+                        // panel, and open Color/Audio decks carry their own
+                        // close button (showBar=false -> showClose=true).
+                        TimelineDeckContent(state, Modifier.fillMaxSize(), showBar = false) { Timeline(state, Modifier.fillMaxSize()) }
                         LowerPanels(state, addLibrary)
                     }
                 }

@@ -679,12 +679,19 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             }
         }
         if (!sawVideo) throw IllegalStateException("No compatible video track found")
-        // Constant-frame-rate normalization: count video samples, then write
-        // them evenly spaced over the duration. Variable-frame-rate sources
-        // otherwise get served at 30 fps by TikTok no matter the file.
+        // Timestamps are copied untouched (only a single common origin is
+        // subtracted, so audio/video keep their exact relative offset).
+        // Rewriting them was wrong twice over: video was resampled to a fake
+        // CFR in decode order, which shifts it against audio when the first
+        // PTS isn't zero and reorders B-frame streams (MediaMuxer writes in
+        // decode order), and audio was offset by the video's first PTS.
+        // First pass: count video samples, find the earliest timestamp, and
+        // detect B-frames (PTS going backwards in decode order) so those
+        // sources go to the re-encode path that keeps frame order instead.
         var videoCount = 0
-        var firstVideoPtsUs = 0L
-        var lastVideoPtsUs = 0L
+        var hasBframes = false
+        var lastVideoPts = Long.MIN_VALUE
+        val firstPtsByTrack = HashMap<Int, Long>()
         // Buffer must hold the largest sample (4K keyframes exceed 1 MB):
         // size from the track's declared max input, clamped sane.
         val maxSample = run {
@@ -701,24 +708,22 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             if (ti < 0) break
             val sz = extractor.readSampleData(countBuffer, 0)
             if (sz < 0) break
+            val ts = extractor.sampleTime
+            if (firstPtsByTrack[ti] == null) firstPtsByTrack[ti] = ts
             if (ti == videoExtractorIndex) {
-                if (videoCount == 0) firstVideoPtsUs = extractor.sampleTime
-                lastVideoPtsUs = extractor.sampleTime
+                if (ts < lastVideoPts) hasBframes = true
+                lastVideoPts = ts
                 videoCount++
             }
             extractor.advance()
         }
+        if (hasBframes) throw IllegalStateException("B-frame source: re-encoding keeps frame order")
         runCatching { extractor.seekTo(0, 2) } // SEEK_TO_CLOSEST_SYNC_FRAME
-        val durationUs = when {
-            durationMs > 0 -> durationMs * 1000
-            lastVideoPtsUs > firstVideoPtsUs -> lastVideoPtsUs - firstVideoPtsUs
-            else -> 0L
-        }
+        val originUs = firstPtsByTrack.values.minOrNull() ?: 0L
         muxer.start()
         val buffer = ByteBuffer.allocate(maxSample)
         var index = 0
         var videoSeen = 0L
-        val lastPtsByTrack = HashMap<Int, Long>()
         while (true) {
             val trackIndex = extractor.sampleTrackIndex
             if (trackIndex < 0) break
@@ -728,16 +733,7 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             if (muxTrack != null) {
                 buffer.position(0)
                 buffer.limit(sampleSize)
-                var ptsUs = if (trackIndex == videoExtractorIndex && videoCount > 0 && durationUs > 0) {
-                    firstVideoPtsUs + videoSeen * durationUs / videoCount
-                } else {
-                    (extractor.sampleTime - firstVideoPtsUs).coerceAtLeast(0)
-                }
-                // MediaMuxer rejects backwards timestamps per track (one cause
-                // of the IllegalArgumentException failures): clamp monotonic.
-                val last = lastPtsByTrack[muxTrack] ?: Long.MIN_VALUE
-                if (ptsUs <= last) ptsUs = last + 1
-                lastPtsByTrack[muxTrack] = ptsUs
+                val ptsUs = (extractor.sampleTime - originUs).coerceAtLeast(0)
                 if (trackIndex == videoExtractorIndex) videoSeen++
                 muxer.writeSampleData(muxTrack, buffer, MediaCodec.BufferInfo().apply {
                     presentationTimeUs = ptsUs
@@ -748,9 +744,8 @@ private fun remuxCopy(input: File, output: File, durationMs: Long, onProgress: (
             }
             extractor.advance()
             index++
-            if (index % 64 == 0 && durationUs > 0) {
-                val frac = if (videoCount > 0) videoSeen.toFloat() / videoCount else 0f
-                onProgress(frac.coerceIn(0f, 1f))
+            if (index % 64 == 0 && videoCount > 0) {
+                onProgress((videoSeen.toFloat() / videoCount).coerceIn(0f, 1f))
             }
         }
         onProgress(1f)
@@ -805,9 +800,10 @@ private suspend fun transcodeToSpec(
         }
     }
     // FFmpeg/HandBrake-style encode config (what the reference tools use):
-    // VBR at roughly CRF 14-16 equivalent, explicit keyframe interval,
-    // High-profile level by output size (or the chosen preset's), 192 kbps
-    // AAC. Media3's defaults undershoot this.
+    // a VBR-style bitrate target (hardware encoders are bitrate-targeted,
+    // not CRF), explicit keyframe interval, High-profile level by output
+    // size (or the chosen preset's), 192 kbps AAC. Media3's defaults
+    // undershoot this.
     val fpsCap = preset?.fpsCap ?: 60
     val targetFps = minOf(sourceFps.coerceAtLeast(1.0), fpsCap.toDouble())
     val targetBitrate = bitrateOverrideBps?.coerceIn(1_000_000, 68_000_000) ?: if (preset != null) {
@@ -1567,6 +1563,22 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    // Upload working files (source + optimized MP4s) are large: clear
+    // leftovers from earlier runs when the screen opens, and everything
+    // this screen made when it closes, so a few uploads can't fill the
+    // cache. The check-pane downloads live in their own folder and clean
+    // themselves up.
+    DisposableEffect(Unit) {
+        fun clearUploadTemp() {
+            runCatching {
+                context.cacheDir.listFiles { f ->
+                    f.name.startsWith("tiktok-source-") || f.name.startsWith("tiktok-optimized-")
+                }?.forEach { runCatching { it.delete() } }
+            }
+        }
+        clearUploadTemp()
+        onDispose { clearUploadTemp() }
+    }
     var apiKey by remember { mutableStateOf(settings.zernioApiKey) }
     var profileId by remember { mutableStateOf(settings.zernioProfileId) }
     var accountId by remember { mutableStateOf(settings.zernioAccountId) }

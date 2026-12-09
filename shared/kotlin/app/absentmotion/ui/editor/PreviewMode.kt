@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -56,7 +57,8 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier,
     val selected = state.selectedId != null || MultiSelect.ids.isNotEmpty()
     val cameraToggle = state.cameraMode || state.scene.layers.any { it.kind == "camera" }
     BoxWithConstraints(modifier.width(55.dp).fillMaxHeight().background(Am.TopBar).pointerInput(Unit) {}) {
-    val tight = maxHeight < 127.dp + 36.dp * 8
+    // Eight mode cells + the zoom block + the deck switch cell when hosted.
+    val tight = maxHeight < 127.dp + 36.dp * 8 + (if (showDeckSwitch && state.settings.timelineDeckSwitch) 44.dp else 0.dp)
     Column(Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         val cell = if (tight) Modifier.height(36.dp) else Modifier.weight(1f)
         ModeCell(cell, true, { state.pixelMode = !state.pixelMode }, stringResource(R.string.a11y_pixel_preview)) { PixelIcon(state.pixelMode) }
@@ -80,8 +82,28 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier,
         PreRenderCell(state, cell)
         ZoomBlock(state)
         if (showDeckSwitch && state.settings.timelineDeckSwitch) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), Alignment.Center) {
-                TimelineDeckBar(state, compact = true)
+            // Layers/Color/Audio switch: clicking cycles the label and the
+            // deck layout below the timeline follows it (timelineDeck).
+            val deck = state.timelineDeck.coerceIn(0, 2)
+            val labels = listOf(R.string.deck_layers, R.string.deck_color, R.string.deck_audio)
+            val icons = listOf(IconLayers, IconWheel, IconAudioWave)
+            val label = stringResource(labels[deck])
+            Box(
+                Modifier.fillMaxWidth().height(if (tight) 36.dp else 44.dp)
+                    .semantics { contentDescription = label }
+                    .clickable { state.timelineDeck = (deck + 1) % 3 },
+                Alignment.Center,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Icon(icons[deck], null, Modifier.size(20.dp), tint = Am.Accent)
+                    Text(
+                        label, color = Color.White, fontSize = deskSp(9f),
+                        lineHeight = 11.sp, maxLines = 1, textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }

@@ -75,12 +75,13 @@ import app.absentmotion.ui.tutorial.tutorialTarget
  * inspector falls back to a screen-edge card, still confined to the
  * preview pane). The layer inspector is never a layout column:
  * selecting a layer floats it as a card (close button = deselect), so
- * the preview and timeline keep their size. The deck switch dropdown
- * (Layers/Color/Audio, [TimelineDeckBar]) lives inside the
- * preview-mode panel, directly below its zoom-out button. All side
- * panels are drag-resizable, persisted like the timeline height; the
- * persisted width is clamped to the available black space in overlay
- * mode.
+ * the preview and timeline keep their size. The deck switch
+ * (Layers/Color/Audio, [TimelineDeckBar]) sits in its own row BELOW the
+ * timeline as in earlier versions (portrait hosts it inside the
+ * preview-mode panel instead). The media pool stays available on every
+ * deck. All side panels are drag-resizable, persisted like the timeline
+ * height; the persisted width is clamped to the available black space in
+ * overlay mode.
  *
  * Compact phones (<500dp tall) use the CapCut-PC arrangement instead:
  * preview row on top and the timeline full-width underneath, so the
@@ -138,7 +139,14 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val topBarH = if (compact) 38.dp else 42.dp
         val playBarH = if (compact) 38.dp else 46.dp
         val handleH = 16.dp
-        val showBin = deck == 0 && screenW >= if (compact) 800.dp else 760.dp
+        // The deck switch row sits BELOW the timeline in landscape (the
+        // preview-mode panel carries it in portrait only).
+        val deckBarH = if (deckSwitchOn) (if (compact) 36.dp else 38.dp) else 0.dp
+        // Media pool stays available on every deck (it used to vanish as
+        // soon as Color/Audio was open) and on ordinary phone widths in
+        // both orientations; the letterbox decision below still moves it
+        // between overlay and column.
+        val showBin = screenW >= if (compact) 560.dp else 600.dp
         // Right side wants a panel only for decks (Color/Audio scopes/
         // mixer, docked or not); it overlays the preview's right black
         // space and falls back to a layout column when too narrow (see
@@ -158,7 +166,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val timelineH: Dp = if (compact) {
             val previewMin = 132.dp
             val timelineMin = 92.dp
-            val avail = screenH - topBarH - handleH
+            val avail = screenH - topBarH - handleH - deckBarH
             val maxTimeline = avail - playBarH - previewMin
             val wanted = (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp) * 0.6f
             if (maxTimeline >= timelineMin) {
@@ -169,7 +177,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 (avail * 0.40f).coerceIn(64.dp, (avail - playBarH - 80.dp).coerceAtLeast(64.dp))
             }
         } else {
-            val fixedH = topBarH + playBarH
+            val fixedH = topBarH + playBarH + deckBarH
             val timelineBudget = (screenH - fixedH - 160.dp).coerceAtLeast(96.dp)
             (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
                 .coerceIn(140.dp, minOf(timelineBudget, (screenH * 0.55f).coerceAtLeast(140.dp)))
@@ -273,6 +281,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                         }
                     }
                 }
+                LandscapeDeckBar(state, deckBarH)
             }
             // The add panel is taller than the compact preview row, so it
             // floats over the preview instead of being clipped inside the
@@ -280,7 +289,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             if (state.addOpen) {
                 Box(
                     Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = timelineH + handleH + 8.dp)
+                        .padding(end = 8.dp, bottom = timelineH + handleH + deckBarH + 8.dp)
                         .width(minOf(440.dp, screenW * 0.62f)).height(AddPopupHeight),
                 ) {
                     AddPopup(state, Modifier.fillMaxSize(), addLibrary)
@@ -321,6 +330,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                                 }
                             }
                         }
+                        LandscapeDeckBar(state, deckBarH)
                     }
                     if (rightDeckColumn) {
                         ColumnResizeHandle(
@@ -338,7 +348,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             if (state.addOpen) {
                 Box(
                     Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = timelineH + handleH + 8.dp)
+                        .padding(end = 8.dp, bottom = timelineH + handleH + deckBarH + 8.dp)
                         .width(minOf(440.dp, screenW * 0.62f)).height(AddPopupHeight),
                 ) {
                     AddPopup(state, Modifier.fillMaxSize(), addLibrary)
@@ -417,15 +427,19 @@ private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) 
             Spacer(Modifier.width(6.dp))
             Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
+        // Four tabs in a narrow overlay can't keep their labels: below
+        // ~190dp the row goes icon-only so every button stays fully
+        // visible (no clipped or ellipsized half-tabs).
+        val narrowTabs = width < 190.dp
         Row(
             Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LandscapeBinTab(IconMediaGrid, stringResource(R.string.add_tab_media), tab == 0, Modifier.weight(1f).fillMaxHeight()) { tab = 0 }
-            LandscapeBinTab(IconShapes, stringResource(R.string.add_tab_shape), tab == 1, Modifier.weight(1f).fillMaxHeight()) { tab = 1 }
-            LandscapeBinTab(IconMusicNote, stringResource(R.string.add_tab_audio), tab == 2, Modifier.weight(1f).fillMaxHeight()) { tab = 2 }
-            LandscapeBinTab(IconTextTitle, stringResource(R.string.add_quick_text), false, Modifier.weight(1f).fillMaxHeight()) { state.addText() }
+            LandscapeBinTab(IconMediaGrid, stringResource(R.string.add_tab_media).takeUnless { narrowTabs }, tab == 0, Modifier.weight(1f).fillMaxHeight()) { tab = 0 }
+            LandscapeBinTab(IconShapes, stringResource(R.string.add_tab_shape).takeUnless { narrowTabs }, tab == 1, Modifier.weight(1f).fillMaxHeight()) { tab = 1 }
+            LandscapeBinTab(IconMusicNote, stringResource(R.string.add_tab_audio).takeUnless { narrowTabs }, tab == 2, Modifier.weight(1f).fillMaxHeight()) { tab = 2 }
+            LandscapeBinTab(IconTextTitle, stringResource(R.string.add_quick_text).takeUnless { narrowTabs }, false, Modifier.weight(1f).fillMaxHeight()) { state.addText() }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
@@ -444,7 +458,7 @@ private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) 
 }
 
 @Composable
-private fun LandscapeBinTab(icon: ImageVector, label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun LandscapeBinTab(icon: ImageVector, label: String?, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tint = if (active) Am.Accent else Am.HomeMid
     Column(
         modifier.clip(RoundedCornerShape(8.dp))
@@ -454,13 +468,15 @@ private fun LandscapeBinTab(icon: ImageVector, label: String, active: Boolean, m
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = tint)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label, color = tint, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Icon(icon, label, Modifier.size(18.dp), tint = tint)
+        if (label != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                label, color = tint, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -545,10 +561,10 @@ private fun LandscapePreviewPane(
             }
         }
         Presence(state.previewPanelOpen) {
+            // No deck switch here in landscape: it lives below the timeline.
             PreviewModePanel(
                 state,
                 Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true),
-                showDeckSwitch = true,
             )
         }
         AnimateButton(state, Modifier.align(Alignment.BottomEnd))
@@ -556,9 +572,6 @@ private fun LandscapePreviewPane(
             TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
         }
         HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
-        // The deck switch dropdown lives INSIDE the preview-mode panel,
-        // directly below its ZoomBlock (see PreviewModePanel's
-        // showDeckSwitch host above) — not floating on the video.
     }
 }
 
@@ -607,6 +620,24 @@ private fun LandscapeRightOverlay(
         Column(Modifier.width(contentW).fillMaxHeight()) {
             LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
         }
+    }
+}
+
+/**
+ * Deck switch row below the timeline in landscape (the layout earlier
+ * versions had). Portrait keeps the switch inside the preview-mode panel
+ * instead, so this is landscape-only. Open Color/Audio decks carry their
+ * own close button (TimelineDeckContent runs showBar=false here).
+ */
+@Composable
+private fun LandscapeDeckBar(state: EditorState, height: Dp) {
+    if (height <= 0.dp) return
+    Row(
+        Modifier.fillMaxWidth().height(height).background(Am.TimelineBg),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TimelineDeckBar(state)
     }
 }
 
