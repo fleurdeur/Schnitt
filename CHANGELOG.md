@@ -1,5 +1,36 @@
 # Changelog
 
+## [5.29.7] - 2026-12-10
+
+### Stability
+
+- Leaving a heavy project no longer ANRs: preview surface detach posts the engine work instead of blocking the UI thread (the 70-layer trace waited 8 s in EngineThread.detach).
+- Motion Sketch always lands on the Review result after a finger release or the duration ending, is scrollable so Apply/Discard stay reachable, and an ended take can't be extended by a still-active drag.
+- Crash reports name the preview engine (Standard/FFamp/Hone) - Hone uses the FFamp readers, so it only ever showed "media reader FFamp".
+- Overshoot in the easing editor is opt-in per panel; the old global flag plus a self-latching lock auto-enabled it later without consent.
+
+### Editor
+
+- Landscape media pool shows on every deck and ordinary phone widths, with icon-only tabs in narrow overlays so every button is fully visible.
+- Media pool and inspector are resizable in width AND height (persisted, double-tap reset); they are overlays, so resizing never changes the preview's size.
+- Deck switch: portrait hosts it in the preview-mode panel below zoom (tap cycles Layers → Color → Audio, layout follows); landscape shows it below the timeline again.
+
+### TikTok tool
+
+- Preview pages keep their video when swiped back to: the first-frame gate was reset on every re-activation although a prepared player never reports a first frame again (audio played over an invisible video).
+- TikTok tag pages (server-rendered with real video links) are searched alongside the engines, so throttled mirrors or a walled search page don't mean zero results.
+
+### TikTok upload
+
+- Lossless remux preserves original timestamps per track (one shared origin only): no fake CFR rewrite in decode order, no audio offset by the video's first PTS. B-frame sources re-encode instead of being reordered by the muxer.
+- Upload working files are cleared from the cache when the tool opens and closes.
+
+### Community
+
+- Announcements show when they were made (banner + popup), stamped server-side.
+- People search works: the blocking network call ran on the UI thread and always failed; it now runs off the main thread.
+- New-post composer gained a markdown toolbar (bold, italic, heading, list, quote, code, link) that wraps the selection and starter templates (Review, Tutorial, Showcase, Question), in the app's own chip style.
+
 ## [5.29.6] - 2026-12-10
 
 ### Editor
