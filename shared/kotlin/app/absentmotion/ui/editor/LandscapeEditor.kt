@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -156,8 +157,12 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             prefs.edit().putInt("landscapeRightHeightDp", 0).apply()
         }
         val binMaxW = minOf(340.dp, (screenW * 0.45f).coerceAtLeast(140.dp))
-        val binW = (binWidthStored.takeIf { it > 0 }?.dp ?: if (compact) 168.dp else 204.dp)
+        // Windows-style minimize: keeps the pool as a thin icon strip so the
+        // preview gets the space back, and one tap restores the saved width.
+        var binMinimized by remember { mutableStateOf(false) }
+        val binSavedW = (binWidthStored.takeIf { it > 0 }?.dp ?: if (compact) 168.dp else 204.dp)
             .coerceIn(140.dp, 340.dp).coerceAtMost(binMaxW)
+        val binW = if (binMinimized) 48.dp else binSavedW
         val autoRightW = if (compact) 288.dp else if (deck == 0) 348.dp else if (state.settings.deckDockRight && deck != 0) 348.dp else 304.dp
         val rightMaxW = minOf(440.dp, (screenW * 0.62f).coerceAtLeast(240.dp))
         val rightW = (rightWidthStored.takeIf { it > 0 }?.dp ?: autoRightW)
@@ -179,11 +184,14 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         // letterbox geometry below). The layer inspector (deck 0) is an
         // overlay card — see inspectorOverlay below — so selecting a layer
         // never shrinks the preview or narrows the timeline.
-        val showRight = screenW >= (if (compact) 640.dp else 700.dp) && deck != 0
+        // Color/Audio decks live ONLY below the timeline now: never dock
+        // them into the right side of the preview (that hid their sections
+        // and properties). The right side remains for layer inspection only.
+        val showRight = false
         // Changeable deck layout: docked decks live in the right panel
         // (bottom stays the timeline); undocked decks keep the old
         // bottom-strip + scopes/mixer right panel.
-        val rightDocked = deck != 0 && showRight && state.settings.deckDockRight
+        val rightDocked = false
         val inspectorOverlay = deck == 0 && state.selectedId != null && !state.addOpen
         // Reserve the preview first: fixed chrome + a minimum preview strip
         // come off the height before the timeline gets its share. The 16dp
@@ -205,8 +213,11 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         } else {
             val fixedH = topBarH + playBarH + deckBarH
             val timelineBudget = (screenH - fixedH - 160.dp).coerceAtLeast(96.dp)
-            (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
+            val wanted = (state.settings.timelineHeightDp.takeIf { it >= 180 }?.dp ?: 220.dp)
                 .coerceIn(140.dp, minOf(timelineBudget, (screenH * 0.55f).coerceAtLeast(140.dp)))
+            // A Color/Audio deck needs room for its sections+properties;
+            // below the timeline it is the main work area, not a strip.
+            if (deck != 0) maxOf(wanted, (screenH * 0.42f).coerceAtMost(timelineBudget)) else wanted
         }
         // --- Letterbox geometry -------------------------------------------------
         // The preview pane is the center column between the (fallback)
@@ -275,7 +286,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 )
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (binColumn) {
-                        LandscapeBin(state, addLibrary, binW)
+                        LandscapeBin(state, addLibrary, binW) { binMinimized = !binMinimized }
                         ColumnResizeHandle(
                             current = binW, min = 140.dp, max = binMaxW, growRight = true,
                             description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
@@ -333,7 +344,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 )
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (binColumn) {
-                        LandscapeBin(state, addLibrary, binW)
+                        LandscapeBin(state, addLibrary, binW) { binMinimized = !binMinimized }
                         ColumnResizeHandle(
                             current = binW, min = 140.dp, max = binMaxW, growRight = true,
                             description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
@@ -394,6 +405,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                     state, addLibrary, binW + handleW, binCardH, sidePanelH,
                     minOf(binMaxW, sideBar - handleW - 16.dp),
                     onBinResize, onBinReset, onBinHeightResize, onBinHeightReset,
+                    onMinimize = { binMinimized = !binMinimized },
                 )
             }
         }
@@ -476,21 +488,33 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
 }
 
 @Composable
-private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp) {
+private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp, onMinimize: () -> Unit) {
     // 0 Media, 1 Shapes, 2 Audio. Text is a direct quick-add tile (like the
     // phone FAB QuickBar), not a page. Each page is a lazy grid that scrolls
     // inside this fixed-width column, so the bin never squeezes the preview:
     // width stays `width` and the page only takes the column's own height.
     var tab by remember { mutableIntStateOf(0) }
+    val minimized = width <= 48.dp
     Column(Modifier.width(width).fillMaxHeight().background(Am.Panel)) {
         Row(
-            Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(IconMediaGrid, null, Modifier.size(18.dp), tint = Am.Accent)
-            Spacer(Modifier.width(6.dp))
-            Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Icon(IconMediaGrid, "Media pool", Modifier.size(18.dp), tint = Am.Accent)
+            if (!minimized) {
+                Spacer(Modifier.width(6.dp))
+                Text("Media Pool", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            } else Spacer(Modifier.weight(1f))
+            // Minimize / restore, like a Windows window.
+            Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Am.Card)
+                    .clickable(onClick = onMinimize),
+                Alignment.Center,
+            ) {
+                Text(if (minimized) "□" else "—", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
+        if (minimized) return@Column
         // Four tabs in a narrow overlay can't keep their labels: below
         // ~190dp the row goes icon-only so every button stays fully
         // visible (no clipped or ellipsized half-tabs).
@@ -657,11 +681,12 @@ private fun LandscapeBinOverlay(
     onReset: () -> Unit,
     onHeightResize: (Dp) -> Unit,
     onHeightReset: () -> Unit,
+    onMinimize: () -> Unit,
 ) {
     val contentW = (totalWidth - 14.dp).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            LandscapeBin(state, addLibrary, contentW)
+            LandscapeBin(state, addLibrary, contentW, onMinimize)
             ColumnResizeHandle(
                 current = contentW, min = 140.dp, max = maxContentWidth, growRight = true,
                 description = "Resize media pool", onResize = onResize, onReset = onReset,
