@@ -1,48 +1,48 @@
 {
-  "tag": "v5.29.8",
-  "name": "Schnitt 5.29.8",
-  "published": "2026-12-10T14:48:02Z",
-  "notes": "# What's new in 5.29.8\n\n## Landscape layout\n\n- **Side panels reach past the preview** — the media pool, the Color/Audio deck and the inspector now span from the top bar down beside the timeline (the PC-editor layout), instead of being clipped to the preview's height. They are drawn after the timeline so nothing covers them.\n- **Width and height are both resizable** on the media pool, inspector and decks; resizing never changes the preview's geometry. Double-tap a resize handle to reset.\n- **Text editing no longer shrinks the preview** — the keyboard inset now applies only to the inspector pane where the text editor lives, not to the whole landscape editor.\n- **Color and Audio decks show their full layout** in landscape (all sections and properties), not just Scopes/Mixer.\n\nA small placement fix from 5.29.7 is included: the deck switch sits inside the portrait preview-mode panel below zoom, and below the timeline in landscape.\n",
+  "tag": "v5.29.9",
+  "name": "Schnitt 5.29.9",
+  "published": "2026-12-10T23:26:45Z",
+  "notes": "# What's new in 5.29.9\n\n## Landscape\n\n- **Decks no longer docked beside the preview** — Color and Audio show only in the area below the timeline. That area now grows when a deck is open, so the sections and their properties have room instead of being hidden in a narrow right-hand strip.\n- **Media pool minimizes like a window** — the header has a minimize button that collapses the pool to an icon strip and a restore button that brings back your saved width.\n- From 5.29.8: side panels span past the preview, width and height resizing, and text editing no longer shrinks the preview.\n\n## Housekeeping\n\n- The experimental Compose Multiplatform scaffold was removed.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 152890200,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/app-arm64-v8a.apk"
+      "size": 152891584,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 148329827,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/app-armeabi-v7a.apk"
+      "size": 148331207,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 136466372,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/app-compatible-arm64-v8a.apk"
+      "size": 136466872,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 131870891,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/app-compatible-armeabi-v7a.apk"
+      "size": 131871391,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 171253846,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/app-universal.apk"
+      "size": 171255230,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.29.8-compatible-32bit.apk",
-      "size": 131870891,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/Schnitt-5.29.8-compatible-32bit.apk"
+      "name": "Schnitt-5.29.9-compatible-32bit.apk",
+      "size": 131871391,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/Schnitt-5.29.9-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.29.8-compatible.apk",
-      "size": 136466372,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/Schnitt-5.29.8-compatible.apk"
+      "name": "Schnitt-5.29.9-compatible.apk",
+      "size": 136466872,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/Schnitt-5.29.9-compatible.apk"
     },
     {
-      "name": "Schnitt-5.29.8-foss.apk",
-      "size": 152890200,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.8/Schnitt-5.29.8-foss.apk"
+      "name": "Schnitt-5.29.9-foss.apk",
+      "size": 152891584,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.29.9/Schnitt-5.29.9-foss.apk"
     }
   ]
 }
