@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.29.8] - 2026-12-10
+
+### Landscape
+
+- Media pool, Color/Audio decks and inspector now span from the top bar down past the timeline (the PC-editor layout) instead of being clipped to the preview; drawn after the timeline so nothing covers them.
+- Width and height are both resizable on those side panels; resizing never changes preview geometry (double-tap a handle resets).
+- Editing text no longer shrinks the preview - the keyboard inset applies only to the inspector pane.
+- Color/Audio decks show their full section/property layout in landscape, not just Scopes/Mixer.
+
 ## [5.29.7] - 2026-12-10
 
 ### Stability
