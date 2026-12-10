@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"像 Kizzy 一样直接登录：粘贴你的 Discord 账户令牌——无需开发者门户。仅加密存储在本机上。"</string>
 <string name="discord_token_save">"保存令牌"</string>
 <string name="discord_token_clear">"清除令牌"</string>
+    <string name="social_templates">模板</string>
+    <string name="social_template_review">评测</string>
+    <string name="social_template_tutorial">教程</string>
+    <string name="social_template_showcase">展示</string>
+    <string name="social_template_question">提问</string>
 </resources>

@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"Masuk langsung seperti Kizzy: tempel token akun Discord Anda — tidak perlu portal pengembang. Disimpan terenkripsi hanya di ponsel ini."</string>
 <string name="discord_token_save">"Simpan token"</string>
 <string name="discord_token_clear">"Hapus token"</string>
+    <string name="social_templates">Templat</string>
+    <string name="social_template_review">Ulasan</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Pameran</string>
+    <string name="social_template_question">Pertanyaan</string>
 </resources>

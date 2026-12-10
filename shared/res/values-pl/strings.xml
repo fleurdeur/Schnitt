@@ -3749,4 +3749,9 @@
 <string name="discord_token_hint">"Bezpośrednie logowanie jak w Kizzy: wklej token swojego konta Discord — portal dewelopera nie jest potrzebny. Przechowywany zaszyfrowany tylko na tym telefonie."</string>
 <string name="discord_token_save">"Zapisz token"</string>
 <string name="discord_token_clear">"Wyczyść token"</string>
+    <string name="social_templates">Szablony</string>
+    <string name="social_template_review">Recenzja</string>
+    <string name="social_template_tutorial">Poradnik</string>
+    <string name="social_template_showcase">Prezentacja</string>
+    <string name="social_template_question">Pytanie</string>
 </resources>

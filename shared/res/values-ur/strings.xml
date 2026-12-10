@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Kizzy کی طرح براہ راست سائن ان: اپنا Discord اکاؤنٹ ٹوکن پیسٹ کریں — ڈویلپر پورٹل کی ضرورت نہیں۔ صرف اس فون پر خفیہ ذخیرہ ہوتا ہے۔"</string>
 <string name="discord_token_save">"ٹوکن محفوظ کریں"</string>
 <string name="discord_token_clear">"ٹوکن صاف کریں"</string>
+    <string name="social_templates">ٹیمپلیٹس</string>
+    <string name="social_template_review">جائزہ</string>
+    <string name="social_template_tutorial">سبق</string>
+    <string name="social_template_showcase">نمائش</string>
+    <string name="social_template_question">سوال</string>
 </resources>

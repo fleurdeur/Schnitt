@@ -1642,13 +1642,18 @@ private fun TikTokPlayerPage(
         }
     }
     LaunchedEffect(player) { hasFrame = false }
+    // First frame already rendered for THIS player instance: re-activating a
+    // prepared page does not fire onRenderedFirstFrame again, so resetting
+    // hasFrame on every re-activation used to leave the video invisible at
+    // alpha 0 while its audio played. Only hide until the very first frame.
+    var renderedOnce by remember(item.id, player) { mutableStateOf(false) }
     // Named listener so it can be REMOVED on dispose (the old anonymous
     // listener was never removed): a disposed page's player must not keep
     // writing state, and its surface must be freed cleanly.
     val playerListener = remember(player) {
         object : androidx.media3.common.Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onRenderedFirstFrame() { hasFrame = true }
+            override fun onRenderedFirstFrame() { hasFrame = true; renderedOnce = true }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == androidx.media3.common.Player.STATE_BUFFERING
             }
@@ -1668,7 +1673,7 @@ private fun TikTokPlayerPage(
     LaunchedEffect(player, isActive) {
         val p = player ?: return@LaunchedEffect
         if (isActive) {
-            hasFrame = false
+            if (!renderedOnce) hasFrame = false
             p.play()
         } else {
             p.pause()
@@ -2272,11 +2277,16 @@ private object TikTokWeb {
         val firstBase = (page - 1) * 40
         // Fetch the mirrors concurrently: eight sequential round trips was
         // the slowest part of the tool.
+        // TikTok's tag pages are server-rendered and carry real video links,
+        // so they keep search alive even when the JS search page is behind a
+        // wall and the engines throttle us.
+        val tagSlug = key.lowercase(java.util.Locale.US).replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-')
         val urls = listOf(start, start + 30, start + 60, start + 90).map { offset ->
             "https://html.duckduckgo.com/html/?q=$quoted&s=$offset"
         } + listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31).map { first ->
             "https://www.bing.com/search?q=$bing&first=$first"
-        } + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30))
+        } + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)) +
+            listOfNotNull(tagSlug.takeIf { it.isNotBlank() }?.let { "https://www.tiktok.com/tag/$it" })
         var doneCount = 0
         // Each mirror emits its bare cards as soon as it answers; the
         // slowest mirror can no longer delay the others ( previously all

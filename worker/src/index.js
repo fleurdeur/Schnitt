@@ -1134,7 +1134,13 @@ async function communityApi(request, env, url) {
   // Admin: announcements broadcast (admin token or staff session).
   if (parts[0] === "admin" && parts[1] === "aviso" && method === "POST") {
     if (!isAdmin(request, env) && !isStaff(env, user)) return err("unauthorized", 401);
-    const avisos = Array.isArray(body.avisos) ? body.avisos.slice(0, 3) : [];
+    const now = Date.now();
+    // Stamp when each announcement was made (older clients send none), so
+    // the app can show its date; keep the original stamp on re-publishes.
+    const avisos = (Array.isArray(body.avisos) ? body.avisos.slice(0, 3) : []).map((a) => ({
+      ...a,
+      time: Number(a && a.time) > 0 ? Number(a.time) : now,
+    }));
     await kvPut(env, "aviso", { avisos });
     return json({ ok: true });
   }

@@ -391,6 +391,58 @@ internal fun TimelineResizeHandle(state: EditorState, current: Dp, max: Dp) {
 }
 
 /**
+ * Horizontal cousin of [ColumnResizeHandle] for the landscape overlay cards
+ * (media pool, inspector/deck): dragging vertically resizes the card's
+ * HEIGHT only — the preview pane behind it is never re-laid out, it just
+ * gets more/less covered. Double-tap resets to the automatic height.
+ * [growDown] says which drag direction makes the card taller (down for a
+ * top-anchored card).
+ */
+@Composable
+internal fun RowResizeHandle(
+    current: Dp,
+    min: Dp,
+    max: Dp,
+    growDown: Boolean,
+    description: String,
+    onResize: (Dp) -> Unit,
+    onReset: () -> Unit,
+) {
+    val liveCurrent by rememberUpdatedState(current)
+    val liveMin by rememberUpdatedState(min)
+    val liveMax by rememberUpdatedState(max)
+    val liveGrowDown by rememberUpdatedState(growDown)
+    val liveOnResize by rememberUpdatedState(onResize)
+    val liveOnReset by rememberUpdatedState(onReset)
+    var startDp by remember { mutableStateOf(0.dp) }
+    var totalPx by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.height(14.dp).fillMaxWidth()
+            .semantics { contentDescription = description }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { startDp = liveCurrent; totalPx = 0f },
+                    onDragEnd = { totalPx = 0f },
+                    onDragCancel = { totalPx = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalPx += dragAmount
+                        val draggedDp = totalPx / density
+                        val grown = if (liveGrowDown) startDp.value + draggedDp else startDp.value - draggedDp
+                        liveOnResize(grown.coerceIn(liveMin.value, liveMax.value).dp)
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { liveOnReset() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(44.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Am.Caption.copy(alpha = 0.55f)))
+    }
+}
+
+/**
  * Vertical cousin of [TimelineResizeHandle] for the landscape side columns
  * (media pool left, inspector/deck right): dragging sideways resizes the
  * column, a double-tap resets to the automatic width. The width at drag
@@ -480,7 +532,10 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
             state.puppetOpen -> PuppetPanel(state, lower.height(AddPopupHeight))
-            state.sculptOpen && state.sculptSession != null -> app.absentmotion.ui.editor.panels.MotionSculptPanel(state, lower.height(PanelHeight))
+            // Full lower-area height (not the 200dp panel cap): the Review
+            // stage carries tabs, sliders and Apply/Discard, which were
+            // clipped before and left the flow looking stuck.
+            state.sculptOpen && state.sculptSession != null -> app.absentmotion.ui.editor.panels.MotionSculptPanel(state, lower.fillMaxHeight())
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
             state.settings.timelineDeckSwitch && state.timelineDeck != 0 -> Box(Modifier.fillMaxSize())
             state.selectedId == null -> {

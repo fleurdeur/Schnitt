@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +123,9 @@ internal fun MotionSculptOverlay(state: EditorState, modifier: Modifier = Modifi
                     current.stage = SculptStage.Recording
                     drag(down.id) { change ->
                         change.consume()
+                        // The duration timer may have ended the take while
+                        // the finger is still down: stop appending then.
+                        if (current.stage != SculptStage.Recording) return@drag
                         val t = (change.uptimeMillis - startMs) / 1000f
                         if (t < 0f) return@drag
                         val scenePos = toScene(change.position)
@@ -203,7 +208,12 @@ internal fun MotionSculptPanel(state: EditorState, modifier: Modifier = Modifier
     val isCamera = layer?.kind == "camera"
     var tab by remember(session.layerId) { mutableStateOf("adjust") }
 
-    Column(modifier.background(Am.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    // Scrollable: on short phones the Review controls (Apply/Discard) must
+    // stay reachable instead of being cut off at the bottom.
+    Column(
+        modifier.background(Am.Panel).padding(horizontal = 14.dp, vertical = 10.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.sculpt_title), color = Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("✕", color = Am.OnDark, fontSize = 16.sp, modifier = Modifier.clickable { state.closeMotionSculpt() }.padding(8.dp))

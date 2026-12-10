@@ -305,7 +305,12 @@ object CrashLogs {
             val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
             val flavour = when (BuildConfig.FLAVOR) { "foss" -> "Latest"; "compat" -> "Compatible"; "compat32" -> "Compatible 32-bit"; else -> BuildConfig.FLAVOR }
             val reader = if (runCatching { MediaReader.ffamp(app) }.getOrDefault(false)) "FFamp" else "system decoder"
-            lines += "App: $flavour, media reader $reader, preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
+            // Hone uses the FFamp readers, so the reader alone never showed
+            // it: report the preview ENGINE too (Standard / FFamp / Hone).
+            val engine = PreviewEngine.entries
+                .firstOrNull { it.name == settings.getString("previewEngine", null) }
+                ?: PreviewEngine.Standard
+            lines += "App: $flavour, preview engine ${engine.name} (media reader $reader), preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
         }
         memoryLine(memory.toList())?.let { lines += it }
         runCatching { project() }.getOrNull()?.let { scene ->

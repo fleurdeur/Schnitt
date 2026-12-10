@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"ورود مستقیم مانند Kizzy: توکن حساب دیسکورد خود را بچسبانید — نیازی به پورتال توسعه‌دهنده نیست. فقط روی این گوشی به‌صورت رمزنگاری‌شده ذخیره می‌شود."</string>
 <string name="discord_token_save">"ذخیره توکن"</string>
 <string name="discord_token_clear">"پاک‌کردن توکن"</string>
+    <string name="social_templates">قالب‌ها</string>
+    <string name="social_template_review">بررسی</string>
+    <string name="social_template_tutorial">آموزش</string>
+    <string name="social_template_showcase">نمایش</string>
+    <string name="social_template_question">پرسش</string>
 </resources>

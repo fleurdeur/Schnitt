@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Direktang pag-sign in tulad ng Kizzy: i-paste ang token ng iyong Discord account — hindi kailangan ng developer portal. Naka-encrypt lang itong nakaimbak sa teleponong ito."</string>
 <string name="discord_token_save">"I-save ang token"</string>
 <string name="discord_token_clear">"Burahin ang token"</string>
+    <string name="social_templates">Mga template</string>
+    <string name="social_template_review">Review</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Showcase</string>
+    <string name="social_template_question">Tanong</string>
 </resources>

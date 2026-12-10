@@ -104,6 +104,9 @@ data class SchnittAnnouncement(
     val level: String = "info",
     val link: String? = null,
     val popup: Boolean = false,
+    /** Epoch millis when it was published; 0 for announcements stored
+     *  before the timestamp existed (the UI then shows nothing). */
+    val time: Long = 0,
 )
 
 object SchnittJson {
@@ -199,6 +202,10 @@ object SchnittJson {
                 level = item.optString("nivel").ifBlank { item.optString("level", "info") },
                 link = item.optString("link").takeIf { it.startsWith("https://") || it.startsWith("http://") },
                 popup = item.optBoolean("popup"),
+                time = item.optLong("time", 0L).takeIf { it > 0 }
+                    ?: item.optLong("createdAt", 0L).takeIf { it > 0 }
+                    ?: (item.optLong("timestamp", 0L) * 1000L).takeIf { it > 0 }
+                    ?: 0L,
             )
         }
     }

@@ -342,6 +342,9 @@ private fun AdminAnnounceCard() {
                                 .put("texto", text.trim())
                                 .put("nivel", level)
                                 .put("popup", popup)
+                                // When the announcement was made: shown in
+                                // the banner and popup so readers know its age.
+                                .put("time", System.currentTimeMillis())
                             link.trim().takeIf { it.startsWith("http") }?.let { item.put("link", it) }
                             SchnittCommunityApi(SchnittSession.token).publishAviso(listOf(item))
                         }.onSuccess {

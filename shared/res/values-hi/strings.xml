@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Kizzy की तरह सीधा साइन-इन: अपना Discord अकाउंट टोकन पेस्ट करें — डेवलपर पोर्टल की ज़रूरत नहीं। केवल इस फ़ोन पर एन्क्रिप्ट करके रखा जाता है।"</string>
 <string name="discord_token_save">"टोकन सहेजें"</string>
 <string name="discord_token_clear">"टोकन हटाएँ"</string>
+    <string name="social_templates">टेम्पलेट</string>
+    <string name="social_template_review">समीक्षा</string>
+    <string name="social_template_tutorial">ट्यूटोरियल</string>
+    <string name="social_template_showcase">प्रदर्शन</string>
+    <string name="social_template_question">प्रश्न</string>
 </resources>

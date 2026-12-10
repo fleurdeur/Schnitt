@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"Đăng nhập trực tiếp như Kizzy: dán token tài khoản Discord của bạn — không cần cổng nhà phát triển. Chỉ lưu được mã hóa trên điện thoại này."</string>
 <string name="discord_token_save">"Lưu token"</string>
 <string name="discord_token_clear">"Xóa token"</string>
+    <string name="social_templates">Mẫu</string>
+    <string name="social_template_review">Đánh giá</string>
+    <string name="social_template_tutorial">Hướng dẫn</string>
+    <string name="social_template_showcase">Trưng bày</string>
+    <string name="social_template_question">Câu hỏi</string>
 </resources>

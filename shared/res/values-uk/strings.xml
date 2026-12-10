@@ -3749,4 +3749,9 @@
 <string name="discord_token_hint">"Прямий вхід як у Kizzy: вставте токен вашого облікового запису Discord — портал розробника не потрібен. Зберігається зашифровано лише на цьому телефоні."</string>
 <string name="discord_token_save">"Зберегти токен"</string>
 <string name="discord_token_clear">"Очистити токен"</string>
+    <string name="social_templates">Шаблони</string>
+    <string name="social_template_review">Огляд</string>
+    <string name="social_template_tutorial">Посібник</string>
+    <string name="social_template_showcase">Вітрина</string>
+    <string name="social_template_question">Питання</string>
 </resources>

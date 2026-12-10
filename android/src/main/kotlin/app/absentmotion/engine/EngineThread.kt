@@ -53,7 +53,6 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.imageUris
 import java.io.File
 import java.nio.ByteBuffer
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -505,19 +504,25 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     fun detach(surface: Surface) {
         synchronized(shown) { shown.forEach { if (it.surface === surface) it.surface = null } }
-        val done = CountDownLatch(1)
         val release = Runnable {
-            try {
-                if (this.surface === surface) {
-                    val previous = target
-                    target = 0L
-                    this.surface = null
-                    if (previous != 0L) engine?.detach(previous)
-                }
-            } finally { done.countDown() }
+            if (this.surface === surface) {
+                val previous = target
+                target = 0L
+                this.surface = null
+                if (previous != 0L) engine?.detach(previous)
+            }
         }
-        if (android.os.Looper.myLooper() == handler.looper) release.run()
-        else if (handler.post(release)) done.await()
+        if (android.os.Looper.myLooper() == handler.looper) {
+            release.run()
+        } else {
+            // Never block the caller (the UI thread, from
+            // surfaceDestroyed) on the engine: with a heavy scene the
+            // GL thread can be busy for seconds and an unbounded await
+            // was the ANR. Ordering is still safe: release and the
+            // re-attach below are both posted to the same handler, so
+            // they run in this order without waiting.
+            handler.post(release)
+        }
         val back = synchronized(shown) { topSurface() }
         if (back != null) attachSoon(back) else videos?.suspendPreview()
     }

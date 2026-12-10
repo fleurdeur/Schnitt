@@ -395,6 +395,10 @@ class EditorState(
 
     fun finishMotionSculptRecording(): Boolean {
         val session = sculptSession ?: return false
+        // Idempotent: the duration timer and the finger release can both
+        // fire for one take, and a stale overlay gesture must never touch
+        // a session that already moved on.
+        if (session.stage != SculptStage.Recording && session.stage != SculptStage.Ready) return session.stage == SculptStage.Review
         val span = session.samples.lastOrNull()?.t ?: 0f
         val minSpan = 1f / scene.fps.coerceAtLeast(1)
         if (session.samples.size < 2 || span < minSpan) {
@@ -561,8 +565,6 @@ class EditorState(
         easingElsewhere = elsewhere
         easingHint = true
     }
-
-    var overshoot by mutableStateOf(false)
 
     init {
         if (!lookOnly) engine.setScene(scene)

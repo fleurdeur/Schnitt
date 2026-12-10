@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Direkte Anmeldung wie bei Kizzy: Fügen Sie Ihr Discord-Konto-Token ein — kein Entwicklerportal nötig. Wird nur auf diesem Handy verschlüsselt gespeichert."</string>
 <string name="discord_token_save">"Token speichern"</string>
 <string name="discord_token_clear">"Token löschen"</string>
+    <string name="social_templates">Vorlagen</string>
+    <string name="social_template_review">Rezension</string>
+    <string name="social_template_tutorial">Anleitung</string>
+    <string name="social_template_showcase">Präsentation</string>
+    <string name="social_template_question">Frage</string>
 </resources>

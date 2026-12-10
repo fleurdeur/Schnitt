@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"Kizzyのように直接サインイン：Discordアカウントトークンを貼り付けてください。開発者ポータルは不要です。この端末にのみ暗号化して保存されます。"</string>
 <string name="discord_token_save">"トークンを保存"</string>
 <string name="discord_token_clear">"トークンを消去"</string>
+    <string name="social_templates">テンプレート</string>
+    <string name="social_template_review">レビュー</string>
+    <string name="social_template_tutorial">チュートリアル</string>
+    <string name="social_template_showcase">ショーケース</string>
+    <string name="social_template_question">質問</string>
 </resources>

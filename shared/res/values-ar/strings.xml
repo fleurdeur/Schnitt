@@ -3835,4 +3835,9 @@
 <string name="discord_token_hint">"تسجيل دخول مباشر مثل Kizzy: الصق رمز حساب Discord الخاص بك — لا حاجة لبوابة المطور. يُحفظ مشفّرًا على هذا الهاتف فقط."</string>
 <string name="discord_token_save">"حفظ الرمز"</string>
 <string name="discord_token_clear">"مسح الرمز"</string>
+    <string name="social_templates">قوالب</string>
+    <string name="social_template_review">مراجعة</string>
+    <string name="social_template_tutorial">درس</string>
+    <string name="social_template_showcase">عرض</string>
+    <string name="social_template_question">سؤال</string>
 </resources>

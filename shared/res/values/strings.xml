@@ -3543,6 +3543,11 @@
 <string name="social_add_media">Add photo or video</string>
 <string name="social_tags_hint">Tags — separate with spaces, e.g. night edit glow</string>
 <string name="social_attach_file">Attach file</string>
+<string name="social_templates">Templates</string>
+<string name="social_template_review">Review</string>
+<string name="social_template_tutorial">Tutorial</string>
+<string name="social_template_showcase">Showcase</string>
+<string name="social_template_question">Question</string>
 <string name="bundle_publish_social">Also post to my Community profile</string>
 <string name="admin_title">Admin Panel</string>
 <string name="admin_subtitle">Community control room</string>

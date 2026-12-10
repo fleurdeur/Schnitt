@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Kizzy gibi doğrudan giriş: Discord hesap belirtecinizi yapıştırın — geliştirici portalı gerekmez. Yalnızca bu telefonda şifreli saklanır."</string>
 <string name="discord_token_save">"Belirteci kaydet"</string>
 <string name="discord_token_clear">"Belirteci temizle"</string>
+    <string name="social_templates">Şablonlar</string>
+    <string name="social_template_review">İnceleme</string>
+    <string name="social_template_tutorial">Eğitim</string>
+    <string name="social_template_showcase">Vitrin</string>
+    <string name="social_template_question">Soru</string>
 </resources>

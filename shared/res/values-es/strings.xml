@@ -3706,4 +3706,9 @@
 <string name="discord_token_hint">"Inicio de sesión directo como Kizzy: pega el token de tu cuenta de Discord — no necesitas el portal de desarrolladores. Se guarda cifrado solo en este teléfono."</string>
 <string name="discord_token_save">"Guardar token"</string>
 <string name="discord_token_clear">"Borrar token"</string>
+    <string name="social_templates">Plantillas</string>
+    <string name="social_template_review">Reseña</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Muestra</string>
+    <string name="social_template_question">Pregunta</string>
 </resources>

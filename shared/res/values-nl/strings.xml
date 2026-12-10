@@ -3663,4 +3663,9 @@
 <string name="discord_token_hint">"Direct inloggen zoals Kizzy: plak je Discord-accounttoken — geen ontwikkelaarsportaal nodig. Alleen versleuteld op deze telefoon opgeslagen."</string>
 <string name="discord_token_save">"Token opslaan"</string>
 <string name="discord_token_clear">"Token wissen"</string>
+    <string name="social_templates">Sjablonen</string>
+    <string name="social_template_review">Review</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Showcase</string>
+    <string name="social_template_question">Vraag</string>
 </resources>

@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"Log masuk terus seperti Kizzy: tampal token akaun Discord anda — portal pembangun tidak diperlukan. Disimpan disulitkan pada telefon ini sahaja."</string>
 <string name="discord_token_save">"Simpan token"</string>
 <string name="discord_token_clear">"Padam token"</string>
+    <string name="social_templates">Templat</string>
+    <string name="social_template_review">Ulasan</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Pameran</string>
+    <string name="social_template_question">Soalan</string>
 </resources>

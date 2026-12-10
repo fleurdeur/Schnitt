@@ -129,6 +129,29 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             rightWidthStored = 0
             prefs.edit().putInt("landscapeRightWidthDp", 0).apply()
         }
+        // Heights too: the media pool and inspector/deck cards are resizable
+        // in both directions. They are overlays, so resizing never re-lays
+        // out the preview behind them.
+        var binHeightStored by remember { mutableIntStateOf(prefs.getInt("landscapeBinHeightDp", 0)) }
+        var rightHeightStored by remember { mutableIntStateOf(prefs.getInt("landscapeRightHeightDp", 0)) }
+        val onBinHeightResize: (Dp) -> Unit = { v ->
+            val dp = kotlin.math.round(v.value).toInt()
+            binHeightStored = dp
+            prefs.edit().putInt("landscapeBinHeightDp", dp).apply()
+        }
+        val onBinHeightReset: () -> Unit = {
+            binHeightStored = 0
+            prefs.edit().putInt("landscapeBinHeightDp", 0).apply()
+        }
+        val onRightHeightResize: (Dp) -> Unit = { v ->
+            val dp = kotlin.math.round(v.value).toInt()
+            rightHeightStored = dp
+            prefs.edit().putInt("landscapeRightHeightDp", dp).apply()
+        }
+        val onRightHeightReset: () -> Unit = {
+            rightHeightStored = 0
+            prefs.edit().putInt("landscapeRightHeightDp", 0).apply()
+        }
         val binMaxW = minOf(340.dp, (screenW * 0.45f).coerceAtLeast(140.dp))
         val binW = (binWidthStored.takeIf { it > 0 }?.dp ?: if (compact) 168.dp else 204.dp)
             .coerceIn(140.dp, 340.dp).coerceAtMost(binMaxW)
@@ -203,6 +226,13 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val sceneAspect = state.scene.width.coerceAtLeast(1).toFloat() /
             state.scene.height.coerceAtLeast(1).toFloat()
         val previewH = (screenH - topBarH - playBarH - handleH - timelineH).coerceAtLeast(0.dp)
+        // Overlay card heights (independent of the preview's own layout):
+        // persisted drag height, clamped to the preview pane so the card
+        // never reaches the transport bar.
+        val maxCardH = (previewH - 16.dp).coerceAtLeast(80.dp)
+        val cardMinH = minOf(120.dp, maxCardH)
+        val binCardH = (binHeightStored.takeIf { it > 0 }?.dp ?: maxCardH).coerceIn(cardMinH, maxCardH)
+        val rightCardH = (rightHeightStored.takeIf { it > 0 }?.dp ?: maxCardH).coerceIn(cardMinH, maxCardH)
         var binOverlay = showBin
         var rightDeckOverlay = showRight
         repeat(3) {
@@ -250,11 +280,13 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                             state, Modifier.weight(1f).fillMaxWidth(),
                             leftPanelWidth = if (binOverlay) binW + handleW else null,
                             rightPanelWidth = if (rightDeckOverlay && !state.addOpen) rightW + handleW else null,
+                            leftPanelHeight = if (binOverlay) binCardH else null,
+                            rightPanelHeight = if (rightDeckOverlay && !state.addOpen) rightCardH else null,
                             leftPanel = if (binOverlay) {
-                                { totalW -> LandscapeBinOverlay(state, addLibrary, totalW, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset) }
+                                { totalW, totalH -> LandscapeBinOverlay(state, addLibrary, totalW, totalH, maxCardH, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset, onBinHeightResize, onBinHeightReset) }
                             } else null,
                             rightPanel = if (rightDeckOverlay && !state.addOpen) {
-                                { totalW -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset) }
+                                { totalW, totalH -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, totalH, maxCardH, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset, onRightHeightResize, onRightHeightReset) }
                             } else null,
                         )
                         LandscapePlayBar(state, playBarH)
@@ -314,11 +346,13 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                             state, Modifier.weight(1f).fillMaxWidth(),
                             leftPanelWidth = if (binOverlay) binW + handleW else null,
                             rightPanelWidth = if (rightDeckOverlay) rightW + handleW else null,
+                            leftPanelHeight = if (binOverlay) binCardH else null,
+                            rightPanelHeight = if (rightDeckOverlay) rightCardH else null,
                             leftPanel = if (binOverlay) {
-                                { totalW -> LandscapeBinOverlay(state, addLibrary, totalW, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset) }
+                                { totalW, totalH -> LandscapeBinOverlay(state, addLibrary, totalW, totalH, maxCardH, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset, onBinHeightResize, onBinHeightReset) }
                             } else null,
                             rightPanel = if (rightDeckOverlay) {
-                                { totalW -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset) }
+                                { totalW, totalH -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, totalH, maxCardH, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset, onRightHeightResize, onRightHeightReset) }
                             } else null,
                         )
                         LandscapePlayBar(state, playBarH)
@@ -514,8 +548,10 @@ private fun LandscapePreviewPane(
     modifier: Modifier = Modifier,
     leftPanelWidth: Dp? = null,
     rightPanelWidth: Dp? = null,
-    leftPanel: (@Composable (totalWidth: Dp) -> Unit)? = null,
-    rightPanel: (@Composable (totalWidth: Dp) -> Unit)? = null,
+    leftPanelHeight: Dp? = null,
+    rightPanelHeight: Dp? = null,
+    leftPanel: (@Composable (totalWidth: Dp, totalHeight: Dp) -> Unit)? = null,
+    rightPanel: (@Composable (totalWidth: Dp, totalHeight: Dp) -> Unit)? = null,
 ) {
     // The nominal fit rect (canvasZoom 1, no pan) decides where the side
     // black space is: videoW is the scene-aspect width that fits this
@@ -538,26 +574,28 @@ private fun LandscapePreviewPane(
         }
         leftPanel?.let { slot ->
             val w = minOf(leftPanelWidth ?: 0.dp, (sideBar - 16.dp).coerceAtLeast(0.dp))
+            val h = minOf(leftPanelHeight ?: (maxHeight - 16.dp), (maxHeight - 16.dp)).coerceAtLeast(0.dp)
             if (w > 0.dp) {
                 Box(
                     Modifier.align(Alignment.TopStart)
                         .padding(start = 8.dp, top = 8.dp)
-                        .width(w).height((maxHeight - 16.dp).coerceAtLeast(0.dp))
+                        .width(w).height(h)
                         .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                         .pointerInput(Unit) {},
-                ) { slot(w) }
+                ) { slot(w, h) }
             }
         }
         rightPanel?.let { slot ->
             val w = minOf(rightPanelWidth ?: 0.dp, (sideBar - 16.dp).coerceAtLeast(0.dp))
+            val h = minOf(rightPanelHeight ?: (maxHeight - 16.dp), (maxHeight - 16.dp)).coerceAtLeast(0.dp)
             if (w > 0.dp) {
                 Box(
                     Modifier.align(Alignment.TopEnd)
                         .padding(end = 8.dp, top = 8.dp)
-                        .width(w).height((maxHeight - 16.dp).coerceAtLeast(0.dp))
+                        .width(w).height(h)
                         .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                         .pointerInput(Unit) {},
-                ) { slot(w) }
+                ) { slot(w, h) }
             }
         }
         Presence(state.previewPanelOpen) {
@@ -582,16 +620,26 @@ private fun LandscapeBinOverlay(
     state: EditorState,
     addLibrary: AddLibrary,
     totalWidth: Dp,
+    totalHeight: Dp,
+    maxHeight: Dp,
     maxContentWidth: Dp,
     onResize: (Dp) -> Unit,
     onReset: () -> Unit,
+    onHeightResize: (Dp) -> Unit,
+    onHeightReset: () -> Unit,
 ) {
     val contentW = (totalWidth - 14.dp).coerceAtLeast(0.dp)
-    Row(Modifier.fillMaxSize()) {
-        LandscapeBin(state, addLibrary, contentW)
-        ColumnResizeHandle(
-            current = contentW, min = 140.dp, max = maxContentWidth, growRight = true,
-            description = "Resize media pool", onResize = onResize, onReset = onReset,
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            LandscapeBin(state, addLibrary, contentW)
+            ColumnResizeHandle(
+                current = contentW, min = 140.dp, max = maxContentWidth, growRight = true,
+                description = "Resize media pool", onResize = onResize, onReset = onReset,
+            )
+        }
+        RowResizeHandle(
+            current = totalHeight, min = minOf(120.dp, maxHeight), max = maxHeight, growDown = true,
+            description = "Resize media pool height", onResize = onHeightResize, onReset = onHeightReset,
         )
     }
 }
@@ -607,19 +655,29 @@ private fun LandscapeRightOverlay(
     deck: Int,
     rightDocked: Boolean,
     totalWidth: Dp,
+    totalHeight: Dp,
+    maxHeight: Dp,
     maxContentWidth: Dp,
     onResize: (Dp) -> Unit,
     onReset: () -> Unit,
+    onHeightResize: (Dp) -> Unit,
+    onHeightReset: () -> Unit,
 ) {
     val contentW = (totalWidth - 14.dp).coerceAtLeast(0.dp)
-    Row(Modifier.fillMaxSize()) {
-        ColumnResizeHandle(
-            current = contentW, min = 240.dp, max = maxContentWidth, growRight = false,
-            description = "Resize inspector", onResize = onResize, onReset = onReset,
-        )
-        Column(Modifier.width(contentW).fillMaxHeight()) {
-            LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            ColumnResizeHandle(
+                current = contentW, min = 240.dp, max = maxContentWidth, growRight = false,
+                description = "Resize inspector", onResize = onResize, onReset = onReset,
+            )
+            Column(Modifier.width(contentW).fillMaxHeight()) {
+                LandscapeRightPane(state, addLibrary, textEdit, textUi, deck, rightDocked)
+            }
         }
+        RowResizeHandle(
+            current = totalHeight, min = minOf(120.dp, maxHeight), max = maxHeight, growDown = true,
+            description = "Resize inspector height", onResize = onHeightResize, onReset = onHeightReset,
+        )
     }
 }
 

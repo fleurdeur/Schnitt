@@ -3706,4 +3706,9 @@
 <string name="discord_token_hint">"Login direto como no Kizzy: cole o token da sua conta do Discord — nenhum portal de desenvolvedor necessário. Armazenado criptografado apenas neste telefone."</string>
 <string name="discord_token_save">"Salvar token"</string>
 <string name="discord_token_clear">"Limpar token"</string>
+    <string name="social_templates">Modelos</string>
+    <string name="social_template_review">Análise</string>
+    <string name="social_template_tutorial">Tutorial</string>
+    <string name="social_template_showcase">Vitrine</string>
+    <string name="social_template_question">Pergunta</string>
 </resources>

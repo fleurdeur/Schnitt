@@ -143,17 +143,25 @@ internal fun EasingPanel(state: EditorState, modifier: Modifier = Modifier) {
     }
     val family = EasingCatalog.familyOf(easing)
     val basic = easing.type == "linear" || easing.type == "cubicBezier"
-    var lockOvershoot by remember { mutableStateOf(false) }
     var speedGraph by remember { mutableStateOf(false) }
-    var disableOvershoot by remember(easing.type) { mutableStateOf(false) }
+    // Overshoot is opt-in PER easing panel. The old global state.overshoot +
+    // a lockOvershoot latch meant one enable stuck forever (the latch was
+    // re-set by its own effect), so later panels auto-enabled it without the
+    // user asking. A curve that already lives outside 0..1 still needs the
+    // wider view to be editable, but the user can hide it again.
+    var overshootOn by remember(state.selectedId, easing.type) { mutableStateOf(false) }
+    var hideOvershoot by remember(state.selectedId, easing.type) { mutableStateOf(false) }
     val requiresOvershoot = easing.type == "cubicBezier" && easing.p.any { it < 0f || it > 1f }
-    val overshoot = state.panel != EditorPanel.Speed && basic && !disableOvershoot && (state.overshoot || requiresOvershoot || lockOvershoot)
-    LaunchedEffect(overshoot) { lockOvershoot = overshoot }
+    val overshoot = state.panel != EditorPanel.Speed && basic && !hideOvershoot && (overshootOn || requiresOvershoot)
     Row(modifier.background(Am.Field)) {
         LeftColumn(state, easing, basic, overshoot, {
-            state.overshoot = !overshoot
-            disableOvershoot = overshoot
-            lockOvershoot = !overshoot
+            if (overshoot) {
+                hideOvershoot = true
+                overshootOn = false
+            } else {
+                hideOvershoot = false
+                overshootOn = true
+            }
         }, speedGraph, { speedGraph = it }, Modifier.weight(168f).fillMaxHeight())
         Graph(state, easing, overshoot, speedGraph, Modifier.weight(575f).fillMaxHeight().tutorialTarget("easing_graph".takeIf { deskLayout }))
         Presets(state, easing, family, Modifier.weight(169f).fillMaxHeight())

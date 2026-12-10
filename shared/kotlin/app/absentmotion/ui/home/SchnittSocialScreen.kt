@@ -86,9 +86,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -488,7 +492,12 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
             ) {
                 Icon(Icons.Outlined.Notifications, null, Modifier.size(20.dp), tint = Am.Accent)
                 Spacer(Modifier.width(8.dp))
-                Text(banner.text, color = Am.HomeInk, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(banner.text, color = Am.HomeInk, fontSize = 14.sp)
+                    if (banner.time > 0) {
+                        Text(formatWhen(banner.time), color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
                 Text("✕", color = Am.HomeMid, fontSize = 14.sp, modifier = Modifier.clickable {
                     val prefs = announcementPrefs(context)
                     val next = prefs.getStringSet("dismissed", emptySet()).orEmpty().toMutableSet().also { it.add(banner.id) }
@@ -701,7 +710,12 @@ internal fun SchnittSocialScreen(modifier: Modifier = Modifier, engine: (() -> E
                 )
             },
             text = {
-                Text(notice.text, color = Am.HomeInk, fontSize = 14.sp, lineHeight = 20.sp)
+                Column {
+                    Text(notice.text, color = Am.HomeInk, fontSize = 14.sp, lineHeight = 20.sp)
+                    if (notice.time > 0) {
+                        Text(formatWhen(notice.time), color = Am.HomeMid, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
             },
             dismissButton = {
                 Text(
@@ -801,7 +815,10 @@ private fun PostComposerDialog(
     onPublish: (text: String, mediaFile: File?, mediaKind: String?, assetFile: File?, assetKind: String?, category: String, tags: List<String>) -> Unit,
 ) {
     val context = LocalContext.current
-    var text by remember { mutableStateOf("") }
+    // TextFieldValue (not String) so markdown helpers can wrap the exact
+    // selection and restore the cursor where the user was typing.
+    var textField by remember { mutableStateOf(TextFieldValue("")) }
+    val text = textField.text
     var tagsText by remember { mutableStateOf("") }
     var mediaFile by remember { mutableStateOf<File?>(null) }
     var mediaKind by remember { mutableStateOf<String?>(null) }
@@ -848,6 +865,34 @@ private fun PostComposerDialog(
     val preview = rememberLocalPreview(mediaFile, mediaKind == "video")
     val tags = tagsText.split(Regex("[\\s,]+")).map { it.trim().removePrefix("#").lowercase() }.filter { it.isNotBlank() }.distinct().take(8)
     val publishEnabled = text.isNotBlank() && !busy
+
+    // Markdown helpers: wrap the selection (or insert a placeholder) and
+    // keep the cursor after the insertion, like a real editor toolbar.
+    fun wrapSelection(open: String, close: String = open, placeholder: String = "") {
+        val value = textField
+        val start = value.selection.min
+        val end = value.selection.max
+        val selected = value.text.substring(start, end).ifBlank { placeholder }
+        val inserted = open + selected + close
+        val next = value.text.replaceRange(start, end, inserted)
+        textField = TextFieldValue(next, TextRange(start + inserted.length))
+    }
+
+    fun prefixLine(prefix: String) {
+        val value = textField
+        val at = value.selection.min
+        val lineStart = if (at == 0) 0 else value.text.lastIndexOf('\n', at - 1) + 1
+        val next = value.text.replaceRange(lineStart, lineStart, prefix)
+        textField = TextFieldValue(next, TextRange(at + prefix.length))
+    }
+
+    fun insertTemplate(body: String) {
+        val value = textField
+        val at = value.selection.min
+        val glue = if (at > 0 && !value.text[at - 1].isWhitespace()) "\n\n" else ""
+        val next = if (value.text.isBlank()) body else value.text.replaceRange(at, at, glue + body)
+        textField = TextFieldValue(next, TextRange(next.length))
+    }
 
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -910,8 +955,8 @@ private fun PostComposerDialog(
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Am.Card).padding(14.dp)) {
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    value = textField,
+                    onValueChange = { textField = it },
                     textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(Am.Accent),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
@@ -920,6 +965,43 @@ private fun PostComposerDialog(
                         inner()
                     },
                 )
+            }
+            // Markdown hints: formatting buttons that wrap the selection,
+            // then starter templates for common post kinds.
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Markdown", color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                MarkdownTool("B", "Bold", bold = true) { wrapSelection("**", "**", "bold text") }
+                MarkdownTool("I", "Italic", italic = true) { wrapSelection("*", "*", "italic text") }
+                MarkdownTool("H", "Heading") { prefixLine("## ") }
+                MarkdownTool("•", "List item") { prefixLine("- ") }
+                MarkdownTool("❝", "Quote") { prefixLine("> ") }
+                MarkdownTool("</>", "Inline code") { wrapSelection("`", "`", "code") }
+                MarkdownTool("🔗", "Link") { wrapSelection("[", "](https://)", "link text") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.social_templates), color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                TemplateChip(stringResource(R.string.social_template_review)) {
+                    insertTemplate("## Review\n\n**What I liked**\n- \n\n**What could be better**\n- \n\n**Verdict:** \n")
+                }
+                TemplateChip(stringResource(R.string.social_template_tutorial)) {
+                    insertTemplate("## Tutorial\n\n**What you'll make:** \n\n### Steps\n1. \n2. \n\n**Tip:** \n")
+                }
+                TemplateChip(stringResource(R.string.social_template_showcase)) {
+                    insertTemplate("## Showcase\n\n**Made with:** Schnitt\n\n- Settings: \n- Time spent: \n")
+                }
+                TemplateChip(stringResource(R.string.social_template_question)) {
+                    insertTemplate("## Question\n\n\n\n**What I tried:** \n")
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -1013,6 +1095,35 @@ private fun AttachTile(label: String, selected: Boolean, modifier: Modifier = Mo
         Text(label, color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
     }
 }
+/** One markdown formatting button (B, I, H, •, ❝, </>, link). */
+@Composable
+private fun MarkdownTool(label: String, description: String, bold: Boolean = false, italic: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomeBg)
+            .clickable { onClick() }.semantics { contentDescription = description },
+        Alignment.Center,
+    ) {
+        Text(
+            label, color = Am.HomeInk, fontSize = 13.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+            fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Starter-template pill for the post composer. */
+@Composable
+private fun TemplateChip(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        Modifier.clip(RoundedCornerShape(50)).background(Am.Card)
+            .border(1.dp, Am.HomeLine, RoundedCornerShape(50))
+            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 7.dp),
+        color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+    )
+}
+
 // ---------------------------------------------------------------- post card
 
 @Composable
@@ -2033,9 +2144,15 @@ private fun SearchPeopleDialog(onClose: () -> Unit, onOpenProfile: (String) -> U
     LaunchedEffect(query) {
         if (!SchnittSession.signedIn || query.trim().length < 2) { results.clear(); searched = false; return@LaunchedEffect }
         kotlinx.coroutines.delay(350)
-        runCatching { SchnittCommunityApi(SchnittSession.token).searchProfiles(query) }
-            .onSuccess { list -> withContext(Dispatchers.Main) { results.clear(); results.addAll(list); searched = true } }
-            .onFailure { e -> withContext(Dispatchers.Main) { toast(context, socialErrorText(context, e)) } }
+        // The API is a blocking HTTP client: it MUST run off the main
+        // thread or Android throws NetworkOnMainThreadException and the
+        // search silently never returns anything.
+        val outcome = withContext(Dispatchers.IO) {
+            runCatching { SchnittCommunityApi(SchnittSession.token).searchProfiles(query) }
+        }
+        outcome
+            .onSuccess { list -> results.clear(); results.addAll(list); searched = true }
+            .onFailure { e -> toast(context, socialErrorText(context, e)) }
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Am.HomeBg).padding(16.dp)) {

@@ -3620,4 +3620,9 @@
 <string name="discord_token_hint">"Kizzy처럼 직접 로그인: Discord 계정 토큰을 붙여넣으세요. 개발자 포털이 필요 없습니다. 이 휴대폰에만 암호화되어 저장됩니다."</string>
 <string name="discord_token_save">"토큰 저장"</string>
 <string name="discord_token_clear">"토큰 지우기"</string>
+    <string name="social_templates">템플릿</string>
+    <string name="social_template_review">리뷰</string>
+    <string name="social_template_tutorial">튜토리얼</string>
+    <string name="social_template_showcase">쇼케이스</string>
+    <string name="social_template_question">질문</string>
 </resources>
