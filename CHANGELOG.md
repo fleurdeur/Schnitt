@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.29.9] - 2026-12-11
+
+### Landscape
+
+- Color/Audio decks are no longer docked beside the preview; they live only below the timeline, whose height grows when a deck opens so all sections and properties have room.
+- Media pool has a Windows-style minimize button: collapses to an icon strip, restores to the saved width.
+
+### Housekeeping
+
+- Removed the experimental Compose Multiplatform scaffold.
+
 ## [5.29.8] - 2026-12-10
 
 ### Landscape
