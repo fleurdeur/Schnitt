@@ -35,8 +35,8 @@ static void DrawSelection(SkCanvas* canvas, const SkPoint q[4], int handles, flo
     auto handle = [&](int i) { return i < 4 ? q[i] : (q[i - 4] + q[(i - 3) % 4]) * 0.5f; };
     if (handles >= 0 && handles < 8) {
         const SkColor accent = SkColorSetRGB(0xff, 0x8f, 0x66);
-        dot(handle(handles), SkColorSetA(accent, 0x40), 24f);
-        dot(handle(handles), SK_ColorBLACK, 11f);
+        dot(handle(handles), SkColorSetA(accent, 0x40), 24.f);
+        dot(handle(handles), SK_ColorBLACK, 11.f);
         dot(handle(handles), accent, 8.5f);
     } else {
         stroke(SK_ColorBLACK, 7.3f);
@@ -46,8 +46,8 @@ static void DrawSelection(SkCanvas* canvas, const SkPoint q[4], int handles, flo
         dot(centre, SkColorSetRGB(0x80, 0x80, 0x80), 3.4f);
         paint.setStyle(SkPaint::kFill_Style);
         for (int i = 0; i < 8 && handles == 8; i++) {
-            dot(handle(i), SK_ColorBLACK, 9f);
-            dot(handle(i), SK_ColorWHITE, 7f);
+            dot(handle(i), SK_ColorBLACK, 9.f);
+            dot(handle(i), SK_ColorWHITE, 7.f);
         }
     }
 }
