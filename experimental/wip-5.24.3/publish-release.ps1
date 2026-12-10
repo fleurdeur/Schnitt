@@ -1,4 +1,4 @@
-$pub = "C:\Users\Rogie\AndroidStudioProjects\Elysium\build\publish-5.29.9"
+$pub = "C:\Users\Rogie\AndroidStudioProjects\Elysium\build\publish-5.30.0"
 $target = $args[0]
-gh release create v5.29.9 --repo fleurdeur/Schnitt --target $target --title "Schnitt 5.29.9" --notes-file "C:\Users\Rogie\AndroidStudioProjects\Elysium\shared\assets\whats-new\5.29.9.md" (Join-Path $pub "app-arm64-v8a.apk") (Join-Path $pub "app-armeabi-v7a.apk") (Join-Path $pub "app-universal.apk") (Join-Path $pub "app-compatible-arm64-v8a.apk") (Join-Path $pub "app-compatible-armeabi-v7a.apk") (Join-Path $pub "Schnitt-5.29.9-foss.apk") (Join-Path $pub "Schnitt-5.29.9-compatible.apk") (Join-Path $pub "Schnitt-5.29.9-compatible-32bit.apk") (Join-Path $pub "SHA256SUMS.txt")
+gh release create v5.30.0 --repo fleurdeur/Schnitt --target $target --title "Schnitt 5.30.0" --notes-file "C:\Users\Rogie\AndroidStudioProjects\Elysium\shared\assets\whats-new\5.30.0.md" (Join-Path $pub "app-arm64-v8a.apk") (Join-Path $pub "app-armeabi-v7a.apk") (Join-Path $pub "app-universal.apk") (Join-Path $pub "app-compatible-arm64-v8a.apk") (Join-Path $pub "app-compatible-armeabi-v7a.apk") (Join-Path $pub "Schnitt-5.30.0-foss.apk") (Join-Path $pub "Schnitt-5.30.0-compatible.apk") (Join-Path $pub "Schnitt-5.30.0-compatible-32bit.apk") (Join-Path $pub "SHA256SUMS.txt")
 Write-Output "EXIT=$LASTEXITCODE"

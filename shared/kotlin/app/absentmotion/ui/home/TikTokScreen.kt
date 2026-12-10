@@ -2285,7 +2285,13 @@ private object TikTokWeb {
             "https://html.duckduckgo.com/html/?q=$quoted&s=$offset"
         } + listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31).map { first ->
             "https://www.bing.com/search?q=$bing&first=$first"
-        } + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)) +
+        } + listOf(
+            // Verified live 2026-12-11: DuckDuckGo HTML and Brave both return
+            // real /video/<id> links for site:tiktok.com queries; Bing and
+            // TikTok's own search page often render none when logged out.
+            "https://search.brave.com/search?q=$bing",
+            "https://lite.duckduckgo.com/lite/?q=$quoted",
+        ) + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)) +
             listOfNotNull(tagSlug.takeIf { it.isNotBlank() }?.let { "https://www.tiktok.com/tag/$it" })
         var doneCount = 0
         // Each mirror emits its bare cards as soon as it answers; the
