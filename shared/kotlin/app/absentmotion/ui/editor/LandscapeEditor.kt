@@ -91,8 +91,11 @@ import app.absentmotion.ui.tutorial.tutorialTarget
  */
 @Composable
 internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary) {
+    // No top-level imePadding: the keyboard used to shrink the WHOLE
+    // landscape editor (preview included) while editing text. It is applied
+    // to the right inspector pane only (see LandscapeInspector).
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().displayCutoutPadding().imePadding(),
+        Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().displayCutoutPadding(),
     ) {
         val screenW = maxWidth
         val screenH = maxHeight
@@ -226,13 +229,16 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         val sceneAspect = state.scene.width.coerceAtLeast(1).toFloat() /
             state.scene.height.coerceAtLeast(1).toFloat()
         val previewH = (screenH - topBarH - playBarH - handleH - timelineH).coerceAtLeast(0.dp)
-        // Overlay card heights (independent of the preview's own layout):
-        // persisted drag height, clamped to the preview pane so the card
-        // never reaches the transport bar.
-        val maxCardH = (previewH - 16.dp).coerceAtLeast(80.dp)
-        val cardMinH = minOf(120.dp, maxCardH)
-        val binCardH = (binHeightStored.takeIf { it > 0 }?.dp ?: maxCardH).coerceIn(cardMinH, maxCardH)
-        val rightCardH = (rightHeightStored.takeIf { it > 0 }?.dp ?: maxCardH).coerceIn(cardMinH, maxCardH)
+        // Side panels span from the top bar down past the timeline (the PC
+        // editor layout): they live in the preview's black side space and,
+        // when tall enough, continue beside/below the preview over the
+        // timeline area. They are drawn in the OUTER box after the timeline,
+        // so nothing paints over them. Resizing their height never changes
+        // the preview geometry - it only changes how far down they reach.
+        val sidePanelH = (screenH - topBarH - deckBarH - 16.dp).coerceAtLeast(120.dp)
+        val cardMinH = minOf(120.dp, sidePanelH)
+        val binCardH = (binHeightStored.takeIf { it > 0 }?.dp ?: sidePanelH).coerceIn(cardMinH, sidePanelH)
+        val rightCardH = (rightHeightStored.takeIf { it > 0 }?.dp ?: sidePanelH).coerceIn(cardMinH, sidePanelH)
         var binOverlay = showBin
         var rightDeckOverlay = showRight
         repeat(3) {
@@ -278,16 +284,8 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         LandscapePreviewPane(
                             state, Modifier.weight(1f).fillMaxWidth(),
-                            leftPanelWidth = if (binOverlay) binW + handleW else null,
-                            rightPanelWidth = if (rightDeckOverlay && !state.addOpen) rightW + handleW else null,
-                            leftPanelHeight = if (binOverlay) binCardH else null,
-                            rightPanelHeight = if (rightDeckOverlay && !state.addOpen) rightCardH else null,
-                            leftPanel = if (binOverlay) {
-                                { totalW, totalH -> LandscapeBinOverlay(state, addLibrary, totalW, totalH, maxCardH, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset, onBinHeightResize, onBinHeightReset) }
-                            } else null,
-                            rightPanel = if (rightDeckOverlay && !state.addOpen) {
-                                { totalW, totalH -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, totalH, maxCardH, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset, onRightHeightResize, onRightHeightReset) }
-                            } else null,
+                            // Side panels are drawn in the outer box (after the
+                            // timeline) so they can extend down beside it.
                         )
                         LandscapePlayBar(state, playBarH)
                     }
@@ -344,16 +342,8 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         LandscapePreviewPane(
                             state, Modifier.weight(1f).fillMaxWidth(),
-                            leftPanelWidth = if (binOverlay) binW + handleW else null,
-                            rightPanelWidth = if (rightDeckOverlay) rightW + handleW else null,
-                            leftPanelHeight = if (binOverlay) binCardH else null,
-                            rightPanelHeight = if (rightDeckOverlay) rightCardH else null,
-                            leftPanel = if (binOverlay) {
-                                { totalW, totalH -> LandscapeBinOverlay(state, addLibrary, totalW, totalH, maxCardH, minOf(binMaxW, sideBar - handleW - 16.dp), onBinResize, onBinReset, onBinHeightResize, onBinHeightReset) }
-                            } else null,
-                            rightPanel = if (rightDeckOverlay) {
-                                { totalW, totalH -> LandscapeRightOverlay(state, addLibrary, textEdit, textUi, deck, rightDocked, totalW, totalH, maxCardH, minOf(rightMaxW, sideBar - handleW - 16.dp), onRightResize, onRightReset, onRightHeightResize, onRightHeightReset) }
-                            } else null,
+                            // Side panels are drawn in the outer box (after the
+                            // timeline) so they can extend down beside it.
                         )
                         LandscapePlayBar(state, playBarH)
                         TimelineResizeHandle(state, timelineH, (screenH * 0.62f).coerceAtLeast(320.dp))
@@ -389,6 +379,39 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 }
             }
         }
+        // Media pool / Color-Audio deck overlay cards, drawn in the OUTER
+        // box AFTER the timeline so they can reach down past the preview
+        // (the PC-editor layout). Width and height are both resizable; the
+        // preview's geometry was computed above and is never changed here.
+        if (binOverlay) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = topBarH + 8.dp)
+                    .width(binW + handleW).height(binCardH)
+                    .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
+                    .pointerInput(Unit) {},
+            ) {
+                LandscapeBinOverlay(
+                    state, addLibrary, binW + handleW, binCardH, sidePanelH,
+                    minOf(binMaxW, sideBar - handleW - 16.dp),
+                    onBinResize, onBinReset, onBinHeightResize, onBinHeightReset,
+                )
+            }
+        }
+        if (rightDeckOverlay && !state.addOpen) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = topBarH + 8.dp)
+                    .width(rightW + handleW).height(rightCardH)
+                    .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
+                    .pointerInput(Unit) {},
+            ) {
+                LandscapeRightOverlay(
+                    state, addLibrary, textEdit, textUi, deck, rightDocked,
+                    rightW + handleW, rightCardH, sidePanelH,
+                    minOf(rightMaxW, sideBar - handleW - 16.dp),
+                    onRightResize, onRightReset, onRightHeightResize, onRightHeightReset,
+                )
+            }
+        }
         // Layer inspector as a floating card in the preview's right black
         // space (all landscape widths, compact and non-compact): it never
         // takes layout width, so selecting a layer cannot shrink the
@@ -409,36 +432,43 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 Modifier.align(Alignment.TopStart)
                     .padding(start = inspectorLeft, top = topBarH + 8.dp)
                     .width(inspectorCardW)
-                    .height((previewH - 16.dp).coerceAtLeast(0.dp))
+                    .height(rightCardH)
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                     .pointerInput(Unit) {}.tutorialTarget("side_panel"),
             ) {
-                Row(Modifier.fillMaxSize()) {
-                    ColumnResizeHandle(
-                        current = inspectorCardW, min = 240.dp,
-                        max = if (fitsInspectorBlack) minOf(rightMaxW, sideBar - 16.dp) else rightMaxW,
-                        growRight = false,
-                        description = "Resize inspector", onResize = onRightResize, onReset = onRightReset,
-                    )
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Row(
-                            Modifier.fillMaxWidth().height(32.dp).padding(start = 10.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Inspector", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Box(
-                                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
-                                    .clickable { state.selectedId = null },
-                                Alignment.Center,
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        ColumnResizeHandle(
+                            current = inspectorCardW, min = 240.dp,
+                            max = if (fitsInspectorBlack) minOf(rightMaxW, sideBar - 16.dp) else rightMaxW,
+                            growRight = false,
+                            description = "Resize inspector", onResize = onRightResize, onReset = onRightReset,
+                        )
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            Row(
+                                Modifier.fillMaxWidth().height(32.dp).padding(start = 10.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.size(15.dp), tint = Am.HomeInk)
+                                Text("Inspector", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Box(
+                                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
+                                        .clickable { state.selectedId = null },
+                                    Alignment.Center,
+                                ) {
+                                    Icon(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.size(15.dp), tint = Am.HomeInk)
+                                }
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                LandscapeInspector(state, addLibrary, textEdit, textUi)
                             }
                         }
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            LandscapeInspector(state, addLibrary, textEdit, textUi)
-                        }
                     }
+                    RowResizeHandle(
+                        current = rightCardH, min = cardMinH, max = sidePanelH, growDown = true,
+                        description = "Resize inspector height",
+                        onResize = onRightHeightResize, onReset = onRightHeightReset,
+                    )
                 }
             }
         }
@@ -717,55 +747,12 @@ private fun LandscapeRightPane(
     rightDocked: Boolean,
 ) {
     when (deck) {
-        1 -> if (rightDocked) {
-            ColorDeck(state, Modifier.fillMaxSize(), dockedRight = true)
-        } else {
-            LandscapeRightHeader(IconScopes, "Scopes", IconDockRight) { state.settings.deckDockRight = true }
-            val layer = state.selectedLayer
-            if (layer != null) {
-                ScopesPanel(state, layer)
-            } else {
-                Text(
-                    stringResource(R.string.deck_select_layer),
-                    color = Am.HomeMid, fontSize = 13.sp,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
-        }
-        2 -> if (rightDocked) {
-            AudioDeck(state, Modifier.fillMaxSize(), dockedRight = true)
-        } else {
-            LandscapeRightHeader(IconMixer, "Mixer", IconDockRight) { state.settings.deckDockRight = true }
-            MixerStrips(state)
-        }
+        // The full deck (sections + properties), not just scopes/mixer:
+        // the deck is the reason the user opened Color/Audio in landscape.
+        // dockedRight only changes the deck's own layout, never what it shows.
+        1 -> ColorDeck(state, Modifier.fillMaxSize(), dockedRight = rightDocked)
+        2 -> AudioDeck(state, Modifier.fillMaxSize(), dockedRight = rightDocked)
         else -> LandscapeInspector(state, addLibrary, textEdit, textUi)
-    }
-}
-
-@Composable
-private fun LandscapeRightHeader(
-    icon: ImageVector,
-    title: String,
-    actionIcon: ImageVector? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = Am.Accent)
-        Spacer(Modifier.width(6.dp))
-        Text(title, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        if (actionIcon != null && onAction != null) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
-                    .clickable { onAction() },
-                Alignment.Center,
-            ) {
-                Icon(actionIcon, "Dock deck right", Modifier.size(17.dp), tint = Am.HomeInk)
-            }
-        }
     }
 }
 
@@ -774,7 +761,11 @@ private fun LandscapeInspector(state: EditorState, addLibrary: AddLibrary, textE
     BoxWithConstraints(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalSideHeight provides maxHeight) {
             if (textEdit) {
-                TextEditor(state, textUi, embedded = true)
+                // imePadding lives HERE, not on the editor root: the keyboard
+                // shrinks only this pane, never the preview.
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    TextEditor(state, textUi, embedded = true)
+                }
             } else {
                 LowerPanels(state, addLibrary, top = true)
             }
