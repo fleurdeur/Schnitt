@@ -30,6 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Generate the Xcode project (XcodeGen)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f ios/project.yml ]; then
+            if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+            (cd ios && xcodegen generate)
+          fi
+
       - name: Find the Xcode project
         id: find
         shell: bash

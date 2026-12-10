@@ -1,0 +1,26 @@
+name: Schnitt
+options:
+  bundleIdPrefix: com.arch
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "5.29.7"
+    CURRENT_PROJECT_VERSION: "161"
+    SWIFT_VERSION: "5.9"
+targets:
+  Schnitt:
+    type: application
+    platform: iOS
+    sources:
+      - path: SchnittApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arch.schnitt
+        PRODUCT_NAME: Schnitt
+        INFOPLIST_FILE: SchnittApp/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
