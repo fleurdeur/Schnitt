@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.30.0] - 2026-12-11
+
+### Fixes
+
+- Native preview selection dots roughly halved in radius - the large circle that hid the layer when you tapped it in landscape no longer covers it (hit areas unchanged).
+- Color/Audio decks no longer appear beside the preview in landscape; they live below the timeline, whose height grows when a deck opens so every section and property has room.
+- Media pool has a Windows-style minimize button (collapse to icon strip, restore saved width).
+- TikTok search added Brave and DuckDuckGo Lite sources alongside DuckDuckGo HTML/Bing so one blocked mirror no longer leaves the tool empty.
+
 ## [5.29.9] - 2026-12-11
 
 ### Landscape
