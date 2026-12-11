@@ -7,8 +7,11 @@ import org.json.JSONObject
 class ExportPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("export_settings", Context.MODE_PRIVATE)
 
-    fun load(kind: ExportKind, scene: Scene): ExportSettings {
-        val fallback = defaultSettings(kind, scene)
+    fun load(kind: ExportKind, scene: Scene, sampleDivisor: Int = 1): ExportSettings {
+        val base = defaultSettings(kind, scene)
+        // The Samples option starts video exports at the same scale as the
+        // preview, which is the point of it: fewer pixels for a faster export.
+        val fallback = if (kind == ExportKind.Video) base.copy(shortSide = sampledShortSide(base.shortSide, sampleDivisor)) else base
         val saved = prefs.getString(kind.name, null)?.let { runCatching { settingsFromJson(JSONObject(it), fallback) }.getOrNull() } ?: return fallback
         return forScene(kind, saved, fallback)
     }
@@ -17,6 +20,10 @@ class ExportPrefs(context: Context) {
         prefs.edit().putString(kind.name, settingsToJson(settings).toString()).apply()
     }
 }
+
+/** Export short side after the preview sampling divisor; 144p is the floor. */
+fun sampledShortSide(shortSide: Int, divisor: Int): Int =
+    if (divisor <= 1) shortSide else (shortSide / divisor).coerceAtLeast(144)
 
 internal fun forScene(kind: ExportKind, saved: ExportSettings, fallback: ExportSettings): ExportSettings =
     if (kind != ExportKind.Video) saved else saved.copy(shortSide = minOf(saved.shortSide, fallback.shortSide), fps = fallback.fps)

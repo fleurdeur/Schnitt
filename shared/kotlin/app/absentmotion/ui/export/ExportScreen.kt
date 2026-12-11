@@ -330,7 +330,8 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     var kind by remember { mutableStateOf(if (preset != null) ExportKind.Package else ExportKind.Video) }
     val exportName = remember(scene.title) { ExportName(scene.title) }
     val prefs = remember { ExportPrefs(context) }
-    val settings = remember { mutableStateMapOf<ExportKind, ExportSettings>().apply { ExportKind.entries.forEach { put(it, prefs.load(it, scene)) } } }
+    val sampleDivisor = if (appSettings.samplesInExport) appSettings.previewQuality.divisor else 1
+    val settings = remember(sampleDivisor) { mutableStateMapOf<ExportKind, ExportSettings>().apply { ExportKind.entries.forEach { put(it, prefs.load(it, scene, sampleDivisor)) } } }
     val stored = remember { HashMap(settings.toMap()) }
     val persist = {
         settings.forEach { (k, v) ->

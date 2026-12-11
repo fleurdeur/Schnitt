@@ -293,6 +293,7 @@ class EditorState(
     var recordingTransform by mutableStateOf(false)
     var mcpOpen by mutableStateOf(false)
     var collabOpen by mutableStateOf(false)
+    var samplesOpen by mutableStateOf(false)
 
     /** Bottom deck: 0 = Layers (timeline), 1 = Color, 2 = Audio. */
     var timelineDeck by mutableIntStateOf(0)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,12 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
     var active by remember { mutableStateOf<TrustedHttp?>(null) }
     var importJob by remember { mutableStateOf<Job?>(null) }
     var running by remember { mutableStateOf<URI?>(null) }
+    // Download progress for the ETA: the file size is known from the HTTP
+    // header, so the remaining time is measured, not guessed.
+    var fraction by remember { mutableStateOf<Float?>(null) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(importJob) { while (true) { now = System.currentTimeMillis(); delay(500) } }
     var scanning by remember { mutableStateOf(false) }
     var qrLinks by remember { mutableStateOf(emptyList<URI>()) }
     var ticked by remember { mutableStateOf(emptySet<URI>()) }
@@ -228,7 +235,20 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
                     )
                 }
                 if (busy || lookingUp) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Am.Navy, trackColor = Am.HomeBg)
+                    val f = fraction
+                    if (f == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Am.Navy, trackColor = Am.HomeBg)
+                    } else {
+                        LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth(), color = Am.Navy, trackColor = Am.HomeBg)
+                        if (f > 0.01f && importJob != null) {
+                            val elapsed = (now - startedAt).coerceAtLeast(1L)
+                            val left = (elapsed * (1f - f) / f / 1000f).toInt().coerceAtLeast(0)
+                            Text(
+                                "${(f * 100).toInt()}% · ${left / 60}:${(left % 60).toString().padStart(2, '0')}",
+                                color = Am.HomeMid, fontSize = 12.sp,
+                            )
+                        }
+                    }
                 }
                 ProjectQrPictureButtons(!busy, scan, onDevice = { close(); DeviceSend.scan(context, null) })
                 if (failures.isNotEmpty()) {
@@ -276,8 +296,10 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
                                 val http = projectFileHttp(candidate)
                                 running = candidate
                                 active = http
+                                fraction = 0f
+                                startedAt = System.currentTimeMillis()
                                 try {
-                                    withProjectLinkFile(candidate, context.cacheDir, http) {
+                                    withProjectLinkFile(candidate, context.cacheDir, http, onProgress = { fraction = it }) {
                                         onImport(Uri.fromFile(it), isAlightShare(candidate))
                                     }
                                 } catch (e: CancellationException) {
@@ -293,6 +315,7 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
                                 } finally {
                                     http.abort()
                                     active = null
+                                    fraction = null
                                 }
                             }
                             when {

@@ -327,7 +327,7 @@ fun HomeScreen(
                     containerColor = Am.Card,
                 )
             }
-            if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
+            if (toReport.isNotEmpty()) ImportDialog(toReport, store, onDismiss = onImportShown, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
             Presence(creating) {
                 NewProjectSheet(
                     store, settings, projects.map { it.title }, initialElement, opening, onClose = { creating = false },
@@ -602,35 +602,50 @@ private fun ProjectsPane(
 }
 
 @Composable
-internal fun ImportDialog(reports: List<ImportReport>, onDismiss: () -> Unit, onOpen: () -> Unit) {
+internal fun ImportDialog(reports: List<ImportReport>, store: ProjectStore, onDismiss: () -> Unit, onOpen: () -> Unit) {
+    var remapping by remember { mutableStateOf<List<ImportReport>?>(null) }
+    val missing = reports.filter { report -> report.gaps.any { it.missing } }
+    val body: @Composable () -> Unit = {
+        ImportReports(reports)
+        if (missing.isNotEmpty()) {
+            Text(
+                stringResource(R.string.effect_remap_title),
+                Modifier.padding(top = 10.dp).clickable { remapping = missing }.padding(vertical = 6.dp),
+                color = Am.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+    }
     if (adaptiveWindowIsWide()) {
         Dialog(onDismiss, sheetDialogProperties()) {
             AdaptiveWindow(1000.dp, 620.dp) {
                 Column(Modifier.fillMaxSize().background(Am.Card).padding(24.dp)) {
                     Text(stringResource(R.string.import_complete), color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-                        ImportReports(reports)
+                        body()
                     }
                     ImportButtons(onDismiss, onOpen)
                 }
             }
         }
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.import_complete), color = Am.Navy) },
-        text = {
-            Column {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    ImportReports(reports)
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.import_complete), color = Am.Navy) },
+            text = {
+                Column {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        body()
+                    }
+                    ImportButtons(onDismiss, onOpen)
                 }
-                ImportButtons(onDismiss, onOpen)
-            }
-        },
-        confirmButton = {},
-        containerColor = Am.Card,
-    )
+            },
+            confirmButton = {},
+            containerColor = Am.Card,
+        )
+    }
+    remapping?.let { list ->
+        EffectRemapDialog(store, list, onDone = { remapping = null }, onDismiss = { remapping = null })
+    }
 }
 
 @Composable

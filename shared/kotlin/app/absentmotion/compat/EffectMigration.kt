@@ -121,7 +121,11 @@ class EffectMigration(
                     if (candidate.onlyWith != null && node.children.none { c -> c.name == "property" && c["name"] == candidate.onlyWith }) {
                         null
                     } else {
-                        catalog.definitions.firstOrNull { d -> d.key == candidate.to }?.let { own -> candidate to own }
+                        // Prefer a target the device can actually run: a
+                        // mapped-but-unavailable effect is the greyed-out
+                        // effect users see with no explanation.
+                        (catalog.definitions.firstOrNull { d -> d.key == candidate.to && d.available }
+                            ?: catalog.definitions.firstOrNull { d -> d.key == candidate.to })?.let { own -> candidate to own }
                     }
                 }
             }
@@ -329,7 +333,15 @@ class EffectMigration(
             if (name in gates || (turn != null && (name == turn.quat || name == turn.spin))) continue
             val conversions = rule.params[name]
             if (conversions == null) {
-                if (keep && own.params.any { it.id == name }) made.putIfAbsent(name, child) else drop(name)
+                // No explicit conversion, but the target has a parameter with
+                // the same name (or the same label): carry the property over
+                // whole, so its value, keyframes and easing survive instead of
+                // being silently dropped.
+                val same = own.params.firstOrNull { it.id == name }
+                    ?: child["label"]?.let { label -> own.params.firstOrNull { it.label.equals(label, true) } }
+                if (same != null) made.putIfAbsent(same.id, property(child, same.id, same.type) { it })
+                else if (keep && own.params.any { it.id == name }) made.putIfAbsent(name, child)
+                else drop(name)
                 continue
             }
             val split = conversions.size > 1

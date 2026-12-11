@@ -201,6 +201,12 @@ class AppSettings(private val context: Context) {
         get() = filament3dState
         set(value) { filament3dState = value; prefs.edit().putBoolean("graphicsFilament", value).apply() }
 
+    /** Use the same preview sampling scale as the starting size for video exports. */
+    private var samplesInExportState by mutableStateOf(prefs.getBoolean("samplesInExport", false))
+    var samplesInExport: Boolean
+        get() = samplesInExportState
+        set(value) { samplesInExportState = value; prefs.edit().putBoolean("samplesInExport", value).apply() }
+
     // Preview/media engine: Standard (system decoders), FFamp (native
     // readers), or Hone — FFamp readers with Standard fallback plus an
     // optimized preview path (stronger preview divisor; exports untouched).

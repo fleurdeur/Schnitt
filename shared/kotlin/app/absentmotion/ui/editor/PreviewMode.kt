@@ -57,8 +57,8 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier,
     val selected = state.selectedId != null || MultiSelect.ids.isNotEmpty()
     val cameraToggle = state.cameraMode || state.scene.layers.any { it.kind == "camera" }
     BoxWithConstraints(modifier.width(55.dp).fillMaxHeight().background(Am.TopBar).pointerInput(Unit) {}) {
-    // Eight mode cells + the zoom block + the deck switch cell when hosted.
-    val tight = maxHeight < 127.dp + 36.dp * 8 + (if (showDeckSwitch && state.settings.timelineDeckSwitch) 44.dp else 0.dp)
+    // Nine mode cells + the zoom block + the deck switch cell when hosted.
+    val tight = maxHeight < 127.dp + 36.dp * 9 + (if (showDeckSwitch && state.settings.timelineDeckSwitch) 44.dp else 0.dp)
     Column(Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         val cell = if (tight) Modifier.height(36.dp) else Modifier.weight(1f)
         ModeCell(cell, true, { state.pixelMode = !state.pixelMode }, stringResource(R.string.a11y_pixel_preview)) { PixelIcon(state.pixelMode) }
@@ -106,8 +106,18 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier,
                 }
             }
         }
+        // Samples sits below the deck switcher: one scale for every effect's
+        // maths, with presets and an export option in its popup.
+        ModeCell(cell, true, { state.samplesOpen = true }, stringResource(R.string.samples_title)) {
+            Text(
+                stringResource(R.string.samples_title),
+                color = if (state.settings.previewQuality == PreviewQuality.Full) Color.White else Am.Accent,
+                fontSize = deskSp(9f), maxLines = 1,
+            )
+        }
     }
     }
+    SamplesDialog(state)
 }
 
 @Composable

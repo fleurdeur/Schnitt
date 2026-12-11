@@ -95,7 +95,7 @@ private fun alightDownload(link: URI, http: TrustedHttp): URI = alightPackageUrl
 
 private fun alightUnavailable(): Nothing = throw ImportFailed(txt(R.string.project_link_alight))
 
-internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: TrustedHttp, use: suspend (File) -> T): T {
+internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: TrustedHttp, onProgress: (Float) -> Unit = {}, use: suspend (File) -> T): T {
     val alight = isAlightShare(link)
     var temporary: File? = null
     try {
@@ -123,6 +123,7 @@ internal suspend fun <T> withProjectLinkFile(link: URI, cache: File, http: Trust
                             bytes += count
                             if (bytes > MaxProjectDownload) throw ImportFailed(txt(R.string.project_link_too_large))
                             output.write(buffer, 0, count)
+                            if (expected > 0) onProgress((bytes.toFloat() / expected).coerceIn(0f, 1f))
                         }
                         if (bytes == 0L || expected >= 0 && bytes != expected) throw IOException()
                     }

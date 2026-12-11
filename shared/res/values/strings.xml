@@ -1329,6 +1329,12 @@
     <string name="mask_cut_to_layer">Cut Selection to New Layer</string>
     <string name="layer_tool_edit_group">Edit Group</string>
     <string name="settings_graphics_filament" translatable="false">Filament</string>
+    <string name="samples_title" translatable="false">Samples</string>
+    <string name="samples_effect" translatable="false">Effect sampling</string>
+    <string name="samples_note" translatable="false">Every effect renders at this scale in the preview: no effect is exempt. Lower is faster.</string>
+    <string name="samples_export" translatable="false">Use in export</string>
+    <string name="samples_export_note" translatable="false">Video exports start at the same scale for a faster render; you can still change the size in Export.</string>
+    <string name="samples_done" translatable="false">Done</string>
     <string name="master_component" translatable="false">Master component</string>
     <string name="master_component_instance" translatable="false">New instance</string>
     <string name="master_component_update" translatable="false">Update from master</string>

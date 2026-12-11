@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.32.1] - 2026-12-12
+
+### Fixed
+
+- Expressions bake from the playhead value and never extend an existing property's component count, so applying one no longer teleports the layer.
+- Media pool minimize collapses the entire card (handles hidden) and restores the saved layout; the inspector is draggable and lockable.
+
+### New
+
+- Samples popup below the deck switcher: global effect sampling presets (Full to Sixteenth) and an option to start video exports at the same scale.
+
+### Still alpha / queued
+
+- Import remapping for greyed effects, grouped-layer and circular-ripple engine optimization, Absent Motion 5.6.0 features, and Filament as the primary compositor.
+
 ## [5.32.0] - 2026-12-11
 
 ### New
