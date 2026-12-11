@@ -2,7 +2,7 @@
   "tag": "v5.31.1",
   "name": "Schnitt 5.31.1",
   "published": "2026-12-11T08:31:14Z",
-  "notes": "# What's new in 5.31.1\n\n- Community posts now show a view count alongside likes and comments.\n- Fixes and stability improvements from 5.31.0 feedback.\n",
+  "notes": "# What's new in 5.31.1\n\n## Community\n\n- Community posts now show a view count alongside likes and comments.\n\n## Fixes\n\n- Fixes and stability improvements from 5.31.0 feedback.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
