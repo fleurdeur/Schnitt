@@ -3876,6 +3876,7 @@
     <string name="a11y_crop_page_effect">Crop effect</string>
     <string name="a11y_crop_page_real">Crop picture</string>
     <string name="crop_real_unavailable">Real crop works only on image and video layers.</string>
+    <string name="settings_extras">Online extras</string>
 </resources>
 
 

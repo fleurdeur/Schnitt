@@ -213,11 +213,12 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
         "duration" -> QuickCard { DurationRow(settings) }
         "vibration" -> QuickCard { SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it } }
         "transition" -> QuickCard { SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it } }
+        "extras" -> QuickCard { SwitchRow(stringResource(R.string.settings_extras), settings.extras, enabled = true) { settings.extras = it } }
     }
 }
 
 internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "telegram", "crash")
-internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
+internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition", "extras")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
 
@@ -237,6 +238,7 @@ internal fun quickLabel(id: String): String = when (id) {
     "font" -> stringResource(R.string.settings_app_font)
     "duration" -> stringResource(R.string.new_layer_length)
     "vibration" -> stringResource(R.string.settings_vibration)
+    "extras" -> stringResource(R.string.settings_extras)
     else -> stringResource(R.string.settings_transition_in_preview)
 }
 

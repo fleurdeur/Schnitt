@@ -97,6 +97,7 @@ import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.KeyTarget
 import app.absentmotion.editor.bookmarkTransients
+import app.absentmotion.editor.openEasing
 import app.absentmotion.editor.duckMusicUnderDialogue
 import app.absentmotion.editor.setGain
 import app.absentmotion.editor.split
@@ -115,12 +116,14 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.addEffect
 import app.absentmotion.model.effectProperty
 import app.absentmotion.model.effects
+import app.absentmotion.model.PropRef
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.moveEffect
 import app.absentmotion.model.removeEffect
 import app.absentmotion.model.valueAt
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.withEffectProperty
+import app.absentmotion.model.withEffectPropertyManual
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -866,9 +869,9 @@ private fun HdrPanel(state: EditorState, layer: Layer) {
             Text("+3", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 3.dp))
         }
         Spacer(Modifier.height(8.dp))
-        DeckSliderRow("Stops", stopsNow, -3f..3f, reset = 0.7f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "stops", "float", it) }
-        DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -1f..1f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "offset", "float", it) }
-        DeckSliderRow("Gamma", deckValue(layer, index, "gamma", 1f), 0.1f..3f, reset = 1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "gamma", "float", it) }
+        DeckSliderRow("Stops", stopsNow, -3f..3f, reset = 0.7f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "stops"), fallback = "0") { deckSet(state, layer, index, "stops", "float", it) }
+        DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -1f..1f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "offset"), fallback = "0") { deckSet(state, layer, index, "offset", "float", it) }
+        DeckSliderRow("Gamma", deckValue(layer, index, "gamma", 1f), 0.1f..3f, reset = 1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "gamma"), fallback = "0") { deckSet(state, layer, index, "gamma", "float", it) }
         val soft = layer.effects.getOrNull(index)?.effectProperty("soft")?.valueAt(layer.t) == "true"
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.PanelInset).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1101,7 +1104,7 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
-                    Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                    Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
                         .border(1.dp, Am.Accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp)),
                 ) {
                     androidx.compose.foundation.Image(
@@ -1176,15 +1179,15 @@ private fun QualifierPanel(state: EditorState, layer: Layer) {
             ) { Text("Invert", color = if (inv) Am.OnAccent else Am.HomeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, softWrap = false) }
         }
         Spacer(Modifier.height(8.dp))
-        DeckSliderRow("Hue Center", deckValue(layer, index, "hueC", 210f), 0f..360f, reset = 210f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "hueC", "angle", it) }
-        DeckSliderRow("Hue Width", deckValue(layer, index, "hueW", 40f), 0f..180f, reset = 40f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "hueW", "float", it) }
-        DeckSliderRow("Hue Soft", deckValue(layer, index, "hueSoft", 20f), 0f..90f, reset = 20f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "hueSoft", "float", it) }
-        DeckSliderRow("Sat Low", deckValue(layer, index, "satLo", 0.1f), 0f..1f, reset = 0.1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "satLo", "float", it) }
-        DeckSliderRow("Sat High", deckValue(layer, index, "satHi", 0.9f), 0f..1f, reset = 0.9f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "satHi", "float", it) }
-        DeckSliderRow("Luma Low", deckValue(layer, index, "lumLo", 0.05f), 0f..1f, reset = 0.05f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "lumLo", "float", it) }
-        DeckSliderRow("Luma High", deckValue(layer, index, "lumHi", 0.95f), 0f..1f, reset = 0.95f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "lumHi", "float", it) }
-        DeckSliderRow("Matte Blur", deckValue(layer, index, "softness", 0f), 0f..12f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "softness", "float", it) }
-        DeckSliderRow("Grade Stops", deckValue(layer, index, "gradeStops", 0f), -3f..3f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "gradeStops", "float", it) }
+        DeckSliderRow("Hue Center", deckValue(layer, index, "hueC", 210f), 0f..360f, reset = 210f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "hueC"), fallback = "0") { deckSet(state, layer, index, "hueC", "angle", it) }
+        DeckSliderRow("Hue Width", deckValue(layer, index, "hueW", 40f), 0f..180f, reset = 40f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "hueW"), fallback = "0") { deckSet(state, layer, index, "hueW", "float", it) }
+        DeckSliderRow("Hue Soft", deckValue(layer, index, "hueSoft", 20f), 0f..90f, reset = 20f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "hueSoft"), fallback = "0") { deckSet(state, layer, index, "hueSoft", "float", it) }
+        DeckSliderRow("Sat Low", deckValue(layer, index, "satLo", 0.1f), 0f..1f, reset = 0.1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "satLo"), fallback = "0") { deckSet(state, layer, index, "satLo", "float", it) }
+        DeckSliderRow("Sat High", deckValue(layer, index, "satHi", 0.9f), 0f..1f, reset = 0.9f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "satHi"), fallback = "0") { deckSet(state, layer, index, "satHi", "float", it) }
+        DeckSliderRow("Luma Low", deckValue(layer, index, "lumLo", 0.05f), 0f..1f, reset = 0.05f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "lumLo"), fallback = "0") { deckSet(state, layer, index, "lumLo", "float", it) }
+        DeckSliderRow("Luma High", deckValue(layer, index, "lumHi", 0.95f), 0f..1f, reset = 0.95f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "lumHi"), fallback = "0") { deckSet(state, layer, index, "lumHi", "float", it) }
+        DeckSliderRow("Matte Blur", deckValue(layer, index, "softness", 0f), 0f..12f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "softness"), fallback = "0") { deckSet(state, layer, index, "softness", "float", it) }
+        DeckSliderRow("Grade Stops", deckValue(layer, index, "gradeStops", 0f), -3f..3f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "gradeStops"), fallback = "0") { deckSet(state, layer, index, "gradeStops", "float", it) }
     }
 }
 
@@ -1220,7 +1223,7 @@ private fun deckEffectIndex(state: EditorState, layer: Layer, key: String): Pair
 private fun deckSet(state: EditorState, layer: Layer, index: Int, name: String, type: String, value: Float, key: Any? = null) {
     state.editSelected(key ?: "deck-${layer.id}-$index-$name") { current ->
         if (current.id != layer.id) current
-        else current.withEffect(index) { it.withEffectProperty(name, type, formatFloats(floatArrayOf(value)), current.t, current.snap) }
+        else current.withEffect(index) { it.withEffectPropertyManual(name, type, formatFloats(floatArrayOf(value)), current.t, current.snap) }
     }
 }
 
@@ -1657,11 +1660,11 @@ private fun LevelsPanel(state: EditorState, layer: Layer) {
             Text("IN → OUT", color = Am.HomeMid, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(7.dp))
         }
         Spacer(Modifier.height(8.dp))
-        DeckSliderRow("In Black", inBlack, 0f..0.5f, reset = 0.1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "inBlack", "float", it) }
-        DeckSliderRow("In White", inWhite, 0.5f..1f, reset = 0.85f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "inWhite", "float", it) }
-        DeckSliderRow("Gamma", gamma, 0.1f..3f, reset = 1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "gamma", "float", it) }
-        DeckSliderRow("Out Black", outBlack, 0f..0.5f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "outBlack", "float", it) }
-        DeckSliderRow("Out White", outWhite, 0.5f..1f, reset = 1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "outWhite", "float", it) }
+        DeckSliderRow("In Black", inBlack, 0f..0.5f, reset = 0.1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "inBlack"), fallback = "0") { deckSet(state, layer, index, "inBlack", "float", it) }
+        DeckSliderRow("In White", inWhite, 0.5f..1f, reset = 0.85f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "inWhite"), fallback = "0") { deckSet(state, layer, index, "inWhite", "float", it) }
+        DeckSliderRow("Gamma", gamma, 0.1f..3f, reset = 1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "gamma"), fallback = "0") { deckSet(state, layer, index, "gamma", "float", it) }
+        DeckSliderRow("Out Black", outBlack, 0f..0.5f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "outBlack"), fallback = "0") { deckSet(state, layer, index, "outBlack", "float", it) }
+        DeckSliderRow("Out White", outWhite, 0.5f..1f, reset = 1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "outWhite"), fallback = "0") { deckSet(state, layer, index, "outWhite", "float", it) }
     }
 }
 
@@ -1703,7 +1706,7 @@ private fun MixerPanel(state: EditorState, layer: Layer) {
                 deckSet(state, layer, index, key, "float", it)
             }
         }
-        DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -0.5f..0.5f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "offset", "float", it) }
+        DeckSliderRow("Offset", deckValue(layer, index, "offset", 0f), -0.5f..0.5f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "offset"), fallback = "0") { deckSet(state, layer, index, "offset", "float", it) }
     }
 }
 
@@ -1736,9 +1739,9 @@ private fun DeckSectionHeader(title: String, icon: ImageVector? = null, subtitle
  *  hairline border and generous padding. Content scrolls only in the outer
  *  deck column (never a nested verticalScroll). */
 private fun deckCardModifier(): Modifier = Modifier.fillMaxWidth()
-    .clip(RoundedCornerShape(16.dp)).background(Am.Card)
-    .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-    .padding(12.dp)
+    .clip(RoundedCornerShape(12.dp)).background(Am.Card)
+    .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+    .padding(8.dp)
 
 @Composable
 private fun DeckReadoutChip(text: String, icon: ImageVector? = null) {
@@ -1828,6 +1831,11 @@ private fun DeckSliderRow(
     // Ends the undo gesture opened by keyed onChange writes (slider drags,
     // taps and the reset button alike): one history entry per gesture.
     onFinished: (() -> Unit)? = null,
+    // Manual keyframe/easing controls, wired to the app's existing helpers.
+    state: EditorState? = null,
+    layer: Layer? = null,
+    keyRef: PropRef? = null,
+    fallback: String = "0",
     onChange: (Float) -> Unit,
 ) {
     // Labels are left-aligned at the row start and value readouts sit in a
@@ -1858,18 +1866,45 @@ private fun DeckSliderRow(
                 ) { Icon(IconResetArrow, "Reset $label", Modifier.size(18.dp), tint = Am.HomeMid) }
             }
         }
+        val keyState = state
+        val keyLayer = layer
+        val keyProp = keyRef
+        val manualKey = keyState != null && keyLayer != null && keyProp != null
+        val hasKey = if (keyLayer != null && keyProp != null) keyLayer.onKeyframe(keyProp) else false
         val keyButton: @Composable () -> Unit = {
-            if (onKeyToggle != null) {
+            if (onKeyToggle != null || manualKey) {
                 Box(
                     Modifier.padding(start = 6.dp).size(32.dp).clip(RoundedCornerShape(8.dp))
                         .background(Am.FieldHi.copy(alpha = 0.45f))
-                        .clickable { onKeyToggle() },
+                        .clickable {
+                            if (onKeyToggle != null) onKeyToggle()
+                            else if (keyState != null && keyProp != null) {
+                                keyState.keyTarget = KeyTarget(keyProp, fallback)
+                                keyState.toggleKeyframe()
+                            }
+                        },
                     Alignment.Center,
                 ) {
+                    val active = if (manualKey) hasKey else keyOn == true
                     Icon(
-                        IconKeyframe, "Toggle keyframe for $label", Modifier.size(18.dp),
-                        tint = if (keyOn == true) Am.Accent else Am.HomeMid,
+                        if (active) PanelIcons.KeyframeRemove else PanelIcons.Keyframe,
+                        stringResource(if (active) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe),
+                        Modifier.size(18.dp), tint = if (active) Am.Accent else Am.HomeMid,
                     )
+                }
+            }
+            if (manualKey) {
+                Box(
+                    Modifier.padding(start = 6.dp).size(32.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Am.FieldHi.copy(alpha = 0.45f))
+                        .clickable {
+                            keyState.keyTarget = KeyTarget(keyProp, fallback)
+                            if (keyLayer.easing(keyProp) != null) keyState.openEasing(keyLayer, keyProp)
+                            else keyState.hintEasing(keyLayer.keyframes(keyProp).size)
+                        },
+                    Alignment.Center,
+                ) {
+                    Icon(PanelIcons.Easing, stringResource(R.string.a11y_easing), Modifier.size(18.dp), tint = Am.HomeMid)
                 }
             }
         }
@@ -2025,7 +2060,7 @@ internal fun ScopesPanel(state: EditorState, layer: Layer) {
         DeckSectionHeader("Scopes", IconScopes, "Histogram · Waveform · CIE xy · Parade")
         if (data == null) {
             Box(
-                Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+                Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
                     .border(1.dp, Am.HomeLine.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
                 Alignment.Center,
             ) {
@@ -2615,7 +2650,7 @@ private fun CurvesPanel(state: EditorState, layer: Layer) {
             }
         }
         Canvas(
-            Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().height(128.dp).clip(RoundedCornerShape(14.dp))
                 .border(1.dp, Am.HomeLine.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                 .pointerInput(index) {
                     detectDragGestures(
@@ -2809,9 +2844,9 @@ private fun WarperPanel(state: EditorState, layer: Layer) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        DeckSliderRow("Hue Shift", deckValue(layer, index, "hueShift", 20f), -180f..180f, reset = 20f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "hueShift", "angle", it) }
-        DeckSliderRow("Sat Shift", deckValue(layer, index, "satShift", 0.1f), -1f..1f, reset = 0.1f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "satShift", "float", it) }
-        DeckSliderRow("Pin Width", deckValue(layer, index, "pinWidth", 18f), 0f..90f, reset = 18f, onFinished = { state.endGesture() }) { deckSet(state, layer, index, "pinWidth", "float", it) }
+        DeckSliderRow("Hue Shift", deckValue(layer, index, "hueShift", 20f), -180f..180f, reset = 20f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "hueShift"), fallback = "0") { deckSet(state, layer, index, "hueShift", "angle", it) }
+        DeckSliderRow("Sat Shift", deckValue(layer, index, "satShift", 0.1f), -1f..1f, reset = 0.1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "satShift"), fallback = "0") { deckSet(state, layer, index, "satShift", "float", it) }
+        DeckSliderRow("Pin Width", deckValue(layer, index, "pinWidth", 18f), 0f..90f, reset = 18f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(index, "pinWidth"), fallback = "0") { deckSet(state, layer, index, "pinWidth", "float", it) }
     }
 }
 
@@ -2822,8 +2857,8 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
     Column(deckCardModifier()) {
         DeckSectionHeader("Color Space", IconSwapHoriz, "Rec.709 · Display P3 · Rec.2020")
         if (EnsureEffectRow(state, layer, manageIndex, manageDef, "Color Manage")) {
-            DeckSliderRow("From", deckValue(layer, manageIndex, "fromSpace", 0f), 0f..2f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, manageIndex, "fromSpace", "float", it.roundToInt().toFloat()) }
-            DeckSliderRow("To", deckValue(layer, manageIndex, "toSpace", 1f), 0f..2f, reset = 1f, onFinished = { state.endGesture() }) { deckSet(state, layer, manageIndex, "toSpace", "float", it.roundToInt().toFloat()) }
+            DeckSliderRow("From", deckValue(layer, manageIndex, "fromSpace", 0f), 0f..2f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(manageIndex, "fromSpace"), fallback = "0") { deckSet(state, layer, manageIndex, "fromSpace", "float", it.roundToInt().toFloat()) }
+            DeckSliderRow("To", deckValue(layer, manageIndex, "toSpace", 1f), 0f..2f, reset = 1f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(manageIndex, "toSpace"), fallback = "0") { deckSet(state, layer, manageIndex, "toSpace", "float", it.roundToInt().toFloat()) }
             Text("0 Rec.709 · 1 Display P3 · 2 Rec.2020", color = Am.Caption, fontSize = 10.sp)
         }
     }
@@ -2831,8 +2866,8 @@ private fun SpacePanel(state: EditorState, layer: Layer) {
     Column(deckCardModifier()) {
         DeckSectionHeader("Camera Log Decode", IconVideoCamera, "Log decode before grading")
         if (EnsureEffectRow(state, layer, logIndex, logDef, "Camera Log Decode")) {
-            DeckSliderRow("Source", deckValue(layer, logIndex, "source", 0f), 0f..5f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, logIndex, "source", "float", it.roundToInt().toFloat()) }
-            DeckSliderRow("Exposure", deckValue(layer, logIndex, "exposure", 0f), -3f..3f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, logIndex, "exposure", "float", it) }
+            DeckSliderRow("Source", deckValue(layer, logIndex, "source", 0f), 0f..5f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(logIndex, "source"), fallback = "0") { deckSet(state, layer, logIndex, "source", "float", it.roundToInt().toFloat()) }
+            DeckSliderRow("Exposure", deckValue(layer, logIndex, "exposure", 0f), -3f..3f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(logIndex, "exposure"), fallback = "0") { deckSet(state, layer, logIndex, "exposure", "float", it) }
             Text("0 S-Log3 · 1 LogC3 · 2 RED Log3G10 · 3 V-Log · 4 DJI D-Log · 5 Apple Log", color = Am.Caption, fontSize = 10.sp)
         }
     }
@@ -2929,11 +2964,11 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
     Column(deckCardModifier()) {
         DeckSectionHeader("Film Look", IconFilm, "Grain · Halation · Bleach · Vignette")
         if (EnsureEffectRow(state, layer, filmIndex, filmDef, "Film Look")) {
-            DeckSliderRow("Grain", deckValue(layer, filmIndex, "grain", 0.12f), 0f..1f, reset = 0.12f, onFinished = { state.endGesture() }) { deckSet(state, layer, filmIndex, "grain", "float", it) }
-            DeckSliderRow("Grain Size", deckValue(layer, filmIndex, "grainSize", 1.4f), 0.5f..5f, reset = 1.4f, onFinished = { state.endGesture() }) { deckSet(state, layer, filmIndex, "grainSize", "float", it) }
-            DeckSliderRow("Halation", deckValue(layer, filmIndex, "halation", 0.4f), 0f..1f, reset = 0.4f, onFinished = { state.endGesture() }) { deckSet(state, layer, filmIndex, "halation", "float", it) }
-            DeckSliderRow("Bleach", deckValue(layer, filmIndex, "bleach", 0.3f), 0f..1f, reset = 0.3f, onFinished = { state.endGesture() }) { deckSet(state, layer, filmIndex, "bleach", "float", it) }
-            DeckSliderRow("Vignette", deckValue(layer, filmIndex, "vignette", 0.25f), 0f..1f, reset = 0.25f, onFinished = { state.endGesture() }) { deckSet(state, layer, filmIndex, "vignette", "float", it) }
+            DeckSliderRow("Grain", deckValue(layer, filmIndex, "grain", 0.12f), 0f..1f, reset = 0.12f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(filmIndex, "grain"), fallback = "0") { deckSet(state, layer, filmIndex, "grain", "float", it) }
+            DeckSliderRow("Grain Size", deckValue(layer, filmIndex, "grainSize", 1.4f), 0.5f..5f, reset = 1.4f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(filmIndex, "grainSize"), fallback = "0") { deckSet(state, layer, filmIndex, "grainSize", "float", it) }
+            DeckSliderRow("Halation", deckValue(layer, filmIndex, "halation", 0.4f), 0f..1f, reset = 0.4f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(filmIndex, "halation"), fallback = "0") { deckSet(state, layer, filmIndex, "halation", "float", it) }
+            DeckSliderRow("Bleach", deckValue(layer, filmIndex, "bleach", 0.3f), 0f..1f, reset = 0.3f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(filmIndex, "bleach"), fallback = "0") { deckSet(state, layer, filmIndex, "bleach", "float", it) }
+            DeckSliderRow("Vignette", deckValue(layer, filmIndex, "vignette", 0.25f), 0f..1f, reset = 0.25f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(filmIndex, "vignette"), fallback = "0") { deckSet(state, layer, filmIndex, "vignette", "float", it) }
             Spacer(Modifier.height(6.dp))
             val grainNow = deckValue(layer, filmIndex, "grain", 0.12f)
             Box(
@@ -2960,9 +2995,9 @@ private fun FilmPanel(state: EditorState, layer: Layer) {
     Column(deckCardModifier()) {
         DeckSectionHeader("Motion FX", IconTransient, "Noise reduction · Motion blur")
         if (EnsureEffectRow(state, layer, motionIndex, motionDef, "Motion FX")) {
-            DeckSliderRow("NR Strength", deckValue(layer, motionIndex, "nrStrength", 0.4f), 0f..1f, reset = 0.4f, onFinished = { state.endGesture() }) { deckSet(state, layer, motionIndex, "nrStrength", "float", it) }
-            DeckSliderRow("Motion Blur", deckValue(layer, motionIndex, "blurAmount", 0f), 0f..1f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, motionIndex, "blurAmount", "float", it) }
-            DeckSliderRow("Blur Angle", deckValue(layer, motionIndex, "blurAngle", 0f), 0f..360f, reset = 0f, onFinished = { state.endGesture() }) { deckSet(state, layer, motionIndex, "blurAngle", "angle", it) }
+            DeckSliderRow("NR Strength", deckValue(layer, motionIndex, "nrStrength", 0.4f), 0f..1f, reset = 0.4f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(motionIndex, "nrStrength"), fallback = "0") { deckSet(state, layer, motionIndex, "nrStrength", "float", it) }
+            DeckSliderRow("Motion Blur", deckValue(layer, motionIndex, "blurAmount", 0f), 0f..1f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(motionIndex, "blurAmount"), fallback = "0") { deckSet(state, layer, motionIndex, "blurAmount", "float", it) }
+            DeckSliderRow("Blur Angle", deckValue(layer, motionIndex, "blurAngle", 0f), 0f..360f, reset = 0f, onFinished = { state.endGesture() }, state = state, layer = layer, keyRef = PropRef.effect(motionIndex, "blurAngle"), fallback = "0") { deckSet(state, layer, motionIndex, "blurAngle", "angle", it) }
         }
     }
 }
@@ -3369,7 +3404,7 @@ private fun DeckEqCurve(fx: AudioFx) {
     }
     val lineColor = if (fx.bypass) Am.HomeMid else Am.Accent
     Box(
-        Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+        Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
             .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
     ) {
         Canvas(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -4365,7 +4400,7 @@ private fun NodeGraphPanel(state: EditorState, layer: Layer, onJump: (Int) -> Un
         DeckSectionHeader("Node Editor", IconNodes, "Serial chain · Tap node to edit")
         Spacer(Modifier.height(8.dp))
         Box(
-            Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+            Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
                 .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
         ) {
             Canvas(

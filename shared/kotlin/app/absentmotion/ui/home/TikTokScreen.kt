@@ -951,6 +951,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 runCatching {
                     TikTokWeb.searchStreaming(
                         q, 1,
+                        extras = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).getBoolean("extras", true),
                         onProgress = { fraction -> if (gen == searchGen) bumpProgress(0.05f + 0.9f * fraction) },
                     ) { batch -> appendStream(batch, gen) }
                 }.onFailure { engineFailure = (it as? kotlinx.coroutines.CancellationException)?.let { null } ?: it.message?.takeIf { msg -> msg.isNotBlank() } }
@@ -1005,6 +1006,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                     runCatching {
                         TikTokWeb.searchStreaming(
                             variant, 1,
+                            extras = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).getBoolean("extras", true),
                             mirrorBudgetMs = 8_000,
                             enrichBudgetMs = 4_000,
                         ) { batch -> appendStream(batch, gen) }
@@ -1066,6 +1068,7 @@ internal fun TikTokScreen(onClose: () -> Unit, onImportXml: (Uri) -> Unit) {
                 pageItems = runCatching {
                     TikTokWeb.searchStreaming(
                         q, next,
+                        extras = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).getBoolean("extras", true),
                         onProgress = { fraction -> if (gen == searchGen) bumpProgress(fraction) },
                         mirrorBudgetMs = 8_000,
                         enrichBudgetMs = 4_000,
@@ -2217,6 +2220,7 @@ private object TikTokWeb {
         onProgress: (Float) -> Unit = {},
         mirrorBudgetMs: Long = 12_000,
         enrichBudgetMs: Long = 6_000,
+        extras: Boolean = true,
         onBatch: (List<TikTokItem>) -> Unit = {},
     ): List<TikTokItem> = withContext(Dispatchers.IO) {
         val key = query.trim()
@@ -2285,13 +2289,13 @@ private object TikTokWeb {
             "https://html.duckduckgo.com/html/?q=$quoted&s=$offset"
         } + listOf(firstBase + 1, firstBase + 11, firstBase + 21, firstBase + 31).map { first ->
             "https://www.bing.com/search?q=$bing&first=$first"
-        } + listOf(
+        } + (if (extras) listOf(
             // Verified live 2026-12-11: DuckDuckGo HTML and Brave both return
             // real /video/<id> links for site:tiktok.com queries; Bing and
             // TikTok's own search page often render none when logged out.
             "https://search.brave.com/search?q=$bing",
             "https://lite.duckduckgo.com/lite/?q=$quoted",
-        ) + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)) +
+        ) else emptyList()) + listOf("https://www.tiktok.com/search?q=" + URLEncoder.encode(key, "UTF-8") + "&offset=" + ((page - 1) * 30)) +
             listOfNotNull(tagSlug.takeIf { it.isNotBlank() }?.let { "https://www.tiktok.com/tag/$it" })
         var doneCount = 0
         // Each mirror emits its bare cards as soon as it answers; the

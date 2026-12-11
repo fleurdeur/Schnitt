@@ -3625,4 +3625,5 @@
     <string name="social_template_tutorial">教學</string>
     <string name="social_template_showcase">展示</string>
     <string name="social_template_question">提問</string>
+    <string name="settings_extras">線上擴充</string>
 </resources>

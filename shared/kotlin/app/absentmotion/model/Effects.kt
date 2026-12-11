@@ -45,6 +45,27 @@ fun XmlNode.withEffectProperty(name: String, type: String, value: String, t: Flo
     return copy(children = if (old == null) children + property else children.map { if (it === old) property else it })
 }
 
+/**
+ * Manual-control property write: never creates a keyframe. If the user has
+ * already placed a key at the current frame, that key is updated; otherwise
+ * the plain value changes. This is what deck sliders use so editing a
+ * property cannot silently add keyframes.
+ */
+fun XmlNode.withEffectPropertyManual(
+    name: String,
+    type: String,
+    value: String,
+    t: Float,
+    snap: ClosedFloatingPointRange<Float>,
+): XmlNode {
+    val old = effectProperty(name)
+    val property = if (old != null && old.isKeyframed) {
+        val here = old.keyframes.indexOfFirst { it.t in snap }
+        if (here >= 0) old.withKeyframes(old.keyframes.toMutableList().also { it[here] = it[here].copy(v = value) }) else old
+    } else (old ?: XmlNode("property", mapOf("name" to name, "type" to type))).with("value", value)
+    return copy(children = if (old == null) children + property else children.map { if (it === old) property else it })
+}
+
 val XmlNode.appliesToChildren: Boolean get() = this["applyToChildren"] == "true"
 
 fun XmlNode.applyingToChildren(on: Boolean): XmlNode = with("applyToChildren", if (on) "true" else null)

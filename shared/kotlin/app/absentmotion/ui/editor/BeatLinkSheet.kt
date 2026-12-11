@@ -140,7 +140,7 @@ internal fun BeatLinkSheet(state: EditorState, audio: Layer, onClose: () -> Unit
                         when {
                             found == null -> "…"
                             found == 0 -> stringResource(R.string.beat_none)
-                            else -> stringResource(R.string.beat_found, found.toString())
+                            else -> stringResource(R.string.beat_found, found ?: 0)
                         },
                         Modifier.padding(top = 14.dp, bottom = 8.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1,
                     )

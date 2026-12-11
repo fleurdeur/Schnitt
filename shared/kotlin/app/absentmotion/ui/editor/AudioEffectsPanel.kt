@@ -49,7 +49,6 @@ import app.absentmotion.audio.AudioFx
 import app.absentmotion.audio.AudioPresets
 import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.FxParam
-import app.absentmotion.audio.MAX_AUDIO_FX
 import app.absentmotion.audio.audioEffects
 import app.absentmotion.audio.fits
 import app.absentmotion.audio.moveAudioEffect
@@ -86,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.absentmotion.R
 import app.absentmotion.editor.KeyTarget
+import app.absentmotion.editor.openEasing
 import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.audio.at
 import app.absentmotion.audio.keyed
@@ -169,7 +169,9 @@ private fun EffectList(state: EditorState, effects: List<AudioFx>, cards: CardSc
             }
         }
         Box(Modifier.cardAway(cards, Int.MAX_VALUE).padding(6.5.dp).fillMaxWidth().height(RowHeight)) {
-            val room = effects.sumOf { it.kind?.units ?: 0 } < MAX_AUDIO_FX
+            // A kind with a larger unit cost could still fit even when the
+            // total is at the cap; gate by "any effect fits", not by total.
+            val room = app.absentmotion.audio.FxKind.entries.any(effects::fits)
             Box(Modifier.fillMaxSize().clip(RowShape).background(Am.Button).alpha(if (room) 1f else 0.35f)
                 .clickable(enabled = room) { state.playing = false; state.audioFxFocus = -1; state.effectCategory = "audio"; state.effectBrowserOpen = true }, Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,8 +229,10 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
                 val shown = fx.at(param, now?.t ?: 0f)
                 val set = { v: Float, key: Any? ->
                     state.editSelected(key) { l ->
-                        if (l.audioEffects.getOrNull(index)?.keyed(param) != null) l.withValue(ref, app.absentmotion.audio.audioFxNumber(v.coerceIn(param.min, param.max)))
-                        else l.updateAudioEffect(index) { e -> e.with(param, v) }
+                        // Plain value write: no automatic keyframe. When the
+                        // user HAS placed a key, AudioFx.with still updates
+                        // that effect's value without creating new keys.
+                        l.updateAudioEffect(index) { e -> e.with(param, v) }
                     }
                 }
                 if (param.choices.isNotEmpty()) ChoiceRow(param, shown) { set(it, null) }
@@ -239,7 +243,9 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
                         { it * scale }, { it / scale }, param.unit, keyOn, {
                             state.keyTarget = KeyTarget(ref, app.absentmotion.audio.audioFxNumber(shown))
                             state.toggleKeyframe()
-                        }) { set(it, "audiofx-$index-${param.key}") }
+                        }, onEasing = if (keyOn == true) {
+                            { state.keyTarget = KeyTarget(ref, app.absentmotion.audio.audioFxNumber(shown)); now?.let { state.openEasing(it, ref) } }
+                        } else null) { set(it, "audiofx-$index-${param.key}") }
                 }
             }
         }
@@ -249,22 +255,38 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
 @Composable
 private fun ParamSlider(
     state: EditorState, label: String, value: Float, min: Float, max: Float, log: Boolean, text: String,
-    toTyped: (Float) -> Float, fromTyped: (Float) -> Float, unit: String = "", keyOn: Boolean? = null, onKey: (() -> Unit)? = null, set: (Float) -> Unit,
+    toTyped: (Float) -> Float, fromTyped: (Float) -> Float, unit: String = "", keyOn: Boolean? = null, onKey: (() -> Unit)? = null,
+    onEasing: (() -> Unit)? = null, set: (Float) -> Unit,
 ) {
     val update by rememberUpdatedState(set)
     fun at(fraction: Float) = if (log) min * (max / min).pow(fraction) else min + (max - min) * fraction
-    val fraction = (if (log) ln(value / min) / ln(max / min) else (value - min) / (max - min)).coerceIn(0f, 1f)
+    // The model can apply a change a frame later (keyed writes / audio thread),
+    // which made the thumb lag behind the finger and the painted value desync
+    // from the sound. Track the last dragged value locally for painting and
+    // re-sync from the model whenever the property actually changes.
+    var visual by remember(value) { mutableStateOf(value) }
+    LaunchedEffect(value) { if (value != visual) visual = value }
+    fun fractionOf(v: Float) = (if (log) ln((v.coerceAtLeast(min)) / min) / ln(max / min) else (v - min) / (max - min)).coerceIn(0f, 1f)
+    val fraction = fractionOf(visual)
     Row(Modifier.fillMaxWidth().height(SliderHeight).padding(start = if (onKey != null) 2.dp else 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onKey != null) Box(Modifier.size(32.dp).clickable(onClick = onKey), Alignment.Center) {
-            val keyLabel = stringResource(R.string.a11y_add_keyframe)
+            val keyLabel = stringResource(if (keyOn == true) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
             PanelIcon(if (keyOn == true) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, if (keyOn != null) Am.AccentLit else Am.OnDarkDim, size = 16.dp, description = keyLabel)
+        }
+        if (onEasing != null) Box(Modifier.size(32.dp).clickable(onClick = onEasing), Alignment.Center) {
+            val easingLabel = stringResource(R.string.a11y_easing)
+            PanelIcon(PanelIcons.Easing, Am.OnDarkDim, size = 16.dp, description = easingLabel)
         }
         Text(label, Modifier.width(if (onKey != null) 66.dp else 78.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
         Canvas(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = label }.sliderSemantics(value, min..max) { update(it); state.endGesture() }.pointerInput(min, max, log) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val pad = 8.dp.toPx()
-                fun move(x: Float) = update(at(((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)))
+                fun move(x: Float) {
+                    val v = at(((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f))
+                    visual = v
+                    update(v)
+                }
                 down.consume()
                 move(down.position.x)
                 try {

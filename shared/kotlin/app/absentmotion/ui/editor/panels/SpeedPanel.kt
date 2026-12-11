@@ -96,7 +96,19 @@ fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) 
     var tab by remember(layer.id) { mutableIntStateOf(if (layer.remapped && video) 2 else if (layer.node.child("speedMap")?.isKeyframed == true) 1 else 0) }
     var editing by remember(layer.id) { mutableStateOf<List<CurvePoint>?>(null) }
     if (!layer.mediaTimed) {
-        NormalSpeed(state, layer, ai, modifier)
+        // Still show the speed layout: Normal, Curve and Time Remap are all
+        // valid ways to retime a media layer. Older builds had the Time Remap
+        // tab here; it was lost when the early return was added.
+        Column(Modifier.fillMaxSize()) {
+            SpeedTabs(tab, 3, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally), false) { tab = it }
+            Swap(tab, Modifier.fillMaxWidth().weight(1f), rise = 0.dp) {
+                when (tab) {
+                    1 -> CurvePresets(state, layer, Modifier.fillMaxSize()) { editing = it }
+                    2 -> RemapTime(state, layer, Modifier.fillMaxSize())
+                    else -> NormalSpeed(state, layer, ai, Modifier.fillMaxSize())
+                }
+            }
+        }
         return
     }
     BackHandler(editing != null) { editing = null }

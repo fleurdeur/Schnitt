@@ -423,6 +423,13 @@ class AppSettings(private val context: Context) {
             app.absentmotion.media.VideoProxies.limitChanged(context)
         }
 
+    /** Extra online sources for TikTok/audio/Pinterest discovery. Default on;
+     *  turn off from Settings > Extras if a source is slow or blocked. */
+    private var extrasState by mutableStateOf(prefs.getBoolean("extras", true))
+    var extras: Boolean
+        get() = extrasState
+        set(value) { extrasState = value; prefs.edit().putBoolean("extras", value).apply() }
+
     private var fullMotionBlurState by mutableStateOf(prefs.getBoolean("fullMotionBlur", false))
     private var backgroundPreviewState by mutableStateOf(if (prefs.contains("backgroundPreview")) prefs.getBoolean("backgroundPreview", true) else null)
 

@@ -3625,4 +3625,5 @@
     <string name="social_template_tutorial">튜토리얼</string>
     <string name="social_template_showcase">쇼케이스</string>
     <string name="social_template_question">질문</string>
+    <string name="settings_extras">온라인 추가 기능</string>
 </resources>

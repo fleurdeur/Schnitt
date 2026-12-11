@@ -524,7 +524,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
         // the selected-layer controls cramped and hard to tap.
         val tall = top
         when {
-            state.audioFxOpen && state.selected?.kind == "audio" ->
+            state.audioFxOpen && state.selected?.let { it.kind == "audio" || it.mediaFill?.video == true } == true ->
                 app.absentmotion.ui.editor.panels.PhoneFit((if (top) lower.fillMaxHeight() else lower.height(PanelHeight)).tutorialTarget("panel")) {
                     AudioEffectsPanel(state, Modifier.fillMaxSize()) { state.audioFxFocus = null; state.audioFxOpen = false }
                 }
