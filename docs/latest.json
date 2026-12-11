@@ -1,48 +1,48 @@
 {
-  "tag": "v5.31.1",
-  "name": "Schnitt 5.31.1",
-  "published": "2026-12-11T08:31:14Z",
-  "notes": "# What's new in 5.31.1\n\n## Community\n\n- Community posts now show a view count alongside likes and comments.\n\n## Fixes\n\n- Fixes and stability improvements from 5.31.0 feedback.\n",
+  "tag": "v5.31.2",
+  "name": "Schnitt 5.31.2",
+  "published": "2026-12-11T10:47:18Z",
+  "notes": "# What's new in 5.31.2\n\n## New\n\n- **Depth Map tool** in Home → Tools: pick a picture or a video, choose Depth Anything V2 Small, Base or Large (downloaded only when you ask), then save the grayscale depth map or import it into any project.\n- **JavaScript expressions** (alpha) in the expression dialog: the QuickJS engine the custom tools already use, with time, frame, value, index, pick and pi variables.\n- **Master components** (alpha): mark a group as a master, add linked instances, update them after an edit, detach or unmake them. Instances stay ordinary groups for the engine and export.\n\n## Changed\n\n- Tool screens follow the Settings design: flat cards, compact rows and section captions with the same icons and rounded corners. Twixtor, Dead Frames, GM Anime/Soul, Compress, GIF, Trim, Extract Audio, Convert Image, Enhance Image, Merge, Image to XML and the link downloader are converted.\n\n## Closed\n\n- Image to XML is greyed out with a Closed label until the tracer produces reliably good results.\n\n## Model\n\n- Depth Anything now offers three checkpoints. Existing depth map work in the editor keeps using Small by default.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 152908220,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/app-arm64-v8a.apk"
+      "size": 152949556,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 148347831,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/app-armeabi-v7a.apk"
+      "size": 148389171,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 136479704,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/app-compatible-arm64-v8a.apk"
+      "size": 136528984,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 131884111,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/app-compatible-armeabi-v7a.apk"
+      "size": 131933391,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 171271846,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/app-universal.apk"
+      "size": 171313182,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.31.1-compatible-32bit.apk",
-      "size": 131884111,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/Schnitt-5.31.1-compatible-32bit.apk"
+      "name": "Schnitt-5.31.2-compatible-32bit.apk",
+      "size": 131933391,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.31.1-compatible.apk",
-      "size": 136479704,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/Schnitt-5.31.1-compatible.apk"
+      "name": "Schnitt-5.31.2-compatible.apk",
+      "size": 136528984,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-compatible.apk"
     },
     {
-      "name": "Schnitt-5.31.1-foss.apk",
-      "size": 152908220,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.1/Schnitt-5.31.1-foss.apk"
+      "name": "Schnitt-5.31.2-foss.apk",
+      "size": 152949556,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-foss.apk"
     }
   ]
 }
