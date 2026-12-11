@@ -24,11 +24,22 @@
 //   hashVerified, audioKbps, urlKey, vqScore, volumeLoudness, source.
 // No URLs, accounts, tokens, or device identifiers are accepted or stored.
 
+import { patchMp4 } from "./patcher.js";
+
 const SEED_PROFILE = {
   version: 1,
   source: "seed",
   samples: 4,
   updatedAt: 0,
+  // Lossless-upload patcher recipe, applied by /patch (or by a client that
+  // implements the same OBX method). Ported from tiktok-lossless-upload (MIT).
+  patcher: {
+    method: "obx",
+    inflationRate: 10,
+    dummySizes: { avc1: 8, hvc1: 16, hev1: 16, vp09: 4, av01: 4, mp4v: 8 },
+    trailingBytes: 184100,
+    comment: "Patched by Schnitt",
+  },
   encoderTag: "Lavf58.76.100",
   ftypMajor: "isom",
   ftypCompat: ["isom", "iso2", "avc1", "mp41"],
@@ -53,6 +64,9 @@ const PROFILE_KEY = "profile:current:v1";
 const OVERRIDE_KEY = "profile:override:v1";
 const MAX_REPORTS = 300;
 const MAX_BODY = 8192;
+// Buffered patching: the Worker holds the input and the output at once, so the
+// cap keeps peak memory well inside the 128 MB isolate.
+const MAX_PATCH = 32 * 1024 * 1024;
 
 function jsonResponse(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {
@@ -196,6 +210,7 @@ function aggregate(reports) {
         }
       : SEED_PROFILE.ladderTop,
     audioKbps: median(ladder.map((r) => r.audioKbps)) || SEED_PROFILE.audioKbps,
+    patcher: SEED_PROFILE.patcher,
     notes: SEED_PROFILE.notes,
   };
   return profile;
@@ -231,6 +246,28 @@ export default {
     if (path === "/profile" && request.method === "GET") {
       const profile = await currentProfile(env);
       return jsonResponse(profile, 200, { "cache-control": "public, max-age=300" });
+    }
+
+    if (path === "/patch" && request.method === "POST") {
+      const length = Number(request.headers.get("content-length") || 0);
+      if (length > MAX_PATCH) return jsonResponse({ error: "too_large", limit: MAX_PATCH }, 413);
+      const body = new Uint8Array(await request.arrayBuffer());
+      if (body.length > MAX_PATCH) return jsonResponse({ error: "too_large", limit: MAX_PATCH }, 413);
+      const profile = await currentProfile(env);
+      const comment = profile.patcher && profile.patcher.comment ? profile.patcher.comment : "Patched by Schnitt";
+      try {
+        const patched = patchMp4(body, comment);
+        return new Response(patched, {
+          status: 200,
+          headers: {
+            "content-type": "video/mp4",
+            "content-disposition": 'attachment; filename="patched.mp4"',
+            "cache-control": "no-store",
+          },
+        });
+      } catch (e) {
+        return jsonResponse({ error: "patch_failed", message: String((e && e.message) || e) }, 422);
+      }
     }
 
     if (path === "/report" && request.method === "POST") {
@@ -276,6 +313,19 @@ export default {
       if (typeof body.noBtrt === "boolean") override.noBtrt = body.noBtrt;
       if (body.ladderTop && typeof body.ladderTop === "object") override.ladderTop = body.ladderTop;
       if (typeof body.audioKbps === "number") override.audioKbps = clampNum(body.audioKbps, 0, 512);
+      if (body.patcher && typeof body.patcher === "object") {
+        override.patcher = {
+          ...SEED_PROFILE.patcher,
+          ...(typeof body.patcher.method === "string" ? { method: body.patcher.method.slice(0, 8) } : {}),
+          ...(typeof body.patcher.comment === "string" ? { comment: body.patcher.comment.slice(0, 120) } : {}),
+          ...(typeof body.patcher.inflationRate === "number" ? { inflationRate: Math.round(clampNum(body.patcher.inflationRate, 1, 100, 10)) } : {}),
+          ...(typeof body.patcher.trailingBytes === "number" ? { trailingBytes: Math.round(clampNum(body.patcher.trailingBytes, 0, 1000000, 184100)) } : {}),
+          ...(body.patcher.dummySizes && typeof body.patcher.dummySizes === "object" ? {
+            dummySizes: Object.fromEntries(Object.entries(body.patcher.dummySizes).slice(0, 32)
+              .map(([k, v]) => [String(k).slice(0, 4), Math.round(clampNum(v, 0, 4096, 8))])),
+          } : {}),
+        };
+      }
       if (Array.isArray(body.originalAspects)) override.originalAspects = body.originalAspects.map((s) => String(s).slice(0, 16)).slice(0, 6);
       if (Array.isArray(body.ladderAspects)) override.ladderAspects = body.ladderAspects.map((s) => String(s).slice(0, 16)).slice(0, 6);
       if (Array.isArray(body.notes)) override.notes = body.notes.map((s) => String(s).slice(0, 200)).slice(0, 8);
