@@ -30,6 +30,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
+import app.absentmotion.ui.export.ExportIcons
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -157,12 +162,14 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
             prefs.edit().putInt("landscapeRightHeightDp", 0).apply()
         }
         val binMaxW = minOf(340.dp, (screenW * 0.45f).coerceAtLeast(140.dp))
-        // Windows-style minimize: keeps the pool as a thin icon strip so the
-        // preview gets the space back, and one tap restores the saved width.
+        // Windows-style minimize: the pool collapses to a thin icon strip so
+        // the preview gets the space back, and one tap restores the exact
+        // saved width and height. The stored layout is never touched while
+        // minimized (the resize handles are hidden), so restore is lossless.
         var binMinimized by remember { mutableStateOf(false) }
         val binSavedW = (binWidthStored.takeIf { it > 0 }?.dp ?: if (compact) 168.dp else 204.dp)
             .coerceIn(140.dp, 340.dp).coerceAtMost(binMaxW)
-        val binW = if (binMinimized) 48.dp else binSavedW
+        val binW = if (binMinimized) 64.dp else binSavedW
         val autoRightW = if (compact) 288.dp else if (deck == 0) 348.dp else if (state.settings.deckDockRight && deck != 0) 348.dp else 304.dp
         val rightMaxW = minOf(440.dp, (screenW * 0.62f).coerceAtLeast(240.dp))
         val rightW = (rightWidthStored.takeIf { it > 0 }?.dp ?: autoRightW)
@@ -287,7 +294,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (binColumn) {
                         LandscapeBin(state, addLibrary, binW) { binMinimized = !binMinimized }
-                        ColumnResizeHandle(
+                        if (!binMinimized) ColumnResizeHandle(
                             current = binW, min = 140.dp, max = binMaxW, growRight = true,
                             description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
                         )
@@ -345,7 +352,7 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (binColumn) {
                         LandscapeBin(state, addLibrary, binW) { binMinimized = !binMinimized }
-                        ColumnResizeHandle(
+                        if (!binMinimized) ColumnResizeHandle(
                             current = binW, min = 140.dp, max = binMaxW, growRight = true,
                             description = "Resize media pool", onResize = onBinResize, onReset = onBinReset,
                         )
@@ -395,17 +402,22 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         // (the PC-editor layout). Width and height are both resizable; the
         // preview's geometry was computed above and is never changed here.
         if (binOverlay) {
+            // Minimized: the whole card collapses to the header strip (no
+            // resize handles), so it really gets out of the preview's way.
+            val binCardW = if (binMinimized) binW else binW + handleW
+            val binCardHShown = if (binMinimized) 46.dp else binCardH
             Box(
                 Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = topBarH + 8.dp)
-                    .width(binW + handleW).height(binCardH)
+                    .width(binCardW).height(binCardHShown)
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
                     .pointerInput(Unit) {},
             ) {
                 LandscapeBinOverlay(
-                    state, addLibrary, binW + handleW, binCardH, sidePanelH,
+                    state, addLibrary, binCardW, binCardHShown, sidePanelH,
                     minOf(binMaxW, sideBar - handleW - 16.dp),
                     onBinResize, onBinReset, onBinHeightResize, onBinHeightReset,
                     onMinimize = { binMinimized = !binMinimized },
+                    minimized = binMinimized,
                 )
             }
         }
@@ -440,9 +452,16 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
         if (inspectorOverlay) {
             val inspectorCardW = if (fitsInspectorBlack) minOf(rightW, sideBar - 16.dp) else rightW
             val inspectorLeft = if (fitsInspectorBlack) videoRightAbs + 8.dp else screenW - 8.dp - inspectorCardW
+            // The inspector card can be dragged by its header and locked in
+            // place; the lock is persisted so a pocket tap cannot move it.
+            var dragX by remember { mutableFloatStateOf(0f) }
+            var dragY by remember { mutableFloatStateOf(0f) }
+            var locked by remember { mutableStateOf(prefs.getBoolean("inspectorLocked", false)) }
+            val density = LocalDensity.current
             Box(
                 Modifier.align(Alignment.TopStart)
                     .padding(start = inspectorLeft, top = topBarH + 8.dp)
+                    .offset(x = dragX.dp, y = dragY.dp)
                     .width(inspectorCardW)
                     .height(rightCardH)
                     .clip(RoundedCornerShape(12.dp)).background(Am.Panel)
@@ -458,11 +477,35 @@ internal fun LandscapeEditorBody(state: EditorState, onExit: () -> Unit, addLibr
                         )
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                             Row(
-                                Modifier.fillMaxWidth().height(32.dp).padding(start = 10.dp, end = 4.dp),
+                                Modifier.fillMaxWidth().height(32.dp).padding(start = 10.dp, end = 4.dp)
+                                    .then(if (locked) Modifier else Modifier.pointerInput(inspectorLeft, inspectorCardW, rightCardH) {
+                                        detectDragGestures { change, drag ->
+                                            val dx = with(density) { drag.x.toDp().value }
+                                            val dy = with(density) { drag.y.toDp().value }
+                                            val minX = -inspectorLeft.value
+                                            val maxX = screenW.value - inspectorLeft.value - inspectorCardW.value
+                                            val maxY = (screenH - topBarH - 16.dp - rightCardH).value
+                                            dragX = (dragX + dx).coerceIn(minX, maxOf(minX, maxX))
+                                            dragY = (dragY + dy).coerceIn(0f, maxOf(0f, maxY))
+                                            change.consume()
+                                        }
+                                    }),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("Inspector", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.weight(1f))
+                                Box(
+                                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(if (locked) Am.Accent.copy(alpha = 0.18f) else Am.Card)
+                                        .clickable { locked = !locked; prefs.edit().putBoolean("inspectorLocked", locked).apply() },
+                                    Alignment.Center,
+                                ) {
+                                    Icon(
+                                        ExportIcons.Lock, stringResource(if (locked) R.string.palette_locked else R.string.palette_lock),
+                                        Modifier.size(14.dp), tint = if (locked) Am.Accent else Am.HomeInk,
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                                 Box(
                                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Am.Card)
                                         .clickable { state.selectedId = null },
@@ -494,7 +537,8 @@ private fun LandscapeBin(state: EditorState, addLibrary: AddLibrary, width: Dp, 
     // inside this fixed-width column, so the bin never squeezes the preview:
     // width stays `width` and the page only takes the column's own height.
     var tab by remember { mutableIntStateOf(0) }
-    val minimized = width <= 48.dp
+    // 64dp is the minimized strip (resizable columns never go below 140dp).
+    val minimized = width <= 64.dp
     Column(Modifier.width(width).fillMaxHeight().background(Am.Panel)) {
         Row(
             Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
@@ -682,7 +726,12 @@ private fun LandscapeBinOverlay(
     onHeightResize: (Dp) -> Unit,
     onHeightReset: () -> Unit,
     onMinimize: () -> Unit,
+    minimized: Boolean = false,
 ) {
+    if (minimized) {
+        LandscapeBin(state, addLibrary, totalWidth, onMinimize)
+        return
+    }
     val contentW = (totalWidth - 14.dp).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {

@@ -362,7 +362,7 @@ internal fun Scene.pickBindingFor(layerId: Long, ref: PropRef): PickBinding? {
  * expression's `value` input so value-relative expressions stay continuous
  * at apply time instead of jumping to the first key or a padded default.
  */
-internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null, current: FloatArray? = null, language: String = "simple"): Scene {
+internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null, current: FloatArray? = null, language: String = "simple", at: Float = 0f): Scene {
     val layer = layer(layerId) ?: return this
     val js = language == JsLanguage
     val parts = Expressions.parts(text)
@@ -386,7 +386,10 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
     // The target element's own stored value at its EXACT component count:
     // parse the raw string without the FloatArray getters' default padding
     // (which would invent e.g. a third location component for a vec2 value).
-    val existing = (element["value"] ?: element.valueAt(0f) ?: fallback?.joinToString(",") ?: "0")
+    // At the playhead, not at the first keyframe: a keyframed element has no
+    // `value` attribute, and reading t=0 here made an expression open at the
+    // end of the clip jump back to where the layer started.
+    val existing = (element["value"] ?: element.valueAt(at.coerceIn(0f, 1f)) ?: fallback?.joinToString(",") ?: "0")
         .split(',').mapNotNull { it.trim().finiteFloat() }.map { toUi(it) }.ifEmpty { listOf(0f) }
     // `value` input per component: the captured current value when supplied,
     // otherwise the element's own value above.
@@ -396,10 +399,11 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
     // which component it is computing. The simple parser keeps its
     // comma-per-component language.
     val source = if (js) List(existing.size.coerceAtLeast(1)) { text } else parts
-    // An existing element keeps exactly its component count (extended only
-    // when the expression itself writes more parts); a missing element gets
-    // exactly the components the expression wrote — never padded defaults.
-    val count = if (elementExists) max(source.size, existing.size) else source.size
+    // An existing element keeps exactly its component count: a third
+    // expression part on a vec2 location must not overwrite its z (that was
+    // the "teleport" after applying an expression). A missing element gets
+    // exactly the components the expression wrote - never padded defaults.
+    val count = if (elementExists) existing.size else source.size
     val bakeCount = count.coerceAtLeast(1)
     val start = layer.startTime
     val end = layer.endTime

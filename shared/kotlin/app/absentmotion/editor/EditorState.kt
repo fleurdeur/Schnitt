@@ -342,7 +342,7 @@ class EditorState(
         } else {
             val pick = pickBinding?.takeIf { Regex("\\b" + Regex.escape(it.varName) + "\\b").containsMatchIn(text) }
             val current = expressionCurrent
-            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current, expressionLanguage) }
+            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current, expressionLanguage, selected?.t ?: 0f) }
         }
         expressionCurrent = null
         endGesture()
