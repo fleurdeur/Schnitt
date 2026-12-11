@@ -217,7 +217,7 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     }
 }
 
-internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "telegram", "crash")
+internal val QuickDefault = listOf("app", "advanced", "theme", "language", "extras", "help", "tutorial", "about", "report", "telegram", "crash")
 internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition", "extras")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault

@@ -241,7 +241,15 @@ internal fun DeckCloseButton(state: EditorState, modifier: Modifier = Modifier) 
             },
         Alignment.Center,
     ) {
-        Icon(IconCloseMark, "Close deck", Modifier.size(22.dp), tint = Am.HomeInk)
+        // Drawn directly (two round strokes) instead of a vector glyph: the
+        // close x must always render, costs nothing per frame, and carries
+        // the Lucide "x" shape (straight 45-degree cross, round caps).
+        androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+            val inset = 5.5.dp.toPx()
+            val stroke = 2.dp.toPx()
+            drawLine(Am.HomeInk, androidx.compose.ui.geometry.Offset(inset, inset), androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Am.HomeInk, androidx.compose.ui.geometry.Offset(size.width - inset, inset), androidx.compose.ui.geometry.Offset(inset, size.height - inset), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
     }
 }
 
