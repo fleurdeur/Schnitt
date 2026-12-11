@@ -3,8 +3,9 @@ package app.absentmotion.ui.editor.panels
 import app.absentmotion.ui.editor.deskVerticalScroll
 import app.absentmotion.ui.adaptive.deskLayout
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.padding
+import app.absentmotion.ui.filament.FilamentModelPreview
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ internal fun ModelPanel(state: EditorState, layer: Layer, modifier: Modifier = M
     var active by remember { mutableStateOf(ModelParams[0].first) }
     SideEffect { state.keyTarget = KeyTarget(PropRef.shape(active.id), active.default) }
     Column(modifier.deskVerticalScroll()) {
+        if (state.settings.filament3d) FilamentModelPreview(layer, Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
         if (!deskLayout) MixPiecesRow(state, layer)
         for ((plain, label) in ModelParams) {
             val param = plain.copy(label = stringResource(label))

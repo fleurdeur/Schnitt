@@ -1328,6 +1328,7 @@
     <string name="mask_brush">Mask Brush</string>
     <string name="mask_cut_to_layer">Cut Selection to New Layer</string>
     <string name="layer_tool_edit_group">Edit Group</string>
+    <string name="settings_graphics_filament" translatable="false">Filament</string>
     <string name="master_component" translatable="false">Master component</string>
     <string name="master_component_instance" translatable="false">New instance</string>
     <string name="master_component_update" translatable="false">Update from master</string>

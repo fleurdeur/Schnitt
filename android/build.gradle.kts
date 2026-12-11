@@ -262,6 +262,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // Filament: real-time PBR used by the optional 3D model preview.
+    implementation("com.google.android.filament:filament-android:1.81.2")
+    implementation("com.google.android.filament:gltfio-android:1.81.2")
+    implementation("com.google.android.filament:filament-utils-android:1.81.2")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("org.mozilla:rhino:1.7.15")

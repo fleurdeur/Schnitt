@@ -619,10 +619,19 @@ internal fun PlaybackAdvancedRows(settings: AppSettings) {
     if (!DESK) {
         val now = stringResource(R.string.settings_graphics_note, if (app.absentmotion.Tier.openGl) "OpenGL" else "Vulkan")
         ChoicesBlock(R.string.settings_graphics, note = {
-            Text(if (settings.openGl) now else now + " " + stringResource(R.string.settings_graphics_hint), Modifier.padding(horizontal = 10.dp),
-                color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(
+                when {
+                    settings.filament3d -> "Filament renders 3D model previews (alpha). $now"
+                    settings.openGl -> now
+                    else -> now + " " + stringResource(R.string.settings_graphics_hint)
+                },
+                Modifier.padding(horizontal = 10.dp), color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp,
+            )
         }) {
-            Choices(listOf(R.string.settings_graphics_auto, R.string.settings_graphics_opengl), if (settings.openGl) 1 else 0) { settings.openGl = it == 1 }
+            Choices(
+                listOf(R.string.settings_graphics_auto, R.string.settings_graphics_opengl, R.string.settings_graphics_filament),
+                if (settings.filament3d) 2 else if (settings.openGl) 1 else 0,
+            ) { settings.filament3d = it == 2; settings.openGl = it == 1 }
         }
         Divider(10.dp)
     }

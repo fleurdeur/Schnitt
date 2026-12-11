@@ -195,6 +195,12 @@ class AppSettings(private val context: Context) {
         get() = openGlState
         set(value) { openGlState = value; prefs.edit().putBoolean("graphicsOpenGl", value).apply() }
 
+    /** Opt-in Filament-rendered 3D model preview (the main canvas stays on Skia). */
+    private var filament3dState by mutableStateOf(prefs.getBoolean("graphicsFilament", false))
+    var filament3d: Boolean
+        get() = filament3dState
+        set(value) { filament3dState = value; prefs.edit().putBoolean("graphicsFilament", value).apply() }
+
     // Preview/media engine: Standard (system decoders), FFamp (native
     // readers), or Hone — FFamp readers with Standard fallback plus an
     // optimized preview path (stronger preview divisor; exports untouched).

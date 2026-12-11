@@ -54,34 +54,54 @@ suspend fun EditorState.addDepthMap(context: Context, layer: Layer, progress: (F
                     actual = encoder.width to encoder.height
                     var done = 0
                     val workers = DepthAnything.workerCount(context)
-                    // Static UI and held shots repeat exactly.  Keep a small
-                    // hash cache so those frames reuse the previous depth map
-                    // instead of running the model again.
-                    val cache = object : LinkedHashMap<Long, ByteArray>(8, 0.75f, true) {
-                        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) = size > 8
-                    }
+                    // Depth changes far more slowly than picture detail. A small
+                    // signature cache lets held shots, static UI and frames that
+                    // only differ by encoder noise reuse the previous depth map
+                    // instead of running the model again; the signature is a
+                    // 32x32 luma average, so the compare is nearly free.
+                    val cache = ArrayList<Pair<ByteArray, ByteArray>>()
                     for (batch in stamps.chunked(workers)) {
-                        val frames = ArrayList<Triple<Long, Bitmap, Long>>(batch.size)
+                        val frames = ArrayList<DepthFrame>(batch.size)
                         try {
                             reader.read(batch) { pts, yuv ->
                                 val argb = yuv.argb(encoder.width, encoder.height, reader.colorStandard, reader.fullRange)
-                                frames += Triple(pts, Bitmap.createBitmap(argb, encoder.width, encoder.height, Bitmap.Config.ARGB_8888), fingerprint(argb))
+                                frames += DepthFrame(
+                                    pts, Bitmap.createBitmap(argb, encoder.width, encoder.height, Bitmap.Config.ARGB_8888),
+                                    depthSignature(argb, encoder.width, encoder.height),
+                                )
                             }
-                            val unique = LinkedHashMap<Long, Int>()
-                            frames.forEachIndexed { i, (_, _, hash) -> if (hash !in cache) unique.putIfAbsent(hash, i) }
+                            // Match every frame to a cached depth or to an
+                            // earlier frame of this batch, then infer one
+                            // representative per distinct picture in parallel.
+                            val reused = HashMap<Int, ByteArray>()
+                            val representatives = LinkedHashMap<Int, MutableList<Int>>()
+                            frames.forEachIndexed { i, frame ->
+                                val cached = cache.lastOrNull { depthSignatureNear(it.first, frame.signature) }?.second
+                                if (cached != null) {
+                                    reused[i] = cached
+                                } else {
+                                    val rep = representatives.keys.firstOrNull { depthSignatureNear(frames[it].signature, frame.signature) }
+                                    if (rep != null) representatives.getValue(rep) += i
+                                    else representatives[i] = mutableListOf(i)
+                                }
+                            }
                             val fresh = coroutineScope {
-                                unique.map { (hash, i) -> async(Dispatchers.Default) {
-                                    hash to DepthAnything.depthGray(context, frames[i].second, encoder.width, encoder.height)
+                                representatives.keys.map { i -> async(Dispatchers.Default) {
+                                    i to DepthAnything.depthGray(context, frames[i].bitmap, encoder.width, encoder.height)
                                 } }.awaitAll()
                             }
-                            for ((hash, depth) in fresh) cache[hash] = depth
-                            for ((pts, _, hash) in frames) {
-                                encoder.write(pts, cache.getValue(hash))
+                            for ((i, depth) in fresh) {
+                                cache += frames[i].signature to depth
+                                for (member in representatives.getValue(i)) reused[member] = depth
+                            }
+                            if (cache.size > 8) cache.subList(0, cache.size - 8).clear()
+                            for ((i, frame) in frames.withIndex()) {
+                                encoder.write(frame.pts, reused.getValue(i))
                                 done++
                                 progress(0.02f + 0.97f * done / stamps.size)
                             }
                         } finally {
-                            for ((_, bitmap, _) in frames) bitmap.recycle()
+                            for (frame in frames) frame.bitmap.recycle()
                         }
                     }
                     progress(0.99f)
@@ -107,17 +127,32 @@ suspend fun EditorState.addDepthMap(context: Context, layer: Layer, progress: (F
     }
 }
 
+private class DepthFrame(val pts: Long, val bitmap: Bitmap, val signature: ByteArray)
+
 /**
- * Depth changes slowly compared with picture detail. Sampling at a lower rate
- * keeps long clips fast while the depth video keeps the original timestamps and
- * duration, so it still lines up with the source.
+ * 32x32 luma signature of a frame. Two frames whose signatures differ by at
+ * most a couple of levels on average are the same picture as far as depth is
+ * concerned (depth is low-frequency), so one inference serves both.
  */
-private fun fingerprint(pixels: IntArray): Long {
-    var h = 1125899906842597L
-    val step = (pixels.size / 4096).coerceAtLeast(1)
-    var i = 0
-    while (i < pixels.size) { h = h * 31 + pixels[i]; i += step }
-    return h
+internal fun depthSignature(pixels: IntArray, width: Int, height: Int): ByteArray {
+    val out = ByteArray(32 * 32)
+    for (y in 0 until 32) {
+        val sy = (y * height / 32).coerceIn(0, height - 1)
+        for (x in 0 until 32) {
+            val sx = (x * width / 32).coerceIn(0, width - 1)
+            val p = pixels[sy * width + sx]
+            out[y * 32 + x] = ((((p shr 16) and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + (p and 0xFF) * 29) shr 8).toByte()
+        }
+    }
+    return out
+}
+
+/** True when the mean absolute difference of the two signatures is within [tolerance]. */
+internal fun depthSignatureNear(a: ByteArray, b: ByteArray, tolerance: Int = 2): Boolean {
+    if (a.size != b.size) return false
+    var sum = 0L
+    for (i in a.indices) sum += kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+    return sum <= tolerance.toLong() * a.size
 }
 
 private fun depthStamps(stamps: LongArray, inMs: Int, outMs: Int, seconds: Double): List<Long> {

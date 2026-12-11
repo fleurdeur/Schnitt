@@ -1818,35 +1818,38 @@ private fun TikTokPlayerPage(
                 }
                 if (item.cover != null) coil3.compose.AsyncImage(item.cover, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 if (player != null && !failed) {
-                    AndroidView(
-                        factory = { ctx ->
-                            androidx.media3.ui.PlayerView(ctx).apply {
-                                this.player = player
-                                useController = false
-                                // TextureView, NOT the default SurfaceView: a
-                                // SurfaceView punches a separate window layer
-                                // that ignores the pager's graphicsLayer/clip,
-                                // so during swipes it lagged/leaked as a stuck
-                                // BLACK rectangle over the page. A TextureView
-                                // is drawn in the Compose layer: it moves and
-                                // clips with the pager, honours the alpha gate
-                                // below (cover visible until first frame), and
-                                // keeps its last frame when paused. Keeping
-                                // content on player reset avoids the black
-                                // shutter flash when the source is rebuilt.
-                                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                setKeepContentOnPlayerReset(true)
-                                setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_NEVER)
-                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                        },
-                        update = { it.player = player },
-                        // Transparent until a real frame renders, so the cover
-                        // shows instead of PlayerView's black shutter.
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (hasFrame) 1f else 0f }.clickable {
-                            if (player.isPlaying) player.pause() else player.play()
-                        },
-                    )
+                    // A real TextureView, NOT PlayerView: PlayerView's default
+                    // surface is a SurfaceView, which punches a separate window
+                    // layer that ignores the pager's graphicsLayer/clip - during
+                    // swipes it lagged/leaked as a stuck BLACK rectangle over
+                    // the page. A TextureView is drawn in the Compose layer: it
+                    // moves and clips with the pager, honours the alpha gate
+                    // below (cover visible until first frame), and keeps its
+                    // last frame when paused.
+                    androidx.compose.runtime.key(player) {
+                        AndroidView(
+                            factory = { ctx ->
+                                android.view.TextureView(ctx).apply {
+                                    surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                                        override fun onSurfaceTextureAvailable(surface: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                                            player.setVideoTextureView(this@apply)
+                                        }
+                                        override fun onSurfaceTextureSizeChanged(surface: android.graphics.SurfaceTexture, width: Int, height: Int) {}
+                                        override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean {
+                                            player.clearVideoTextureView(this@apply)
+                                            return true
+                                        }
+                                        override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) {}
+                                    }
+                                }
+                            },
+                            // Transparent until a real frame renders, so the
+                            // cover or placeholder shows instead of black.
+                            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (hasFrame) 1f else 0f }.clickable {
+                                if (player.isPlaying) player.pause() else player.play()
+                            },
+                        )
+                    }
                     if (buffering) {
                         androidx.compose.material3.CircularProgressIndicator(color = Am.Accent)
                     } else if (!playing) {
