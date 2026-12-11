@@ -134,95 +134,50 @@ internal fun AiVideoScreen(mode: AiVideoMode, initial: Uri? = null, onClose: () 
                 Compressed(output.file, output.declaration.type.ifBlank { "video/mp4" }, true)
             }
         }
-    }, side = {
+    }) {
+        ToolGap(8.dp)
+        ToolHero(mode.icon, stringResource(mode.title), stringResource(mode.about))
+        ToolCaption(stringResource(R.string.tools_ai_pick))
+        PickCard(picked, pick.problem != null, !work.running, R.string.tools_ai_pick, pick.problem ?: R.string.compress_unreadable) { pick.launch() }
         if (mode == AiVideoMode.Twixtor) {
-            Label(stringResource(R.string.tools_twixor_frames))
-            Chips(listOf("2x", "3x", "4x"), (factor - 2).coerceIn(0, 2), !work.running) { i -> work.change { factor = i + 2 } }
+            ToolCaption(stringResource(R.string.tools_twixor_frames))
+            ToolSegments(listOf("2x", "3x", "4x"), (factor - 2).coerceIn(0, 2), !work.running) { i -> work.change { factor = i + 2 } }
         }
         if (upscaleMode) {
-            Label(stringResource(R.string.tools_upscale_place))
-            Chips(
+            ToolCaption(stringResource(R.string.tools_upscale_place))
+            ToolSegments(
                 listOf(stringResource(R.string.tools_upscale_local), stringResource(R.string.tools_upscale_cloud)),
                 if (cloudUpscale) 1 else 0, !work.running,
             ) { i -> work.change { cloudUpscale = i == 1 } }
             if (cloudUpscale) {
-                Label(stringResource(R.string.tools_upscale_server_url))
-                UpscaleField(serverUrl, !work.running) { serverUrl = it; settings.upscaleServerUrl = it }
-                Spacer(Modifier.height(10.dp))
-                Label(stringResource(R.string.tools_upscale_server_token))
-                UpscaleField(serverToken, !work.running) { serverToken = it; settings.upscaleServerToken = it }
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
-                        .clickable(enabled = !work.running) {
-                            serverStatus = context.getString(R.string.tools_upscale_checking_server)
-                            scope.launch {
-                                serverStatus = runCatching {
-                                    UpscaleCloud.ping(serverUrl, serverToken)
-                                }.getOrElse { context.getString(R.string.tools_upscale_server_unreachable) }
-                            }
+                ToolCard {
+                    ToolFieldRow(stringResource(R.string.tools_upscale_server_url), serverUrl, !work.running) { serverUrl = it; settings.upscaleServerUrl = it }
+                    ToolFieldRow(stringResource(R.string.tools_upscale_server_token), serverToken, !work.running) { serverToken = it; settings.upscaleServerToken = it }
+                    ToolActionRow(stringResource(R.string.tools_upscale_test_server), !work.running) {
+                        serverStatus = context.getString(R.string.tools_upscale_checking_server)
+                        scope.launch {
+                            serverStatus = runCatching {
+                                UpscaleCloud.ping(serverUrl, serverToken)
+                            }.getOrElse { context.getString(R.string.tools_upscale_server_unreachable) }
                         }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    Text(stringResource(R.string.tools_upscale_test_server), color = Am.Accent, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
                 }
                 if (serverStatus.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(serverStatus, color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
+                    ToolGap(6.dp)
+                    ToolNote(serverStatus)
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
-        Label(stringResource(R.string.tools_ai_about))
-        Text(when (mode) {
+        ToolCaption(stringResource(R.string.tools_ai_about))
+        ToolNote(when (mode) {
             AiVideoMode.Twixtor -> stringResource(R.string.tools_twixor_note)
             AiVideoMode.DeadFrames -> stringResource(R.string.tools_dfr_note)
             AiVideoMode.GmAnime -> stringResource(R.string.tools_gm_anime_note)
             AiVideoMode.GmSoul -> stringResource(R.string.tools_gm_soul_note)
-        }, color = Am.HomeDim, fontSize = 14.sp, lineHeight = 19.sp)
-        Spacer(Modifier.height(24.dp))
-    }) {
-        Spacer(Modifier.height(20.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Am.Accent, Color(0xFF0B3D2E))))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) {
-                    Icon(mode.icon, null, Modifier.size(26.dp), tint = Color.White)
-                }
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(stringResource(mode.title), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text(stringResource(mode.about), color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, lineHeight = 17.sp)
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        PickCard(picked, pick.problem != null, !work.running, R.string.tools_ai_pick, pick.problem ?: R.string.compress_unreadable) { pick.launch() }
+        })
         val done = work.step as? ToolStep.Done
         if (done != null) ToolResult(done.result, app.absentmotion.export.ExportKind.Video)
-    }
-}
-
-@Composable
-private fun UpscaleField(value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Am.Card)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            enabled = enabled,
-            textStyle = TextStyle(color = Am.HomeInk, fontSize = 14.sp),
-            cursorBrush = SolidColor(Am.Accent),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
+        ToolGap(24.dp)
     }
 }
 

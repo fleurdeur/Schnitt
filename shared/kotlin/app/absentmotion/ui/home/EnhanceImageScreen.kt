@@ -108,28 +108,32 @@ internal fun EnhanceImageScreen(onClose: () -> Unit) {
         ToolBar(work, barNote, source != null && !fits, stringResource(R.string.compress_result), R.string.tools_enhance_running,
             stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start), HomeIcons.Compress, fits,
             onSave = if (PlatformFeatures.desktop) { result -> savePicker.launch(result.result.file.name) } else null, share = false, onStart = ::enhance)
-    }, side = {
-        SectionTitle(stringResource(R.string.ai_enhance))
-        Chips(listOf(stringResource(R.string.ai_enhance_realistic), stringResource(R.string.ai_enhance_anime)), if (options.cartoon) 1 else 0, !work.running) { i -> work.change { options = options.copy(cartoon = i == 1) } }
-        Text(stringResource(if (options.cartoon) R.string.ai_enhance_anime_hint else R.string.ai_enhance_realistic_hint), Modifier.padding(top = 6.dp).heightIn(min = (48f * LocalDensity.current.fontScale).dp), color = Am.HomeDim, fontSize = 14.sp)
-        if (PlatformFeatures.desktop) {
-            Label(stringResource(R.string.ai_enhance_quality))
-            Chips(listOf(stringResource(R.string.ai_enhance_standard), stringResource(R.string.ai_enhance_max)), if (options.max) 1 else 0, !work.running) { i -> work.change { options = options.copy(max = i == 1) } }
-        }
-        Spacer(Modifier.height(12.dp))
-        for (mode in EnhanceMode.entries.filter { it != EnhanceMode.Faces || PlatformFeatures.aiFaces }) {
-            ChoiceRow(stringResource(mode.title), stringResource(mode.imageHint), options.mode == mode, !work.running) { work.change { options = options.copy(mode = mode) } }
-        }
-        if (!options.cartoon && !options.max) ChoiceRow(stringResource(R.string.ai_enhance_grain), null, options.grain, !work.running) { work.change { options = options.copy(grain = !options.grain) } }
-        Text(note, Modifier.padding(top = 12.dp), color = if (source != null && !fits) Am.Accent else Am.HomeDim, fontSize = 14.sp, lineHeight = 19.sp)
-        Spacer(Modifier.height(24.dp))
     }) {
-        Spacer(Modifier.height(20.dp))
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Compress, stringResource(R.string.tools_enhance_image), stringResource(R.string.tools_enhance_image_about))
+        ToolCaption(stringResource(R.string.tools_enhance_pick))
         PickCard(picked, unreadable, !work.running, R.string.tools_enhance_pick) { picker.launch() }
         RiskDialog(risk, Am.Navy, Am.Warning, Am.Card) { risk = null; it?.proceed?.invoke() }
+        ToolCaption(stringResource(R.string.ai_enhance))
+        ToolSegments(listOf(stringResource(R.string.ai_enhance_realistic), stringResource(R.string.ai_enhance_anime)), if (options.cartoon) 1 else 0, !work.running) { i -> work.change { options = options.copy(cartoon = i == 1) } }
+        ToolNote(stringResource(if (options.cartoon) R.string.ai_enhance_anime_hint else R.string.ai_enhance_realistic_hint))
+        if (PlatformFeatures.desktop) {
+            ToolCaption(stringResource(R.string.ai_enhance_quality))
+            ToolSegments(listOf(stringResource(R.string.ai_enhance_standard), stringResource(R.string.ai_enhance_max)), if (options.max) 1 else 0, !work.running) { i -> work.change { options = options.copy(max = i == 1) } }
+        }
+        ToolGap(6.dp)
+        ToolCard {
+            for (mode in EnhanceMode.entries.filter { it != EnhanceMode.Faces || PlatformFeatures.aiFaces }) {
+                ToolRadioRow(stringResource(mode.title), stringResource(mode.imageHint), options.mode == mode, !work.running) { work.change { options = options.copy(mode = mode) } }
+            }
+            if (!options.cartoon && !options.max) ToolRadioRow(stringResource(R.string.ai_enhance_grain), null, options.grain, !work.running) { work.change { options = options.copy(grain = !options.grain) } }
+        }
+        ToolGap(6.dp)
+        if (source != null && !fits) Text(note, Modifier.padding(horizontal = 9.dp), color = Am.Accent, fontSize = 13.sp, lineHeight = 18.sp) else ToolNote(note)
         if (done != null && picked != null) {
-            SectionTitle(stringResource(R.string.ai_compare))
+            ToolCaption(stringResource(R.string.ai_compare))
             EnhanceCompare(CompareImages(picked!!.uri.toString(), android.net.Uri.fromFile(done.result.file).toString(), picked!!.rotation, 0))
         }
+        ToolGap(24.dp)
     }
 }

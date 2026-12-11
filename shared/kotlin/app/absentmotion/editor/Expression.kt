@@ -10,6 +10,11 @@ import app.absentmotion.model.keyframes
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.valueAt
 import app.absentmotion.model.withKeyframes
+import app.absentmotion.tools.custom.JsLimits
+import app.absentmotion.tools.custom.JsOutcome
+import app.absentmotion.tools.custom.ToolJs
+import app.absentmotion.tools.custom.ToolJsHost
+import org.json.JSONArray
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
@@ -237,7 +242,52 @@ internal object Expressions {
         index: Int, value: Float, sources: Map<String, Float> = emptyMap(),
     ): Float =
         runCatching { Parser(text).parse().eval(Vars(time, t, frame, fps, width, height, index, value, sources)) }.getOrDefault(0f)
+
+    /**
+     * Alpha: evaluates an expression as real JavaScript through the QuickJS
+     * engine the custom-tool sandbox already ships. One QuickJS call handles
+     * every frame of a bake, so a full expression costs a single thread and a
+     * single parse instead of one engine start per frame.
+     */
+    internal fun evaluateJs(text: String, frames: List<FloatArray>, limits: JsLimits = JsBakeLimits): FloatArray {
+        if (frames.isEmpty()) return FloatArray(0)
+        val input = JSONArray()
+        frames.forEach { f -> input.put(JSONArray().also { row -> f.forEach { v -> row.put(v.toDouble()) } }) }
+        val args = JSONArray().put(text).put(input).toString()
+        val host = ToolJsHost(answer = { _, _ -> ByteArray(0) })
+        val outcome = ToolJs.call(JsExpressionSource, "run", args, emptyList(), host, limits)
+        if (outcome !is JsOutcome.Done) return FloatArray(frames.size)
+        return runCatching {
+            val out = JSONArray(outcome.json)
+            FloatArray(frames.size) { i -> out.optDouble(i, 0.0).toFloat() }
+        }.getOrDefault(FloatArray(frames.size))
+    }
 }
+
+/** Expression language stored on an expression node: "simple" (default) or "js". */
+internal const val JsLanguage = "js"
+
+private val JsBakeLimits = JsLimits(ticksTotal = 20_000_000, msBetweenCalls = 8_000)
+
+/**
+ * The QuickJS wrapper: `frames` is a list of [time, t, frame, fps, width,
+ * height, index, value, pick] rows and the result is one number per row. A
+ * thrown expression yields 0 for that frame, exactly like the simple parser.
+ */
+private val JsExpressionSource = """
+function run(expr, frames) {
+    var fn;
+    try { fn = new Function('time', 't', 'frame', 'fps', 'width', 'height', 'index', 'value', 'pick', 'pi', 'return (' + expr + ');'); }
+    catch (e) { return []; }
+    var out = [];
+    for (var i = 0; i < frames.length; i++) {
+        var f = frames[i], v = 0;
+        try { v = fn(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], Math.PI); } catch (e) { v = 0; }
+        out.push(isFinite(v) ? v : 0);
+    }
+    return out;
+}
+""".trimIndent()
 
 /**
  * Stored (raw) values for a transform property, used ONLY when the target
@@ -312,9 +362,10 @@ internal fun Scene.pickBindingFor(layerId: Long, ref: PropRef): PickBinding? {
  * expression's `value` input so value-relative expressions stay continuous
  * at apply time instead of jumping to the first key or a padded default.
  */
-internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null, current: FloatArray? = null): Scene {
+internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, label: String = "", pick: PickBinding? = null, current: FloatArray? = null, language: String = "simple"): Scene {
     val layer = layer(layerId) ?: return this
-    val source = Expressions.parts(text)
+    val js = language == JsLanguage
+    val parts = Expressions.parts(text)
     val elementExists = layer.element(ref) != null
     // Stored-unit defaults, used only when the target element is missing or
     // empty; never applied to any other property.
@@ -340,6 +391,11 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
     // `value` input per component: the captured current value when supplied,
     // otherwise the element's own value above.
     fun valueFor(i: Int): Float = current?.getOrNull(i) ?: existing.getOrElse(i) { 0f }
+    // JavaScript expressions are one program per component (like After
+    // Effects): they are never split on commas, and `index` tells the program
+    // which component it is computing. The simple parser keeps its
+    // comma-per-component language.
+    val source = if (js) List(existing.size.coerceAtLeast(1)) { text } else parts
     // An existing element keeps exactly its component count (extended only
     // when the expression itself writes more parts); a missing element gets
     // exactly the components the expression wrote — never padded defaults.
@@ -359,7 +415,20 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
         offset += step
     }
     if (offsets.lastOrNull() != span) offsets += span
-    val keys = offsets.map { off ->
+    // One QuickJS call per component evaluates every baked frame at once, so
+    // a JavaScript expression costs one engine start instead of one per frame.
+    val jsValues: List<FloatArray>? = if (js) (0 until bakeCount).map { i ->
+        val frames = offsets.map { off ->
+            val t = off.toFloat() / span
+            val frameNumber = ((start + off) * fps.coerceIn(1, 240) / 1000f).roundToInt()
+            floatArrayOf(
+                off / 1000f, t, frameNumber.toFloat(), fps.toFloat(), width.toFloat(), height.toFloat(), i.toFloat(), valueFor(i),
+                if (pick != null) pickSourceValue(pick, i, start + off) else 0f,
+            )
+        }
+        Expressions.evaluateJs(source[i], frames)
+    } else null
+    val keys = offsets.mapIndexed { k, off ->
         val t = off.toFloat() / span
         val frameNumber = ((start + off) * fps.coerceIn(1, 240) / 1000f).roundToInt()
         val values = FloatArray(bakeCount) { i ->
@@ -367,6 +436,7 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
             // value; re-evaluating the last part there would overwrite (and
             // jump) untouched components of the same property.
             if (i >= source.size) toStored(valueFor(i))
+            else if (jsValues != null) toStored(jsValues.getOrElse(i) { FloatArray(offsets.size) }.getOrElse(k) { 0f })
             else {
                 val sources = if (pick != null) mapOf(pick.varName to pickSourceValue(pick, i, start + off)) else emptyMap()
                 toStored(Expressions.evaluate(source[i], off / 1000f, t, frameNumber, fps, width, height, i, valueFor(i), sources))
@@ -376,6 +446,7 @@ internal fun Scene.bakeExpression(layerId: Long, ref: PropRef, text: String, lab
     }
     val expression = XmlNode("expression", linkedMapOf("value" to text).also { attrs ->
         if (label.isNotBlank()) attrs["label"] = label
+        if (js) attrs["lang"] = JsLanguage
         if (pick != null) {
             attrs["pickLayer"] = pick.layerId.toString()
             attrs["pickRef"] = pick.ref.name
@@ -403,3 +474,7 @@ internal fun Scene.clearExpression(layerId: Long, ref: PropRef): Scene {
 
 internal fun Layer.expressionText(ref: PropRef): String? =
     element(ref)?.children?.firstOrNull { it.name == "expression" }?.get("value")
+
+/** Language of a stored expression: "js" for QuickJS, "simple" otherwise. */
+internal fun Layer.expressionLanguage(ref: PropRef): String =
+    element(ref)?.children?.firstOrNull { it.name == "expression" }?.get("lang") ?: "simple"

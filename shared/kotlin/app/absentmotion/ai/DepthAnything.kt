@@ -22,26 +22,31 @@ import kotlinx.coroutines.withContext
  * then XNNPACK, with a plain CPU session as the final fallback.
  */
 object DepthAnything {
-    const val MODEL_URL = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx"
-    const val MODEL_BYTES = 99_060_839L
-    const val MODEL_NAME = "depth-anything-v2-small-fp32.onnx"
+    /** The Depth Anything V2 checkpoints the depth map tool offers. */
+    enum class Model(val file: String, val url: String, val bytes: Long) {
+        Small("depth-anything-v2-small-fp32.onnx", "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx", 99_060_839L),
+        Base("depth-anything-v2-base-fp32.onnx", "https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model.onnx", 388_917_010L),
+        Large("depth-anything-v2-large-fp32.onnx", "https://huggingface.co/onnx-community/depth-anything-v2-large/resolve/main/onnx/model.onnx", 1_336_922_232L),
+    }
+
+    val Default = Model.Small
     private const val SIDE = 518
     private val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
     private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
 
     private enum class Backend { Nnapi, Xnnpack, Cpu }
 
-    @Volatile private var session: OrtSession? = null
+    private val sessions = HashMap<Model, OrtSession>()
+    private val backends = HashMap<Model, Backend>()
     @Volatile private var env: OrtEnvironment? = null
-    @Volatile private var backend: Backend? = null
 
-    fun file(context: Context) = File(context.filesDir, "models/depth/$MODEL_NAME")
-    fun installed(context: Context) = file(context).length() == MODEL_BYTES
+    fun file(context: Context, model: Model = Default) = File(context.filesDir, "models/depth/${model.file}")
+    fun installed(context: Context, model: Model = Default) = file(context, model).length() == model.bytes
 
     /** "NNAPI", "XNNPACK" or "CPU"; used by diagnostics and the depth sheet. */
-    fun backendName(context: Context): String {
-        open(context)
-        return when (backend) {
+    fun backendName(context: Context, model: Model = Default): String {
+        open(context, model)
+        return when (backends[model]) {
             Backend.Nnapi -> "NNAPI"
             Backend.Xnnpack -> "XNNPACK"
             else -> "CPU"
@@ -49,20 +54,20 @@ object DepthAnything {
     }
 
     /** Safe inference parallelism for the selected backend. */
-    fun workerCount(context: Context): Int {
-        open(context)
+    fun workerCount(context: Context, model: Model = Default): Int {
+        open(context, model)
         val cores = Runtime.getRuntime().availableProcessors()
-        return when (backend) {
+        return when (backends[model]) {
             Backend.Nnapi -> 2
             else -> minOf(4, maxOf(2, cores / 2 + 1))
         }
     }
 
-    suspend fun download(context: Context, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val target = file(context).apply { parentFile?.mkdirs() }
-        if (target.length() == MODEL_BYTES) return@withContext target
+    suspend fun download(context: Context, model: Model = Default, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val target = file(context, model).apply { parentFile?.mkdirs() }
+        if (target.length() == model.bytes) return@withContext target
         val part = File(target.path + ".part")
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(model.url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = 20_000
             readTimeout = 60_000
@@ -70,7 +75,7 @@ object DepthAnything {
         }
         try {
             if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
-            val total = connection.contentLengthLong.takeIf { it > 0 } ?: MODEL_BYTES
+            val total = connection.contentLengthLong.takeIf { it > 0 } ?: model.bytes
             connection.inputStream.use { input ->
                 part.outputStream().buffered().use { out ->
                     val buffer = ByteArray(256 * 1024)
@@ -84,29 +89,29 @@ object DepthAnything {
                     }
                 }
             }
-            if (part.length() != MODEL_BYTES) error("model size mismatch")
+            if (part.length() != model.bytes) error("model size mismatch")
             if (!part.renameTo(target)) part.copyTo(target, overwrite = true)
         } finally {
             connection.disconnect()
-            if (target.length() != MODEL_BYTES) part.delete()
+            if (target.length() != model.bytes) part.delete()
         }
         target
     }
 
-    fun delete(context: Context) {
-        runCatching { session?.close() }
-        session = null
-        backend = null
-        file(context).delete()
+    fun delete(context: Context, model: Model = Default) {
+        synchronized(this) {
+            runCatching { sessions.remove(model)?.close() }
+            backends.remove(model)
+        }
+        file(context, model).delete()
     }
 
-    private fun open(context: Context): OrtSession {
-        session?.let { return it }
+    private fun open(context: Context, model: Model): OrtSession {
         synchronized(this) {
-            session?.let { return it }
+            sessions[model]?.let { return it }
             val environment = OrtEnvironment.getEnvironment()
             env = environment
-            val path = file(context).path
+            val path = file(context, model).path
             val cores = max(1, Runtime.getRuntime().availableProcessors())
             val attempts = listOf(Backend.Nnapi, Backend.Xnnpack, Backend.Cpu)
             var last: Throwable? = null
@@ -132,8 +137,8 @@ object DepthAnything {
                         }
                     }
                     val next = environment.createSession(path, options)
-                    session = next
-                    backend = choice
+                    sessions[model] = next
+                    backends[model] = choice
                     return next
                 } catch (t: Throwable) {
                     if (t is OutOfMemoryError) throw t
@@ -149,8 +154,8 @@ object DepthAnything {
     private val dataScratch = ThreadLocal.withInitial { FloatArray(3 * SIDE * SIDE) }
 
     /** Returns inverted normalized depth: near subject dark, far background white. */
-    suspend fun depthGray(context: Context, bitmap: Bitmap, width: Int, height: Int): ByteArray = withContext(Dispatchers.Default) {
-        val active = open(context)
+    suspend fun depthGray(context: Context, bitmap: Bitmap, width: Int, height: Int, model: Model = Default): ByteArray = withContext(Dispatchers.Default) {
+        val active = open(context, model)
         val environment = env ?: OrtEnvironment.getEnvironment()
         val scaled = if (bitmap.width == SIDE && bitmap.height == SIDE) bitmap else Bitmap.createScaledBitmap(bitmap, SIDE, SIDE, true)
         try {

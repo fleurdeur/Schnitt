@@ -55,6 +55,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import app.absentmotion.editor.isPlainGroup
 import app.absentmotion.editor.picksFrames
+import app.absentmotion.model.addMasterInstance
+import app.absentmotion.model.detachMasterInstance
+import app.absentmotion.model.isMasterComponent
+import app.absentmotion.model.isMasterInstance
+import app.absentmotion.model.makeMasterComponent
+import app.absentmotion.model.syncMasterComponent
+import app.absentmotion.model.unmakeMasterComponent
 import app.absentmotion.model.FrameRef
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.shownFrame
@@ -248,6 +255,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 val edit = when {
                     kind == "text" -> Tile(EditText) { state.panel = EditorPanel.EditText }
                     kind == "embedScene" -> if (still.link != null) Tile(ElementPropsButton) { properties = true }
+                        else if (still.isMasterInstance) Tile(MasterDetachTool) { state.edit { it.detachMasterInstance(still.id) } }
                         else if (still.cutoutEdge != null) Tile(CutoutEdge) { state.panel = EditorPanel.Edge }
                         else if (still.isPlainGroup == true) Tile(EditGroup) { state.selectedId?.let(state::enterGroup) } else null
                     kind == "drawing" -> Tile(EditDrawing) { state.editDrawing() }
@@ -296,6 +304,11 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             if (still?.paintable == true) Tile(DrawOnLayer) { state.paintOnLayer() } else null,
             if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(DepthMapTool, enabled = ai.running == null, active = app.absentmotion.ai.DepthAnything.installed(context)) { depthSetup = still } else null,
             Tile(LayerPlugins) { state.pluginOpen = true },
+            still?.takeIf { it.isMasterInstance }?.let { group -> Tile(MasterSyncTool) { state.edit { it.syncMasterComponent(group.id) } } },
+            still?.takeIf { it.isMasterInstance }?.let { group -> Tile(MasterDetachTool) { state.edit { it.detachMasterInstance(group.id) } } },
+            still?.takeIf { it.isMasterComponent }?.let { group -> Tile(MasterNewInstanceTool) { state.edit { it.addMasterInstance(group.id) } } },
+            still?.takeIf { it.isMasterComponent }?.let { group -> Tile(MasterUnmakeTool) { state.edit { it.unmakeMasterComponent(group.id) } } },
+            still?.takeIf { it.isPlainGroup && !it.isMasterComponent && !it.isMasterInstance }?.let { group -> Tile(MasterMakeTool) { state.edit { it.makeMasterComponent(group.id) } } },
 
             if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
             if (still != null && still.kind != "audio" && still.kind != "camera") Tile(SketchTool, active = state.sculptOpen && state.sculptSession?.layerId == still.id) { state.openMotionSculpt() } else null,
@@ -454,6 +467,11 @@ private val LoopTool = Tool(R.string.loop, PanelIcons.Animate, 19.4f)
 private val AudioFxTool = Tool(R.string.volume_audio_effects, AudioIcons.Effects, 19.4f)
 private const val ToolPageSnapMs = 120
 private val EditGroup = Tool(R.string.layer_tool_edit_group, SelectionIcons.EnterGroup, 18.1f)
+private val MasterMakeTool = Tool(R.string.master_component, SelectionIcons.Group, 18.1f, text = "Master α")
+private val MasterNewInstanceTool = Tool(R.string.master_component_instance, ChromeIcons.Duplicate, 18.1f, text = "Instance α")
+private val MasterSyncTool = Tool(R.string.master_component_update, PanelIcons.Link, 18.1f, text = "Update α")
+private val MasterDetachTool = Tool(R.string.master_component_detach, PanelIcons.Unlink, 18.1f, text = "Detach α")
+private val MasterUnmakeTool = Tool(R.string.master_component_unmake, SelectionIcons.ToProject, 18.1f, text = "Unmake α")
 private val FramePick = Tool(R.string.layer_tool_frame, app.absentmotion.ui.home.HomeIcons.FrameRate, 18.1f)
 private val CutoutEdge = Tool(R.string.cutout_edge, PanelIcons.TabBorder, 18.1f)
 private val ReverseTool = Tool(R.string.speed_reverse, PanelIcons.Reverse, 19.4f)

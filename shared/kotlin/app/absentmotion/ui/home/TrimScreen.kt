@@ -63,20 +63,26 @@ internal fun TrimScreen(initial: Uri? = null, onClose: () -> Unit) {
             val media = picked ?: return@ToolBar
             work.start { progress -> trimVideo(context, media, job, progress) }
         }
-    }, side = {
-        SectionTitle(stringResource(R.string.tools_trim_how))
-        ChoiceRow(stringResource(R.string.tools_trim_fast), stringResource(R.string.tools_trim_fast_about), fast, !work.running) { work.change { fast = true } }
-        ChoiceRow(stringResource(R.string.tools_trim_exact), stringResource(R.string.tools_trim_exact_about), !fast, !work.running) { work.change { fast = false } }
-        if (picked != null && fast && cuts != null && cuts.size <= 1) BarText(stringResource(R.string.tools_trim_few_cuts), Am.Accent)
-        Spacer(Modifier.height(24.dp))
     }) {
-        Spacer(Modifier.height(20.dp))
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Trim, stringResource(R.string.tools_trim), stringResource(R.string.tools_trim_about))
+        ToolCaption(stringResource(R.string.tools_choose_video))
         PickCard(picked, pick.problem != null, !work.running, R.string.tools_choose_video, pick.problem ?: R.string.compress_unreadable) { pick.launch() }
+        ToolCaption(stringResource(R.string.tools_trim_how))
+        ToolCard {
+            ToolRadioRow(stringResource(R.string.tools_trim_fast), stringResource(R.string.tools_trim_fast_about), fast, !work.running) { work.change { fast = true } }
+            ToolRadioRow(stringResource(R.string.tools_trim_exact), stringResource(R.string.tools_trim_exact_about), !fast, !work.running) { work.change { fast = false } }
+        }
+        if (picked != null && fast && cuts != null && cuts.size <= 1) {
+            ToolGap(6.dp)
+            ToolNote(stringResource(R.string.tools_trim_few_cuts))
+        }
         val done = work.step as? ToolStep.Done
         if (done != null) ToolResult(done.result, ExportKind.Video)
         if (picked != null && source != null) {
-            SectionTitle(stringResource(R.string.tools_part))
+            ToolCaption(stringResource(R.string.tools_part))
             RangePicker(picked.uri, source.durationUs, range, cuts, fast, Long.MAX_VALUE, !work.running && !waiting) { next: TrimRange -> work.change { range = next } }
         }
+        ToolGap(24.dp)
     }
 }

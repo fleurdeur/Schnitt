@@ -226,9 +226,10 @@ internal fun TimelineDeckBar(state: EditorState, modifier: Modifier = Modifier) 
  * Deck close (×) affordance: every deck host shows one — the floating bar
  * row in bottom/wide hosts, the deck header when the bar is hidden
  * (landscape bottom) and next to the undock button when right-docked.
- * Real Material close glyph ([IconCloseMark]) at 22dp in a ≥36dp tappable
- * chip; closes the deck back to Layers (and undocks, so reopening the
- * deck returns it to the bottom strip).
+ * Lucide-style close cross drawn directly (two round strokes) at 22dp in a
+ * ≥36dp tappable chip, so it always renders with no vector asset lookup;
+ * closes the deck back to Layers (and undocks, so reopening the deck returns
+ * it to the bottom strip).
  */
 @Composable
 internal fun DeckCloseButton(state: EditorState, modifier: Modifier = Modifier) {

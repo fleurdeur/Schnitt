@@ -47,13 +47,14 @@ internal fun ConvertImageScreen(onClose: () -> Unit) {
             val to = target
             work.start { progress -> convertPicture(context, media, to, progress) }
         }
-    }, side = {
-        Label(stringResource(R.string.tools_convert_to))
-        Chips(PictureFormat.entries.map { it.label }, target.ordinal, !work.running) { i -> work.change { target = PictureFormat.entries[i] } }
-        Spacer(Modifier.height(24.dp))
     }) {
-        Spacer(Modifier.height(20.dp))
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.ImageConvert, stringResource(R.string.tools_convert_image), stringResource(R.string.tools_convert_image_about))
+        ToolCaption(stringResource(R.string.tools_convert_pick))
         PickCard(picked, unreadable, !work.running, R.string.tools_convert_pick) { picker.launch() }
+        ToolCaption(stringResource(R.string.tools_convert_to))
+        ToolSegments(PictureFormat.entries.map { it.label }, target.ordinal, !work.running) { i -> work.change { target = PictureFormat.entries[i] } }
         if (done != null) ToolResult(done.result, if (done.result.frames > 1 || done.result.mime == PictureFormat.Gif.mime) ExportKind.Gif else ExportKind.FrameAs)
+        ToolGap(24.dp)
     }
 }

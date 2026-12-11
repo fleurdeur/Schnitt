@@ -203,22 +203,28 @@ internal fun CompressScreen(initial: android.net.Uri? = null, onClose: () -> Uni
             },
             onShare = { done -> runCatching { shareCompressed(context, done.result) } },
         )
-    }, side = {
-        SectionTitle(stringResource(R.string.compress_how_small))
-        for ((value, title, about) in Levels) {
-            ChoiceRow(stringResource(title), stringResource(about), level == value, enabled = !running) { change { level = value } }
+    }) {
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Compress, stringResource(R.string.tools_compress), stringResource(R.string.compress_pick_note))
+        ToolCaption(stringResource(R.string.compress_pick))
+        PickCard(picked, unreadable, !running) { picker.launch() }
+        ToolCaption(stringResource(R.string.compress_how_small))
+        ToolCard {
+            for ((value, title, about) in Levels) {
+                ToolRadioRow(stringResource(title), stringResource(about), level == value, enabled = !running) { change { level = value } }
+            }
         }
         if (level == CompressLevel.Discord) {
-            Spacer(Modifier.height(4.dp))
-            Chips(DiscordNames.map { stringResource(it) }, discord.ordinal, !running) { i -> change { discord = DiscordLimit.entries[i] } }
+            ToolGap(6.dp)
+            ToolSegments(DiscordNames.map { stringResource(it) }, discord.ordinal, !running) { i -> change { discord = DiscordLimit.entries[i] } }
         }
-        if (level == CompressLevel.Custom) CustomPanel(source?.video != false, custom, !running) { next -> change { custom = next } }
-        Spacer(Modifier.height(24.dp))
-    }) {
-        Spacer(Modifier.height(20.dp))
-        PickCard(picked, unreadable, !running) { picker.launch() }
+        if (level == CompressLevel.Custom) {
+            ToolGap(6.dp)
+            CustomPanel(source?.video != false, custom, !running) { next -> change { custom = next } }
+        }
         val done = step as? Step.Done
         if (done != null && picked != null) ResultPreview(done.result, picked!!.uri)
+        ToolGap(24.dp)
     }
 }
 

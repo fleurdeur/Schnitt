@@ -19,10 +19,12 @@ import app.absentmotion.library.ProjectSaver
 import app.absentmotion.library.ProjectStore
 import app.absentmotion.model.KeyScope
 import app.absentmotion.model.Layer
+import app.absentmotion.model.isMasterInstance
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.nestedHostTime
 import app.absentmotion.model.nestedTime
+import app.absentmotion.model.syncMasterComponents
 import app.absentmotion.model.withOutlinesFollowing
 import kotlin.math.roundToInt
 
@@ -126,7 +128,7 @@ class EditorState(
     fun exitTo(depth: Int) { while (groupPath.size > depth.coerceAtLeast(0)) exitGroup() }
 
     fun enterGroup(id: Long) {
-        val group = scene.layer(id)?.takeIf { it.isPlainGroup && !it.locked } ?: return
+        val group = scene.layer(id)?.takeIf { it.isPlainGroup && !it.locked && !it.isMasterInstance } ?: return
         val inner = group.nested ?: return
         endGesture()
         playing = false
@@ -302,6 +304,9 @@ class EditorState(
         private set
     var expressionText by mutableStateOf("")
 
+    /** Alpha: "simple" (built-in parser) or "js" (QuickJS). */
+    var expressionLanguage by mutableStateOf("simple")
+
     /** Pick-whip binding chosen in the expression dialog (variable "pick"). */
     var pickBinding by mutableStateOf<PickBinding?>(null)
 
@@ -322,6 +327,7 @@ class EditorState(
         expressionRef = ref
         expressionLabel = label
         expressionText = layer.expressionText(ref) ?: current
+        expressionLanguage = layer.expressionLanguage(ref)
         expressionCurrent = current.split(',').mapNotNull { it.trim().toFloatOrNull() }.toFloatArray().takeIf { it.isNotEmpty() }
         pickBinding = scene.pickBindingFor(layer.id, ref)
         expressionOpen = true
@@ -336,7 +342,7 @@ class EditorState(
         } else {
             val pick = pickBinding?.takeIf { Regex("\\b" + Regex.escape(it.varName) + "\\b").containsMatchIn(text) }
             val current = expressionCurrent
-            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current) }
+            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current, expressionLanguage) }
         }
         expressionCurrent = null
         endGesture()
@@ -349,6 +355,7 @@ class EditorState(
         edit("expression") { it.clearExpression(id, ref) }
         pickBinding = null
         expressionCurrent = null
+        expressionLanguage = "simple"
         endGesture()
         expressionOpen = false
     }
@@ -617,7 +624,8 @@ class EditorState(
             edit(step, pivot, change)
             return
         }
-        history.edit(step, root.withFocused(groupPath, changed))
+        // Alpha: master components follow their source after every edit.
+        history.edit(step, root.withFocused(groupPath, changed).syncMasterComponents(root))
     }
 
     private var batchKey: Any? = null

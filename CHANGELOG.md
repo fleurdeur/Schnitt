@@ -1,5 +1,25 @@
 # Changelog
 
+## [5.31.2] - 2026-12-11
+
+### New
+
+- Depth Map tool in Home → Tools: pick a picture or video, choose Depth Anything V2 Small, Base or Large (downloaded only when asked), and save the grayscale depth map or import it into a selected project.
+- JavaScript expressions (alpha) in the expression dialog, evaluated by the QuickJS engine the custom tools already use, with time, frame, value, index, pick and pi variables.
+- Master components (alpha): a group can be marked as a master, linked instances follow it, and update, detach and unmake keep ids and parent links stable. Instances stay ordinary groups for the engine, importers and export.
+
+### Changed
+
+- Tool screens follow the Settings design language through a shared chrome (flat cards, compact rows, section captions). Converted: Twixtor, Dead Frames, GM Anime/Soul, Compress, GIF, Trim, Extract Audio, Convert Image, Enhance Image, Merge, Image to XML and the link downloader.
+
+### Closed
+
+- Image to XML is greyed out with a Closed label until the tracer reliably produces good results.
+
+### Model
+
+- Depth Anything V2 now offers three checkpoints; editor depth map work keeps using Small by default, with NNAPI fp16, XNNPACK and CPU fallbacks unchanged.
+
 ## [5.30.0] - 2026-12-11
 
 ### Fixes

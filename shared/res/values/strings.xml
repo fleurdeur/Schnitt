@@ -1328,6 +1328,11 @@
     <string name="mask_brush">Mask Brush</string>
     <string name="mask_cut_to_layer">Cut Selection to New Layer</string>
     <string name="layer_tool_edit_group">Edit Group</string>
+    <string name="master_component" translatable="false">Master component</string>
+    <string name="master_component_instance" translatable="false">New instance</string>
+    <string name="master_component_update" translatable="false">Update from master</string>
+    <string name="master_component_detach" translatable="false">Detach instance</string>
+    <string name="master_component_unmake" translatable="false">Unmake master</string>
     <string name="layer_tool_frame">Frame</string>
     <string name="layer_tool_ungroup">Ungroup</string>
     <string name="group_leave">Leave group</string>
@@ -2913,6 +2918,7 @@
     <string name="depth_downloading">Downloading…</string>
     <string name="depth_generate">Generate depth map</string>
     <string name="depth_need_model">Download the Depth Anything V2 model first.</string>
+    <string name="depth_tool_about" translatable="false">Make a grayscale depth map from a video or picture.</string>
     <string name="puppet_pin_tab">Pin</string>
     <string name="puppet_mesh_tab">Mesh</string>
     <string name="puppet_sway_tab">Sway</string>

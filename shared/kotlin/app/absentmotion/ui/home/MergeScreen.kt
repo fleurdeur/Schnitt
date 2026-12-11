@@ -87,7 +87,9 @@ internal fun MergeScreen(onClose: () -> Unit) {
             work.start { progress -> mergeVideos(context, list, job, progress) }
         }
     }) {
-        Spacer(Modifier.height(20.dp))
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Merge, stringResource(R.string.tools_merge), stringResource(R.string.tools_merge_about))
+        ToolCaption(stringResource(R.string.tools_merge_add))
         clips.forEachIndexed { index, clip ->
             key(clip) {
                 ClipRow(clip, index > 0, index < clips.size - 1, !work.running, { step ->

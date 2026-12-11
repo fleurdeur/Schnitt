@@ -95,19 +95,21 @@ internal fun ImageToXmlScreen(store: ProjectStore, onClose: () -> Unit, onOpen: 
         }
     }
     ToolSheet(stringResource(R.string.tools_imagetoxml), onClose) {
-        Spacer(Modifier.height(8.dp))
-        TextButton({ pick.launch("image/*") }) { Text(stringResource(R.string.imagetoxml_pick), color = Am.Accent, fontSize = 16.sp) }
-        Text(stringResource(R.string.imagetoxml_pick_hint), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Notes, stringResource(R.string.tools_imagetoxml), stringResource(R.string.tools_imagetoxml_about))
+        ToolCaption(stringResource(R.string.imagetoxml_pick))
+        ToolCard { ToolActionRow(stringResource(R.string.imagetoxml_pick)) { pick.launch("image/*") } }
+        ToolNote(stringResource(R.string.imagetoxml_pick_hint))
         bitmap?.let { picture ->
-            Spacer(Modifier.height(12.dp))
+            ToolGap(10.dp)
             Image(picture.asImageBitmap(), null, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         }
-        if (error) Text(stringResource(R.string.imagetoxml_failed), color = Am.Warning, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-        SectionTitle(stringResource(R.string.imagetoxml_colors))
-        Chips(listOf("10", "16", "24", "32", "48", "64"), listOf(10, 16, 24, 32, 48, 64).indexOf(colors).coerceAtLeast(0), !busy) { colors = listOf(10, 16, 24, 32, 48, 64)[it] }
-        SectionTitle(stringResource(R.string.imagetoxml_detail))
-        Chips(listOf("Coarse", "Balanced", "Fine"), listOf(2.2f, 1.1f, 0.55f).indexOf(tolerance).coerceAtLeast(0), !busy) { tolerance = listOf(2.2f, 1.1f, 0.55f)[it] }
-        Spacer(Modifier.height(14.dp))
+        if (error) Text(stringResource(R.string.imagetoxml_failed), color = Am.Warning, fontSize = 14.sp, modifier = Modifier.padding(start = 9.dp, top = 12.dp))
+        ToolCaption(stringResource(R.string.imagetoxml_colors))
+        ToolSegments(listOf("10", "16", "24", "32", "48", "64"), listOf(10, 16, 24, 32, 48, 64).indexOf(colors).coerceAtLeast(0), !busy) { colors = listOf(10, 16, 24, 32, 48, 64)[it] }
+        ToolCaption(stringResource(R.string.imagetoxml_detail))
+        ToolSegments(listOf("Coarse", "Balanced", "Fine"), listOf(2.2f, 1.1f, 0.55f).indexOf(tolerance).coerceAtLeast(0), !busy) { tolerance = listOf(2.2f, 1.1f, 0.55f)[it] }
+        ToolGap(10.dp)
         Text(if (busy) stringResource(R.string.imagetoxml_tracing) else result?.let { stringResource(R.string.imagetoxml_result, it.shapes, it.palette) }.orEmpty(), color = Am.HomeDim, fontSize = 14.sp)
         result?.takeIf { it.shapes > 0 }?.let { traced ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

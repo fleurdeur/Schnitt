@@ -153,7 +153,7 @@ private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
 internal val DefaultToolOrder = listOf(
-    "twixor", "dfr", "gmAnime", "gmSoul", "imagetoxml", "tiktok", "tiktokUpload", "compress", "trim", "extract", "gif",
+    "twixor", "dfr", "depth", "gmAnime", "gmSoul", "imagetoxml", "tiktok", "tiktokUpload", "compress", "trim", "extract", "gif",
     "merge", "downloader", "enhance", "convert", "importer", "send", "extensions",
 )
 
@@ -189,6 +189,7 @@ internal fun toolInfo(id: String): ToolInfo = when (id) {
     "gmAnime" -> ToolInfo(AiVideoMode.GmAnime.icon, AiVideoMode.GmAnime.title, AiVideoMode.GmAnime.about, 12)
     "gmSoul" -> ToolInfo(AiVideoMode.GmSoul.icon, AiVideoMode.GmSoul.title, AiVideoMode.GmSoul.about, 13)
     "presets" -> ToolInfo(HomeIcons.Notes, R.string.tools_presets, R.string.tools_presets_about, 14)
+    "depth" -> ToolInfo(HomeIcons.Resolution, R.string.depth_map, R.string.depth_tool_about, 20)
     "imagetoxml" -> ToolInfo(HomeIcons.Notes, R.string.tools_imagetoxml, R.string.tools_imagetoxml_about, 15)
     "tiktok" -> ToolInfo(HomeIcons.Notes, R.string.tools_tiktok, R.string.tools_tiktok_about, 16)
     "tiktokUpload" -> ToolInfo(HomeIcons.Upload, R.string.tools_tiktok_upload, R.string.tools_tiktok_upload_about, 19)
@@ -265,7 +266,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
     }
     val cardFor: @Composable (String, Modifier) -> Unit = { id, m ->
         val tool = toolInfo(id)
-        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, modifier = m) {
+        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, closed = id == "imagetoxml", modifier = m) {
             when (id) {
                 "downloader" -> when {
                     engine is Engine.Getting -> Unit
@@ -327,6 +328,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         17 -> ExtensionScreen { open = 0 }
         18 -> PluginsTab(Modifier.fillMaxSize())
         19 -> TikTokUploadScreen(settings) { open = 0 }
+        20 -> DepthMapToolScreen(store) { open = 0 }
     }
     if (customizing) CustomizeToolsSheet(settings) { onCustomizing(false) }
     if (adding) AddToolsSheet(settings) { adding = false }
@@ -395,25 +397,35 @@ private fun ToolCard(
     title: String,
     about: String,
     engine: Engine? = null,
+    closed: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
+    val dim = missing || closed
     Row(
         modifier.fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
-            .deskPress(12.dp).clickable(onClick = onClick)
+            .then(if (closed) Modifier else Modifier.deskPress(12.dp).clickable(onClick = onClick))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).alpha(if (dim) 0.45f else 1f).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(28.dp), tint = Am.OnNavy)
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.alpha(if (dim) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                if (closed) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Am.HomeLine).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(stringResource(R.string.shape_param_closed), color = Am.HomeMid, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth()) {
-                Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)
+                Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier.alpha(if (closed) 0.45f else 1f), color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)
                 if (missing) Text(
                     if (engine is Engine.Getting) stringResource(R.string.tools_download_progress, engine.percent)
                     else stringResource(R.string.tools_download_addon, (downloader.downloadBytes / (1024f * 1024f)).roundToInt()),
@@ -422,7 +434,7 @@ private fun ToolCard(
                 )
             }
         }
-        Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp).alpha(if (missing) 0.45f else 1f), tint = Am.HomeMid)
+        if (!closed) Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp).alpha(if (missing) 0.45f else 1f), tint = Am.HomeMid)
     }
 }
 
@@ -718,7 +730,8 @@ internal fun DownloaderScreen(store: ProjectStore, settings: AppSettings, onOpen
             onCompress = { media -> onCompress(media.uri) },
         )
     }, content = {
-        Spacer(Modifier.height(20.dp))
+        ToolGap(8.dp)
+        ToolHero(HomeIcons.Download, stringResource(R.string.tools_downloader), stringResource(R.string.tools_downloader_about))
         Row(
             Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)).background(Am.Card).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -755,25 +768,23 @@ internal fun DownloaderScreen(store: ProjectStore, settings: AppSettings, onOpen
             Spacer(Modifier.height(12.dp))
             EngineCard(engine, ::getEngine)
         }
-    }, side = {
-        SectionTitle(stringResource(R.string.downloader_what))
-        Box {
-            Column(Modifier.alpha(if (pictures) 0f else 1f)) {
+        ToolCaption(stringResource(R.string.downloader_what))
+        if (pictures) ToolNote(stringResource(R.string.downloader_pictures_note))
+        else {
+            ToolCard {
                 listOf(R.string.downloader_video_audio, R.string.downloader_video_only, R.string.downloader_audio_only).forEachIndexed { i, label ->
-                    ChoiceRow(stringResource(label), null, if (info == null || single) save == i else i == 0, enabled = !pictures && !running && (info == null || single)) { change { save = i } }
+                    ToolRadioRow(
+                        stringResource(label), null, if (info == null || single) save == i else i == 0,
+                        enabled = !pictures && !running && (info == null || single),
+                    ) { change { save = i } }
                 }
-                SectionTitle(stringResource(R.string.downloader_quality))
-                QualityRow(check, single, options, choice, enabled = !running) { picked -> change { choice = picked } }
             }
-            if (pictures) Text(
-                stringResource(R.string.downloader_pictures_note),
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(16.dp),
-                color = Am.HomeInk, fontSize = 15.sp, lineHeight = 20.sp,
-            )
+            ToolCaption(stringResource(R.string.downloader_quality))
+            QualityRow(check, single, options, choice, enabled = !running) { picked -> change { choice = picked } }
         }
-        Spacer(Modifier.height(20.dp))
+        ToolGap(6.dp)
         SupportBlock { site, reason -> why = site to reason }
-        Spacer(Modifier.height(24.dp))
+        ToolGap(24.dp)
     })
     why?.let { (site, reason) ->
         AlertDialog(

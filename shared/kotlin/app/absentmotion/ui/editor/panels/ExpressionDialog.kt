@@ -76,19 +76,31 @@ internal fun ExpressionDialog(state: EditorState) {
     }
     val stored = ref?.let { layer?.expressionText(it) }
     val pick = state.pickBinding
-    val samples = remember(value.text, ref, layer?.id, state.scene.fps, pick) {
-        val parts = Expressions.parts(value.text)
+    val samples = remember(value.text, ref, layer?.id, state.scene.fps, pick, state.expressionLanguage) {
         val startMs = layer?.startTime ?: 0
         val spanMs = ((layer?.endTime ?: 1) - startMs).coerceAtLeast(1)
-        (0..48).map { i ->
-            val t = i / 48f
-            // Preview uses the same time (seconds from the layer start) and frame
-            // numbers as baking, so the live curve matches the baked result.
-            val frame = ((startMs + spanMs * t) * state.scene.fps / 1000f).toInt()
-            val sources = if (pick != null && Regex("\\b" + Regex.escape(pick.varName) + "\\b").containsMatchIn(value.text)) {
-                mapOf(pick.varName to state.scene.pickSourceValue(pick, 0, startMs + (spanMs * t).toInt()))
-            } else emptyMap()
-            Expressions.evaluate(parts[0], spanMs * t / 1000f, t, frame, state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f, sources)
+        // Preview uses the same time (seconds from the layer start) and frame
+        // numbers as baking, so the live curve matches the baked result.
+        fun frameAt(t: Float) = ((startMs + spanMs * t) * state.scene.fps / 1000f).toInt()
+        fun pickAt(t: Float) = if (pick != null && Regex("\\b" + Regex.escape(pick.varName) + "\\b").containsMatchIn(value.text)) {
+            state.scene.pickSourceValue(pick, 0, startMs + (spanMs * t).toInt())
+        } else 0f
+        if (state.expressionLanguage == "js") {
+            val frames = (0..48).map { i ->
+                val t = i / 48f
+                floatArrayOf(
+                    spanMs * t / 1000f, t, frameAt(t).toFloat(), state.scene.fps.toFloat(), state.scene.width.toFloat(),
+                    state.scene.height.toFloat(), 0f, existing.firstOrNull() ?: 0f, pickAt(t),
+                )
+            }
+            Expressions.evaluateJs(value.text, frames).toList()
+        } else {
+            val parts = Expressions.parts(value.text)
+            (0..48).map { i ->
+                val t = i / 48f
+                val sources = if (pick != null) mapOf(pick.varName to pickAt(t)) else emptyMap()
+                Expressions.evaluate(parts[0], spanMs * t / 1000f, t, frameAt(t), state.scene.fps, state.scene.width, state.scene.height, 0, existing.firstOrNull() ?: 0f, sources)
+            }
         }
     }
     Dialog({ state.expressionOpen = false }, DialogProperties(usePlatformDefaultWidth = true)) {
@@ -105,9 +117,28 @@ internal fun ExpressionDialog(state: EditorState) {
                         androidx.compose.material3.Icon(ChromeIcons.CloseThick, null, Modifier.height(15.dp), tint = Am.OnDarkDim)
                     }
                 }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for ((lang, label) in listOf("simple" to "Simple", "js" to "JavaScript")) {
+                        val on = state.expressionLanguage == lang
+                        Row(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Am.Accent else Am.Button)
+                                .clickable { state.expressionLanguage = lang }.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(label, color = if (on) Am.OnAccent else Am.OnDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            if (lang == "js") Box(
+                                Modifier.clip(RoundedCornerShape(3.dp)).background(if (on) Am.OnAccent.copy(alpha = 0.2f) else Am.Accent.copy(alpha = 0.16f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                            ) { Text("ALPHA", color = if (on) Am.OnAccent else Am.Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
                 Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Am.Field).padding(10.dp)) {
-                        if (value.text.isBlank()) Text("sin(t * 6.28) * 40", color = Am.Caption, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                        if (value.text.isBlank()) Text(if (state.expressionLanguage == "js") "Math.sin(t * 6.28) * 40" else "sin(t * 6.28) * 40", color = Am.Caption, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                         BasicTextField(
                             value = value,
                             onValueChange = { value = it; state.expressionText = it.text },
@@ -139,11 +170,19 @@ internal fun ExpressionDialog(state: EditorState) {
                     if (zero in pad..(pad + h)) drawLine(Am.Caption.copy(alpha = 0.28f), Offset(pad, zero), Offset(pad + w, zero), strokeWidth = 1.dp.toPx())
                 }
                 Text(
-                    "Variables  time · t · frame · value · index · pi",
+                    if (state.expressionLanguage == "js") "JavaScript (QuickJS)  time · t · frame · value · index · pick · pi"
+                    else "Variables  time · t · frame · value · index · pi",
                     Modifier.padding(horizontal = 14.dp, vertical = 3.dp), color = Am.OnDarkDim, fontSize = 10.sp,
                 )
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    for (chip in listOf("t", "time", "frame", "value", "sin()", "cos()", "wiggle(2, 20)", "noise(t, 1)", "clamp(x, 0, 1)", "lerp(0, 1, t)", "smoothstep(0, 1, t)", "pingpong(t, 0, 1)", "random(t)", "if(t > .5, 1, 0)")) {
+                    val chips = if (state.expressionLanguage == "js") listOf(
+                        "t", "time", "frame", "value", "index", "pick", "pi",
+                        "Math.sin(t)", "Math.cos(t)", "Math.random()", "Math.max(0, t)", "Math.abs(t)",
+                    ) else listOf(
+                        "t", "time", "frame", "value", "sin()", "cos()", "wiggle(2, 20)", "noise(t, 1)", "clamp(x, 0, 1)",
+                        "lerp(0, 1, t)", "smoothstep(0, 1, t)", "pingpong(t, 0, 1)", "random(t)", "if(t > .5, 1, 0)",
+                    )
+                    for (chip in chips) {
                         Box(
                             Modifier.clip(RoundedCornerShape(6.dp)).background(Am.Button).clickable {
                                 val insert = chip.removeSuffix("()")
