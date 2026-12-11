@@ -1,48 +1,48 @@
 {
-  "tag": "v5.31.2",
-  "name": "Schnitt 5.31.2",
-  "published": "2026-12-11T10:47:18Z",
-  "notes": "# What's new in 5.31.2\n\n## New\n\n- **Depth Map tool** in Home → Tools: pick a picture or a video, choose Depth Anything V2 Small, Base or Large (downloaded only when you ask), then save the grayscale depth map or import it into any project.\n- **JavaScript expressions** (alpha) in the expression dialog: the QuickJS engine the custom tools already use, with time, frame, value, index, pick and pi variables.\n- **Master components** (alpha): mark a group as a master, add linked instances, update them after an edit, detach or unmake them. Instances stay ordinary groups for the engine and export.\n\n## Changed\n\n- Tool screens follow the Settings design: flat cards, compact rows and section captions with the same icons and rounded corners. Twixtor, Dead Frames, GM Anime/Soul, Compress, GIF, Trim, Extract Audio, Convert Image, Enhance Image, Merge, Image to XML and the link downloader are converted.\n\n## Closed\n\n- Image to XML is greyed out with a Closed label until the tracer produces reliably good results.\n\n## Model\n\n- Depth Anything now offers three checkpoints. Existing depth map work in the editor keeps using Small by default.\n",
+  "tag": "v5.32.0",
+  "name": "Schnitt 5.32.0",
+  "published": "2026-12-11T14:09:13Z",
+  "notes": "# What's new in 5.32.0\n\n## New\n\n- **Filament 3D preview** (alpha): the model panel can render the selected model with Filament, Google's real-time PBR engine. Advanced settings → Graphics now offers Auto, OpenGL or Filament; the main editor keeps the stable Skia renderer, so nothing else changes.\n- **Depth Map tool** keeps its three Depth Anything V2 checkpoints, and now the editor's video depth pass reuses a result when the next frame barely changed.\n\n## Faster\n\n- Depth maps reuse the previous result for frames that only differ by encoder noise or a tiny change. A 32×32 luma signature decides, the model runs less often on held shots and slow motion, and no frame, timestamp or duration is dropped.\n\n## Fix\n\n- The TikTok tool preview now uses a real TextureView instead of a SurfaceView, so scrolling no longer leaves a stuck black rectangle over the video.\n\n## Size\n\n- Filament adds about 3 MB per ABI. The rest of the app is unchanged.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 152949556,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-arm64-v8a.apk"
+      "size": 156081758,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 148389171,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-armeabi-v7a.apk"
+      "size": 151219279,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 136528984,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-compatible-arm64-v8a.apk"
+      "size": 139660186,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 131933391,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-compatible-armeabi-v7a.apk"
+      "size": 134762499,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 171313182,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/app-universal.apk"
+      "size": 177016860,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.31.2-compatible-32bit.apk",
-      "size": 131933391,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-compatible-32bit.apk"
+      "name": "Schnitt-5.32.0-compatible-32bit.apk",
+      "size": 134762499,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.31.2-compatible.apk",
-      "size": 136528984,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-compatible.apk"
+      "name": "Schnitt-5.32.0-compatible.apk",
+      "size": 139660186,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-compatible.apk"
     },
     {
-      "name": "Schnitt-5.31.2-foss.apk",
-      "size": 152949556,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.31.2/Schnitt-5.31.2-foss.apk"
+      "name": "Schnitt-5.32.0-foss.apk",
+      "size": 156081758,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-foss.apk"
     }
   ]
 }
