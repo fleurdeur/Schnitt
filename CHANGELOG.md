@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.32.0] - 2026-12-11
+
+### New
+
+- Filament 3D preview (alpha): the model panel can render the selected model with Filament, and Advanced settings → Graphics offers Auto, OpenGL or Filament. The main editor keeps the Skia renderer.
+- Depth maps reuse the previous depth result for near-duplicate video frames (32×32 luma signature), so the model runs far less often on held shots and slow motion without dropping frames or changing timestamps.
+
+### Fix
+
+- The TikTok tool preview uses a real TextureView instead of a SurfaceView, removing the stuck black rectangle while scrolling.
+
+### Size
+
+- Filament adds about 3 MB per ABI.
+
 ## [5.31.2] - 2026-12-11
 
 ### New
