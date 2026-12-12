@@ -3,27 +3,42 @@ name: Notify Release to Telegram
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag to post (e.g., v5.33.0)'
+        required: true
+        default: 'v5.33.0'
 
 jobs:
   notify-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Fetch Release Data
+        id: release_data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag_name || github.event.release.tag_name }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" --json name,tagName,url,body > release.json
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
       - name: Send Release Notes
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          RELEASE_NAME: ${{ github.event.release.name }}
-          TAG_NAME: ${{ github.event.release.tag_name }}
-          RELEASE_URL: ${{ github.event.release.html_url }}
-          RELEASE_BODY: ${{ github.event.release.body }}
         run: |
-          MESSAGE="🚀 <b>New Release: ${RELEASE_NAME} (${TAG_NAME})</b>
+          RELEASE_NAME=$(jq -r '.name' release.json)
+          RELEASE_URL=$(jq -r '.url' release.json)
+          RELEASE_BODY=$(jq -r '.body' release.json | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' | head -c 3500)
+
+          MESSAGE="🚀 <b>New Release: ${RELEASE_NAME} (${TAG})</b>
 
           ${RELEASE_BODY}
 
           🔗 <a href=\"${RELEASE_URL}\">View on GitHub</a>"
 
-          curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendMessage" \
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT_ID}" \
             --data-urlencode "text=${MESSAGE}" \
             --data-urlencode "parse_mode=HTML"
@@ -35,14 +50,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p assets
-          gh release download "${{ github.event.release.tag_name }}" --pattern "*.apk" --dir assets --repo "${{ github.repository }}"
+          gh release download "${TAG}" --pattern "*.apk" --dir assets --repo "${{ github.repository }}"
 
           for file in assets/*.apk; do
             if [ -f "$file" ]; then
               echo "Uploading $file to Telegram..."
-              curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendDocument" \
+              curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
                 -F "chat_id=${CHAT_ID}" \
                 -F "document=@${file}" \
-                -F "caption=📦 APK for ${{ github.event.release.tag_name }}"
+                -F "caption=📦 APK for ${TAG}"
             fi
           done
