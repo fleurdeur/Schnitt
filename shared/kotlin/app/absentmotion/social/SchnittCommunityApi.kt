@@ -43,6 +43,7 @@ data class SchnittPost(
     val media: SchnittAsset? = null,
     val likes: Int = 0,
     val comments: Int = 0,
+    val views: Int = 0,
     val liked: Boolean = false,
     val category: String = "",
     val tags: List<String> = emptyList(),
@@ -149,6 +150,7 @@ object SchnittJson {
         media = asset(json.optJSONObject("media")),
         likes = json.optInt("likes"),
         comments = json.optInt("comments"),
+        views = json.optInt("views"),
         liked = json.optBoolean("liked"),
         category = json.optString("category"),
         tags = json.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
@@ -244,6 +246,8 @@ class SchnittCommunityApi(private val token: String = "") {
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Schnitt")
+            // Anonymous view de-duplication id (ignored when signed in).
+            SchnittSession.viewerId.takeIf { it.isNotBlank() }?.let { setRequestProperty("X-Viewer-Id", it) }
             if (bearer.isNotBlank()) setRequestProperty("Authorization", "Bearer $bearer")
             if (jsonBody != null) {
                 doOutput = true

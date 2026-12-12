@@ -660,7 +660,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
 
 internal val VoiceOrder = listOf(FxKind.HighPitch, FxKind.LowPitch, FxKind.Voice)
 
-internal val AudioOrder = listOf(FxKind.Reverb, FxKind.Echo, FxKind.Eq, FxKind.LowPass, FxKind.HighPass, FxKind.Compressor, FxKind.Gate, FxKind.Expander, FxKind.Limiter, FxKind.Clipper, FxKind.Vibrato, FxKind.RingModulator, FxKind.Chorus, FxKind.DeHum, FxKind.DeEsser, FxKind.EightD)
+internal val AudioOrder = listOf(FxKind.Reverb, FxKind.Echo, FxKind.BassBoost, FxKind.Eq, FxKind.LowPass, FxKind.HighPass, FxKind.Compressor, FxKind.Gate, FxKind.Expander, FxKind.Limiter, FxKind.Clipper, FxKind.Vibrato, FxKind.RingModulator, FxKind.Chorus, FxKind.DeHum, FxKind.DeEsser, FxKind.EightD)
 
 private val BrowserBg get() = Am.Field
 private val RecommendedBg get() = Am.PanelInset

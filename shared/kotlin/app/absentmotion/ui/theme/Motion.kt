@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.indication
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object Motion {
@@ -74,6 +77,55 @@ object Motion {
     fun <T> fast() = tween<T>(FastMs, easing = EaseOut)
     fun <T> menuEnter() = tween<T>(250, easing = Overshoot)
     fun <T> menuExit() = tween<T>(200, easing = EaseIn)
+}
+
+object Scrims {
+    var closes by globalState { androidx.compose.runtime.mutableStateOf(true) }
+}
+
+@Composable
+fun Modifier.scrimClose(onClose: (() -> Unit)?): Modifier {
+    val close by rememberUpdatedState(onClose)
+    return pointerInput(Unit) { detectTapGestures(onLongPress = {}) { if (Scrims.closes) close?.invoke() } }
+}
+
+const val WindowFadeMs = 140
+
+private const val StillOpenMs = 250L
+
+class WindowFade internal constructor(private val scope: kotlinx.coroutines.CoroutineScope, private val onClose: () -> Unit) {
+    internal val alpha = Animatable(0f)
+    private var closing = false
+
+    fun close() {
+        if (closing) return
+        closing = true
+        scope.launch {
+            alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
+            onClose()
+            delay(StillOpenMs)
+            closing = false
+            alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut))
+        }
+    }
+}
+
+@Composable
+fun rememberWindowFade(onClose: () -> Unit): WindowFade {
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(onClose)
+    val fade = remember { WindowFade(scope) { latest() } }
+    LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+    return fade
+}
+
+fun Modifier.windowFade(fade: WindowFade): Modifier = graphicsLayer { alpha = fade.alpha.value }
+
+@Composable
+fun Modifier.windowFadeIn(): Modifier {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+    return graphicsLayer { alpha = p.value }
 }
 
 @Composable

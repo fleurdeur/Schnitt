@@ -45,9 +45,11 @@ value class Scene(val node: XmlNode) {
 
     fun withoutBookmarks(): Scene = if (node.children.none { it.name == "bookmark" }) this else Scene(node.copy(children = node.children.filter { it.name != "bookmark" }))
 
-    fun withBookmarks(times: List<Int>): Scene {
+    fun withBookmarks(times: List<Int>, beat: Boolean = false): Scene {
         val have = bookmarks.toHashSet()
-        val added = times.distinct().filter { it !in have }.sorted().map { XmlNode("bookmark", mapOf("t" to "$it")) }
+        val added = times.distinct().filter { it !in have }.sorted().map {
+            XmlNode("bookmark", if (beat) mapOf("t" to "$it", "beat" to "1") else mapOf("t" to "$it"))
+        }
         if (added.isEmpty()) return this
         val kept = node.children.filter { it.name != "bookmark" }
         val all = (node.children.filter { it.name == "bookmark" } + added).sortedBy { it["t"]?.toIntOrNull() ?: 0 }

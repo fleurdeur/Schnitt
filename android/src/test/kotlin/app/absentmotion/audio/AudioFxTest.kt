@@ -87,14 +87,14 @@ class AudioFxTest {
 
     @Test fun parameterLayoutMatchesTheNativeBridge() {
         val counts = mapOf(FxKind.Eq to 13, FxKind.LowPass to 3, FxKind.HighPass to 3, FxKind.Reverb to 6, FxKind.Echo to 5, FxKind.Compressor to 6, FxKind.Gate to 5,
-            FxKind.HighPitch to 1, FxKind.LowPitch to 1, FxKind.Voice to 9, FxKind.Vibrato to 2, FxKind.RingModulator to 1, FxKind.DeHum to 2,
+            FxKind.HighPitch to 1, FxKind.LowPitch to 1, FxKind.Voice to 9, FxKind.Vibrato to 2, FxKind.RingModulator to 1, FxKind.BassBoost to 2, FxKind.DeHum to 2,
             FxKind.Expander to 4, FxKind.Clipper to 2, FxKind.Chorus to 3, FxKind.DeEsser to 3, FxKind.EightD to 2, FxKind.Limiter to 3)
         assertEquals(FxKind.entries.toSet(), counts.keys)
         for ((kind, count) in counts) {
             assertEquals(kind.xml, count, kind.params.size)
             for (p in kind.params) assertTrue("${kind.xml} ${p.key}", p.default in p.min..p.max && (!p.log || p.min > 0f))
         }
-        for (kind in FxKind.entries.filter { it.units == 1 && it != FxKind.HighPitch && it != FxKind.LowPitch })
+        for (kind in FxKind.entries.filter { it.units == 1 && it.id >= 0 && it != FxKind.HighPitch && it != FxKind.LowPitch })
             assertEquals(kind, FxKind.entries.single { it.id == kind.id })
         for (kinds in FxKind.entries.partition { it != FxKind.Voice }.toList()) {
             val spec = kinds.map { AudioFx.of(it) }.spec()!!

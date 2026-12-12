@@ -5,7 +5,7 @@ const ALLOWED = new Set(["xml", "absproj", "zip", "json"]);
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type,Authorization",
+  "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Viewer-Id",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -388,7 +388,7 @@ async function publicPost(env, post, viewerId) {
     author: await authorOf(env, post, viewerId),
     asset: post.asset ? publicAsset(await kvGet(env, `asset:${post.asset}`)) : null,
     media: post.media ? publicAsset(await kvGet(env, `asset:${post.media}`)) : null,
-    likes: (post.likes || []).length, comments: comments.length,
+    likes: (post.likes || []).length, comments: comments.length, views: Number(post.views || 0),
     liked: viewerId ? (post.likes || []).includes(viewerId) : false,
     category: post.category || "",
     tags: post.tags || [],
@@ -402,6 +402,24 @@ async function notify(env, profileId, kind, name, postId) {
   list.unshift({ id: crypto.randomUUID(), post: postId, kind, name: name || "", createdAt: Date.now(), unread: true });
   await kvPut(env, `notif:${profileId}`, list.slice(0, 200));
 }
+// One view per viewer per post. A viewer is a signed-in profile id, or for
+// anonymous/guest users a stable per-device id the app sends in X-Viewer-Id
+// (hashed before storage, never linked to an account). Reopening a post from
+// the same viewer never adds another view.
+async function addView(env, postId, viewer) {
+  if (!viewer) return;
+  const key = `views:${postId}`;
+  const seen = (await kvGet(env, key, [])) || [];
+  if (seen.includes(viewer)) return;
+  seen.push(viewer);
+  await kvPut(env, key, seen.slice(-20000), { expirationTtl: 60 * 60 * 24 * 60 });
+  const post = await kvGet(env, `post:${postId}`);
+  if (post) {
+    post.views = Number(post.views || 0) + 1;
+    await kvPut(env, `post:${postId}`, post);
+  }
+}
+
 async function hourlyLimited(env, request, keyPrefix, limit = 30, suffix = "") {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const hour = Math.floor(Date.now() / 3600000);
@@ -829,8 +847,13 @@ async function communityApi(request, env, url) {
     const post = await kvGet(env, `post:${parts[1]}`);
     if (!post) return err("not_found", 404);
     const me = await myProfile();
-    if (post.status === "pending" && post.author !== me?.id && !isStaff(env, user)) return err("not_found", 404);
-    return json(await publicPost(env, post, me?.id || null));
+    if (post.status === "pending" && post.author !== me?.id && !isStaff(env, user)) return json(await publicPost(env, post, me?.id || null));
+    // Count the view: profile id when signed in, else the app's stable
+    // per-device guest id (hashed). The author's own opens count too, once.
+    const guest = String(request.headers.get("X-Viewer-Id") || "").slice(0, 120);
+    const viewer = me?.id || (guest ? "g:" + (await sha256hex(guest)).slice(0, 24) : "");
+    await addView(env, post.id, viewer);
+    return json(await publicPost(env, await kvGet(env, `post:${post.id}`), me?.id || null));
   }
   if (parts[0] === "posts" && parts[1] && parts.length === 2 && method === "PUT") {
     // Staff-only post editing (authors keep delete, staff fix the text).

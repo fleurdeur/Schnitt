@@ -82,7 +82,9 @@ data class Easing(val type: String, val p: List<Float> = emptyList(), val prefix
             }
             val values = parts.drop(prefixes.size + 1).map { it.finiteFloat() ?: return Linear }
             if (values.size < count) return Linear
-            return Easing(type, values.take(count), prefixes)
+            // Cyclic gained two optional settings (pause, alternate) after
+            // its original five; old projects keep working unchanged.
+            return Easing(type, values.take(if (type == "cyclic") values.size.coerceIn(5, 7) else count), prefixes)
         }
 
         private fun String.splitWhitespace(): List<String> {

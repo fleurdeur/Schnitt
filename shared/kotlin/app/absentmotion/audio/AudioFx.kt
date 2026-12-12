@@ -88,6 +88,10 @@ enum class FxKind(val id: Int, val xml: String, @StringRes val label: Int, val p
     RingModulator(10, "ringmod", R.string.audio_fx_ring_modulator, listOf(
         FxParam("freq", R.string.audio_param_frequency, 5f, 5000f, 100f, "Hz", log = true),
     )),
+    BassBoost(-1, "bassboost", R.string.audio_preset_bass_boost, listOf(
+        FxParam("amount", R.string.audio_param_amount, 0f, 18f, 8f, "dB"),
+        FxParam("freq", R.string.audio_param_frequency, 40f, 250f, 110f, "Hz", log = true),
+    )),
     DeHum(11, "dehum", R.string.audio_fx_dehum, listOf(
         FxParam("fundamental", R.string.audio_param_fundamental, 40f, 70f, 60f, "Hz"),
         FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
@@ -188,6 +192,10 @@ private fun AudioFx.units(kind: FxKind): List<FxUnit> = when (kind) {
     FxKind.HighPitch -> listOf(FxUnit(kind.id, mix, bypass, floatArrayOf(this[kind.params[0]])))
     FxKind.LowPitch -> listOf(FxUnit(kind.id, mix, bypass, floatArrayOf(-this[kind.params[0]])))
     FxKind.Voice -> voiceUnits()
+    FxKind.BassBoost -> this[kind.params[0]].let { amount ->
+        val freq = this[kind.params[1]]
+        listOf(FxUnit(FxKind.Eq.id, mix, bypass || amount < 0.05f, floatArrayOf(freq, amount, freq * 1.6f, amount * 0.6f, 0.8f, 1500f, 0f, 1f, 5000f, 0f, 1f, 10000f, 0f)))
+    }
     FxKind.LowPass, FxKind.HighPass -> listOf(FxUnit(kind.id, mix, bypass, FloatArray(kind.params.size) { this[kind.params[it]] } + if (flatSlope) 1f else 0f))
     else -> listOf(FxUnit(kind.id, mix, bypass, FloatArray(kind.params.size) { this[kind.params[it]] }))
 }
@@ -278,7 +286,7 @@ val AudioPresets: List<AudioPreset> by lazy { listOf(
         AudioFx.of(FxKind.Echo, "time" to 380f, "feedback" to 0.45f, "level" to 0.35f, "pingPong" to 1f, "lowCut" to 120f),
     )),
     AudioPreset(R.string.audio_preset_bass_boost, listOf(
-        AudioFx.of(FxKind.Eq, "lowFreq" to 110f, "lowGain" to 8f, "mid1Freq" to 300f, "mid1Gain" to -2f),
+        AudioFx.of(FxKind.Eq, "lowFreq" to 110f, "lowGain" to 8f, "mid1Freq" to 176f, "mid1Gain" to 4.8f, "mid1Q" to 0.8f),
     )),
     AudioPreset(R.string.audio_preset_vocal_clarity, listOf(
         AudioFx.of(FxKind.HighPass, "freq" to 90f),

@@ -119,6 +119,10 @@ object SchnittSession {
     var loaded by globalState { mutableStateOf(false) }
     var token by globalState { mutableStateOf("") }
     var email by globalState { mutableStateOf("") }
+    // Stable per-install id for anonymous/guest viewers, so a post's view
+    // count doesn't grow every time the same guest reopens it. Random,
+    // stored locally, never tied to an account or personal data.
+    var viewerId by globalState { mutableStateOf("") }
 
     val signedIn: Boolean get() = token.isNotBlank()
 
@@ -126,6 +130,9 @@ object SchnittSession {
         if (loaded) return
         token = SchnittSocialVault.token(context)
         email = SchnittSocialVault.email(context)
+        val prefs = context.getSharedPreferences("schnitt_social_viewer", Context.MODE_PRIVATE)
+        viewerId = prefs.getString("viewerId", null)
+            ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("viewerId", it).apply() }
         loaded = true
     }
 

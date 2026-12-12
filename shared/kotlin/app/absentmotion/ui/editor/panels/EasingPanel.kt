@@ -196,6 +196,20 @@ private fun LeftColumn(state: EditorState, easing: Easing, basic: Boolean, overs
                 Text(label, color = Am.Accent, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
                 HoldName(label)
             }
+            // 5.6.0 loop controls: Alternate swings back instead of
+            // restarting, Pause holds the end of each cycle.
+            val alternate = (easing.p.getOrNull(6) ?: 0f) >= 0.5f
+            val alternateLabel = stringResource(R.string.loop_alternate)
+            Cell(onClick = { state.setEasing(easing.padded(6, if (alternate) 0f else 1f)) }) {
+                Text(alternateLabel, color = if (alternate) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+                HoldName(alternateLabel)
+            }
+            val pause = easing.p.getOrNull(5) ?: 0f
+            val pauseLabel = stringResource(R.string.loop_pause)
+            Cell(onClick = { state.askNumber(pauseLabel, pause, "", 0f, 0.9f) { state.setEasing(easing.padded(5, it)) } }) {
+                Text(if (pause > 0f) "$pauseLabel ${(pause * 100).toInt()}%" else pauseLabel, color = if (pause > 0f) Am.Accent else Am.OnDark, fontSize = deskSp(10f), maxLines = 1, softWrap = false)
+                HoldName(pauseLabel)
+            }
         } else Cell(enabled = false) {}
         val reversed = easing.reversed()
         Cell(enabled = reversed != null, onClick = { reversed?.let { state.setEasing(it) } }) {
@@ -464,4 +478,12 @@ private fun MenuRow(text: String, enabled: Boolean, divider: Boolean, onClick: (
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).alpha(if (enabled) 1f else DIM),
         )
     }
+}
+
+/** Writes an optional cyclic setting, padding the older five-parameter form. */
+private fun Easing.padded(index: Int, value: Float): Easing {
+    val values = p.toMutableList()
+    while (values.size <= index) values += 0f
+    values[index] = value
+    return copy(p = values)
 }

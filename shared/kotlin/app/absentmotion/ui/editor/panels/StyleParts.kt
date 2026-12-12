@@ -78,6 +78,30 @@ object NativeSwitch {
     var draw: (@Composable (on: Boolean, enabled: Boolean, tint: Color, modifier: Modifier, onChange: (Boolean) -> Unit) -> Boolean)? = null
 }
 
+val LocalOverlayDepth = androidx.compose.runtime.compositionLocalOf { 0 }
+
+object NativeOverlay {
+    private val depths = androidx.compose.runtime.mutableStateListOf<Int>()
+    val topDepth: Int get() = depths.maxOrNull() ?: 0
+
+    internal fun push(depth: Int) { depths.add(depth) }
+    internal fun pop(depth: Int) {
+        val i = depths.lastIndexOf(depth)
+        if (i >= 0) depths.removeAt(i)
+    }
+}
+
+/** Marks content drawn in a native overlay, above the editor chrome. */
+@Composable
+fun NativeOverlayLayer(content: @Composable () -> Unit) {
+    val depth = LocalOverlayDepth.current + 1
+    androidx.compose.runtime.DisposableEffect(depth) {
+        NativeOverlay.push(depth)
+        onDispose { NativeOverlay.pop(depth) }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOverlayDepth provides depth, content = content)
+}
+
 @Composable
 internal fun ThinSwitch(
     on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true,

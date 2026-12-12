@@ -1385,6 +1385,13 @@ private fun PostCard(
                 Text("${post.comments}", color = Am.HomeMid, fontSize = 14.sp)
             }
             Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(17.dp), tint = Am.HomeMid)
+                Text("${post.views}", color = Am.HomeMid, fontSize = 14.sp)
+            }
+            Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { share() }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {

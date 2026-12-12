@@ -1818,6 +1818,7 @@ private fun fxIconFor(kind: FxKind): ImageVector = when (kind) {
     FxKind.Voice -> IconMic
     FxKind.Vibrato -> IconVibratoWave
     FxKind.RingModulator -> IconRingMod
+    FxKind.BassBoost -> IconEqBands
     FxKind.DeHum -> IconDeHum
     FxKind.Expander -> IconExpander
     FxKind.Clipper -> IconScissors

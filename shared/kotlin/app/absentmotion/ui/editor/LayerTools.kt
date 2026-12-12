@@ -172,13 +172,10 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
     var captions by remember(state.selectedId) { mutableStateOf(false) }
     var controls by remember(state.selectedId) { mutableStateOf(false) }
     var depthSetup by remember(state.selectedId) { mutableStateOf<Layer?>(null) }
-    var marking by remember(state.selectedId) { mutableStateOf(false) }
-    var beatLink by remember(state.selectedId) { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember(state, context, scope) { app.absentmotion.ai.AiTools(context.applicationContext, state, scope) }
     if (captions) CaptionsSheet(state, clipId = state.selectedId) { captions = false }
-    if (beatLink) still?.takeIf { it.kind == "audio" }?.let { BeatLinkSheet(state, it) { beatLink = false } }
     androidx.compose.runtime.LaunchedEffect(state.selectedId) { state.loopOpen = false }
     if (state.loopOpen) still?.let { LoopSheet(state, it) { state.loopOpen = false } }
     depthSetup?.let { layer -> DepthMapSheet(state, layer) { depthSetup = null } }
@@ -230,12 +227,9 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 val links = still.beatLinks
                 val audioId = still.id
                 listOf(
-                listOfNotNull(presets, Tile(if (links.isEmpty()) BeatLinkTool else BeatUnlinkTool, active = links.isNotEmpty()) {
-                    if (links.isEmpty()) beatLink = true else state.unlinkAllBeatLinks(audioId)
-                }, Tile(MarkBeats) {
-                    state.playing = false
-                    state.beatSheetOpen = true
-                }, if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null),
+                listOfNotNull(presets, Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true },
+                    Tile(BeatLinkTool, active = links.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true },
+                    if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null),
                 // Audio effects live below the presets, opened as the same
                 // full rack that used to sit inside the volume panel.
                 listOf(Tile(AudioFxTool) { state.easingOpen = false; state.audioFxFocus = null; state.audioFxOpen = true }),
@@ -289,6 +283,8 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             if (app.absentmotion.platform.PlatformFeatures.ai && still?.mediaFill != null) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
             if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(CaptionTools) { state.playing = false; captions = true } else null,
             if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(ReverseTool, enabled = ai.running == null, active = still.reverseMark != null) { state.playing = false; ai.apply(AiAction.Reverse) } else null,
+            if (video) Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true } else null,
+            if (video) Tile(BeatLinkTool, active = still.beatLinks.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true } else null,
             if (video) Tile(ScreenshotTool, enabled = !shooting) {
                 state.playing = false
                 fun shoot() {
@@ -460,9 +456,8 @@ private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
 private val CaptionTools = Tool(R.string.auto_captions, ChromeIcons.Captions, 19.4f)
 private val AiTools = Tool(R.string.ai, PanelIcons.Bot, 19.4f)
-private val MarkBeats = Tool(R.string.menu_mark_beats, AudioIcons.Note, 19.4f)
+private val BeatMarkersTool = Tool(R.string.beat_markers_title, AudioIcons.Beat, 19.4f)
 private val BeatLinkTool = Tool(R.string.beat_link, AudioIcons.Beat, 19.4f)
-private val BeatUnlinkTool = Tool(R.string.beat_unlink_tile, AudioIcons.Beat, 19.4f)
 private val LoopTool = Tool(R.string.loop, PanelIcons.Animate, 19.4f)
 private val AudioFxTool = Tool(R.string.volume_audio_effects, AudioIcons.Effects, 19.4f)
 private const val ToolPageSnapMs = 120

@@ -230,7 +230,8 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
                 containerColor = Am.Panel,
             )
         }
-        if (state.beatSheetOpen) BeatSheet(state) { state.beatSheetOpen = false }
+        if (state.beatMarkersOpen) state.selected?.let { BeatMarkerSheet(state, it) { state.beatMarkersOpen = false } }
+        if (state.beatLinkOpen) state.selected?.let { BeatLinkSheet(state, it) { state.beatLinkOpen = false } }
     }
 }
 

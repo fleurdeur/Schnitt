@@ -10925,6 +10925,12 @@
         },
         "intensity": {
           "label": "Intensity"
+        },
+        "speed": {
+          "label": "Speed"
+        },
+        "position": {
+          "label": "Position"
         }
       }
     },
