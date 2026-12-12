@@ -2,6 +2,8 @@ package app.absentmotion.ui.editor.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,9 +12,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -26,6 +35,7 @@ import app.absentmotion.model.shownFrame
 import app.absentmotion.ui.editor.DrawingIcons
 import app.absentmotion.ui.theme.Am
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import app.absentmotion.ui.HoldName
 
 @Composable
@@ -53,7 +63,29 @@ internal fun FramePanel(state: EditorState, layer: Layer, modifier: Modifier = M
 
 @Composable
 private fun Step(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(Modifier.width(113.px).height(113.px).clip(PanelShape).background(Am.Button).clickable(onClick = onClick), Alignment.Center) {
+    var holding by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(onClick)
+    // Tap steps one frame; holding keeps stepping at normal playback speed.
+    LaunchedEffect(holding) {
+        if (!holding) return@LaunchedEffect
+        delay(400)
+        while (true) { latest(); delay(33) }
+    }
+    Box(
+        Modifier.width(113.px).height(113.px).clip(PanelShape).background(Am.Button).pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown().consume()
+                latest()
+                holding = true
+                try {
+                    do { val event = awaitPointerEvent() } while (event.changes.any { it.pressed })
+                } finally {
+                    holding = false
+                }
+            }
+        },
+        Alignment.Center,
+    ) {
         PanelIcon(icon, Am.OnDark, description = description)
         HoldName(description)
     }

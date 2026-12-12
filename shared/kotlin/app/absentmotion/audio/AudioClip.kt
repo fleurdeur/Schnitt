@@ -18,7 +18,7 @@ import app.absentmotion.model.layerTracks
 
 val GainRef = PropRef(PropRef.Kind.Child, "gain")
 
-const val MAX_GAIN = 1.5f
+const val MAX_GAIN = 5f
 
 const val STEREO_LEVEL_MAX = 10f
 

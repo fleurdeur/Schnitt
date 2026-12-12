@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.32.2] - 2026-12-12
+
+### New
+
+- Eleven more effects use the Absent Motion 5.6.0 shader implementations: Noise Displace, Octahedron, Pyramid, Ripple, Spherize, Star Polyhedron, Star Prism, Torus, Twirl, Wave Warp and Zoom Streaks.
+- Volume goes up to 500% with 100% centered on the slider; hold the frame arrows to keep stepping at playback speed; timeline snapping has a master switch.
+
+### Still alpha / queued
+
+- The Absent Motion 5.6.0 AI model tools, rebuilt beat UIs, animation and transition packs, and deeper engine optimizations.
+
 ## [5.32.1] - 2026-12-12
 
 ### Fixed

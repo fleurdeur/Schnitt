@@ -130,6 +130,15 @@ private fun VolumeMain(state: EditorState, layer: Layer, modifier: Modifier, onO
     }
 }
 
+/** 100% sits in the middle: the left half is 0-100%, the right half 100-500%. */
+internal fun gainAt(fraction: Float): Float =
+    if (fraction <= 0.5f) fraction * 2f else 1f + (fraction - 0.5f) * 2f * (MAX_GAIN - 1f)
+
+/** The inverse of [gainAt], for drawing the thumb. */
+internal fun fractionOf(gain: Float): Float =
+    if (gain <= 1f) (gain / 2f).coerceIn(0f, 0.5f)
+    else (0.5f + (gain - 1f) / (2f * (MAX_GAIN - 1f))).coerceIn(0.5f, 1f)
+
 @Composable
 private fun VolumeSlider(percent: Int, state: EditorState, modifier: Modifier) {
     Canvas(modifier.sliderSemantics(percent / 100f, 0f..MAX_GAIN) { state.setGain((it * 100).roundToInt() / 100f, "gain"); state.endGesture() }.pointerInput(state) {
@@ -138,7 +147,7 @@ private fun VolumeSlider(percent: Int, state: EditorState, modifier: Modifier) {
             fun update(x: Float) {
                 val pad = SliderPad.toPx()
                 val fraction = ((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                state.setGain((fraction * MAX_GAIN * 100).roundToInt() / 100f, "gain")
+                state.setGain((gainAt(fraction) * 100).roundToInt() / 100f, "gain")
             }
             down.consume()
             update(down.position.x)
@@ -153,7 +162,7 @@ private fun VolumeSlider(percent: Int, state: EditorState, modifier: Modifier) {
     }) {
         val pad = SliderPad.toPx()
         val cy = size.height / 2
-        val x = pad + (size.width - 2 * pad) * (percent / (MAX_GAIN * 100)).coerceIn(0f, 1f)
+        val x = pad + (size.width - 2 * pad) * fractionOf(percent / 100f)
         val thickness = 6.px.toPx()
         drawLine(TrackOff, Offset(pad, cy), Offset(size.width - pad, cy), thickness, StrokeCap.Round)
         drawLine(VolumeGreen, Offset(pad, cy), Offset(x, cy), thickness, StrokeCap.Round)
