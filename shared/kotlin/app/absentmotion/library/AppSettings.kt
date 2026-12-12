@@ -216,7 +216,7 @@ class AppSettings(private val context: Context) {
     private var samplesDivisorState by mutableStateOf(prefs.getInt("samplesDivisor", 1))
     var samplesDivisor: Int
         get() = samplesDivisorState
-        set(value) { samplesDivisorState = value.coerceIn(1, 16); prefs.edit().putInt("samplesDivisor", samplesDivisorState).apply() }
+        set(value) { samplesDivisorState = value.coerceIn(1, 32); prefs.edit().putInt("samplesDivisor", samplesDivisorState).apply() }
 
     // Preview/media engine: Standard (system decoders), FFamp (native
     // readers), or Hone — FFamp readers with Standard fallback plus an

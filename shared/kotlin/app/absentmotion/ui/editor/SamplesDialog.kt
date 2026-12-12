@@ -41,7 +41,15 @@ import app.absentmotion.ui.theme.Am
 internal fun SamplesDialog(state: EditorState) {
     if (!state.samplesOpen) return
     val samplesDivisor = state.settings.samplesDivisor
-    val labels = PreviewQuality.entries.map { stringResource(it.label) }
+    // Sample presets, including 1/32; separate from Preview Quality output scaling.
+    val sampleScales = listOf(
+        1 to stringResource(R.string.settings_preview_full),
+        2 to stringResource(R.string.settings_preview_half),
+        4 to stringResource(R.string.settings_preview_quarter),
+        8 to stringResource(R.string.settings_preview_eighth),
+        16 to stringResource(R.string.settings_preview_sixteenth),
+        32 to stringResource(R.string.samples_thirty_second),
+    )
     Dialog({ state.samplesOpen = false }) {
         Column(
             Modifier.padding(16.dp).widthIn(min = 300.dp, max = 440.dp).clip(RoundedCornerShape(18.dp))
@@ -56,8 +64,8 @@ internal fun SamplesDialog(state: EditorState) {
                 )
             }
             ToolCaption(stringResource(R.string.samples_effect))
-            ToolSegments(labels, PreviewQuality.entries.firstOrNull { it.divisor == samplesDivisor }?.ordinal ?: 0, true) {
-                state.settings.samplesDivisor = PreviewQuality.entries[it].divisor
+            ToolSegments(sampleScales.map { it.second }, sampleScales.indexOfFirst { it.first == samplesDivisor }.coerceAtLeast(0), true) {
+                state.settings.samplesDivisor = sampleScales[it].first
             }
             ToolNote(stringResource(R.string.samples_note))
             ToolGap(6.dp)

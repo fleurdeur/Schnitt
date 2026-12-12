@@ -3980,7 +3980,9 @@
     <string name="split_show_all" translatable="false">All parts</string>
     <string name="split_tap_part" translatable="false">Tap a part</string>
     <string name="split_try_again" translatable="false">Try again</string>
+    <string name="samples_thirty_second" translatable="false">1/32</string>
 </resources>
+
 
 
 

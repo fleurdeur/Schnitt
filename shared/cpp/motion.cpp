@@ -568,8 +568,12 @@ void ApplyMotion(const Layer& l, double timeMs, Placement* p, size_t from) {
         }
         if (k < from) continue;
         if (id == "autoshake") {
+            const float m0 = Param(e, "magnitude", t, 50);
+            if (m0 == 0.0f && Param(e, "zshake", t, 0) == 0.0f) {
+                // Nothing can move; skip the noise evaluation entirely.
+            } else {
             const double x = Integral(e, "frequency", l, s, 2) + Param(e, "evolution", t, 0);
-            const float seed = Param(e, "seed", t, 0), m = Param(e, "magnitude", t, 50), angle = Param(e, "angle", t, 45);
+            const float seed = Param(e, "seed", t, 0), m = m0, angle = Param(e, "angle", t, 45);
             const bool standard = Param(e, "pattern", t, 0) > 0.5f;
             const bool alight = Param(e, "style", t, 0) > 0.5f;
             const double along = alight ? Noise(x, seed) : standard ? Noise(x, seed, true) : Noise(x, Plane(seed, 0));
@@ -577,6 +581,7 @@ void ApplyMotion(const Layer& l, double timeMs, Placement* p, size_t from) {
             const double depth = standard ? Noise(x + 3.61, seed + 5.27, true) : Noise(x, Plane(seed, 2));
             p->location += Toward(angle, m * along) + Toward(angle + 90, m * Param(e, "slack", t, 0.25f) * across);
             p->z += (float)(Param(e, "zshake", t, 0) * depth);
+            }
         } else if (id == "randomdisplace") {
             if (!repeated) p->location += Displacement(e, t, Integral(e, "speed", l, s, 1), p->location);
         } else if (id == "randomjitter") {
@@ -587,12 +592,14 @@ void ApplyMotion(const Layer& l, double timeMs, Placement* p, size_t from) {
             p->location += Toward(angle, m * along) + Toward(angle + 90, m * Param(e, "slack", t, 0) * (2 * Unit(seed ^ 1, k) - 1));
             p->z += (float)(Param(e, "zjitter", t, 0) * (2 * Unit(seed ^ 2, k) - 1));
         } else if (id == "oscillate") {
-            const double c = Integral(e, "frequency", l, s, 2) + Param(e, "phase", t, 0) / 2;
             const float kind = Param(e, "wave", t, 0), m = Param(e, "magnitude", t, 25), angle = Param(e, "angle", t, 45);
-            const long direction = std::lround(Param(e, "direction", t, 0));
-            if (direction == 1) p->z += (float)(m * Wave(c, kind));
-            else if (direction == 2) p->location += Toward(angle, m * Wave(c + 0.25, kind)) + Toward(angle + 90, m * Wave(c, kind));
-            else p->location += Toward(angle, m * Wave(c, kind));
+            if (m != 0.0f) {
+                const double c = Integral(e, "frequency", l, s, 2) + Param(e, "phase", t, 0) / 2;
+                const long direction = std::lround(Param(e, "direction", t, 0));
+                if (direction == 1) p->z += (float)(m * Wave(c, kind));
+                else if (direction == 2) p->location += Toward(angle, m * Wave(c + 0.25, kind)) + Toward(angle + 90, m * Wave(c, kind));
+                else p->location += Toward(angle, m * Wave(c, kind));
+            }
         } else if (id == "swing") {
             const double cycles = Param(e, "style", t, 0) > 0.5f ? Param(e, "freq", t, 2) * s : Sum120(e, "freq", l, s, 2);
             const double w = Wave((cycles + Param(e, "phase", t, 0)) / 2, Param(e, "wave", t, 0));
@@ -601,12 +608,14 @@ void ApplyMotion(const Layer& l, double timeMs, Placement* p, size_t from) {
         } else if (id == "spin") {
             p->rotation += (float)std::fmod(6 * (Param(e, "style", t, 0) > 0.5f ? Sum120(e, "rpm", l, s, 60) : Integral(e, "rpm", l, s, 60)), 360.0);
         } else if (id == "pulsesize") {
-            const float style = Param(e, "style", t, 0);
-            const double c = style > 1.5f ? Sum120(e, "frequency", l, s, 2) : style > 0.5f ? Param(e, "frequency", t, 2) * s : Integral(e, "frequency", l, s, 2);
-            const double w = Wave(c + Param(e, "phase", t, 0) / 2, Param(e, "wave", t, 0));
             const float lo = Param(e, "shrink", t, 0.9f), hi = Param(e, "grow", t, 1.1f);
-            const float k = (float)std::max(0.0, (lo + hi) / 2 + (hi - lo) / 2 * w);
-            p->scale = {p->scale.fX * k, p->scale.fY * k};
+            if (lo != 1.0f || hi != 1.0f) {  // both ends at full size: scale can never change
+                const float style = Param(e, "style", t, 0);
+                const double c = style > 1.5f ? Sum120(e, "frequency", l, s, 2) : style > 0.5f ? Param(e, "frequency", t, 2) * s : Integral(e, "frequency", l, s, 2);
+                const double w = Wave(c + Param(e, "phase", t, 0) / 2, Param(e, "wave", t, 0));
+                const float k = (float)std::max(0.0, (lo + hi) / 2 + (hi - lo) / 2 * w);
+                p->scale = {p->scale.fX * k, p->scale.fY * k};
+            }
         } else if (id == "facetrack") {
             FaceTrack(l, e, t, p);
         } else if (id == "scaleassist") {
@@ -667,8 +676,10 @@ float MotionOpacity(const Layer& l, double timeMs) {
     for (const LayerEffect& e : l.effects) {
         if (e.hidden || e.id != "absent.pulseopacity") continue;
         const float t = l.localTime(timeMs);
+        const float strength = std::max(Param(e, "strength", t, 1), 0.0f);
+        if (strength == 0.0f) continue;  // no dip; nothing to evaluate
         const double w = Wave(Integral(e, "frequency", l, Seconds(l, timeMs), 2) + Param(e, "phase", t, 0) / 2, Param(e, "wave", t, 0));
-        opacity *= std::max(0.0f, 1 - std::max(Param(e, "strength", t, 1), 0.0f) * (float)(0.5 - 0.5 * w));
+        opacity *= std::max(0.0f, 1 - strength * (float)(0.5 - 0.5 * w));
     }
     return opacity;
 }
