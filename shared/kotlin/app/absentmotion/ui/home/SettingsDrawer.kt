@@ -137,17 +137,22 @@ fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.Dra
         drawer, Modifier.width(DrawerWidth), drawerShape = RectangleShape, drawerContainerColor = Am.HomeDrawer,
         windowInsets = WindowInsets(0),
     ) {
-        Column(Modifier.fillMaxSize().background(Am.Card).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar)).navigationBarsPadding()) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                DrawerTitle()
-                var last: String? = null
-                for (id in settings.quickSettings) {
-                    if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
-                    last = id
-                    androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) { open = it } }
+        // The drawer is in the tree all the time: only build its rows while it
+        // is opening, open or closing, so a closed drawer costs no RAM and no
+        // per-second work (the Discord preview used to tick forever).
+        if (drawer.isOpen || drawer.targetValue == androidx.compose.material3.DrawerValue.Open || drawer.isAnimationRunning) {
+            Column(Modifier.fillMaxSize().background(Am.Card).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar)).navigationBarsPadding()) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    DrawerTitle()
+                    var last: String? = null
+                    for (id in settings.quickSettings) {
+                        if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
+                        last = id
+                        androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) { open = it } }
+                    }
                 }
+                DrawerCog(onAdvanced)
             }
-            DrawerCog(onAdvanced)
         }
     }
     when (open) {

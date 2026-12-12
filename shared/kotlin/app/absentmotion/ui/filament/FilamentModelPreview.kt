@@ -66,6 +66,7 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
     private var camera: Camera? = null
     private var swapChain: SwapChain? = null
     private var loader: AssetLoader? = null
+    private var materials: UbershaderProvider? = null
     private var resources: ResourceLoader? = null
     private var asset: FilamentAsset? = null
     private var light = 0
@@ -98,7 +99,9 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
             v.scene = scene
             v.isPostProcessingEnabled = false
         }
-        loader = AssetLoader(engine, UbershaderProvider(engine), EntityManager.get())
+        val materials = UbershaderProvider(engine)
+        this.materials = materials
+        loader = AssetLoader(engine, materials, EntityManager.get())
         resources = ResourceLoader(engine)
         light = EntityManager.get().create()
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
@@ -109,7 +112,7 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
 
     /** Points the preview at a model media URI. */
     fun show(uri: String) {
-        if (uri == src) return
+        if (released || uri == src) return
         src = uri
         if (surfaceReady) load(uri)
     }
@@ -166,6 +169,8 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
         dropAsset()
         loader?.destroy()
         loader = null
+        materials?.destroy()
+        materials = null
         resources?.destroy()
         resources = null
         uiHelper.detach()
@@ -175,6 +180,7 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
     }
 
     override fun onNativeWindowChanged(surface: Surface) {
+        if (released) return
         val engine = engine ?: return
         swapChain?.let { engine.destroySwapChain(it) }
         var flags = uiHelper.swapChainFlags
@@ -187,6 +193,7 @@ private class FilamentModelView(context: Context) : SurfaceView(context), UiHelp
     }
 
     override fun onDetachedFromSurface() {
+        if (released) return
         frames.remove()
         displayHelper.detach()
         surfaceReady = false
