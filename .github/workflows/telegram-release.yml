@@ -1,0 +1,44 @@
+name: Notify Release to Telegram
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  notify-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Release Notes
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          MESSAGE="🚀 <b>New Release: ${RELEASE_NAME} (${TAG_NAME})</b>%0A%0A${RELEASE_BODY}%0A%0A🔗 <a href=\"${RELEASE_URL}\">View on GitHub</a>"
+
+          curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "parse_mode=HTML"
+
+      - name: Download & Upload APK Only
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p assets
+          gh release download "${{ github.event.release.tag_name }}" --pattern "*.apk" --dir assets --repo "${{ github.repository }}"
+
+          for file in assets/*.apk; do
+            if [ -f "$file" ]; then
+              echo "Uploading $file to Telegram..."
+              curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendDocument" \
+                -F "chat_id=${CHAT_ID}" \
+                -F "document=@${file}" \
+                -F "caption=📦 APK for ${{ github.event.release.tag_name }}"
+            fi
+          done
