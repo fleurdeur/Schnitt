@@ -1,0 +1,29 @@
+name: Notify Commits to Telegram
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Commit Notification
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          COMMITS=$(jq -r '.commits[] | "• <a href=\"" + .url + "\">" + (.id[0:7]) + "</a>: " + (.message | split("\n")[0]) + " (<i>" + .author.name + "</i>)"' "$GITHUB_EVENT_PATH")
+          
+          if [ -z "$COMMITS" ]; then
+            exit 0
+          fi
+
+          MESSAGE="🔨 <b>New Commits to ${{ github.repository }}</b> (<code>${{ github.ref_name }}</code>)%0A%0A${COMMITS}"
+
+          curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=HTML" \
+            -d "disable_web_page_preview=true"
