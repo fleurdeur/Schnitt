@@ -1,33 +1,33 @@
 {
-  "tag": "v5.33.0",
-  "name": "Schnitt 5.33.0",
-  "published": "2026-12-12T06:36:19Z",
-  "notes": "# What's new in 5.33.0\n\n## AI tools\n\nThe new models are opt in. Nothing is bundled in the app: each model downloads on first use, shows progress, can be verified, and can be deleted from Settings to free storage.\n\n- **Split into layers** is rebuilt around MobileSAM. A new Tools tile picks a picture, finds its parts, and lets you touch up a part with Add and Erase brushes before adding or saving the layers.\n- **Remove Background** gains a new Standard model that cuts out people, anime and cars more cleanly. It downloads about 17 MB once.\n- **Reduce Noise** uses the DPDFNet model for clearer speech with less noise left behind.\n- **Captions** can use the spoken language: 31 languages plus Auto are available in the caption sheet.\n- **Smooth Slowmo** keeps three model levels (Lite, Standard, High) and the before/after comparison.\n\n## Animations, transitions and beats\n\n- All 53 Absent Motion 5.6.0 animation and transition presets are available, sorted into Basic, Bounce, Shake, Aggressive, Glitch, 3D, Blur, Light, Warp, Slide, Wipe and Zoom & Spin categories.\n- The transition picker has a category row.\n- **Beat Markers** and **Beat Link** are rebuilt with a live waveform, BPM, Beats or Hits, bass/mid/high bands, a sensitivity slider and multi-property linking with unlink-all.\n- Cyclic easing supports Repeat, Ping-pong, Alternate and Pause.\n\n## Editor and effects\n\n- **Bass Boost** audio effect with Amount and Frequency.\n- **Light Sweep** gains Speed and Position.\n- Every catalogued effect is selectable — a failed compiler probe no longer greys an effect out.\n- Projects keep their media: the storage sweep no longer deletes project media, and a missing file is repaired by name from the project's media folder on load.\n\n## Performance and stability\n\n- Engine and shader speed-ups: interpolation, XML reading, GL YUV, shape outlines, text segmentation, depth building, camera ordering and audio DSP.\n- DPDFNet and language-aware Whisper run through the native AI library.\n- No known breaking changes.\n",
+  "tag": "v5.33.1",
+  "name": "Schnitt 5.33.1",
+  "published": "2026-12-12T07:12:53Z",
+  "notes": "# What's new in 5.33.1\r\n\r\n## AI tools\r\n\r\nThe new models are opt in. Nothing is bundled in the app: each model downloads on first use, shows progress, can be verified, and can be deleted from Settings to free storage.\r\n\r\n- **Split into layers** is rebuilt around MobileSAM. A new Tools tile picks a picture, finds its parts, and lets you touch up a part with Add and Erase brushes before adding or saving the layers.\r\n- **Remove Background** gains a new Standard model that cuts out people, anime and cars more cleanly. It downloads about 17 MB once.\r\n- **Reduce Noise** uses the DPDFNet model for clearer speech with less noise left behind.\r\n- **Captions** can use the spoken language: 31 languages plus Auto are available in the caption sheet.\r\n- **Smooth Slowmo** keeps three RIFE model levels (Low, Medium, High) with before/after comparison.\r\n\r\n## Animations, transitions and beats\r\n\r\n- All 53 Absent Motion 5.6.0 animation and transition presets are available, sorted into Basic, Bounce, Shake, Aggressive, Glitch, 3D, Blur, Light, Warp, Slide, Wipe and Zoom & Spin categories.\r\n- The transition picker has a category row.\r\n- **Beat Markers** and **Beat Link** are rebuilt with a live waveform, BPM, Beats or Hits, bass/mid/high bands, a sensitivity slider and multi-property linking with unlink-all.\r\n- Cyclic easing supports Repeat, Ping-pong, Alternate and Pause.\r\n\r\n## Editor and effects\r\n\r\n- **Bass Boost** audio effect with Amount and Frequency.\r\n- **Light Sweep** gains Speed and Position.\r\n- Every catalogued effect is selectable — a failed compiler probe no longer greys an effect out.\r\n- Projects keep their media: the storage sweep no longer deletes project media, and a missing file is repaired by name from the project's media folder on load.\r\n\r\n## Performance and stability\r\n\r\n- Engine and shader speed-ups: interpolation, XML reading, GL YUV, shape outlines, text segmentation, depth building, camera ordering and audio DSP.\r\n- DPDFNet and language-aware Whisper run through the native AI library.\r\n- No known breaking changes.\r\n\r\n\r\n## Fixes\r\n\r\n- Fixed a crash when opening Beat Markers on a layer.\r\n- All catalogued effects are selectable.\r\n- Samples and Preview Quality are separate controls.\r\n- Trim memory when hidden or under pressure.\r\n- Smooth Slowmo note corrected; Time Remap verified.\r\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 156307834,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-arm64-v8a.apk"
+      "size": 156309502,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.1/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 151430043,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-armeabi-v7a.apk"
+      "size": 151431711,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.1/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 139885882,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-compatible-arm64-v8a.apk"
+      "size": 139887754,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.1/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 134973087,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-compatible-armeabi-v7a.apk"
+      "size": 134974955,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.1/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 177283520,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-universal.apk"
+      "size": 177285188,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.1/app-universal.apk"
     }
   ]
 }
