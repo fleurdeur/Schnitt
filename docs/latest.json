@@ -1,48 +1,33 @@
 {
-  "tag": "v5.32.2",
-  "name": "Schnitt 5.32.2",
-  "published": "2026-12-12T02:25:39Z",
-  "notes": "# What's new in 5.32.2\n\n## Effects from Absent Motion 5.6.0\n\nEleven more effects use the 5.6.0 shader implementations: Noise Displace, Octahedron, Pyramid, Ripple, Spherize, Star Polyhedron, Star Prism, Torus, Twirl, Wave Warp and Zoom Streaks.\n\n## Editor\n\n- **Volume up to 500%**, with 100% in the middle of the slider.\n- **Hold the frame arrows** in the Frame panel to keep stepping at normal playback speed; a tap still steps one frame.\n- **Timeline snapping** has a master switch in Settings › Editor.\n\n## Still alpha / queued\n\nThe Absent Motion 5.6.0 AI model tools (Smooth Slowmo, Split into layers, the new background and noise models, 31-language captions), the rebuilt beat markers and beat link, the new animation and transition packs, and the deeper engine optimizations are still in progress and are not in this build.\n",
+  "tag": "v5.33.0",
+  "name": "Schnitt 5.33.0",
+  "published": "2026-12-12T06:36:19Z",
+  "notes": "# What's new in 5.33.0\n\n## AI tools\n\nThe new models are opt in. Nothing is bundled in the app: each model downloads on first use, shows progress, can be verified, and can be deleted from Settings to free storage.\n\n- **Split into layers** is rebuilt around MobileSAM. A new Tools tile picks a picture, finds its parts, and lets you touch up a part with Add and Erase brushes before adding or saving the layers.\n- **Remove Background** gains a new Standard model that cuts out people, anime and cars more cleanly. It downloads about 17 MB once.\n- **Reduce Noise** uses the DPDFNet model for clearer speech with less noise left behind.\n- **Captions** can use the spoken language: 31 languages plus Auto are available in the caption sheet.\n- **Smooth Slowmo** keeps three model levels (Lite, Standard, High) and the before/after comparison.\n\n## Animations, transitions and beats\n\n- All 53 Absent Motion 5.6.0 animation and transition presets are available, sorted into Basic, Bounce, Shake, Aggressive, Glitch, 3D, Blur, Light, Warp, Slide, Wipe and Zoom & Spin categories.\n- The transition picker has a category row.\n- **Beat Markers** and **Beat Link** are rebuilt with a live waveform, BPM, Beats or Hits, bass/mid/high bands, a sensitivity slider and multi-property linking with unlink-all.\n- Cyclic easing supports Repeat, Ping-pong, Alternate and Pause.\n\n## Editor and effects\n\n- **Bass Boost** audio effect with Amount and Frequency.\n- **Light Sweep** gains Speed and Position.\n- Every catalogued effect is selectable — a failed compiler probe no longer greys an effect out.\n- Projects keep their media: the storage sweep no longer deletes project media, and a missing file is repaired by name from the project's media folder on load.\n\n## Performance and stability\n\n- Engine and shader speed-ups: interpolation, XML reading, GL YUV, shape outlines, text segmentation, depth building, camera ordering and audio DSP.\n- DPDFNet and language-aware Whisper run through the native AI library.\n- No known breaking changes.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 156105386,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-arm64-v8a.apk"
+      "size": 156307834,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 151242907,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-armeabi-v7a.apk"
+      "size": 151430043,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 139678746,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-compatible-arm64-v8a.apk"
+      "size": 139885882,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 134781059,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-compatible-armeabi-v7a.apk"
+      "size": 134973087,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 177040488,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-universal.apk"
-    },
-    {
-      "name": "Schnitt-5.32.2-compatible-32bit.apk",
-      "size": 134781059,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-compatible-32bit.apk"
-    },
-    {
-      "name": "Schnitt-5.32.2-compatible.apk",
-      "size": 139678746,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-compatible.apk"
-    },
-    {
-      "name": "Schnitt-5.32.2-foss.apk",
-      "size": 156105386,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-foss.apk"
+      "size": 177283520,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.0/app-universal.apk"
     }
   ]
 }
