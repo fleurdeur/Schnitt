@@ -1,48 +1,48 @@
 {
-  "tag": "v5.32.1",
-  "name": "Schnitt 5.32.1",
-  "published": "2026-12-12T01:39:51Z",
-  "notes": "# What's new in 5.32.1\n\n## Fixed\n\n- **Expressions keep the layer where it is.** Baking reads the value at the playhead instead of the first keyframe, and an existing property keeps its exact component count, so a position never jumps to a random place after applying.\n- **Media pool minimize really minimizes.** One tap collapses the whole pool to its header strip and hides the resize handles, so the saved layout cannot be overwritten; tapping again restores the exact saved width and height.\n- **Inspector can be moved and locked.** Drag it by its header, and the lock button (remembered across sessions) stops both dragging and resizing.\n- **One app instance only.** The main screen is a single task now, so a second copy cannot pile on top of the first when the app is opened again from a link, an icon or the launcher.\n- **Depth models no longer sit in memory.** Only the checkpoint in use stays loaded, the session is freed when the depth tool or sheet closes, and a model too large for the phone's free memory is refused with a clear message instead of risking the whole phone.\n- **Inner Shadow loads again** - its effect file was malformed.\n- **Imported effects keep their settings**: properties with the same name (or label) are carried over with their value, keyframes and easing, an available effect is preferred over a greyed-out one, and Replace Effects is reachable from the import dialog again.\n\n## New\n\n- **Samples** below the deck switcher: a Settings-style popup with presets from Full to Sixteenth for the global effect sampling scale - every effect follows it, none is exempt - plus an option to start video exports at the same scale for faster exports.\n\n## Faster\n\n- **Circular Ripple** computes its coordinate once and samples the picture once, so the engine can draw it inline instead of an extra offscreen pass.\n- **Import links show real progress** (percentage and remaining time from the HTTP size), so the wait at the end is no longer a silent bar.\n\n## Still alpha / queued\n\nImport remapping for every greyed-out effect, grouped-layer and preview engine optimizations, the Absent Motion 5.6.0 feature port and making Filament the primary compositor are still in progress and are not in this build.\n",
+  "tag": "v5.32.2",
+  "name": "Schnitt 5.32.2",
+  "published": "2026-12-12T02:25:39Z",
+  "notes": "# What's new in 5.32.2\n\n## Effects from Absent Motion 5.6.0\n\nEleven more effects use the 5.6.0 shader implementations: Noise Displace, Octahedron, Pyramid, Ripple, Spherize, Star Polyhedron, Star Prism, Torus, Twirl, Wave Warp and Zoom Streaks.\n\n## Editor\n\n- **Volume up to 500%**, with 100% in the middle of the slider.\n- **Hold the frame arrows** in the Frame panel to keep stepping at normal playback speed; a tap still steps one frame.\n- **Timeline snapping** has a master switch in Settings › Editor.\n\n## Still alpha / queued\n\nThe Absent Motion 5.6.0 AI model tools (Smooth Slowmo, Split into layers, the new background and noise models, 31-language captions), the rebuilt beat markers and beat link, the new animation and transition packs, and the deeper engine optimizations are still in progress and are not in this build.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 156102278,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-arm64-v8a.apk"
+      "size": 156105386,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 151239799,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-armeabi-v7a.apk"
+      "size": 151242907,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 139677170,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-compatible-arm64-v8a.apk"
+      "size": 139678746,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 134779487,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-compatible-armeabi-v7a.apk"
+      "size": 134781059,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 177037380,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-universal.apk"
+      "size": 177040488,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.32.1-compatible-32bit.apk",
-      "size": 134779487,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-compatible-32bit.apk"
+      "name": "Schnitt-5.32.2-compatible-32bit.apk",
+      "size": 134781059,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.32.1-compatible.apk",
-      "size": 139677170,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-compatible.apk"
+      "name": "Schnitt-5.32.2-compatible.apk",
+      "size": 139678746,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-compatible.apk"
     },
     {
-      "name": "Schnitt-5.32.1-foss.apk",
-      "size": 156102278,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-foss.apk"
+      "name": "Schnitt-5.32.2-foss.apk",
+      "size": 156105386,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.2/Schnitt-5.32.2-foss.apk"
     }
   ]
 }
