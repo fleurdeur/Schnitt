@@ -17,7 +17,11 @@ jobs:
           RELEASE_URL: ${{ github.event.release.html_url }}
           RELEASE_BODY: ${{ github.event.release.body }}
         run: |
-          MESSAGE="🚀 <b>New Release: ${RELEASE_NAME} (${TAG_NAME})</b>%0A%0A${RELEASE_BODY}%0A%0A🔗 <a href=\"${RELEASE_URL}\">View on GitHub</a>"
+          MESSAGE="🚀 <b>New Release: ${RELEASE_NAME} (${TAG_NAME})</b>
+
+          ${RELEASE_BODY}
+
+          🔗 <a href=\"${RELEASE_URL}\">View on GitHub</a>"
 
           curl -s -X POST "https://telegram.org{BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT_ID}" \
