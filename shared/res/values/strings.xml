@@ -1329,6 +1329,7 @@
     <string name="mask_cut_to_layer">Cut Selection to New Layer</string>
     <string name="layer_tool_edit_group">Edit Group</string>
     <string name="settings_graphics_filament" translatable="false">Filament</string>
+    <string name="settings_timeline_snap" translatable="false">Timeline snapping</string>
     <string name="samples_title" translatable="false">Samples</string>
     <string name="samples_effect" translatable="false">Effect sampling</string>
     <string name="samples_note" translatable="false">Every effect renders at this scale in the preview: no effect is exempt. Lower is faster.</string>

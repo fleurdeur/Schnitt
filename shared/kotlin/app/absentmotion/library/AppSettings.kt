@@ -256,6 +256,12 @@ class AppSettings(private val context: Context) {
         get() = beatSnapState
         set(value) { beatSnapState = value; prefs.edit().putBoolean("beatSnap", value).apply() }
 
+    /** Master switch for snapping while trimming, moving or keying in the timeline. */
+    private var timelineSnapState by mutableStateOf(prefs.getBoolean("timelineSnap", true))
+    var timelineSnap: Boolean
+        get() = timelineSnapState
+        set(value) { timelineSnapState = value; prefs.edit().putBoolean("timelineSnap", value).apply() }
+
     private var transitionInPreviewState by mutableStateOf(prefs.getBoolean("transitionInPreview", false))
 
     var transitionInPreview: Boolean
