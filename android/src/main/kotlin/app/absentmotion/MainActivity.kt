@@ -1061,6 +1061,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         editor?.let { it.playing = false; engine.audio?.stop() }
+        // Nothing on screen needs the preview caches while hidden: release RAM.
+        freeMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
     }
 
     override fun onDestroy() {

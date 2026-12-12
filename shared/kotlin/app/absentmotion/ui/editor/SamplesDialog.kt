@@ -40,7 +40,7 @@ import app.absentmotion.ui.theme.Am
 @Composable
 internal fun SamplesDialog(state: EditorState) {
     if (!state.samplesOpen) return
-    val quality = state.settings.previewQuality
+    val samplesDivisor = state.settings.samplesDivisor
     val labels = PreviewQuality.entries.map { stringResource(it.label) }
     Dialog({ state.samplesOpen = false }) {
         Column(
@@ -50,14 +50,14 @@ internal fun SamplesDialog(state: EditorState) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.samples_title), Modifier.weight(1f), color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "÷${quality.divisor}", Modifier.clip(RoundedCornerShape(50)).background(Am.Accent.copy(alpha = 0.16f))
+                    "÷${samplesDivisor}", Modifier.clip(RoundedCornerShape(50)).background(Am.Accent.copy(alpha = 0.16f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 )
             }
             ToolCaption(stringResource(R.string.samples_effect))
-            ToolSegments(labels, quality.ordinal, true) {
-                state.settings.previewQuality = PreviewQuality.entries[it]
+            ToolSegments(labels, PreviewQuality.entries.firstOrNull { it.divisor == samplesDivisor }?.ordinal ?: 0, true) {
+                state.settings.samplesDivisor = PreviewQuality.entries[it].divisor
             }
             ToolNote(stringResource(R.string.samples_note))
             ToolGap(6.dp)
@@ -84,3 +84,4 @@ internal fun SamplesDialog(state: EditorState) {
         }
     }
 }
+

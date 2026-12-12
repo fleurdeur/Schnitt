@@ -316,7 +316,7 @@ internal fun BeatMarkerSheet(state: EditorState, layer: Layer, onClose: () -> Un
         analysis == null -> stringResource(R.string.beat_reading)
         hits.isEmpty() -> stringResource(R.string.beat_none)
         analysis!!.bpm >= 40.0 -> stringResource(R.string.beat_bpm_count, analysis!!.bpm.roundToInt().toString(), hits.size.toString())
-        else -> stringResource(R.string.beat_found, hits.size.toString())
+        else -> stringResource(R.string.beat_found, hits.size)
     }
     BeatSheetShell(onClose) {
         BeatSheetHeader(

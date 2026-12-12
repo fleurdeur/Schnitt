@@ -111,7 +111,7 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier,
         ModeCell(cell, true, { state.samplesOpen = true }, stringResource(R.string.samples_title)) {
             Text(
                 stringResource(R.string.samples_title),
-                color = if (state.settings.previewQuality == PreviewQuality.Full) Color.White else Am.Accent,
+                color = if (state.settings.samplesDivisor == 1) Color.White else Am.Accent,
                 fontSize = deskSp(9f), maxLines = 1,
             )
         }

@@ -207,6 +207,17 @@ class AppSettings(private val context: Context) {
         get() = samplesInExportState
         set(value) { samplesInExportState = value; prefs.edit().putBoolean("samplesInExport", value).apply() }
 
+    /**
+     * Samples: shader-internal scaling for every effect in the preview - lower
+     * divisors shrink an effect's shader work and texture sampling. This is a
+     * separate control from [previewQuality], which only lowers output
+     * resolution; neither reuses the other.
+     */
+    private var samplesDivisorState by mutableStateOf(prefs.getInt("samplesDivisor", 1))
+    var samplesDivisor: Int
+        get() = samplesDivisorState
+        set(value) { samplesDivisorState = value.coerceIn(1, 16); prefs.edit().putInt("samplesDivisor", samplesDivisorState).apply() }
+
     // Preview/media engine: Standard (system decoders), FFamp (native
     // readers), or Hone — FFamp readers with Standard fallback plus an
     // optimized preview path (stronger preview divisor; exports untouched).
