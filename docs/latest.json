@@ -1,48 +1,48 @@
 {
-  "tag": "v5.32.0",
-  "name": "Schnitt 5.32.0",
-  "published": "2026-12-11T14:09:13Z",
-  "notes": "# What's new in 5.32.0\n\n## New\n\n- **Filament 3D preview** (alpha): the model panel can render the selected model with Filament, Google's real-time PBR engine. Advanced settings → Graphics now offers Auto, OpenGL or Filament; the main editor keeps the stable Skia renderer, so nothing else changes.\n- **Depth Map tool** keeps its three Depth Anything V2 checkpoints, and now the editor's video depth pass reuses a result when the next frame barely changed.\n\n## Faster\n\n- Depth maps reuse the previous result for frames that only differ by encoder noise or a tiny change. A 32×32 luma signature decides, the model runs less often on held shots and slow motion, and no frame, timestamp or duration is dropped.\n\n## Fix\n\n- The TikTok tool preview now uses a real TextureView instead of a SurfaceView, so scrolling no longer leaves a stuck black rectangle over the video.\n\n## Size\n\n- Filament adds about 3 MB per ABI. The rest of the app is unchanged.\n",
+  "tag": "v5.32.1",
+  "name": "Schnitt 5.32.1",
+  "published": "2026-12-12T01:39:51Z",
+  "notes": "# What's new in 5.32.1\n\n## Fixed\n\n- **Expressions keep the layer where it is.** Baking reads the value at the playhead instead of the first keyframe, and an existing property keeps its exact component count, so a position never jumps to a random place after applying.\n- **Media pool minimize really minimizes.** One tap collapses the whole pool to its header strip and hides the resize handles, so the saved layout cannot be overwritten; tapping again restores the exact saved width and height.\n- **Inspector can be moved and locked.** Drag it by its header, and the lock button (remembered across sessions) stops both dragging and resizing.\n- **One app instance only.** The main screen is a single task now, so a second copy cannot pile on top of the first when the app is opened again from a link, an icon or the launcher.\n- **Depth models no longer sit in memory.** Only the checkpoint in use stays loaded, the session is freed when the depth tool or sheet closes, and a model too large for the phone's free memory is refused with a clear message instead of risking the whole phone.\n- **Inner Shadow loads again** - its effect file was malformed.\n- **Imported effects keep their settings**: properties with the same name (or label) are carried over with their value, keyframes and easing, an available effect is preferred over a greyed-out one, and Replace Effects is reachable from the import dialog again.\n\n## New\n\n- **Samples** below the deck switcher: a Settings-style popup with presets from Full to Sixteenth for the global effect sampling scale - every effect follows it, none is exempt - plus an option to start video exports at the same scale for faster exports.\n\n## Faster\n\n- **Circular Ripple** computes its coordinate once and samples the picture once, so the engine can draw it inline instead of an extra offscreen pass.\n- **Import links show real progress** (percentage and remaining time from the HTTP size), so the wait at the end is no longer a silent bar.\n\n## Still alpha / queued\n\nImport remapping for every greyed-out effect, grouped-layer and preview engine optimizations, the Absent Motion 5.6.0 feature port and making Filament the primary compositor are still in progress and are not in this build.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 156081758,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-arm64-v8a.apk"
+      "size": 156102278,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 151219279,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-armeabi-v7a.apk"
+      "size": 151239799,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 139660186,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-compatible-arm64-v8a.apk"
+      "size": 139677170,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 134762499,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-compatible-armeabi-v7a.apk"
+      "size": 134779487,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 177016860,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/app-universal.apk"
+      "size": 177037380,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/app-universal.apk"
     },
     {
-      "name": "Schnitt-5.32.0-compatible-32bit.apk",
-      "size": 134762499,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-compatible-32bit.apk"
+      "name": "Schnitt-5.32.1-compatible-32bit.apk",
+      "size": 134779487,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-compatible-32bit.apk"
     },
     {
-      "name": "Schnitt-5.32.0-compatible.apk",
-      "size": 139660186,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-compatible.apk"
+      "name": "Schnitt-5.32.1-compatible.apk",
+      "size": 139677170,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-compatible.apk"
     },
     {
-      "name": "Schnitt-5.32.0-foss.apk",
-      "size": 156081758,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.0/Schnitt-5.32.0-foss.apk"
+      "name": "Schnitt-5.32.1-foss.apk",
+      "size": 156102278,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.32.1/Schnitt-5.32.1-foss.apk"
     }
   ]
 }
