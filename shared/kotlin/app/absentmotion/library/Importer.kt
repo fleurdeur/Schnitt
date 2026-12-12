@@ -134,7 +134,7 @@ class Importer(
             val text = stream().use { readText(it, if (own) OwnXml else MaxXml) }.removePrefix("\uFEFF")
             if (text.startsWith("PROXY-CS5")) throw ImportFailed(txt(R.string.fla_err_xfl_alone))
             if (!text.trimStart().startsWith("<")) throw ImportFailed(txt(R.string.library_err_unsupported_type))
-            listOf(add(store.newId(), check(text, own), emptyMap()))
+            listOf(add(store.newId(), check(text, own), emptyMap())).map { if (!own && asElement == null && !it.element) it.copy(template = true) else it }
         }
     } catch (e: OutOfMemoryError) {
         throw ImportFailed(txt(R.string.crash_reason_memory))

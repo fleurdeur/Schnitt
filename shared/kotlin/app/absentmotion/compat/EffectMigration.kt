@@ -19,6 +19,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.withSign
 
 class EffectMigration(
@@ -390,7 +391,7 @@ class EffectMigration(
                 // being silently dropped.
                 val same = own.params.firstOrNull { it.id == name }
                     ?: child["label"]?.let { label -> own.params.firstOrNull { it.label.equals(label, true) } }
-                if (same != null) made.putIfAbsent(same.id, property(child, same.id, same.type) { it })
+                if (same != null) made.putIfAbsent(same.id, property(child, same.id, same.type) { if (same.type == "color") colorText(it) else it })
                 else if (keep && own.params.any { it.id == name }) made.putIfAbsent(name, child)
                 else drop(name)
                 continue
@@ -403,9 +404,10 @@ class EffectMigration(
                 if (c != null && c.texts.isNotEmpty() && values(child).any { textFor(it, c) == null }) { drop(name); return@forEachIndexed }
                 if (param != null) {
                     val off = c.gate?.let { gate -> sibling(gate)?.valueAt(0f)?.trim() != "true" } ?: false
-                    made[param.id] = if (off) XmlNode("property", mapOf("name" to param.id, "type" to param.type, "value" to "#00000000"))
+                    val convertedNode = if (off) XmlNode("property", mapOf("name" to param.id, "type" to param.type, "value" to "#00000000"))
                         else if (c.slot >= 0) slotted(made[param.id], child, param.id, param.type, rule.set[param.id] ?: param.default, c.slot) { convertAt(it, c, -1, 0f, child.isKeyframed) }
                         else linked(child, param.id, param.type, c, if (c.component >= 0) c.component else if (split && c.take == 0) i else -1)
+                    made[param.id] = if (param.type == "color" && c.slot < 0) convertedNode.colored() else convertedNode
                 } else if (c?.neutral == null || values(child).any { !same(if (split) it.split(',').getOrElse(i) { "" } else it, c.neutral) }) {
                     drop(if (split) "$name (${i + 1})" else name)
                 }
@@ -423,7 +425,7 @@ class EffectMigration(
             if (effect.children.any { it.name == "property" && it["name"] == name }) continue
             for (c in conversions) {
                 val param = c?.absent?.let { c.to?.let { to -> own.params.firstOrNull { it.id == to } } } ?: continue
-                if (param.id !in made) made[param.id] = linked(XmlNode("property", mapOf("value" to c.absent)), param.id, param.type, c, c.component)
+                if (param.id !in made) made[param.id] = linked(XmlNode("property", mapOf("value" to c.absent)), param.id, param.type, c, c.component).let { if (param.type == "color") it.colored() else it }
             }
         }
         val fixed = rule.set.filterKeys { it !in made }.mapNotNull { (id, value) ->
@@ -462,6 +464,39 @@ class EffectMigration(
             (mine.firstOrNull { it.t == t } ?: theirs.first { it.t == t }).copy(t = t, v = put(prior.valueAt(t), source.valueAt(t) ?: ""))
         })
     }
+
+    /**
+     * Normalizes a converted color to #aarrggbb. Other editors export colors
+     * as #rrggbb or as rgb triplets in 0-255 (or 0-1) space; Schnitt's color
+     * params parse only #aarrggbb, so anything else fell back to black.
+     */
+    private fun colorText(text: String): String {
+        var t = text.trim()
+        if (t.startsWith("rgb", true)) t = t.substringAfter('(', "").substringBeforeLast(')', "").trim()
+        if (t.startsWith("#")) {
+            val hex = t.substring(1)
+            return when (hex.length) {
+                3 -> "#ff" + hex.map { "$it$it" }.joinToString("")
+                6 -> "#ff" + hex
+                else -> t
+            }
+        }
+        val parts = t.split(',').map { it.trim().finiteFloat() }
+        if (parts.size >= 3 && parts.take(3).all { it != null }) {
+            val rgb = parts.take(3).map { it!! }
+            fun channel(v: Float, scaled: Boolean) = ((if (scaled) v * 255f else v).roundToInt()).coerceIn(0, 255)
+            val scaled = rgb.max() <= 1f
+            val a = parts.getOrNull(3)?.let { channel(it, it <= 1f) } ?: 255
+            return "#%02x%02x%02x%02x".format(a, channel(rgb[0], scaled), channel(rgb[1], scaled), channel(rgb[2], scaled))
+        }
+        return text
+    }
+
+    /** Rewrites a color property's value and every keyframe value as #aarrggbb, keeping easing. */
+    private fun XmlNode.colored(): XmlNode = copy(
+        attrs = attrs["value"]?.let { attrs + ("value" to colorText(it)) } ?: attrs,
+        children = children.map { if (it.name == "kf" && it["v"] != null) it.with("v", colorText(it["v"]!!)) else it },
+    )
 
     private fun recolor(base: String, slot: Int, value: String): String {
         val hex = base.trim().removePrefix("#").let { if (it.length == 6) "ff$it" else it }

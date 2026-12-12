@@ -508,4 +508,29 @@ class EffectMigrationTest {
         assertEquals("linear-dodge", remapped["blendMode"])
         assertEquals(originalEffect["importedFrom"], remapped["importedFrom"])
     }
+
+    @Test fun alightRgbAndShortHexColorsBecomeHexKeepingKeyframesAndEasing() {
+        val xml = """<scene width="100" height="100" fps="30" totalTime="1000"><shape id="1" startTime="0" endTime="1000" s=".rect">
+            <effect id="com.alightcreative.replacecolor" locallyApplied="false">
+              <property name="oldcolor" type="vec3" value="255.000000,0.000000,0.000000">
+                <kf t="0" v="255.000000,0.000000,0.000000" />
+                <kf t="1" v="0.000000,255.000000,0.000000" e="cubicBezier 0.42 0 0.58 1" />
+              </property>
+              <property name="newcolor" type="color" value="#3366CC">
+                <kf t="0" v="#3366CC" />
+                <kf t="1" v="#FF0000" e="easeInOut" />
+              </property>
+              <property name="threshold" type="float" value="2" />
+            </effect></shape></scene>""".trimIndent()
+        val own = effects(migration.migrate(Scene.parse(xml)).scene.node).single { it["id"] == "absent.replacecolor" }
+        val source = own.prop("source")
+        assertEquals("#ffff0000", source["value"])
+        assertEquals(listOf("#ffff0000", "#ff00ff00"), source.keyframes.map { it.v })
+        assertEquals("cubicBezier 0.42 0 0.58 1", source.keyframes[1].e)
+        val target = own.prop("target")
+        assertEquals("#ff3366CC", target["value"])
+        assertEquals(listOf("#ff3366CC", "#ffFF0000"), target.keyframes.map { it.v })
+        assertEquals("easeInOut", target.keyframes[1].e)
+        close(2f, own.number("tolerance"))
+    }
 }

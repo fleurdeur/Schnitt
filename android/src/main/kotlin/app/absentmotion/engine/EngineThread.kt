@@ -228,6 +228,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     private val pendingScene = PendingScene<Scene>()
     private var mediaKey: List<Any?>? = null
+    private var mediaBudget: Int = Int.MIN_VALUE
     private val pendingView = AtomicReference<Pair<PreviewView, Long>?>(null)
     private val renderPosted = AtomicBoolean(false)
     private val retryRender = Runnable { requestRender() }
@@ -541,12 +542,19 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             mediaScene = next
             audio?.setScene(next)
             videos?.update(next, requestedView?.timeMs ?: 0, playing)
-            val key = listOf(next.node.imageUris(), next.node.modelUris(), next.media, app.absentmotion.media.ModelDetail.budget.value)
-            if (previous == null || key != mediaKey) {
-                mediaKey = key
-                val serial = refreshes.get()
-                mediaJob?.cancel()
-                mediaJob = mediaScope.launch { media.update(next); pictureLoads.settled(next.node.imageUris()); checked(serial) }.also { loading -> loading.invokeOnCompletion { requestRender() } }
+            val budget = app.absentmotion.media.ModelDetail.budget.value
+            // Same scene tree and media list as last time: nothing for the media
+            // loader to redo, and walking the tree for the key would be waste.
+            val unchanged = previous != null && next.node === previous.node && next.media === previous.media && budget == mediaBudget
+            if (!unchanged) {
+                val key = listOf(next.node.imageUris(), next.node.modelUris(), next.media, budget)
+                mediaBudget = budget
+                if (previous == null || key != mediaKey) {
+                    mediaKey = key
+                    val serial = refreshes.get()
+                    mediaJob?.cancel()
+                    mediaJob = mediaScope.launch { media.update(next); pictureLoads.settled(next.node.imageUris()); checked(serial) }.also { loading -> loading.invokeOnCompletion { requestRender() } }
+                }
             }
         }
         requestRender()

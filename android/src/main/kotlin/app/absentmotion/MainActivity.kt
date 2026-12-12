@@ -466,8 +466,10 @@ class MainActivity : ComponentActivity() {
                 }
                 projectLinkInput?.let { input ->
                     androidx.compose.runtime.key(input) {
-                        app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null }, input) { uri, alightShare ->
-                            importProjectFiles(listOf(uri), asProjects = alightShare, fromLink = true)
+                        app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null }, input) { uri, _ ->
+                            // Links open the template preview first (media can be
+                            // swapped before continuing into the timeline).
+                            importProjectFiles(listOf(uri), asProjects = false, fromLink = true)
                         }
                     }
                 }

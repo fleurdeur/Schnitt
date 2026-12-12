@@ -88,6 +88,9 @@ fun previewRange(lastFrame: Int, playhead: Int, budget: Long, width: Int, height
 
 fun flattenOnChecker(rgba: ByteArray, width: Int, height: Int, cell: Float): Boolean {
     val size = cell.coerceAtLeast(1f)
+    // Checker parity depends only on the column/row, so compute it once per
+    // column and row instead of dividing per pixel.
+    val columnParity = IntArray(width) { x -> ((x + 0.5f) / size).toInt() and 1 }
     var translucent = false
     var i = 3
     for (y in 0 until height) {
@@ -96,7 +99,7 @@ fun flattenOnChecker(rgba: ByteArray, width: Int, height: Int, cell: Float): Boo
             val a = rgba[i].toInt() and 0xff
             if (a != 0xff) {
                 translucent = true
-                val base = if ((((x + 0.5f) / size).toInt() + row) and 1 == 1) 0xcc else 0xe5
+                val base = if ((columnParity[x] + row) and 1 == 1) 0xcc else 0xe5
                 for (c in 1..3) rgba[i - c] = (((rgba[i - c].toInt() and 0xff) * a + base * (255 - a) + 127) / 255).toByte()
                 rgba[i] = -1
             }
