@@ -1,33 +1,33 @@
 {
-  "tag": "v5.33.2",
-  "name": "Schnitt 5.33.2",
-  "published": "2026-12-12T08:17:32Z",
-  "notes": "# What's new in 5.33.2\n\nEverything from 5.33.1, plus speed-ups for heavy effects. Same app, no quality loss.\n\n## Shader / rendering speed-ups\n\n- **Unsharp Mask**: reuses the rendered blurred copy instead of re-running a 64-tap in-shader blur per pixel; skips work when nothing would change.\n- **Warp Blur**: single read when there's no displacement; skips 48 samples when output equals input.\n- **Wave Warp**: fast path when wave + cross magnitudes are zero.\n- **Noise Displace**: returns early when amount is zero.\n- **Oscillate**: skips work when magnitude is zero.\n- **Autoshake**: skips noise evaluation when nothing can move.\n- **Pulse Opacity**: skips evaluation when strength is zero.\n- **Pulse Size**: skips evaluation when output scale can't change.\n- **Hexagon Tiling**: scale can go down to 0.\n\n## Samples\n\n- Added **1/32** sample scale; Samples remains separate from Preview Quality.\n\n## Fixes\n\n- Beat Markers format-arg crash.\n- Sharpen/all effects usable; media preservation; memory trim; Time Remap verified; landscape timeline resizable.\n",
+  "tag": "v5.33.3",
+  "name": "Schnitt 5.33.3",
+  "published": "2026-12-12T11:34:39Z",
+  "notes": "# What's new in 5.33.3\n\nEverything from 5.33.2, plus smarter effect carry-over when importing projects and links. Same app, no quality loss.\n\n## Imported effects\n\n- **Confident matches remap automatically**: when an imported effect's name matches a Schnitt effect exactly (ignoring case and punctuation), it is swapped in on import, with its properties matched by id or label.\n- **Everything else goes to Replace Effects**: effects with no confident match are listed for manual replacement, showing every matching effect to choose from.\n- **Nothing is thrown away**: replacing an effect keeps every property, every keyframe, and every easing curve, plus mix/blend settings. Properties that don't exist on the new effect are kept as-is instead of being stripped.\n\n## Fixes\n\n- Manual effect replacement no longer drops unmatched properties.\n",
   "assets": [
     {
       "name": "app-arm64-v8a.apk",
-      "size": 156310514,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.2/app-arm64-v8a.apk"
+      "size": 156320138,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.3/app-arm64-v8a.apk"
     },
     {
       "name": "app-armeabi-v7a.apk",
-      "size": 151433063,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.2/app-armeabi-v7a.apk"
+      "size": 151442687,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.3/app-armeabi-v7a.apk"
     },
     {
       "name": "app-compatible-arm64-v8a.apk",
-      "size": 139889406,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.2/app-compatible-arm64-v8a.apk"
+      "size": 139897794,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.3/app-compatible-arm64-v8a.apk"
     },
     {
       "name": "app-compatible-armeabi-v7a.apk",
-      "size": 134977027,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.2/app-compatible-armeabi-v7a.apk"
+      "size": 134985415,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.3/app-compatible-armeabi-v7a.apk"
     },
     {
       "name": "app-universal.apk",
-      "size": 177286460,
-      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.2/app-universal.apk"
+      "size": 177296088,
+      "url": "https://github.com/fleurdeur/Schnitt/releases/download/v5.33.3/app-universal.apk"
     }
   ]
 }
