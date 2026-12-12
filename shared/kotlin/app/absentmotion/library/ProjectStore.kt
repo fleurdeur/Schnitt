@@ -194,7 +194,7 @@ class ProjectStore(private val root: File, private val dropProxies: (Collection<
                 val definition = definitions[target] ?: definitions.values.firstOrNull { it.key == target }
                     ?: return node.copy(children = node.children.map(::visit))
                 changed++
-                val translated = migration?.remap(node, definition) ?: node.copy(attrs = (node.attrs - "gen") + ("id" to definition.id), children = node.children.filter { it.name != "property" || it["name"] in definition.params.map { p -> p.id } })
+                val translated = migration?.remap(node, definition) ?: node.copy(attrs = (node.attrs - "gen") + ("id" to definition.id))
                 return translated.copy(children = translated.children.map(::visit))
             }
             return if (node.children.isEmpty()) node else node.copy(children = node.children.map(::visit))

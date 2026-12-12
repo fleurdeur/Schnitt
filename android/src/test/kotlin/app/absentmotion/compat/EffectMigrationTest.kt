@@ -475,4 +475,37 @@ class EffectMigrationTest {
         assertEquals(listOf("speed", "intensity", "seed", "style", "wave"), time.scene.node.children.single().children.single().children.map { it["name"] })
         assertEquals(setOf("Flicker: basis"), flicker(1).dropped)
     }
+
+    @Test fun unknownEffectsReportReplacementsAndRemapKeepsKeyframesEasingAndProperties() {
+        val original = XmlNode.parse("""<scene width="100" height="100" fps="30" totalTime="1000"><shape id="1" startTime="0" endTime="1000" s=".rect">
+            <effect id="example.effects.distortion" importedFrom="com.alightcreative.effects.distortrgb" mix="0.75" blendMode="linear-dodge">
+              <property name="Magnitude" type="float" value="1.5" custom="kept">
+                <kf t="0" v="0.25" e="linear" />
+                <kf t="0.5" v="1.5" e="cubicBezier 0.42 0 0.58 1" gen="old-gen" />
+                <kf t="1" v="0.75" e="bounce" />
+              </property>
+              <property name="cross_magnitude" type="float" value="2.5"><kf t="0.25" v="0.5" e="reverse easeInOut" /></property>
+              <property name="future_property" type="float" value="9"><kf t="0.1" v="8" e="easeInOut" /></property>
+            </effect></shape></scene>""".trimIndent())
+        val scene = Scene(original)
+        val unknown = migration.migrate(scene).gaps.single { it.id == "example.effects.distortion" }
+        assertTrue(unknown.missing)
+        assertEquals(listOf("Magnitude", "cross_magnitude", "future_property"), unknown.properties)
+        val target = catalog.find("absent.wavewarp")!!
+        val originalEffect = effects(original).single()
+        val originalProperty = originalEffect.children.first { it.name == "property" && it["name"] == "Magnitude" }
+        val originalKeyframes = originalProperty.children.filter { it.name == "kf" }
+        val remapped = migration.remap(originalEffect, target)
+        val magnitude = remapped.children.single { it.name == "property" && it["name"] == "magnitude" }
+        val crossMagnitude = remapped.children.single { it.name == "property" && it["name"] == "crossMagnitude" }
+        val future = remapped.children.single { it.name == "property" && it["name"] == "future_property" }
+        assertEquals(originalKeyframes, magnitude.children.filter { it.name == "kf" })
+        assertEquals(originalEffect.children.filter { it.name == "property" }.last { it["name"] == "cross_magnitude" }.children, crossMagnitude.children)
+        assertEquals(originalEffect.children.filter { it.name == "property" }.last { it["name"] == "future_property" }.children, future.children)
+        assertEquals("1.5", magnitude["value"])
+        assertEquals("kept", magnitude["custom"])
+        assertEquals("0.75", remapped["mix"])
+        assertEquals("linear-dodge", remapped["blendMode"])
+        assertEquals(originalEffect["importedFrom"], remapped["importedFrom"])
+    }
 }

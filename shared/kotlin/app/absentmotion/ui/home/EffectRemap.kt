@@ -23,8 +23,24 @@ import app.absentmotion.effects.EffectDefinition
 import app.absentmotion.i18n.text
 import app.absentmotion.library.ImportReport
 import app.absentmotion.library.ProjectStore
+import app.absentmotion.model.XmlNode
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.ui.theme.Am
+
+/** Finds the original property names (including keyframed ones) for replacement. */
+private fun sourceProperties(store: ProjectStore, report: ImportReport, gap: app.absentmotion.compat.EffectMigration.Gap): List<String> {
+    val xml = store.text(report.id) ?: return gap.properties
+    val root = runCatching { XmlNode.parse(xml, XmlNode.IMPORT_NODES) }.getOrNull() ?: return gap.properties
+    val saved = mutableListOf<String>()
+    fun findEffects(node: XmlNode) {
+        if (node.name == "effect" && (node["id"] == gap.id || node["importedFrom"] == gap.id)) {
+            saved += node.children.filter { it.name == "property" }.mapNotNull { it["name"] }
+        }
+        node.children.forEach(::findEffects)
+    }
+    findEffects(root)
+    return (gap.properties + saved).distinct()
+}
 
 /** Lets the user replace every effect that an imported project or link could not carry over. */
 @Composable
@@ -35,7 +51,11 @@ internal fun EffectRemapDialog(store: ProjectStore, reports: List<ImportReport>,
     val definitions = remember(catalog) { catalog.definitions.associateBy { it.id } }
     val byKey = remember(catalog) { catalog.definitions.associateBy { it.key } }
     val migration = remember(catalog) { runCatching { app.absentmotion.compat.EffectMigration.read(context, catalog) }.getOrNull() }
-    val gaps = remember(reports) { reports.flatMap { report -> report.gaps.filter { it.missing }.map { report to it } } }
+    val gaps = remember(reports) {
+        reports.flatMap { report ->
+            report.gaps.filter { it.missing }.map { report to it.copy(properties = sourceProperties(store, report, it)) }
+        }
+    }
     fun key(report: ImportReport, gap: app.absentmotion.compat.EffectMigration.Gap) = report.id + "\u0000" + gap.id
     fun resolve(id: String?): EffectDefinition? = id?.let { definitions[it] ?: byKey[it] }
     fun options(gap: app.absentmotion.compat.EffectMigration.Gap): List<EffectDefinition> {
@@ -45,7 +65,7 @@ internal fun EffectRemapDialog(store: ProjectStore, reports: List<ImportReport>,
         val scored = usable.filter { it !in suggested }.map { effect ->
             val text = (effect.name + " " + effect.description + " " + effect.params.joinToString(" ") { it.label }).lowercase()
             effect to words.count { text.contains(it) }
-        }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(30)
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
         return (suggested + scored).distinctBy { it.id }.ifEmpty { usable.take(40) }
     }
     // The preview screen reports unsupported effects without suggestions. If
