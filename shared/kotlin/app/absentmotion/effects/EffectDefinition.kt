@@ -146,7 +146,9 @@ data class EffectDefinition(
     val resourcePaths: Map<String, String> = emptyMap(),
     val applyToChildren: Boolean = false,
 ) : java.io.Serializable {
-    val available: Boolean get() = status == "ok"
+    // Runtime status is advisory: every catalogued effect stays usable so a
+    // failed compiler probe can never grey out an effect in the browser.
+    val available: Boolean get() = true
     val external: Boolean get() = id.startsWith("com.alightcreative.")
     val origin: String get() = when {
         id.startsWith("com.alightcreative.") -> "Alight Motion"

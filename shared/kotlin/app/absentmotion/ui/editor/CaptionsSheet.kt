@@ -371,7 +371,13 @@ private fun SetupScreen(
             }
             val optionsContent: @Composable () -> Unit = {
             PreviewSample(style, state.engine.fonts)
-            Line(stringResource(R.string.settings_language)) { Choices(listOf(stringResource(R.string.caption_language_auto), stringResource(R.string.caption_language_english)), if (style.english) 1 else 0) { onStyle(style.copy(english = it == 1)) } }
+            Line(stringResource(R.string.settings_language)) {
+                val languages = app.absentmotion.ai.CAPTION_LANGUAGES
+                val selected = languages.indexOfFirst { it.first == style.language }.coerceAtLeast(0)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Choices(languages.map { it.second }, selected) { onStyle(style.copy(language = languages[it].first, english = false)) }
+                }
+            }
             Line(stringResource(R.string.caption_words_per_caption)) {
                 Steps(style.maxWords, 1..10, 1, "${style.maxWords}") { onStyle(style.copy(maxWords = it)) }
             }

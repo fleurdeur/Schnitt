@@ -3966,6 +3966,20 @@
     <string name="beat_prop_shake" translatable="false">Shake</string>
     <string name="beat_reading" translatable="false">Reading audio…</string>
     <string name="beat_unlink_all" translatable="false">Unlink all</string>
+    <string name="ai_model_split" translatable="false">Split into layers</string>
+    <string name="split_part_background" translatable="false">Background</string>
+    <string name="split_part_n" translatable="false">Part %1$d</string>
+    <string name="split_add_all" translatable="false">Add all %1$d</string>
+    <string name="split_keep" translatable="false">Keep %1$s</string>
+    <string name="split_layers_about" translatable="false">Finds the parts of a picture and makes each one its own layer.</string>
+    <string name="split_layers_title" translatable="false">Split into layers</string>
+    <string name="split_none" translatable="false">No separate parts were found. Try again or use another picture.</string>
+    <string name="split_pick" translatable="false">Choose a picture</string>
+    <string name="split_running" translatable="false">Finding the parts… %1$d%%</string>
+    <string name="split_save_all" translatable="false">Save all %1$d</string>
+    <string name="split_show_all" translatable="false">All parts</string>
+    <string name="split_tap_part" translatable="false">Tap a part</string>
+    <string name="split_try_again" translatable="false">Try again</string>
 </resources>
 
 

@@ -109,7 +109,34 @@ class ProjectStore(private val root: File, private val dropProxies: (Collection<
 
     fun load(id: String): Scene? = read(id)?.let { withLinkedElements(it, id) }?.withSlowestSpeeds()
 
-    private fun read(id: String): Scene? = sceneFile(id).projectScene()
+    /**
+     * Repairs media links that break after an app update. Some upgrades change
+     * the way file URIs are written; when the referenced file is gone we look
+     * the media up by name in the project's own media folder and save the
+     * corrected XML so the project keeps all of its media.
+     */
+    private fun healMediaXml(id: String, text: String): String {
+        val dir = File(root, "media").child(id)
+        if (!dir.isDirectory || "uri=\"" !in text) return text
+        val byName = HashMap<String, String>()
+        dir.walkTopDown().filter { it.isFile }.forEach { f -> byName.putIfAbsent(f.name, f.toURI().toString()) }
+        if (byName.isEmpty()) return text
+        var healed = text
+        for (match in Regex("""uri="(file:[^"]+)"""").findAll(text)) {
+            val uri = match.groupValues[1]
+            if (runCatching { localFile(uri) }.getOrNull()?.isFile == true) continue
+            val raw = uri.substringAfterLast('/')
+            val name = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+            val replacement = byName[name] ?: byName[raw] ?: continue
+            healed = healed.replace(uri, replacement)
+        }
+        if (healed != text) save(id, healed)
+        return healed
+    }
+
+    private fun read(id: String): Scene? = runCatching {
+        sceneFile(id).bufferedReader().use { reader -> Scene.parse(healMediaXml(id, reader.readText()).reader()) }
+    }.getOrNull()?.takeIf(::validProjectScene)
 
     private fun withLinkedElements(scene: Scene, id: String): Scene {
         val media = ArrayList<MediaDeclaration>()

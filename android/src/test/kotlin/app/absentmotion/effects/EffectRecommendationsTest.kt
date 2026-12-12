@@ -89,7 +89,8 @@ class EffectRecommendationsTest {
         }
         val results = rank(photo.copy(effects = setOf("absent.vignette"), hiddenEffects = setOf("absent.huesaturation")), definitions = definitions)
         assertEquals(3, results.size)
-        assertTrue(results.none { it in setOf("exposure", "sharpen", "vignette", "huesaturation") })
+        assertTrue("exposure" in results)
+        assertTrue(results.none { it in setOf("sharpen", "vignette", "huesaturation") })
     }
 
     @Test fun mixedLayersSkipTextOnlyEffectsAndInactiveMotionDoesNotCount() {
@@ -139,3 +140,6 @@ class EffectRecommendationsTest {
         assertEquals(listOf("exposure"), rank(photo, definitions = listOf(catalog.find("absent.exposure")!!)))
     }
 }
+
+
+

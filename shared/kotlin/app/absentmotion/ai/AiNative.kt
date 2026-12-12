@@ -44,6 +44,8 @@ internal object AiNative {
     external fun nativeGpu(): String?
     external fun nativeCpuCores(): Int
     external fun nativeOpen(param: String, bin: String, blendBin: String?, weight: Float, useGpu: Boolean): Long
+    external fun nativeOpenStrict(param: String, bin: String): Long
+    external fun nativeForward(handle: Long, input: FloatArray, shapes: IntArray, output: FloatArray, outShapes: IntArray): Int
     external fun nativeOnGpu(handle: Long): Boolean
     external fun nativeCancel(handle: Long)
     external fun nativeClearCancel(handle: Long)
@@ -59,6 +61,8 @@ internal suspend fun <T> runCancellable(clear: () -> Unit, cancel: () -> Unit, w
     val stop = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { cancel() } }
     try { work() } finally { withContext(NonCancellable) { stop.cancelAndJoin() } }
 }
+
+internal class Tensor(val data: FloatArray, val w: Int, val h: Int = 1, val c: Int = 1)
 
 internal class AiNet private constructor(private val handle: Long, private val gpuApp: Context?) : Closeable {
     val onGpu: Boolean get() = AiNative.nativeOnGpu(handle)
@@ -85,6 +89,22 @@ internal class AiNet private constructor(private val handle: Long, private val g
         else AiNative.nativeCutout(handle, bitmap, size)
     })
 
+    suspend fun forward(inputs: List<Tensor>, outputs: Int, room: Int): List<Tensor> {
+        val shapes = inputs.flatMap { listOf(it.w, it.h, it.c) }.toIntArray()
+        val flat = if (inputs.size == 1) inputs[0].data else FloatArray(inputs.sumOf { it.data.size }).also { all ->
+            var at = 0
+            for (t in inputs) { t.data.copyInto(all, at); at += t.data.size }
+        }
+        val out = FloatArray(room)
+        val outShapes = IntArray(outputs * 3)
+        checkResult(blocking { AiNative.nativeForward(handle, flat, shapes, out, outShapes) })
+        var at = 0
+        return List(outputs) { i ->
+            val size = outShapes[i * 3] * outShapes[i * 3 + 1] * outShapes[i * 3 + 2]
+            Tensor(out.copyOfRange(at, at + size), outShapes[i * 3], outShapes[i * 3 + 1], outShapes[i * 3 + 2]).also { at += size }
+        }
+    }
+
     private fun checkResult(code: Int) {
         check(code != 1) { AppText.get(R.string.ai_cancelled) }
         if (code == -3 && gpuApp != null) AiDevice.gpuFailed(gpuApp)
@@ -107,6 +127,15 @@ internal class AiNet private constructor(private val handle: Long, private val g
         const val OVERLAP = 10
 
         @Volatile var cpuOnly = false
+
+        fun openStrict(context: Context, model: AiModel, paramName: String, binName: String): AiNet {
+            check(AiNative.loaded) { AppText.get(R.string.ai_runtime_unavailable) }
+            model.verify(context)
+            val handle = AiNative.nativeOpenStrict(model.file(context, paramName).path, model.file(context, binName).path)
+            if (handle == 0L) model.verify(context, fresh = true)
+            check(handle != 0L) { AppText.get(R.string.ai_model_failed) }
+            return AiNet(handle, null)
+        }
 
         fun open(context: Context, model: AiModel, blend: AiModel? = null, weight: Float = 1f, gpu: Boolean = AiDevice.gpuProven(context, model),
                  paramName: String? = model.param): AiNet {

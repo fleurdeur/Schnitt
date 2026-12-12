@@ -55,7 +55,10 @@ data class CaptionStyle(
     val outline: Boolean = true, val position: CaptionPosition = CaptionPosition.Bottom, val maxWords: Int = 4,
     val english: Boolean = false, val highPrecision: Boolean = false,
     val outlineColor: Int = StyleColors.Black, val outlineThickness: Int = 6,
-)
+    val language: String = "auto",
+) {
+    val effectiveLanguage: String get() = if (language != "auto") language else if (english) "en" else "auto"
+}
 
 private const val MAX_CAPTION_MS = 3000
 private const val PAUSE_MS = 500
@@ -110,6 +113,40 @@ fun chunkWords(words: List<Word>, maxWords: Int): List<Chunk> {
         Chunk(text, start, maxOf(end, start + 1))
     }
 }
+
+internal val CAPTION_LANGUAGES: List<Pair<String, String>> = listOf(
+    "auto" to "Auto",
+    "en" to "English",
+    "es" to "Espa├▒ol",
+    "fr" to "Fran├ºais",
+    "de" to "Deutsch",
+    "it" to "Italiano",
+    "pt" to "Portugu├¬s",
+    "ru" to "╨á╤â╤ü╤ü╨║╨╕╨╣",
+    "ja" to "µùÑµ£¼Φ¬₧",
+    "ko" to "φò£Ω╡¡∞û┤",
+    "zh" to "Σ╕¡µûç",
+    "ar" to "╪º┘ä╪╣╪▒╪¿┘è╪⌐",
+    "hi" to "αñ╣αñ┐αñ¿αÑìαñªαÑÇ",
+    "tr" to "T├╝rk├ºe",
+    "pl" to "Polski",
+    "nl" to "Nederlands",
+    "sv" to "Svenska",
+    "uk" to "╨ú╨║╤Ç╨░╤ù╨╜╤ü╤î╨║╨░",
+    "vi" to "Tiß║┐ng Viß╗çt",
+    "th" to "α╣äα╕ùα╕ó",
+    "id" to "Bahasa Indonesia",
+    "ms" to "Bahasa Melayu",
+    "tl" to "Tagalog",
+    "fa" to "┘ü╪º╪▒╪│█î",
+    "bn" to "αª¼αª╛αªéαª▓αª╛",
+    "ur" to "╪º╪▒╪»┘ê",
+    "he" to "╫ó╫æ╫¿╫Ö╫¬",
+    "el" to "╬ò╬╗╬╗╬╖╬╜╬╣╬║╬¼",
+    "cs" to "─îe┼ítina",
+    "ro" to "Rom├ón─â",
+    "hu" to "Magyar",
+)
 
 fun captionSize(width: Int, height: Int, percent: Int): Float = 0.06f * min(width, height) / 3f * percent / 100f
 
@@ -265,7 +302,7 @@ internal suspend fun recogniseCaptions(
             fun step(local: Float, label: Int) = progress((k + local) / windows.size, AppText.get(label))
             val from = maxOf(startMs, keepFrom - CAPTION_OVERLAP_MS)
             val pcm = withContext(Dispatchers.IO) { speechPcm(mix, from, keepTo) { step(0.15f * it, R.string.ai_reading_audio) } }
-            words += Whisper.transcribe(CaptionModel.file(context, style.highPrecision), CaptionModel.heads(style.highPrecision), pcm, style.english) { step(0.15f + 0.85f * it / 100f, R.string.ai_recognising_speech) }
+            words += Whisper.transcribe(CaptionModel.file(context, style.highPrecision), CaptionModel.heads(style.highPrecision), pcm, style.effectiveLanguage) { step(0.15f + 0.85f * it / 100f, R.string.ai_recognising_speech) }
                 .filter { it.startMs + from >= keepFrom && it.startMs + from < keepTo }
                 .map { it.copy(startMs = it.startMs + from, endMs = min(it.endMs + from, endMs)) }
         }
@@ -537,13 +574,14 @@ internal object Whisper {
     private external fun nativeCancel(handle: Long)
     private external fun nativeClose(handle: Long)
     private external fun nativeRun(handle: Long, pcm: FloatArray, english: Boolean, listener: IntConsumer): ByteArray?
+    private external fun nativeRunLanguage(handle: Long, pcm: FloatArray, language: String, listener: IntConsumer): ByteArray?
 
-    suspend fun transcribe(model: File, heads: Int, pcm: FloatArray, english: Boolean, progress: (Int) -> Unit): List<Word> = withContext(Dispatchers.Default) {
+    suspend fun transcribe(model: File, heads: Int, pcm: FloatArray, language: String, progress: (Int) -> Unit): List<Word> = withContext(Dispatchers.Default) {
         val handle = nativeOpen(model.path, heads)
         check(handle != 0L) { AppText.get(R.string.ai_caption_model_load_failed) }
         try {
             val stop = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { nativeCancel(handle) } }
-            val text = try { nativeRun(handle, pcm, english) { progress(it) } } finally { withContext(NonCancellable) { stop.cancelAndJoin() } }
+            val text = try { nativeRunLanguage(handle, pcm, language) { progress(it) } } finally { withContext(NonCancellable) { stop.cancelAndJoin() } }
             ensureActive()
             val raw = checkNotNull(text) { AppText.get(R.string.ai_speech_failed) }.toString(Charsets.UTF_8).lineSequence().mapNotNull { line ->
                 val parts = line.split('\t', limit = 4)

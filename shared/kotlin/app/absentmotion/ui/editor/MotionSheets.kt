@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +74,7 @@ import app.absentmotion.model.MOTION_MAX_MS
 import app.absentmotion.model.MOTION_MIN_MS
 import app.absentmotion.model.Motion
 import app.absentmotion.model.MotionSlot
+import app.absentmotion.model.TransitionCategory
 import app.absentmotion.model.TransitionKind
 import app.absentmotion.model.cutAt
 import app.absentmotion.model.motion
@@ -188,6 +191,7 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
     val current = TransitionKind.of(record?.id)
     var ms by remember { mutableIntStateOf(record?.ms ?: 500) }
     var note by remember { mutableStateOf<UiText?>(null) }
+    var category by remember { mutableStateOf<TransitionCategory?>(null) }
     val clock = rememberClock()
     val pictures = rememberMotionPictures()
     fun apply(kind: TransitionKind?, key: Any? = null) {
@@ -202,7 +206,14 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
     val names = listOf(aId, bId).map { id -> state.scene.layer(id)?.label?.ifEmpty { null } ?: clip }
     MotionSheet(stringResource(R.string.transition_title), onClose) {
         Text(if (cuts.size == 1) "${names[0]}  →  ${names[1]}" else pluralStringResource(R.plurals.multi_transition_count, cuts.size, cuts.size.toString()), Modifier.fillMaxWidth().height(24.dp), color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        TileGrid(listOf<TransitionKind?>(null) + TransitionKind.entries) { kind, modifier ->
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+            (listOf<TransitionCategory?>(null) + TransitionCategory.entries).forEach { c ->
+                Text(c?.let { stringResource(it.label) } ?: "All",
+                    Modifier.clickable { category = c }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = if (c == category) Am.AccentLit else Am.OnDarkDim, fontSize = 13.sp)
+            }
+        }
+        TileGrid(listOf<TransitionKind?>(null) + TransitionKind.entries.filter { category == null || it.category == category }) { kind, modifier ->
             if (kind == null) Tile(stringResource(R.string.none), current == null, modifier, { apply(null) }, null)
             else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, clock.value, pictures) }
         }

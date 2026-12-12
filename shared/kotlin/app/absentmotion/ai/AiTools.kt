@@ -331,7 +331,13 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                         BestCutout.install(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
                                     },
                                     best = { BestCutout.run(context, source, original, limit, cutout, report) },
-                                    standard = { BackgroundRemoval.run(context, source, original, limit, cutout, report) },
+                                    standard = {
+                                        if (!AiModel.CutoutSmall.installed(context)) {
+                                            report(0f, AppText.get(R.string.ai_downloading_model))
+                                            BestCutout.installSmall(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                                        }
+                                        BestCutout.runSmall(context, source, original, limit, cutout, report)
+                                    },
                                 ).also { note = it.note }.value
                             }
                             else -> {
@@ -341,7 +347,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                         AiModel.Noise.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
                                     }
                                     AiModel.Noise.verify(context)
-                                    AiModel.Noise.file(context, NOISE_MODEL)
+                                    AiModel.Noise.file(context, checkNotNull(AiModel.Noise.param))
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {

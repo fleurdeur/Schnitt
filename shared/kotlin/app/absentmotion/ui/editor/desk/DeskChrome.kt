@@ -203,6 +203,18 @@ internal fun DeskParentButton(onClick: () -> Unit) {
     }
 }
 
+internal fun Modifier.rightClickAt(action: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press && (event.buttons.isSecondaryPressed || mac && event.keyboardModifiers.isCtrlPressed)) {
+                event.changes.firstOrNull()?.position?.let(action)
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
 internal fun Modifier.rightClick(action: () -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
     awaitPointerEventScope {
         while (true) {

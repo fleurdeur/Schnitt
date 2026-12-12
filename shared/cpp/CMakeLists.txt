@@ -155,7 +155,7 @@ foreach(option NCNN_SHARED_LIB NCNN_INSTALL_SDK NCNN_BUILD_TOOLS NCNN_BUILD_EXAM
 endforeach()
 set(NCNN_LAYERS input split concat convolution convolutiondepthwise deconvolution crop padding pooling interp memorydata pixelshuffle
     relu prelu sigmoid slice eltwise binaryop packing cast gemm reshape flatten noop innerproduct layernorm multiheadattention permute softmax
-    clip matmul batchnorm unaryop)
+    clip matmul batchnorm unaryop gelu tanh gru expanddims reduction)
 file(STRINGS ${NCNN_DIR}/src/CMakeLists.txt NCNN_LAYER_LINES REGEX "^ncnn_add_layer\\(")
 foreach(line ${NCNN_LAYER_LINES})
     string(REGEX REPLACE "^ncnn_add_layer\\(([A-Za-z0-9]+).*" "\\1" layer "${line}")
@@ -181,10 +181,10 @@ foreach(shader ${RIFE_SHADERS})
     list(APPEND RIFE_SHADER_HEADERS ${header})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
-add_library(absent_ai SHARED ai_jni.cpp cutout.cpp inpaint.cpp ${RIFE_WARP_DIR}/warp.cpp ${RIFE_SHADER_HEADERS})
+add_library(absent_ai SHARED ai_jni.cpp cutout.cpp inpaint.cpp dpdfnet_jni.cpp dpdfnet/dpdfnet.cpp ${RIFE_WARP_DIR}/warp.cpp ${RIFE_SHADER_HEADERS})
 target_include_directories(absent_ai PRIVATE ${RIFE_WARP_DIR} ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
 target_compile_options(absent_ai PRIVATE -O3 -g0 -fno-rtti -fno-exceptions -fvisibility=hidden -ffunction-sections -fdata-sections)
-target_link_libraries(absent_ai PRIVATE ncnn -Wl,--gc-sections -Wl,--exclude-libs,ALL jnigraphics log)
+target_link_libraries(absent_ai PRIVATE ncnn rnnoise -Wl,--gc-sections -Wl,--exclude-libs,ALL jnigraphics log)
 
 set(FFAMP_DIR ${CMAKE_CURRENT_LIST_DIR}/../../third_party/FFamp)
 if(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS ${FFAMP_DIR}/include/absent/android.h)

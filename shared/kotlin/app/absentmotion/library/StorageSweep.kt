@@ -35,6 +35,7 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
         if (uri.startsWith("file:", ignoreCase = true)) canonical.getOrPut(uri) { localFile(uri)?.canonicalPath }?.let(paths::add)
     }
     app.absentmotion.editor.clipboardUris().forEach(::keep)
+    val rawScans = ArrayList<String>()
     val texts = projects.listFiles { f -> f.extension == "xml" }.orEmpty().asSequence() +
         versionsRoot.listFiles { f -> f.isDirectory }.orEmpty().asSequence().flatMap { it.listFiles { f -> f.extension == "xml" || f.extension == "damaged" }.orEmpty().asSequence() } +
         File(files, "recovery").listFiles { f -> f.extension == "xml" }.orEmpty().asSequence() +
@@ -42,6 +43,7 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
         File(files, "presets").listFiles { f -> f.extension == "xml" }.orEmpty().asSequence()
     for (source in texts) {
         val text = try { source.readText() } catch (e: Exception) { return removed } catch (e: OutOfMemoryError) { return removed }
+        rawScans += text
         val uris = try { XmlNode.parse(text).keptUris() } catch (e: OutOfMemoryError) { return removed } catch (e: Exception) { null }
         if (uris == null) {
             candidates.removeAll { f -> listOf(f.name, f.toURI().rawPath.trimEnd('/').substringAfterLast('/')).any { it.isNotEmpty() && (text.contains(it) || text.contains(it.replace("&", "&amp;"))) } }
@@ -51,7 +53,11 @@ internal fun sweepStorage(files: File, shared: List<File>, now: Long = System.cu
     }
     for (f in candidates) {
         val path = runCatching { f.canonicalPath }.getOrNull() ?: continue
-        val used = f.name in names || path in paths || f.isDirectory && paths.any { it.startsWith(path + File.separator) }
+        val used = f.name in names || path in paths ||
+            f.isDirectory && paths.any { it.startsWith(path + File.separator) } ||
+            // Never remove a file just because its link could not be parsed:
+            // if any project still mentions its name it is still in use.
+            (f.name.isNotEmpty() && rawScans.any { it.contains(f.name) || it.contains(f.name.replace("&", "&amp;")) })
         if (!used && f.deleteRecursively()) removed++
     }
     for (owner in owners) {
@@ -71,3 +77,4 @@ suspend fun sweepStorageDaily(context: Context) = withContext(Dispatchers.IO) {
         .onSuccess { Log.i("AMStore", "storage clean-up removed $it unused files") }
         .onFailure { Log.w("AMStore", "storage clean-up failed", it) }
 }
+

@@ -120,3 +120,62 @@ Java_app_absentmotion_ai_Whisper_nativeRun(JNIEnv *env, jobject, jlong handle, j
     env->SetByteArrayRegion(result, 0, static_cast<jsize>(out.size()), reinterpret_cast<const jbyte *>(out.data()));
     return result;
 }
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_app_absentmotion_ai_Whisper_nativeRunLanguage(JNIEnv *env, jobject, jlong handle, jfloatArray pcm, jstring language,
+                                              jobject listener) {
+    Job *j = job(handle);
+    whisper_full_params p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    p.n_threads = std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, 8);
+    const char *chars = language ? env->GetStringUTFChars(language, nullptr) : nullptr;
+    p.language = (chars && chars[0]) ? chars : "auto";
+    p.print_progress = false;
+    p.print_realtime = false;
+    p.print_timestamps = false;
+    p.token_timestamps = true;
+    p.max_len = 1;
+    p.split_on_word = true;
+    p.suppress_nst = true;
+    p.n_max_text_ctx = 0;
+    jmethodID accept = env->GetMethodID(env->GetObjectClass(listener), "accept", "(I)V");
+    if (!accept || !pcm) return nullptr;
+    Listener progress{env, listener, accept, j};
+    p.progress_callback = [](whisper_context *, whisper_state *, int percent, void *data) {
+        auto *l = static_cast<Listener *>(data);
+        if (l->env->ExceptionCheck()) return;
+        l->env->CallVoidMethod(l->target, l->accept, percent);
+        if (l->env->ExceptionCheck()) l->job->cancel = true;
+    };
+    p.progress_callback_user_data = &progress;
+    p.abort_callback = [](void *data) { return static_cast<Job *>(data)->cancel.load(); };
+    p.abort_callback_user_data = j;
+
+    std::string out;
+    try {
+        std::vector<float> samples(env->GetArrayLength(pcm));
+        env->GetFloatArrayRegion(pcm, 0, static_cast<jsize>(samples.size()), samples.data());
+        if (whisper_full(j->ctx, p, samples.data(), static_cast<int>(samples.size())) != 0 || j->cancel) return nullptr;
+        const whisper_token eot = whisper_token_eot(j->ctx);
+        for (int i = 0, n = whisper_full_n_segments(j->ctx); i < n; i++) {
+            int64_t dtw = -1;
+            for (int k = 0, m = whisper_full_n_tokens(j->ctx, i); k < m; k++) {
+                const whisper_token_data token = whisper_full_get_token_data(j->ctx, i, k);
+                if (token.id < eot && token.t_dtw >= 0) { dtw = token.t_dtw * 10; break; }
+            }
+            out += std::to_string(whisper_full_get_segment_t0(j->ctx, i) * 10) + '\t' +
+                   std::to_string(whisper_full_get_segment_t1(j->ctx, i) * 10) + '\t' +
+                   std::to_string(dtw) + '\t' +
+                   whisper_full_get_segment_text(j->ctx, i) + '\n';
+        }
+    } catch (const std::exception &) {
+        return nullptr;
+    }
+    if (chars) env->ReleaseStringUTFChars(language, chars);
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(out.size()));
+    if (!result) {
+        env->ExceptionClear();
+        return nullptr;
+    }
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(out.size()), reinterpret_cast<const jbyte *>(out.data()));
+    return result;
+}
