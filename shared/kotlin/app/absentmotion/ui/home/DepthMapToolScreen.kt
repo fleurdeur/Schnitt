@@ -91,6 +91,8 @@ internal fun DepthMapToolScreen(store: ProjectStore, onClose: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var pickingProject by remember { mutableStateOf(false) }
     var projects by remember { mutableStateOf<List<ProjectInfo>>(emptyList()) }
+    // The ONNX session can be gigabytes: free it when the tool closes.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DepthAnything.close() } }
     val picker = rememberMediaPicker { uri ->
         if (uri != null) scope.launch {
             val media = withContext(Dispatchers.IO) { readPicked(context, uri) }

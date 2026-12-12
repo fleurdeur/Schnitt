@@ -6,10 +6,19 @@
 
 - Expressions bake from the playhead value and never extend an existing property's component count, so applying one no longer teleports the layer.
 - Media pool minimize collapses the entire card (handles hidden) and restores the saved layout; the inspector is draggable and lockable.
+- The main screen is a single task, so the app cannot run as two instances.
+- Depth checkpoints are freed when the depth screens close, only one stays loaded, and a model too big for free memory is refused with a clear message.
+- Inner Shadow loads again (its effect file was malformed).
+- Imported effects carry over same-name properties with value, keyframes and easing; available targets are preferred and Replace Effects is reachable from the import dialog.
 
 ### New
 
 - Samples popup below the deck switcher: global effect sampling presets (Full to Sixteenth) and an option to start video exports at the same scale.
+
+### Faster
+
+- Circular Ripple samples once, so the engine can draw it inline instead of an offscreen pass.
+- Import links show real download progress and remaining time.
 
 ### Still alpha / queued
 

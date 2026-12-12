@@ -46,6 +46,7 @@ internal fun DepthMapSheet(state: EditorState, layer: Layer, onClose: () -> Unit
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DepthAnything.close() } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = true)) {
         Column(Modifier.width(360.dp).clip(RoundedCornerShape(18.dp)).background(Am.Panel).padding(18.dp)) {
             Text(stringResource(R.string.depth_map), color = Am.OnDark, fontSize = 18.sp, fontWeight = FontWeight.Bold)

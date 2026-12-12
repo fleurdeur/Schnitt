@@ -2,6 +2,8 @@ package app.absentmotion.ai
 
 import android.content.Context
 import android.graphics.Bitmap
+import app.absentmotion.R
+import app.absentmotion.i18n.AppText
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -36,9 +38,14 @@ object DepthAnything {
 
     private enum class Backend { Nnapi, Xnnpack, Cpu }
 
-    private val sessions = HashMap<Model, OrtSession>()
+    // One checkpoint at a time while idle: a Large session is gigabytes of
+    // native memory and keeping every model the user tried would starve the
+    // phone. Access-ordered, so the model in use is the one kept.
+    private val sessions = object : LinkedHashMap<Model, OrtSession>(4, 0.75f, true) {}
     private val backends = HashMap<Model, Backend>()
     @Volatile private var env: OrtEnvironment? = null
+    private var running = 0
+    private var closeWhenIdle = false
 
     fun file(context: Context, model: Model = Default) = File(context.filesDir, "models/depth/${model.file}")
     fun installed(context: Context, model: Model = Default) = file(context, model).length() == model.bytes
@@ -106,9 +113,43 @@ object DepthAnything {
         file(context, model).delete()
     }
 
+    /**
+     * Frees every loaded checkpoint. Called when the depth screens close, so a
+     * Large session does not keep gigabytes alive for the rest of the session.
+     * Safe while inference runs: the close happens when the last run ends.
+     */
+    fun close() {
+        synchronized(this) {
+            if (running > 0) { closeWhenIdle = true; return }
+            closeNow()
+        }
+    }
+
+    private fun closeNow() {
+        for (session in sessions.values) runCatching { session.close() }
+        sessions.clear()
+        backends.clear()
+        closeWhenIdle = false
+    }
+
     private fun open(context: Context, model: Model): OrtSession {
         synchronized(this) {
             sessions[model]?.let { return it }
+            // A Large session needs roughly its file size again for activations.
+            // Refusing beats letting the phone run out of memory and hang.
+            context.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
+                val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                if (info.totalMem > 0 && model.bytes * 2 > info.availMem * 3 / 4) {
+                    throw IllegalStateException(AppText.get(R.string.crash_reason_memory) + " · " + model.name)
+                }
+            }
+            // Only the checkpoint in use stays loaded (never evict one with a
+            // run in flight, the deferred close covers that case).
+            if (running <= 1) while (sessions.isNotEmpty()) {
+                val eldest = sessions.keys.first()
+                runCatching { sessions.remove(eldest)?.close() }
+                backends.remove(eldest)
+            }
             val environment = OrtEnvironment.getEnvironment()
             env = environment
             val path = file(context, model).path
@@ -155,6 +196,8 @@ object DepthAnything {
 
     /** Returns inverted normalized depth: near subject dark, far background white. */
     suspend fun depthGray(context: Context, bitmap: Bitmap, width: Int, height: Int, model: Model = Default): ByteArray = withContext(Dispatchers.Default) {
+        synchronized(this@DepthAnything) { running++ }
+        try {
         val active = open(context, model)
         val environment = env ?: OrtEnvironment.getEnvironment()
         val scaled = if (bitmap.width == SIDE && bitmap.height == SIDE) bitmap else Bitmap.createScaledBitmap(bitmap, SIDE, SIDE, true)
@@ -215,6 +258,12 @@ object DepthAnything {
             }
         } finally {
             if (scaled !== bitmap) scaled.recycle()
+        }
+        } finally {
+            synchronized(this@DepthAnything) {
+                running--
+                if (running == 0 && closeWhenIdle) closeNow()
+            }
         }
     }
 
