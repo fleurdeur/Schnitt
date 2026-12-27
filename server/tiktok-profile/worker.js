@@ -14,6 +14,8 @@
 //   GET  /health          -> { ok, samples }
 //   GET  /profile         -> aggregated profile JSON (cached 5 min)
 //   POST /report          -> submit one anonymized readback (JSON, <=8 KB)
+//   POST /patch           -> lossless container-only patch (body: MP4)
+//   POST /inspect         -> parse an uploaded MP4 and report source traits
 //   POST /admin/profile   -> set manual override (x-admin-token header)
 //   DELETE /admin/profile -> clear override
 //
@@ -24,7 +26,7 @@
 //   hashVerified, audioKbps, urlKey, vqScore, volumeLoudness, source.
 // No URLs, accounts, tokens, or device identifiers are accepted or stored.
 
-import { patchMp4 } from "./patcher.js";
+import { patchMp4, inspectMp4 } from "./patcher.js";
 
 const SEED_PROFILE = {
   version: 1,
@@ -50,7 +52,7 @@ const SEED_PROFILE = {
   hasFree: true,
   noBtrt: true,
   originalLane: { observed: true, samples: 3 },
-  passthrough: { samples: 3, verified: 0, confidence: 0.75 },
+  passthrough: { samples: 3, verified: 0, survived: 0, confidence: 0.75 },
   advice: {
     method: "obx",
     layout: "moov-first",
@@ -58,6 +60,8 @@ const SEED_PROFILE = {
     stripMetadata: true,
     passthroughConfidence: 0.75,
     preferPassthrough: true,
+    survived: 0,
+    survivesRate: 0,
     maxFps: 120,
     maxLongEdge: 2160,
     safeAspects: ["9:16"],
@@ -128,6 +132,7 @@ function sanitizeReport(r) {
     encoderTag: cleanStr(r.encoderTag, 64),
     hashVerified: r.hashVerified === true,
     audioKbps: Math.round(clampNum(r.audioKbps, 0, 512)),
+    survives: r.lane === "original" && r.hashVerified === true,
     urlKey: cleanStr(r.urlKey, 160),
     vqScore: cleanStr(r.vqScore, 16),
     volumeLoudness: clampNum(r.volumeLoudness, -70, 10),
@@ -189,6 +194,10 @@ function median(nums) {
 function aggregate(reports) {
   const originals = reports.filter((r) => r.lane === "original");
   const ladder = reports.filter((r) => r.lane === "ladder");
+  // Byte-identical original: same lane and hash-verified. Computed from the
+  // report fields so legacy/raw entries without a cached `survives` flag count.
+  const survived = (r) => r.lane === "original" && r.hashVerified === true;
+  const survivedCount = reports.filter(survived).length;
   const lavfTags = reports.map((r) => r.encoderTag).filter((t) => t.startsWith("Lavf"));
   const ftypMajors = reports.map((r) => r.ftypMajor);
   const compatStr = modeOf(reports.map((r) => r.ftypCompatStr));
@@ -217,6 +226,7 @@ function aggregate(reports) {
     passthrough: {
       samples: originals.length,
       verified: originals.filter((r) => r.hashVerified).length,
+      survived: survivedCount,
       // Share of all readbacks that came back byte-identical (hash-verified
       // original lane). This is the adaptive signal: when it drops, the
       // pipeline (or the upload path) stopped passing files through.
@@ -248,6 +258,8 @@ function aggregate(reports) {
         stripMetadata: true,
         passthroughConfidence: reports.length ? Math.round((originals.filter((r) => r.hashVerified).length / reports.length) * 100) / 100 : 0.75,
         preferPassthrough: reports.length === 0 || originals.filter((r) => r.hashVerified).length / reports.length >= 0.5,
+        survived: survivedCount,
+        survivesRate: reports.length ? Math.round((survivedCount / reports.length) * 100) / 100 : 0,
         maxFps: 120,
         maxLongEdge: 2160,
         safeAspects: safe,
@@ -273,9 +285,23 @@ async function getJson(env, key, fallback) {
 async function currentProfile(env) {
   const override = await getJson(env, OVERRIDE_KEY, null);
   const current = await getJson(env, PROFILE_KEY, null);
-  const base = current || SEED_PROFILE;
-  if (override) return { ...base, ...override, source: "override" };
-  return base;
+  const reports = await getJson(env, REPORTS_KEY, []);
+  const list = Array.isArray(reports) ? reports : [];
+  // Recompute from the readbacks whenever they exist so cached profiles —
+  // including ones from before newer fields were added — always expose the
+  // current schema and pipeline state instead of serving a stale snapshot.
+  const fresh = list.length ? aggregate(list) : null;
+  if (override) return { ...(fresh || current || SEED_PROFILE), ...override, source: "override" };
+  if (fresh) return fresh;
+  if (!current) return SEED_PROFILE;
+  // No reports yet: fill in fields this cached profile was missing.
+  return {
+    ...SEED_PROFILE,
+    ...current,
+    passthrough: { ...SEED_PROFILE.passthrough, ...current.passthrough },
+    advice: { ...SEED_PROFILE.advice, ...current.advice },
+    source: current.source || "community",
+  };
 }
 
 export default {
@@ -318,10 +344,31 @@ export default {
             "content-type": "video/mp4",
             "content-disposition": 'attachment; filename="patched.mp4"',
             "cache-control": "no-store",
+            // Tag for the check-a-video tool: this output is the container-only
+            // obx patch, whose samples are copied (bitrate preserved), and it
+            // is shaped for TikTok's original/passthrough lane. Whether a
+            // specific post actually survives is only known from the readback.
+            "x-tiktok-patch": "obx",
+            "x-tiktok-survives": "expected",
+            "x-tiktok-bitrate": "preserved",
+            "x-tiktok-layout": layout,
           },
         });
       } catch (e) {
         return jsonResponse({ error: "patch_failed", message: String((e && e.message) || e) }, 422);
+      }
+    }
+
+    if (path === "/inspect" && request.method === "POST") {
+      const length = Number(request.headers.get("content-length") || 0);
+      if (length > MAX_PATCH) return jsonResponse({ error: "too_large", limit: MAX_PATCH }, 413);
+      const body = new Uint8Array(await request.arrayBuffer());
+      if (body.length > MAX_PATCH) return jsonResponse({ error: "too_large", limit: MAX_PATCH }, 413);
+      try {
+        const info = inspectMp4(body);
+        return jsonResponse({ ok: true, ...info });
+      } catch (e) {
+        return jsonResponse({ error: "inspect_failed", message: String((e && e.message) || e) }, 422);
       }
     }
 

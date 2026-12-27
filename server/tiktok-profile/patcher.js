@@ -561,3 +561,196 @@ export function patchMp4(input, comment = DEFAULT_COMMENT, options = {}) {
   output.push(serialize(root));
   return concat(output);
 }
+
+function indexOfBytes(haystack, needle) {
+  const n = [];
+  for (let i = 0; i < needle.length; i++) n.push(needle.charCodeAt(i));
+  for (let i = 0; i <= haystack.length - n.length; i++) {
+    let match = true;
+    for (let j = 0; j < n.length; j++) {
+      if (haystack[i + j] !== n[j]) { match = false; break; }
+    }
+    if (match) return i;
+  }
+  return -1;
+}
+
+function findBoxByPath(root, path) {
+  let cur = root;
+  for (const name of path) {
+    const found = findChild(cur, name);
+    if (!found) return null;
+    cur = found;
+  }
+  return cur;
+}
+
+function trackKind(hdlrData) {
+  const h = String.fromCharCode(hdlrData[8], hdlrData[9], hdlrData[10], hdlrData[11]);
+  if (h === "vide") return "video";
+  if (h === "soun") return "audio";
+  return h;
+}
+
+function sampleSizes(stbl) {
+  const stsz = findBoxByPath(stbl, ["stsz"]);
+  const stz2 = findBoxByPath(stbl, ["stz2"]);
+  const entry = stsz || stz2;
+  if (!entry) return [];
+  const d = entry.data;
+  if (d.length < 12 || d[0] !== 0) return [];
+  const count = u32(d, 8);
+  if (!(count > 0)) return [];
+  if (entry.name === "stsz") {
+    const uniform = u32(d, 4);
+    if (uniform) return Array(count).fill(uniform);
+    if (d.length < 12 + 4 * count) return [];
+    const out = [];
+    for (let i = 0; i < count; i++) out.push(u32(d, 12 + 4 * i));
+    return out;
+  }
+  const width = d[7];
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (width === 4) out.push((d[12 + (i >> 1)] >> ((i % 2) ? 0 : 4)) & 15);
+    else if (width === 8) out.push(d[12 + i]);
+    else out.push(u32(d, 12 + i * 2) & 0xFFFF);
+  }
+  return out;
+}
+
+/**
+ * Inspects an MP4 and reports source-file traits before any patching:
+ * resolution, frame rate, bitrate, codec FourCC, HDR colr flag, ftyp brand,
+ * moov-first/FastStart status, fragmentation, free boxes, metadata, duration.
+ * Returns a new object; does not modify the input.
+ */
+export function inspectMp4(input) {
+  const data = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const tops = [];
+  let pos = 0;
+  while (pos < data.length) {
+    const head = readHeader(data.subarray(pos, pos + 16), data.length - pos);
+    tops.push({ name: head.name, at: pos, size: head.size, header: head.header });
+    pos += head.size;
+  }
+  const ftypBox = tops.find((b) => b.name === "ftyp");
+  const moovBox = tops.find((b) => b.name === "moov");
+  const firstMdatBox = tops.find((b) => b.name === "mdat");
+  const moofBox = tops.find((b) => b.name === "moof");
+  const freeBox = tops.find((b) => b.name === "free");
+
+  let ftypMajor = "";
+  let ftypMinor = 0;
+  const ftypCompat = [];
+  if (ftypBox) {
+    const f = data.subarray(ftypBox.at + 8, ftypBox.at + ftypBox.size);
+    ftypMajor = String.fromCharCode(f[0], f[1], f[2], f[3]);
+    ftypMinor = u32(f, 4);
+    for (let i = 8; i + 3 < f.length; i += 4) {
+      ftypCompat.push(String.fromCharCode(f[i], f[i + 1], f[i + 2], f[i + 3]));
+    }
+  }
+
+  const moovFirst = moovBox && firstMdatBox ? moovBox.at < firstMdatBox.at : !!moovBox;
+  const fragmented = !!moofBox;
+  const hasFree = !!freeBox;
+  const hasColr = indexOfBytes(data, "colr") !== -1;
+  const hasBtrt = indexOfBytes(data, "btrt") !== -1;
+  const hasMetadata = indexOfBytes(data, "udta") !== -1 || indexOfBytes(data, "meta") !== -1;
+
+  let timescale = 1000;
+  let durationSec = 0;
+  const tracks = [];
+  if (moovBox) {
+    const root = parseBoxes(data.subarray(moovBox.at, moovBox.at + moovBox.size))[0];
+    const mvhd = findBoxByPath(root, ["mvhd"]);
+    if (mvhd) {
+      const v1 = mvhd.data[0] === 1;
+      const off = v1 ? 24 : 12;
+      timescale = u32(mvhd.data, off);
+      const dur = v1 ? Number(u64(mvhd.data, off + 4)) : u32(mvhd.data, off + 4);
+      durationSec = timescale > 0 ? Number(dur) / timescale : 0;
+    }
+    const traks = (root.children || []).filter((x) => x.name === "trak");
+    for (const trak of traks) {
+      const hdlr = findBoxByPath(trak, ["mdia", "hdlr"]);
+      const tkhd = findBoxByPath(trak, ["tkhd"]);
+      const mdhd = findBoxByPath(trak, ["mdia", "mdhd"]);
+      const stbl = findBoxByPath(trak, ["mdia", "minf", "stbl"]);
+      const kind = hdlr ? trackKind(hdlr.data) : "unknown";
+      let width = 0;
+      let height = 0;
+      if (tkhd && tkhd.data.length >= 8) {
+        width = Math.round((u32(tkhd.data, tkhd.data.length - 8) >>> 0) / 65536);
+        height = Math.round((u32(tkhd.data, tkhd.data.length - 4) >>> 0) / 65536);
+      }
+      let trackTimescale = timescale;
+      let trackDuration = 0;
+      if (mdhd) {
+        const v1 = mdhd.data[0] === 1;
+        const off = v1 ? 20 : 12;
+        trackTimescale = u32(mdhd.data, off);
+        trackDuration = v1 ? Number(u64(mdhd.data, off + 4)) : u32(mdhd.data, off + 4);
+      }
+      let codec = "";
+      let fps = 0;
+      let sampleCount = 0;
+      let sampleBits = 0;
+      if (stbl) {
+        const stsd = findBoxByPath(stbl, ["stsd"]);
+        if (stsd && stsd.data.length >= 12) {
+          const entry = stsd.data.subarray(8);
+          codec = String.fromCharCode(entry[4], entry[5], entry[6], entry[7]);
+        }
+        const stts = findBoxByPath(stbl, ["stts"]);
+        if (kind === "video" && stts && stts.data.length >= 12) {
+          const count = u32(stts.data, 4);
+          if (count > 0) {
+            const firstDelta = u32(stts.data, 12);
+            if (trackTimescale > 0 && firstDelta > 0) fps = trackTimescale / firstDelta;
+          }
+        }
+        const sizes = sampleSizes(stbl);
+        sampleCount = sizes.length;
+        sampleBits = sizes.reduce((a, b) => a + b, 0) * 8;
+      }
+      tracks.push({
+        kind,
+        codec,
+        width,
+        height,
+        timescale: trackTimescale,
+        duration: trackTimescale > 0 ? trackDuration / trackTimescale : 0,
+        fps,
+        sampleCount,
+        sampleBits,
+      });
+    }
+  }
+
+  const video = tracks.find((t) => t.kind === "video") || {};
+  const audio = tracks.find((t) => t.kind === "audio") || {};
+  const trackBits = tracks.reduce((a, t) => a + t.sampleBits, 0);
+  const bitrateBps = durationSec > 0 ? Math.round(trackBits / durationSec) : 0;
+  const fileBitrateBps = durationSec > 0 ? Math.round((data.length * 8) / durationSec) : 0;
+
+  return {
+    ftypMajor,
+    ftypMinor,
+    ftypCompat,
+    moovFirst,
+    fragmented,
+    hasFree,
+    hasColr,
+    hasBtrt,
+    hasMetadata,
+    durationSec,
+    timescale,
+    bitrateBps,
+    fileBitrateBps,
+    tracks,
+    video,
+    audio,
+  };
+}

@@ -56,28 +56,51 @@ test("moov-first keeps chunk offsets inside the relocated mdat", () => {
     normalizeFtyp: true,
     stripMetadata: true,
   }));
+  assertChunkOffsetsInsideMdat(out, "moov-first");
+  const tops1 = children(out, 0, out.length);
+  const moov1 = tops1.find((b) => b.name === "moov");
+  const mdat1 = tops1.find((b) => b.name === "mdat");
+  assert.ok(moov1, "moov present");
+  assert.ok(mdat1, "mdat present");
+  assert.ok(tops1.indexOf(moov1) < tops1.indexOf(mdat1), "moov precedes mdat");
+  assert.equal(out.toString("latin1", 8, 12), "mp42", "ftyp normalized");
+});
+
+test("moov-last keeps chunk offsets inside an mdat", () => {
+  const out = Buffer.from(patchMp4(new Uint8Array(clip), "layout-test", {
+    layout: "moov-last",
+    normalizeFtyp: true,
+    stripMetadata: true,
+  }));
+  assertChunkOffsetsInsideMdat(out, "moov-last");
   const tops = children(out, 0, out.length);
   const moov = tops.find((b) => b.name === "moov");
-  const mdat = tops.find((b) => b.name === "mdat");
   assert.ok(moov, "moov present");
-  assert.ok(mdat, "mdat present");
-  assert.ok(tops.indexOf(moov) < tops.indexOf(mdat), "moov precedes mdat");
-  assert.equal(out.toString("latin1", 8, 12), "mp42", "ftyp normalized");
+  assert.ok(tops.indexOf(moov) > tops.findIndex((b) => b.name === "mdat"), "moov follows mdat");
+});
 
-  const mdatHeader = out.readUInt32BE(mdat.start) === 1 ? 16 : 8;
-  const mdatStart = mdat.start + mdatHeader;
+function assertChunkOffsetsInsideMdat(out, label) {
+  const tops = children(out, 0, out.length);
+  const moov = tops.find((b) => b.name === "moov");
+  const mdats = tops.filter((b) => b.name === "mdat");
+  assert.ok(moov, `${label}: moov present`);
+  assert.ok(mdats.length >= 1, `${label}: at least one mdat`);
+  const mdatRanges = mdats.map((m) => ({ start: m.start + (out.readUInt32BE(m.start) === 1 ? 16 : 8), end: m.end }));
   const tracks = children(out, moov.start + 8, moov.end).filter((b) => b.name === "trak");
-  assert.ok(tracks.length >= 2, "video and audio tracks");
+  assert.ok(tracks.length >= 2, `${label}: video and audio tracks`);
+  let checked = 0;
   for (const track of tracks) {
     const stbl = find(out, ["mdia", "minf", "stbl"], track.start + 8, track.end);
-    assert.ok(stbl, "stbl");
+    assert.ok(stbl, `${label}: stbl`);
     const offsets = find(out, ["stco"], stbl.start + 8, stbl.end) || find(out, ["co64"], stbl.start + 8, stbl.end);
-    assert.ok(offsets, "chunk offsets");
+    assert.ok(offsets, `${label}: chunk offsets`);
     const wide = offsets.name === "co64";
     const count = out.readUInt32BE(offsets.start + 12);
     for (let i = 0; i < count; i++) {
+      checked++;
       const offset = wide ? Number(out.readBigUInt64BE(offsets.start + 16 + i * 8)) : out.readUInt32BE(offsets.start + 16 + i * 4);
-      assert.ok(offset >= mdatStart && offset < mdat.end, `chunk ${i} inside mdat`);
+      assert.ok(mdatRanges.some((r) => offset >= r.start && offset < r.end), `${label}: chunk ${i} inside an mdat`);
     }
   }
-});
+  assert.ok(checked > 0, `${label}: at least one offset checked`);
+}

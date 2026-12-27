@@ -46,6 +46,11 @@ last 300 reports into:
 
 - `passthrough.samples` / `verified` / `confidence` — share of readbacks that
   were hash-verified originals (0..1).
+- `passthrough.survived` / `advice.survived` / `advice.survivesRate` — count
+  and rate of readbacks that came back byte-identical originals
+  (`lane: "original"` AND `hashVerified: true`). `survivesRate` is the share of
+  all reports, so it doubles as the observable outcome rate of the whole
+  pipeline.
 - `advice` — `method`, `layout`, ftyp/metadata flags, `passthroughConfidence`,
   `preferPassthrough` (on at ≥ 0.5), `maxFps` 120, `maxLongEdge` 2160,
   `safeAspects` (observed passthrough shapes), `riskyAspects` (ladder-only
