@@ -105,7 +105,7 @@ bool HasComponent(const Anim& a, size_t component) {
 
 bool Deep(const Layer& l, double timeMs) {
     return std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) {
-        return !e.hidden && ((ParticleEffect(e.id) && e.value("depth", l.localTime(timeMs), 0) >= 0.5f) || e.id == "absent.scatter3d" || e.id == "absent.fracture3d");
+        return !e.hidden && ((ParticleEffect(e.id) && e.value("depth", l.localTime(timeMs), 0) >= 0.5f) || e.id == "absent.scatter3d" || e.id == "absent.fracture3d" || e.id == "absent.copies3d");
     });
 }
 

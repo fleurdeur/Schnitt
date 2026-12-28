@@ -3061,7 +3061,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
             }
             if (!ok || pixels.size() != (size_t)width * height * 4) return false;
             sk_sp<SkImage> image;
-            if (e.id == "absent.fracture3d") {
+            if (e.id == "absent.fracture3d" || e.id == "absent.copies3d") {
                 image = OnGpu(Rgba(width, height, pixels.data(), kUnpremul_SkAlphaType, SkColorSpace::MakeSRGB()));
                 if (!image) return false;
             }

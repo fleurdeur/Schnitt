@@ -269,19 +269,69 @@ void fracture(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Se
     }
 }
 
+void copies3d(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Setting& v,
+              const std::vector<unsigned char>& pixels, int w, int h, const LightSet& lights, const PieceView& view) {
+    const int cx = std::clamp((int)std::round(v("countX", 0, 3)), 1, 100);
+    const int cy = std::clamp((int)std::round(v("countY", 0, 1)), 1, 100);
+    const int cz = std::clamp((int)std::round(v("countZ", 0, 3)), 1, 100);
+    const float dx = v("distanceX", 0, 300);
+    const float dy = v("distanceY", 0, 300);
+    const float dz = v("distanceZ", 0, 300);
+    const float tx = v("turnX", 0, 0) * pi / 180;
+    const float ty = v("turnY", 0, 0) * pi / 180;
+    const float tz = v("turnZ", 0, 0) * pi / 180;
+    const bool mx = v("mirrorX", 0, 0) >= 0.5f;
+    const bool my = v("mirrorY", 0, 0) >= 0.5f;
+    const bool mz = v("mirrorZ", 0, 0) >= 0.5f;
+
+    const float totalX = (cx - 1) * dx;
+    const float totalY = (cy - 1) * dy;
+    const float totalZ = (cz - 1) * dz;
+
+    const float angle = v("light", 0, 135) * pi / 180;
+    const V light = aim(view, unit({std::cos(angle), -std::sin(angle), -std::clamp(v("lightHeight", 0, 1), 0.0f, 4.0f)}));
+    const float intensity = std::clamp(v("intensity", 0, 1), 0.0f, 2.0f);
+    const float shading = std::clamp(v("shading", 0, 0.6f), 0.0f, 1.0f);
+
+    const V corners[4] = {{-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0}};
+    const SkPoint uvs[4] = {{0,0},{1,0},{1,1},{0,1}};
+
+    for (int k = 0; k < cz; k++) for (int j = 0; j < cy; j++) for (int i = 0; i < cx; i++) {
+        const V pos{(float)i * dx - totalX * 0.5f, (float)j * dy - totalY * 0.5f, (float)k * dz - totalZ * 0.5f};
+        const SkM44 copyTurn = turn(i * tx, j * ty, k * tz);
+        V c[4];
+        for (int ci = 0; ci < 4; ci++) {
+            c[ci] = corners[ci];
+            if (mx && (i & 1)) c[ci].x = -c[ci].x;
+            if (my && (j & 1)) c[ci].y = -c[ci].y;
+            if (mz && (k & 1)) c[ci].z = -c[ci].z;
+            c[ci] = map(copyTurn, c[ci]);
+            c[ci] = c[ci] + pos;
+        }
+        const V center = map(orientation, pos);
+        mesh.depthKey = mesh.key(center);
+        const SkColor color = sample(pixels, w, h, area.centerX(), area.centerY(), area);
+        const V normal = map(copyTurn, V{0, 0, -1});
+        const SkColor lit = shadeWithLights(color, lighting(normal, light, intensity, shading), lights, view, normal, center);
+        const auto vert = [&](V p, SkPoint uv, SkColor c) { return Vertex{center + map(orientation, p), uv, c}; };
+        mesh.quad(vert(c[0], uvs[0], lit), vert(c[1], uvs[1], lit), vert(c[2], uvs[2], lit), vert(c[3], uvs[3], lit));
+    }
 }
 
-bool IsEffect(const std::string& id) { return id == "absent.scatter3d" || id == "absent.fracture3d"; }
+}
+
+bool IsEffect(const std::string& id) { return id == "absent.scatter3d" || id == "absent.fracture3d" || id == "absent.copies3d"; }
 
 void Draw(SkCanvas* canvas, const std::string& id, const SkRect& area, const SkM44& orientation, const Setting& value,
           const std::vector<unsigned char>& pixels, int width, int height, SkImage* image, const LightSet& lights, const PieceView& view,
           depth::Pass* pass) {
     if (area.isEmpty() || width <= 0 || height <= 0 || pixels.size() != (size_t)width * height * 4) return;
-    const bool textured = id == "absent.fracture3d";
+    const bool textured = id == "absent.fracture3d" || id == "absent.copies3d";
     const float perspective = textured ? 0.5f : std::clamp(value("perspective", 0, 0.5f), 0.0f, 1.0f);
     const float distance = std::max(1.0f, std::min(area.width(), area.height()) * 0.5f * (2 + 40 * std::pow(1.0f - perspective, 3.0f)));
     Mesh mesh{{}, area.center(), distance, textured, view.tilted ? &view.lens : nullptr};
-    if (textured) fracture(mesh, area, orientation, value, width, height, lights, view);
+    if (id == "absent.copies3d") copies3d(mesh, area, orientation, value, pixels, width, height, lights, view);
+    else if (textured) fracture(mesh, area, orientation, value, width, height, lights, view);
     else scatter(mesh, area, orientation, value, pixels, width, height, lights, view);
     mesh.draw(canvas, image, pass);
 }

@@ -204,6 +204,7 @@
  "vhs",
  "scatter3d",
  "fracture3d",
+ "copies3d",
  "cube",
  "box",
  "hollowbox",

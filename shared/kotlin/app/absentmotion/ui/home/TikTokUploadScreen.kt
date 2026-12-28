@@ -802,6 +802,7 @@ private suspend fun transcodeToSpec(
     onProgress: (Float) -> Unit,
     preset: EncPreset? = null,
     bitrateOverrideBps: Int? = null,
+    sourceBitrateBps: Int? = null,
     rotationDegrees: Int = 0,
 ): File = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     val effects = androidx.media3.transformer.Effects(
@@ -839,11 +840,14 @@ private suspend fun transcodeToSpec(
     // undershoot this.
     val fpsCap = preset?.fpsCap ?: 60
     val targetFps = minOf(sourceFps.coerceAtLeast(1.0), fpsCap.toDouble())
-    val targetBitrate = bitrateOverrideBps?.coerceIn(1_000_000, 68_000_000) ?: if (preset != null) {
+    val sourceFloor = sourceBitrateBps?.coerceIn(1_000_000, 68_000_000) ?: 0
+    // Never re-encode below the source bitrate: the patch/passthrough path is
+    // bit-exact, and a required transcode must not silently compress the file.
+    val targetBitrate = (bitrateOverrideBps?.coerceIn(1_000_000, 68_000_000) ?: if (preset != null) {
         (targetW * targetH * targetFps * preset.bitsPerPixel).toInt().coerceIn(preset.minBps, preset.maxBps)
     } else {
         (targetW * targetH * targetFps * 0.18).toInt().coerceIn(6_000_000, 45_000_000)
-    }
+    }).coerceAtLeast(sourceFloor)
     val videoSettings = androidx.media3.transformer.VideoEncoderSettings.Builder()
         .setBitrate(targetBitrate)
         .setiFrameIntervalSeconds(preset?.iFrameSeconds ?: 1f)
@@ -2265,7 +2269,8 @@ internal fun TikTokUploadScreen(settings: AppSettings, onClose: () -> Unit) {
                             served.hashVerified == false -> " — MD5 differs from TikTok's hash (HEVC rungs often differ; not conclusive alone)"
                             else -> ""
                         }
-                        val line = "TikTok serves ${served.width}×${served.height} · ${served.fps.toInt()} fps · ${served.kbps} kbps$laneNote"
+                        val tag = tikTokSurvivalTag(served.lane, served.hashVerified)
+                        val line = "$tag · TikTok serves ${served.width}×${served.height} · ${served.fps.toInt()} fps · ${served.kbps} kbps$laneNote"
                         // Remember this file-data fingerprint: the optimizer
                         // adapts future encodes to what TikTok actually does.
                         if (served.fingerprintJson.isNotBlank()) settings.tiktokFingerprint = served.fingerprintJson
@@ -3533,6 +3538,13 @@ internal fun parseTikTokServerProfile(json: String?): TikTokServerProfile? {
 private fun effectiveTikTokServerProfile(settings: AppSettings): TikTokServerProfile =
     parseTikTokServerProfile(settings.tiktokServerProfile) ?: TikTokServerProfile.SEED
 
+/** Clear survival tag for the check-a-video tool and post result. */
+internal fun tikTokSurvivalTag(lane: String?, hashVerified: Boolean?): String = when {
+    lane == "original" && hashVerified == true -> "SURVIVES · hash-verified original"
+    lane == "ladder" -> "RE-ENCODED · TikTok ladder"
+    else -> "UNKNOWN · verify the served spec"
+}
+
 /** Builds the anonymized readback report sent to the profile worker. */
 internal fun buildTikTokReportJson(
     data: TikTokFileData,
@@ -3554,6 +3566,7 @@ internal fun buildTikTokReportJson(
     }
     return JSONObject().apply {
         put("lane", data.lane)
+        put("survives", data.lane == "original" && traits?.hashVerified == true)
         put("definition", data.definition)
         put("codec", codecShort)
         put("gear", data.primaryGear)
