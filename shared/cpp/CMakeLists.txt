@@ -37,11 +37,11 @@ add_library(absent_bg OBJECT absent_bg/absent_bg.cpp absent_bg_jni.cpp)
 set_target_properties(absent_bg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(absent_bg PRIVATE -O3 -fvisibility=hidden)
 
-add_library(motion_tracker OBJECT tracker/tracker.cpp tracker_jni.cpp)
+add_library(motion_tracker OBJECT tracker/tracker.cpp tracker/net.cpp tracker_jni.cpp)
 set_target_properties(motion_tracker PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(motion_tracker PRIVATE -O3 -fvisibility=hidden)
 
-add_library(face_detector OBJECT faces/yunet.cpp faces_jni.cpp)
+add_library(face_detector OBJECT faces/yunet.cpp faces/nanotrack.cpp faces_jni.cpp)
 set_target_properties(face_detector PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(face_detector PRIVATE -O3 -fvisibility=hidden)
 
@@ -49,10 +49,7 @@ add_library(deep_filter OBJECT deepfilter/deepfilter.cpp)
 set_target_properties(deep_filter PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(deep_filter PRIVATE -O3 -fvisibility=hidden)
 
-add_library(amengine SHARED ndk_images.cpp preview.cpp camera.cpp depth.cpp drawing.cpp effects.cpp easing.cpp engine.cpp gl_yuv.cpp interpolation.cpp jni.cpp model.cpp motion.cpp particles.cpp pieces3d.cpp scene.cpp shapes.cpp styles.cpp text.cpp textanim.cpp warp.cpp xml.cpp denoise_jni.cpp audio_dsp.cpp audio_fx_jni.cpp)
-if(AM_COMPAT)
-    target_sources(amengine PRIVATE encoder_copy.cpp)
-endif()
+add_library(amengine SHARED ndk_images.cpp preview.cpp bones.cpp camera.cpp depth.cpp drawing.cpp effects.cpp easing.cpp encoder_copy.cpp engine.cpp gl_yuv.cpp interpolation.cpp jni.cpp light.cpp model.cpp motion.cpp particles.cpp pieces3d.cpp scene.cpp scenes3d.cpp shapes.cpp styles.cpp text.cpp textanim.cpp warp.cpp xml.cpp denoise_jni.cpp audio_dsp.cpp audio_fx_jni.cpp)
 target_include_directories(amengine PRIVATE ${SKIA_DIR} ${SKIA_DIR}/third_party/externals/expat/expat/lib ${SKIA_DIR}/third_party/externals/icu/source/common)
 target_compile_definitions(amengine PRIVATE
     NDEBUG SK_GANESH SK_GRAPHITE SK_VULKAN SK_GL SK_ENABLE_PRECOMPILE SK_DISABLE_TRACING
@@ -68,13 +65,7 @@ list(TRANSFORM SKIA_LIBS APPEND .a)
 target_link_libraries(amengine PRIVATE
     -Wl,--start-group ${SKIA_LIBS} -Wl,--end-group
     -Wl,--gc-sections
-    rnnoise absent_bg motion_tracker face_detector deep_filter m vulkan android jnigraphics mediandk EGL GLESv3 log)
-
-if(NOT AM_COMPAT)
-    target_link_libraries(amengine PRIVATE nativewindow)
-else()
-    target_link_libraries(amengine PRIVATE -Wl,--unresolved-symbols=ignore-all)
-endif()
+    rnnoise absent_bg motion_tracker face_detector deep_filter m vulkan android nativewindow jnigraphics mediandk EGL GLESv3 log)
 
 set(LAME_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/lame)
 set(LAME_SOURCES bitstream encoder fft gain_analysis id3tag lame mpglib_interface newmdct presets psymodel quantize
@@ -117,16 +108,6 @@ add_library(whisper_jni SHARED whisper_jni.cpp)
 target_compile_options(whisper_jni PRIVATE -O3 -g0 -fvisibility=hidden -Wall)
 target_link_libraries(whisper_jni PRIVATE whisper -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 
-# BS-RoFormer stem separation (MIT, GGML): reuses whisper.cpp's ggml.
-set(BSR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bsroformer)
-add_library(bs_roformer STATIC ${BSR_DIR}/src/model.cpp ${BSR_DIR}/src/inference.cpp)
-target_include_directories(bs_roformer PUBLIC ${BSR_DIR}/include PRIVATE ${BSR_DIR}/src)
-target_link_libraries(bs_roformer PUBLIC ggml)
-target_compile_options(bs_roformer PRIVATE -O3 -g0 -fexceptions -fvisibility=hidden)
-add_library(stems_jni SHARED stems_jni.cpp)
-target_compile_options(stems_jni PRIVATE -O3 -g0 -fexceptions -fvisibility=hidden -Wall)
-target_link_libraries(stems_jni PRIVATE bs_roformer -Wl,--gc-sections -Wl,--exclude-libs,ALL)
-
 get_target_property(GGML_CPU_DIR ggml-cpu SOURCE_DIR)
 get_target_property(GGML_CPU_SOURCES ggml-cpu SOURCES)
 list(TRANSFORM GGML_CPU_SOURCES PREPEND ${GGML_CPU_DIR}/)
@@ -160,7 +141,7 @@ endif()
 
 set(NCNN_DIR ${AM_ROOT}/third_party/ncnn)
 set(RIFE_WARP_DIR ${AM_ROOT}/third_party/rife_warp)
-foreach(option NCNN_VULKAN NCNN_SIMPLEVK NCNN_DISABLE_RTTI NCNN_DISABLE_EXCEPTION)
+foreach(option NCNN_VULKAN NCNN_SIMPLEVK NCNN_SIMPLEOMP NCNN_DISABLE_RTTI NCNN_DISABLE_EXCEPTION)
     set(${option} ON CACHE BOOL "" FORCE)
 endforeach()
 foreach(option NCNN_SHARED_LIB NCNN_INSTALL_SDK NCNN_BUILD_TOOLS NCNN_BUILD_EXAMPLES NCNN_BUILD_BENCHMARK NCNN_BUILD_TESTS NCNN_PYTHON
@@ -182,6 +163,9 @@ foreach(line ${NCNN_LAYER_LINES})
         set(WITH_LAYER_${layer} OFF CACHE BOOL "" FORCE)
     endif()
 endforeach()
+if(ANDROID AND NOT TARGET pthread)
+    add_library(pthread INTERFACE)
+endif()
 add_subdirectory(${NCNN_DIR} ncnn EXCLUDE_FROM_ALL)
 foreach(lib ncnn glslang SPIRV GenericCodeGen MachineIndependent OSDependent glslang-default-resource-limits)
     if(TARGET ${lib})
@@ -200,6 +184,7 @@ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
 add_library(absent_ai SHARED ai_jni.cpp cutout.cpp inpaint.cpp dpdfnet_jni.cpp dpdfnet/dpdfnet.cpp ${RIFE_WARP_DIR}/warp.cpp ${RIFE_SHADER_HEADERS})
 target_include_directories(absent_ai PRIVATE ${RIFE_WARP_DIR} ${CMAKE_CURRENT_BINARY_DIR}/rife_warp)
 target_compile_options(absent_ai PRIVATE -O3 -g0 -fno-rtti -fno-exceptions -fvisibility=hidden -ffunction-sections -fdata-sections)
+set_source_files_properties(${RIFE_WARP_DIR}/warp.cpp PROPERTIES COMPILE_OPTIONS -fopenmp)
 target_link_libraries(absent_ai PRIVATE ncnn rnnoise -Wl,--gc-sections -Wl,--exclude-libs,ALL jnigraphics log)
 
 set(FFAMP_DIR ${CMAKE_CURRENT_LIST_DIR}/../../third_party/FFamp)

@@ -5,19 +5,9 @@
 namespace am::warp {
 
 struct Pin {
-    // Pin types, in on-disk order: 0 Move, 1 Bend, 2 Stiff, 3 Front, 4 Free.
-    static constexpr int kMove = 0;
-    static constexpr int kBend = 1;
-    static constexpr int kStiff = 2;
-    static constexpr int kFront = 3;
-    static constexpr int kFree = 4;
-
     float x = 0, y = 0, restX = 0, restY = 0;
     int mode = 0;
     float rotation = 0, scale = 1;
-    float radius = 40, extent = 0;
-
-    bool turns() const { return mode == kBend || mode == kFree; }
 };
 
 struct Spot {

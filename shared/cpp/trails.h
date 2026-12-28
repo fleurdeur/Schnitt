@@ -85,7 +85,8 @@ struct Trails {
 
     static bool Thin(const Layer& layer, int64_t tag) {
         const auto found = layer.frames.find(tag);
-        return found == layer.frames.end() || found->second->width() < Size(layer, tag).width() * kThin;
+        const SkISize need = Size(layer, tag);
+        return found == layer.frames.end() || found->second->width() < need.width() * kThin || found->second->height() < need.height() * kThin;
     }
 
     bool keep(const Key& key, int64_t tag, const sk_sp<SkImage>& image, const Shrink& shrink) {
@@ -151,10 +152,11 @@ struct Trails {
         return tag - before->first <= after->first - tag ? before->second : after->second;
     }
 
-    sk_sp<SkImage> slice(const std::string& uri, int64_t layerId, int slice, int slices) {
+    sk_sp<SkImage> slice(const std::string& uri, int64_t layerId, int slice, int slices, bool whole) {
         auto found = layers.find({uri, layerId});
         if (found == layers.end() || slices < 1 || found->second.tags.empty()) return nullptr;
-        const int copy = std::max(1, (int)std::lround((double)slice * found->second.tags.size() / slices));
+        const double tags = (double)found->second.tags.size();
+        const int copy = whole ? 1 + (int)std::lround(slice * (tags - 1) / slices) : std::max(1, (int)std::lround(slice * tags / slices));
         return this->at(uri, layerId, copy, 1);
     }
 

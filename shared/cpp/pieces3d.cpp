@@ -44,26 +44,73 @@ struct Mesh {
     SkPoint center;
     float distance;
     bool textured;
-    const SkM44* lens = nullptr;
+    const PieceView* view = nullptr;
     float depthKey = 0;
 
-    float key(V p) const { return lens ? lens->map(p.x, p.y, p.z, 1).z : p.z; }
+    float key(V p) const { return view ? view->lens.map(p.x, p.y, p.z, 1).z : p.z; }
+    V toward(V p) const {
+        if (!view || view->share <= 0) return {0, 0, 1};
+        const V straight{0, 0, 1};
+        return view->orthographic ? straight : straight * (1 - view->share) + unit(V{view->eye.x, view->eye.y, view->eye.z} + p) * view->share;
+    }
     bool project(V p, SkPoint* out) const {
-        if (lens) {
-            const SkV4 h = lens->map(p.x, p.y, p.z, 1);
+        if (!view && p.z <= -distance * 0.95f) return false;
+        const float s = distance / std::max(distance + p.z, distance * 0.05f);
+        *out = {center.x() + p.x * s, center.y() + p.y * s};
+        if (view) {
+            const SkV4 h = view->lens.map(p.x, p.y, p.z, 1);
             if (!(h.z >= 1 && h.w > 0)) return false;
-            *out = {h.x / h.w, h.y / h.w};
-        } else {
-            if (p.z <= -distance * 0.95f) return false;
-            const float s = distance / (distance + p.z);
-            *out = {center.x() + p.x * s, center.y() + p.y * s};
+            const SkPoint seen{h.x / h.w, h.y / h.w};
+            *out = view->share < 1 ? *out + (seen - *out) * view->share : seen;
         }
         return out->isFinite();
     }
-    void add(Vertex a, Vertex b, Vertex c) {
+    bool faces(V normal, V a, V b, V c) const {
+        if (!(dot(normal, toward((a + c) * 0.5f)) < 0)) return false;
+        SkPoint p, q, r;
+        return !view || !project(a, &p) || !project(b, &q) || !project(c, &r) || (q - p).cross(r - p) < 0;
+    }
+    static Vertex lerp(const Vertex& a, const Vertex& b, float t) {
+        auto chan = [&](int shift) {
+            const float ca = (float)((a.color >> shift) & 0xff), cb = (float)((b.color >> shift) & 0xff);
+            return (uint32_t)std::clamp(std::lround(ca + (cb - ca) * t), 0L, 255L) << shift;
+        };
+        return {
+            {a.p.x + (b.p.x - a.p.x) * t, a.p.y + (b.p.y - a.p.y) * t, a.p.z + (b.p.z - a.p.z) * t},
+            {a.uv.x() + (b.uv.x() - a.uv.x()) * t, a.uv.y() + (b.uv.y() - a.uv.y()) * t},
+            chan(24) | chan(16) | chan(8) | chan(0),
+        };
+    }
+    void push(const Vertex& a, const Vertex& b, const Vertex& c) {
         SkPoint pa, pb, pc;
         if (!project(a.p, &pa) || !project(b.p, &pb) || !project(c.p, &pc)) return;
         triangles.push_back({{pa, pb, pc}, {a.uv, b.uv, c.uv}, {a.color, b.color, c.color}, depthKey, {key(a.p), key(b.p), key(c.p)}});
+    }
+    void add(Vertex a, Vertex b, Vertex c) {
+        auto clipPlane = [&](const std::vector<Vertex>& in, auto distFn) {
+            std::vector<Vertex> out;
+            if (in.empty()) return out;
+            Vertex prev = in.back();
+            float dp = distFn(prev.p);
+            for (const Vertex& cur : in) {
+                const float dc = distFn(cur.p);
+                const bool pi = dp >= 0, ci = dc >= 0;
+                if (pi && ci) out.push_back(cur);
+                else if (pi && !ci) out.push_back(lerp(prev, cur, dp / (dp - dc)));
+                else if (!pi && ci) { out.push_back(lerp(prev, cur, dp / (dp - dc))); out.push_back(cur); }
+                prev = cur;
+                dp = dc;
+            }
+            return out;
+        };
+        std::vector<Vertex> poly = {a, b, c};
+        if (view) {
+            poly = clipPlane(poly, [&](V p) { return view->lens.map(p.x, p.y, p.z, 1).z - 1.0f; });
+            poly = clipPlane(poly, [&](V p) { return view->lens.map(p.x, p.y, p.z, 1).w - 1e-4f; });
+        } else {
+            poly = clipPlane(poly, [&](V p) { return p.z + distance * 0.95f; });
+        }
+        for (size_t i = 1; i + 1 < poly.size(); i++) push(poly[0], poly[i], poly[i + 1]);
     }
     void quad(Vertex a, Vertex b, Vertex c, Vertex d) { add(a, b, c); add(a, c, d); }
     void draw(SkCanvas* canvas, SkImage* image, depth::Pass* pass) {
@@ -76,8 +123,8 @@ struct Mesh {
             if (textured && image) paint.setShader(image->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions(SkFilterMode::kLinear)));
             const int source = pass->add(canvas->getTotalMatrix(), pass->styled(paint));
             for (const Tri& t : triangles) {
-                const float depths[3] = {lens ? t.zs[0] : pass->at(t.zs[0]), lens ? t.zs[1] : pass->at(t.zs[1]), lens ? t.zs[2] : pass->at(t.zs[2])};
-                pass->triangle(source, t.p.data(), textured ? t.uv.data() : nullptr, t.color.data(), lens ? t.z : pass->at(t.z), depths);
+                const float depths[3] = {view ? t.zs[0] : pass->at(t.zs[0]), view ? t.zs[1] : pass->at(t.zs[1]), view ? t.zs[2] : pass->at(t.zs[2])};
+                pass->triangle(source, t.p.data(), textured ? t.uv.data() : nullptr, t.color.data(), view ? t.z : pass->at(t.z), depths);
             }
             return;
         }
@@ -169,7 +216,7 @@ void scatter(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Set
             for (const auto& face : faces) {
                 const V a = map(rot, corners[face[0]]), b = map(rot, corners[face[1]]), c = map(rot, corners[face[2]]);
                 const V n = cross(b - a, c - a);
-                if (n.z >= 0) continue;
+                if (!mesh.faces(n, center + a * size, center + b * size, center + c * size)) continue;
                 const SkColor lit = shadeWithLights(color, lighting(n, light, intensity, shading), lights, view, n, center);
                 mesh.quad(vert(corners[face[0]],lit), vert(corners[face[1]],lit), vert(corners[face[2]],lit), vert(corners[face[3]],lit));
             }
@@ -261,7 +308,7 @@ void fracture(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Se
             const SkPoint p = a[k], q = a[(k+1)%n];
             const V edge = map(rot, {q.x()-p.x(), q.y()-p.y(), 0});
             const V side = cross(edge, map(rot, {0,0,1}));
-            if (side.z >= 0) continue;
+            if (!mesh.faces(side, point(p, 0), point(q, 0), point(q, thickness))) continue;
             const SkColor color = shadeWithLights(SK_ColorWHITE, lighting(side, light, intensity, 0.8f), lights, view, side, origin, fade);
             mesh.quad(vertex(p,0,color), vertex(q,0,color), vertex(q,thickness,color), vertex(p,thickness,color));
         }
@@ -269,69 +316,19 @@ void fracture(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Se
     }
 }
 
-void copies3d(Mesh& mesh, const SkRect& area, const SkM44& orientation, const Setting& v,
-              const std::vector<unsigned char>& pixels, int w, int h, const LightSet& lights, const PieceView& view) {
-    const int cx = std::clamp((int)std::round(v("countX", 0, 3)), 1, 100);
-    const int cy = std::clamp((int)std::round(v("countY", 0, 1)), 1, 100);
-    const int cz = std::clamp((int)std::round(v("countZ", 0, 3)), 1, 100);
-    const float dx = v("distanceX", 0, 300);
-    const float dy = v("distanceY", 0, 300);
-    const float dz = v("distanceZ", 0, 300);
-    const float tx = v("turnX", 0, 0) * pi / 180;
-    const float ty = v("turnY", 0, 0) * pi / 180;
-    const float tz = v("turnZ", 0, 0) * pi / 180;
-    const bool mx = v("mirrorX", 0, 0) >= 0.5f;
-    const bool my = v("mirrorY", 0, 0) >= 0.5f;
-    const bool mz = v("mirrorZ", 0, 0) >= 0.5f;
-
-    const float totalX = (cx - 1) * dx;
-    const float totalY = (cy - 1) * dy;
-    const float totalZ = (cz - 1) * dz;
-
-    const float angle = v("light", 0, 135) * pi / 180;
-    const V light = aim(view, unit({std::cos(angle), -std::sin(angle), -std::clamp(v("lightHeight", 0, 1), 0.0f, 4.0f)}));
-    const float intensity = std::clamp(v("intensity", 0, 1), 0.0f, 2.0f);
-    const float shading = std::clamp(v("shading", 0, 0.6f), 0.0f, 1.0f);
-
-    const V corners[4] = {{-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0}};
-    const SkPoint uvs[4] = {{0,0},{1,0},{1,1},{0,1}};
-
-    for (int k = 0; k < cz; k++) for (int j = 0; j < cy; j++) for (int i = 0; i < cx; i++) {
-        const V pos{(float)i * dx - totalX * 0.5f, (float)j * dy - totalY * 0.5f, (float)k * dz - totalZ * 0.5f};
-        const SkM44 copyTurn = turn(i * tx, j * ty, k * tz);
-        V c[4];
-        for (int ci = 0; ci < 4; ci++) {
-            c[ci] = corners[ci];
-            if (mx && (i & 1)) c[ci].x = -c[ci].x;
-            if (my && (j & 1)) c[ci].y = -c[ci].y;
-            if (mz && (k & 1)) c[ci].z = -c[ci].z;
-            c[ci] = map(copyTurn, c[ci]);
-            c[ci] = c[ci] + pos;
-        }
-        const V center = map(orientation, pos);
-        mesh.depthKey = mesh.key(center);
-        const SkColor color = sample(pixels, w, h, area.centerX(), area.centerY(), area);
-        const V normal = map(copyTurn, V{0, 0, -1});
-        const SkColor lit = shadeWithLights(color, lighting(normal, light, intensity, shading), lights, view, normal, center);
-        const auto vert = [&](V p, SkPoint uv, SkColor c) { return Vertex{center + map(orientation, p), uv, c}; };
-        mesh.quad(vert(c[0], uvs[0], lit), vert(c[1], uvs[1], lit), vert(c[2], uvs[2], lit), vert(c[3], uvs[3], lit));
-    }
 }
 
-}
-
-bool IsEffect(const std::string& id) { return id == "absent.scatter3d" || id == "absent.fracture3d" || id == "absent.copies3d"; }
+bool IsEffect(const std::string& id) { return id == "absent.scatter3d" || id == "absent.fracture3d"; }
 
 void Draw(SkCanvas* canvas, const std::string& id, const SkRect& area, const SkM44& orientation, const Setting& value,
           const std::vector<unsigned char>& pixels, int width, int height, SkImage* image, const LightSet& lights, const PieceView& view,
           depth::Pass* pass) {
     if (area.isEmpty() || width <= 0 || height <= 0 || pixels.size() != (size_t)width * height * 4) return;
-    const bool textured = id == "absent.fracture3d" || id == "absent.copies3d";
+    const bool textured = id == "absent.fracture3d";
     const float perspective = textured ? 0.5f : std::clamp(value("perspective", 0, 0.5f), 0.0f, 1.0f);
     const float distance = std::max(1.0f, std::min(area.width(), area.height()) * 0.5f * (2 + 40 * std::pow(1.0f - perspective, 3.0f)));
-    Mesh mesh{{}, area.center(), distance, textured, view.tilted ? &view.lens : nullptr};
-    if (id == "absent.copies3d") copies3d(mesh, area, orientation, value, pixels, width, height, lights, view);
-    else if (textured) fracture(mesh, area, orientation, value, width, height, lights, view);
+    Mesh mesh{{}, area.center(), distance, textured, view.tilted ? &view : nullptr};
+    if (textured) fracture(mesh, area, orientation, value, width, height, lights, view);
     else scatter(mesh, area, orientation, value, pixels, width, height, lights, view);
     mesh.draw(canvas, image, pass);
 }

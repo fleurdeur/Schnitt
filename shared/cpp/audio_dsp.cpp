@@ -123,14 +123,6 @@ void Biquad::set(Shape shape, double sampleRate, double frequency, double gain, 
         a1 = -2.0 * cosine;
         a2 = 1.0 - alpha;
         break;
-    case Shape::Notch:
-        b0 = 1.0;
-        b1 = -2.0 * cosine;
-        b2 = 1.0;
-        a0 = 1.0 + alpha;
-        a1 = -2.0 * cosine;
-        a2 = 1.0 - alpha;
-        break;
     }
     const std::array<double, 5> values{{b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0}};
     for (std::size_t i = 0; i < values.size(); ++i) coefficients[i].set(values[i], configured ? samples : 0);
@@ -245,46 +237,6 @@ void Equalizer::process(float* data, int frames) noexcept {
             double value = clean(data[2 * frame + channel]);
             for (auto& filter : filters_) value = filter.run(value, channel);
             data[2 * frame + channel] = output(value);
-        }
-    }
-}
-
-void DeHum::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    reset();
-}
-
-void DeHum::configure(int samples) noexcept {
-    const double fundamental = bound(params.fundamental, 40.0, 70.0, 60.0);
-    count_ = 0;
-    for (int harmonic = 1; harmonic <= 12; ++harmonic) {
-        const double frequency = fundamental * harmonic;
-        if (frequency >= sampleRate_ * 0.45) break;
-        bank_[static_cast<std::size_t>(count_++)].set(detail::Shape::Notch, sampleRate_, frequency, 0.0, 20.0, samples);
-    }
-    depth_.set(bound(params.depth, 0.0, 1.0, 1.0), samples);
-}
-
-void DeHum::reset() noexcept {
-    for (auto& filter : bank_) filter.clear();
-    depth_.reset(bound(params.depth, 0.0, 1.0, 1.0));
-    configure(0);
-}
-
-void DeHum::process(float* data, int frames) noexcept {
-    if (!data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        for (auto& filter : bank_) filter.tick();
-        const double depth = depth_.next();
-        for (int channel = 0; channel < 2; ++channel) {
-            const double dry = clean(data[static_cast<std::size_t>(2 * frame + channel)]);
-            double wet = dry;
-            for (int i = 0; i < count_; ++i) {
-                wet = bank_[static_cast<std::size_t>(i)].run(wet, channel);
-            }
-            data[static_cast<std::size_t>(2 * frame + channel)] = output(dry * (1.0 - depth) + wet * depth);
         }
     }
 }
@@ -458,19 +410,21 @@ void Compressor::reset() noexcept {
 void Compressor::process(float* data, int frames) noexcept {
     if (!data || frames <= 0) return;
     configure(rampSamples_);
+    static constexpr double kLn2ToDb = 6.020599913279624;
+    static constexpr double kDbToLog2 = 0.16609640474436812;
     for (int frame = 0; frame < frames; ++frame) {
         for (auto& control : controls_) control.next();
         const double left = clean(data[2 * frame]), right = clean(data[2 * frame + 1]);
         const double peak = std::max(std::abs(left), std::abs(right));
         const double pole = peak > envelope_ ? controls_[2].value : controls_[3].value;
         envelope_ = clean(peak + pole * (envelope_ - peak));
-        const double level = 20.0 * std::log10(std::max(envelope_, 1.0e-20));
+        const double level = kLn2ToDb * std::log2(std::max(envelope_, 1.0e-20));
         const double over = level - controls_[0].value, knee = controls_[4].value;
         const double slope = 1.0 / controls_[1].value - 1.0;
         double reduction = 0.0;
         if (over >= knee * 0.5) reduction = slope * over;
         else if (knee > 0.0 && over > -knee * 0.5) reduction = slope * (over + knee * 0.5) * (over + knee * 0.5) / (2.0 * knee);
-        const double gain = dbGain(reduction + controls_[5].value);
+        const double gain = std::exp2((reduction + controls_[5].value) * kDbToLog2);
         data[2 * frame] = output(left * gain);
         data[2 * frame + 1] = output(right * gain);
     }
@@ -677,6 +631,150 @@ void RingModulator::process(float* data, int frames) noexcept {
     }
 }
 
+namespace {
+
+double logCosh(double x) noexcept {
+    return std::abs(x) + std::log1p(std::exp(-2.0 * std::abs(x)));
+}
+
+double softClip(double x, double before) noexcept {
+    const double step = x - before;
+    return std::abs(step) < 1.0e-4 ? std::tanh(0.5 * (x + before)) : (logCosh(x) - logCosh(before)) / step;
+}
+
+}
+
+void Distortion::prepare(double sampleRate, int) {
+    sampleRate_ = rate(sampleRate);
+    rampSamples_ = rampLength(sampleRate_);
+    prepared_ = true;
+    reset();
+}
+
+void Distortion::configure(int samples) noexcept {
+    drive_.set(dbGain(bound(params.driveDb, 0.0, 60.0, 24.0)), samples);
+    level_.set(dbGain(bound(params.levelDb, -36.0, 12.0, -6.0)), samples);
+    tone_.set(detail::Shape::LowPass, sampleRate_, bound(params.toneHz, 500.0, 20000.0, 9000.0), 0.0, 0.70710678, samples);
+}
+
+void Distortion::reset() noexcept {
+    last_ = {};
+    tone_.clear();
+    configure(0);
+}
+
+void Distortion::process(float* data, int frames) noexcept {
+    if (!prepared_ || !data || frames <= 0) return;
+    configure(rampSamples_);
+    for (int frame = 0; frame < frames; ++frame) {
+        tone_.tick();
+        const double drive = drive_.next(), level = level_.next();
+        for (int channel = 0; channel < 2; ++channel) {
+            const double pushed = std::clamp(clean(data[2 * frame + channel]), -1.0e6, 1.0e6) * drive;
+            double& before = last_[static_cast<std::size_t>(channel)];
+            data[2 * frame + channel] = output(level * tone_.run(softClip(pushed, before), channel));
+            before = pushed;
+        }
+    }
+}
+
+void Rotate8D::prepare(double sampleRate, int maxBlock) {
+    sampleRate_ = rate(sampleRate);
+    rampSamples_ = rampLength(sampleRate_);
+    buffer_.prepare(static_cast<std::size_t>(std::ceil(sampleRate_ * 0.002)) + 4);
+    room_.prepare(sampleRate_, maxBlock);
+    prepared_ = true;
+    reset();
+}
+
+void Rotate8D::configure(int samples) noexcept {
+    controls_[0].set(2.0 * pi / (bound(params.secondsPerTurn, 1.0, 60.0, 8.0) * sampleRate_), samples);
+    controls_[1].set(bound(params.width, 0.0, 1.0, 1.0), samples);
+    const double room = bound(params.room, 0.0, 1.0, 0.25);
+    room_.params.roomSize = static_cast<float>(0.55 + 0.3 * room);
+    room_.params.damping = 0.6f;
+    room_.params.wet = static_cast<float>(0.4 * room);
+    room_.params.dry = 1.0f;
+    room_.params.width = 1.0f;
+    room_.params.preDelayMs = 12.0f;
+}
+
+void Rotate8D::reset() noexcept {
+    buffer_.clear();
+    low_ = {};
+    phase_ = 0.0;
+    configure(0);
+    room_.reset();
+}
+
+void Rotate8D::process(float* data, int frames) noexcept {
+    if (!prepared_ || !data || frames <= 0) return;
+    configure(rampSamples_);
+    const double open = std::exp(-2.0 * pi * 18000.0 / sampleRate_), closed = std::exp(-2.0 * pi * 2500.0 / sampleRate_);
+    const double spread = 0.00065 * sampleRate_;
+    for (int frame = 0; frame < frames; ++frame) {
+        const double step = controls_[0].next(), width = controls_[1].next();
+        phase_ += step;
+        if (phase_ >= 2.0 * pi) phase_ -= 2.0 * pi;
+        const double pan = width * std::sin(phase_), behind = width * std::max(0.0, -std::cos(phase_));
+        const double angle = (pan + 1.0) * pi * 0.25;
+        const double input = 0.5 * (clean(data[2 * frame]) + clean(data[2 * frame + 1])) * (1.0 - 0.35 * behind) * 1.41421356237;
+        const double pole = open + (closed - open) * behind;
+        low_[0] = clean((1.0 - pole) * input * std::cos(angle) + pole * low_[0]);
+        low_[1] = clean((1.0 - pole) * input * std::sin(angle) + pole * low_[1]);
+        buffer_.write(low_[0], low_[1]);
+        const double left = buffer_.read(1.0 + std::max(pan, 0.0) * spread, 0);
+        const double right = buffer_.read(1.0 + std::max(-pan, 0.0) * spread, 1);
+        buffer_.advance();
+        data[2 * frame] = output(left);
+        data[2 * frame + 1] = output(right);
+    }
+    room_.process(data, frames);
+}
+
+void Harmony::prepare(double sampleRate, int maxBlock) {
+    rampSamples_ = rampLength(rate(sampleRate));
+    maxBlock_ = std::clamp(maxBlock, 1, 4096);
+    for (auto& voice : voices_) voice.prepare(sampleRate, maxBlock_);
+    for (auto& buffer : scratch_) buffer.assign(static_cast<std::size_t>(2 * maxBlock_), 0.0f);
+    prepared_ = true;
+    reset();
+}
+
+void Harmony::configure(int samples) noexcept {
+    for (std::size_t i = 0; i < 2; ++i) {
+        voices_[i].params.semitones = static_cast<float>(bound(params.semitones[i], -12.0, 12.0, 0.0));
+        levels_[i].set(bound(params.level[i], 0.0, 1.0, 0.0), samples);
+    }
+}
+
+void Harmony::reset() noexcept {
+    for (auto& voice : voices_) voice.reset();
+    for (auto& buffer : scratch_) std::fill(buffer.begin(), buffer.end(), 0.0f);
+    configure(0);
+}
+
+void Harmony::process(float* data, int frames) noexcept {
+    if (!prepared_ || !data || frames <= 0) return;
+    configure(rampSamples_);
+    for (int offset = 0; offset < frames; offset += maxBlock_) {
+        const int block = std::min(maxBlock_, frames - offset);
+        float* current = data + 2 * offset;
+        for (std::size_t i = 0; i < 2; ++i) {
+            std::copy_n(current, 2 * block, scratch_[i].data());
+            voices_[i].process(scratch_[i].data(), block);
+        }
+        for (int frame = 0; frame < block; ++frame) {
+            const double first = levels_[0].next(), second = levels_[1].next();
+            const double norm = 1.0 / (1.0 + 0.5 * (first + second));
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                const std::size_t index = static_cast<std::size_t>(2 * frame) + channel;
+                current[index] = output((clean(current[index]) + first * scratch_[0][index] + second * scratch_[1][index]) * norm);
+            }
+        }
+    }
+}
+
 void Limiter::prepare(double sampleRate, int) {
     sampleRate_ = rate(sampleRate);
     rampSamples_ = rampLength(sampleRate_);
@@ -755,204 +853,6 @@ void Limiter::process(float* data, int frames) noexcept {
         const double safeCeiling = std::nextafter(static_cast<float>(ceiling), 0.0f);
         data[2 * frame] = output(std::clamp(delayedL * smoothed, -safeCeiling, safeCeiling));
         data[2 * frame + 1] = output(std::clamp(delayedR * smoothed, -safeCeiling, safeCeiling));
-    }
-}
-
-void Expander::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    prepared_ = true;
-    reset();
-}
-
-void Expander::configure(int samples) noexcept {
-    controls_[0].set(bound(params.thresholdDb, -80.0, 0.0, -24.0), samples);
-    controls_[1].set(bound(params.ratio, 1.0, 10.0, 2.0), samples);
-    controls_[2].set(timePole(bound(params.attackMs, 0.1, 200.0, 5.0), sampleRate_), samples);
-    controls_[3].set(timePole(bound(params.releaseMs, 5.0, 2000.0, 100.0), sampleRate_), samples);
-}
-
-void Expander::reset() noexcept {
-    envelope_ = 0.0;
-    gain_ = 1.0;
-    configure(0);
-}
-
-void Expander::process(float* data, int frames) noexcept {
-    if (!prepared_ || !data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        for (auto& control : controls_) control.next();
-        const double left = clean(data[2 * frame]), right = clean(data[2 * frame + 1]);
-        const double level = std::max(std::abs(left), std::abs(right));
-        const double pole = level > envelope_ ? controls_[2].value : controls_[3].value;
-        envelope_ = level + pole * (envelope_ - level);
-        const double levelDb = envelope_ > 1.0e-12 ? 20.0 * std::log10(envelope_) : -240.0;
-        const double under = controls_[0].value - levelDb;
-        double reductionDb = 0.0;
-        if (under > 0.0 && controls_[1].value > 1.0) {
-            reductionDb = -std::min(60.0, under * (1.0 - 1.0 / controls_[1].value));
-        }
-        const double target = dbGain(reductionDb);
-        gain_ = target < gain_ ? target : target + controls_[3].value * (gain_ - target);
-        data[2 * frame] = output(left * gain_);
-        data[2 * frame + 1] = output(right * gain_);
-    }
-}
-
-void Clipper::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    prepared_ = true;
-    reset();
-}
-
-void Clipper::configure(int samples) noexcept {
-    controls_[0].set(dbGain(bound(params.ceilingDb, -24.0, 0.0, -1.0)), samples);
-    controls_[1].set(dbGain(bound(params.driveDb, 0.0, 24.0, 0.0)), samples);
-}
-
-void Clipper::reset() noexcept {
-    configure(0);
-}
-
-void Clipper::process(float* data, int frames) noexcept {
-    if (!prepared_ || !data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        const double ceiling = controls_[0].next();
-        const double drive = controls_[1].next();
-        data[2 * frame] = output(std::clamp(clean(data[2 * frame]) * drive, -ceiling, ceiling));
-        data[2 * frame + 1] = output(std::clamp(clean(data[2 * frame + 1]) * drive, -ceiling, ceiling));
-    }
-}
-
-void Chorus::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    buffer_.prepare(static_cast<std::size_t>(std::ceil(sampleRate_ * 0.05)) + 4);
-    prepared_ = true;
-    reset();
-}
-
-void Chorus::configure(int samples) noexcept {
-    controls_[0].set(2.0 * pi * bound(params.rateHz, 0.05, 8.0, 0.8) / sampleRate_, samples);
-    controls_[1].set(bound(params.depth, 0.0, 1.0, 0.5), samples);
-    controls_[2].set(bound(params.mix, 0.0, 1.0, 0.5), samples);
-}
-
-void Chorus::reset() noexcept {
-    buffer_.clear();
-    phase_ = 0.0;
-    configure(0);
-}
-
-void Chorus::process(float* data, int frames) noexcept {
-    if (!prepared_ || !data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        for (auto& control : controls_) control.next();
-        const double dryL = clean(data[2 * frame]), dryR = clean(data[2 * frame + 1]);
-        const double baseMs = 12.0;
-        const double modMs = controls_[1].value * 10.0;
-        const double delayL = std::max(1.0, (baseMs + modMs * std::sin(phase_)) * sampleRate_ * 0.001);
-        const double delayR = std::max(1.0, (baseMs + modMs * std::sin(phase_ + pi)) * sampleRate_ * 0.001);
-        const double wetL = buffer_.read(delayL, 0);
-        const double wetR = buffer_.read(delayR, 1);
-        buffer_.write(dryL, dryR);
-        buffer_.advance();
-        phase_ += controls_[0].value;
-        if (phase_ >= 2.0 * pi) phase_ -= 2.0 * pi;
-        const double wet = controls_[2].value;
-        data[2 * frame] = output(dryL * (1.0 - wet) + wetL * wet);
-        data[2 * frame + 1] = output(dryR * (1.0 - wet) + wetR * wet);
-    }
-}
-
-void DeEsser::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    prepared_ = true;
-    reset();
-}
-
-void DeEsser::configure(int samples) noexcept {
-    const double freq = bound(params.frequencyHz, 2000.0, 12000.0, 6500.0);
-    const double alpha = 1.0 - std::exp(-2.0 * pi * freq / sampleRate_);
-    controls_[0].set(alpha, samples);
-    controls_[1].set(bound(params.thresholdDb, -60.0, 0.0, -24.0), samples);
-    controls_[2].set(bound(params.amount, 0.0, 1.0, 0.7), samples);
-}
-
-void DeEsser::reset() noexcept {
-    lowState_ = {};
-    envelope_ = 0.0;
-    gain_ = 1.0;
-    configure(0);
-}
-
-void DeEsser::process(float* data, int frames) noexcept {
-    if (!prepared_ || !data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        for (auto& control : controls_) control.next();
-        const double alpha = std::clamp(controls_[0].value, 0.0, 1.0);
-        double highs[2];
-        for (int ch = 0; ch < 2; ++ch) {
-            const double input = clean(data[2 * frame + ch]);
-            lowState_[static_cast<std::size_t>(ch)] += alpha * (input - lowState_[static_cast<std::size_t>(ch)]);
-            highs[ch] = input - lowState_[static_cast<std::size_t>(ch)];
-        }
-        const double hf = std::max(std::abs(highs[0]), std::abs(highs[1]));
-        const double pole = hf > envelope_ ? 0.35 : 0.0015;
-        envelope_ = hf + pole * (envelope_ - hf);
-        const double levelDb = envelope_ > 1.0e-12 ? 20.0 * std::log10(envelope_) : -240.0;
-        double target = 1.0;
-        if (levelDb > controls_[1].value && controls_[2].value > 0.0) {
-            const double cutDb = std::min(18.0, (levelDb - controls_[1].value) * 1.5) * controls_[2].value;
-            target = dbGain(-cutDb);
-        }
-        gain_ = target < gain_ ? target : target + 0.002 * (gain_ - target);
-        for (int ch = 0; ch < 2; ++ch) {
-            const double input = clean(data[2 * frame + ch]);
-            data[2 * frame + ch] = output(input - highs[ch] + highs[ch] * gain_);
-        }
-    }
-}
-
-void EightD::prepare(double sampleRate, int) {
-    sampleRate_ = rate(sampleRate);
-    rampSamples_ = rampLength(sampleRate_);
-    prepared_ = true;
-    reset();
-}
-
-void EightD::configure(int samples) noexcept {
-    controls_[0].set(2.0 * pi * bound(params.speedHz, 0.02, 2.0, 0.15) / sampleRate_, samples);
-    controls_[1].set(bound(params.depth, 0.0, 1.0, 1.0), samples);
-}
-
-void EightD::reset() noexcept {
-    phase_ = 0.0;
-    configure(0);
-}
-
-void EightD::process(float* data, int frames) noexcept {
-    if (!prepared_ || !data || frames <= 0) return;
-    configure(rampSamples_);
-    for (int frame = 0; frame < frames; ++frame) {
-        const double step = controls_[0].next();
-        const double depth = controls_[1].next();
-        // Slow orbit around the listener's head: constant-power pan law
-        // sweeping left -> center -> right -> center (8D rotation).
-        const double pan = std::sin(phase_) * depth;
-        const double angle = (pan + 1.0) * pi * 0.25;
-        const double leftGain = std::cos(angle);
-        const double rightGain = std::sin(angle);
-        data[2 * frame] = output(clean(data[2 * frame]) * leftGain);
-        data[2 * frame + 1] = output(clean(data[2 * frame + 1]) * rightGain);
-        phase_ += step;
-        if (phase_ >= 2.0 * pi) phase_ -= 2.0 * pi;
     }
 }
 

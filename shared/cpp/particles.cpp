@@ -1,7 +1,5 @@
 #include "particles.h"
 
-#include "scene.h"
-
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -42,7 +40,7 @@ uint64_t Mix(uint64_t x) {
     return x ^ (x >> 31);
 }
 
-int Capacity(int kind) { return std::max(50, (kind == kLayer ? 400 : 1500) / std::max(1, PreviewDivisor())); }
+int Capacity(int kind) { return kind == kLayer ? 400 : 1500; }
 
 float Envelope(double since, double decay) {
     const double x = since / std::max(std::isfinite(decay) ? decay : 0.4, 0.01);

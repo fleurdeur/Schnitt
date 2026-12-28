@@ -100,8 +100,6 @@ Bend Solve(const std::vector<Pin>& pins, float falloff) {
     const size_t used = std::min(pins.size(), (size_t)kMaxPins);
     for (size_t i = 0; i < used; i++) {
         const Pin& p = pins[i];
-        // Front pins are z-order only; they are not mesh constraints.
-        if (p.mode == Pin::kFront) continue;
         auto g = std::find_if(groups.begin(), groups.end(), [&](const Group& other) {
             const double dx = p.x - other.firstX, dy = p.y - other.firstY;
             return dx * dx + dy * dy < kMergeDistance * kMergeDistance;
@@ -185,8 +183,8 @@ std::vector<float> MeshAngles(const std::vector<Pin>& pins) {
     std::vector<float> angles(pins.size() * 2, 0);
     for (size_t i = 0; i < pins.size(); i++) {
         const Pin& p = pins[i];
-        if (p.turns()) { angles[2 * i] = -p.rotation * 0.01745329252f; continue; }
-        if (p.mode == Pin::kStiff || p.mode == Pin::kFront || std::hypot(p.x - p.restX, p.y - p.restY) < 1e-4f) continue;
+        if (p.mode == 1) { angles[2 * i] = -p.rotation * 0.01745329252f; continue; }
+        if (p.mode == 2 || std::hypot(p.x - p.restX, p.y - p.restY) < 1e-4f) continue;
         double best = 1e100;
         for (size_t j = 0; j < pins.size(); j++) {
             if (i == j) continue;
@@ -214,22 +212,15 @@ void MeshSource(const std::vector<Pin>& pins, const std::vector<float>& angles, 
     const double power = std::clamp(std::isfinite(falloff) ? (double)falloff : 1.0, 0.1, 4.0) * 0.5 + 0.75;
     for (size_t i = 0; i < pins.size(); i++) {
         const Pin& p = pins[i];
-        // Front pins only order the picture; they never warp it.
-        if (p.mode == Pin::kFront) continue;
         const double dx = x - p.x, dy = y - p.y, r = dx * dx + dy * dy;
         if (r < 1e-12) { *sourceX = p.restX; *sourceY = p.restY; return; }
-        const double fall = power == 1.25 ? 1 / (r * std::sqrt(std::sqrt(r))) : 1 / std::pow(r, power);
-        const double weight = p.mode == Pin::kFree ? 1.0
-            : p.mode == Pin::kStiff ? (std::sqrt(r) > p.radius ? 0.0 : fall)
-            : fall;
-        if (weight == 0) continue;
+        const double weight = power == 1.25 ? 1 / (r * std::sqrt(std::sqrt(r))) : 1 / std::pow(r, power);
         const double c = angles[2 * i], s = angles[2 * i + 1];
-        const double scale = p.turns() ? 1.0 / p.scale : 1.0;
+        const double scale = p.mode == 1 ? 1.0 / p.scale : 1.0;
         sx += weight * (p.restX + scale * (c * dx - s * dy));
         sy += weight * (p.restY + scale * (s * dx + c * dy));
         sum += weight;
     }
-    if (sum == 0) { *sourceX = x; *sourceY = y; return; }
     *sourceX = sx / sum;
     *sourceY = sy / sum;
 }

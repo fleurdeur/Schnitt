@@ -19,7 +19,7 @@ struct Ramp {
     double next() noexcept;
 };
 
-enum class Shape { LowShelf, Peak, HighShelf, LowPass, HighPass, Notch };
+enum class Shape { LowShelf, Peak, HighShelf, LowPass, HighPass };
 
 struct Biquad {
     std::array<Ramp, 5> coefficients;
@@ -101,24 +101,6 @@ private:
     std::array<detail::Biquad, 2> low_;
     std::array<detail::Biquad, 2> high_;
     detail::Ramp lowMix_, highMix_, secondMix_;
-    void configure(int samples) noexcept;
-};
-
-struct DeHum {
-    struct Params {
-        float fundamental = 60.0f;
-        float depth = 1.0f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    std::array<detail::Biquad, 12> bank_;
-    int count_ = 0;
-    detail::Ramp depth_;
     void configure(int samples) noexcept;
 };
 
@@ -280,6 +262,67 @@ private:
     void configure(int samples) noexcept;
 };
 
+struct Distortion {
+    struct Params {
+        float driveDb = 24.0f;
+        float toneHz = 9000.0f;
+        float levelDb = -6.0f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    std::array<double, 2> last_{};
+    detail::Ramp drive_, level_;
+    detail::Biquad tone_;
+    void configure(int samples) noexcept;
+};
+
+struct Rotate8D {
+    struct Params {
+        float secondsPerTurn = 8.0f;
+        float width = 1.0f;
+        float room = 0.25f;
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    double sampleRate_ = 48000.0;
+    int rampSamples_ = 720;
+    bool prepared_ = false;
+    double phase_ = 0.0;
+    detail::StereoBuffer buffer_;
+    std::array<double, 2> low_{};
+    std::array<detail::Ramp, 2> controls_;
+    Reverb room_;
+    void configure(int samples) noexcept;
+};
+
+struct Harmony {
+    struct Params {
+        std::array<float, 2> semitones{{4.0f, 7.0f}};
+        std::array<float, 2> level{{0.5f, 0.35f}};
+    } params;
+    void prepare(double sampleRate, int maxBlock);
+    void reset() noexcept;
+    void process(float* data, int frames) noexcept;
+
+private:
+    int rampSamples_ = 720;
+    int maxBlock_ = 4096;
+    bool prepared_ = false;
+    std::array<PitchShifter, 2> voices_;
+    std::array<std::vector<float>, 2> scratch_;
+    std::array<detail::Ramp, 2> levels_;
+    void configure(int samples) noexcept;
+};
+
 struct Limiter {
     struct Params {
         float lookaheadMs = 3.0f;
@@ -306,103 +349,6 @@ private:
     std::array<std::array<double, 4>, 2> history_{};
     std::array<detail::Ramp, 3> controls_;
     double releaseKey_ = -1.0;
-    void configure(int samples) noexcept;
-};
-
-struct Expander {
-    struct Params {
-        float thresholdDb = -24.0f;
-        float ratio = 2.0f;
-        float attackMs = 5.0f;
-        float releaseMs = 100.0f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    bool prepared_ = false;
-    double envelope_ = 0.0;
-    double gain_ = 1.0;
-    std::array<detail::Ramp, 4> controls_;
-    void configure(int samples) noexcept;
-};
-
-struct Clipper {
-    struct Params {
-        float ceilingDb = -1.0f;
-        float driveDb = 0.0f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    bool prepared_ = false;
-    std::array<detail::Ramp, 2> controls_;
-    void configure(int samples) noexcept;
-};
-
-struct Chorus {
-    struct Params {
-        float rateHz = 0.8f;
-        float depth = 0.5f;
-        float mix = 0.5f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    bool prepared_ = false;
-    double phase_ = 0.0;
-    detail::StereoBuffer buffer_;
-    std::array<detail::Ramp, 3> controls_;
-    void configure(int samples) noexcept;
-};
-
-struct DeEsser {
-    struct Params {
-        float frequencyHz = 6500.0f;
-        float thresholdDb = -24.0f;
-        float amount = 0.7f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    bool prepared_ = false;
-    std::array<double, 2> lowState_{};
-    double envelope_ = 0.0;
-    double gain_ = 1.0;
-    std::array<detail::Ramp, 3> controls_;
-    void configure(int samples) noexcept;
-};
-
-struct EightD {
-    struct Params {
-        float speedHz = 0.15f;
-        float depth = 1.0f;
-    } params;
-    void prepare(double sampleRate, int maxBlock);
-    void reset() noexcept;
-    void process(float* data, int frames) noexcept;
-
-private:
-    double sampleRate_ = 48000.0;
-    int rampSamples_ = 720;
-    bool prepared_ = false;
-    double phase_ = 0.0;
-    std::array<detail::Ramp, 2> controls_;
     void configure(int samples) noexcept;
 };
 

@@ -79,8 +79,6 @@ double Cyclic(double a, double b, double c, double d, double pause, double alt, 
     const double scaled = u / a;
     const long long cycle = (long long)std::floor(scaled);
     const double phase = scaled - (double)cycle;
-    // Pause holds the wave at its end for part of each cycle; Alternate
-    // swings between 0 and 1 instead of restarting each cycle.
     const double hold = std::fmin(std::fmax(pause, 0.0), 0.9);
     const double active = 1.0 - hold;
     double wave;

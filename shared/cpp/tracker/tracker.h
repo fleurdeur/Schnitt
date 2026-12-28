@@ -8,10 +8,6 @@
 
 namespace motion {
 
-// The tracker keeps one patch per point per pyramid level, so this cap is what
-// a phone can still track at video speed.
-constexpr std::size_t maximum_points = 64;
-
 struct Point {
     double x = 0.0;
     double y = 0.0;
@@ -29,7 +25,7 @@ struct Options {
     int search_radius = 64;
     int pyramid_levels = 4;
     int max_iterations = 20;
-    int refresh_interval = 30;
+    int refresh_interval = 10;
     double min_confidence = 0.60;
 };
 
@@ -51,12 +47,8 @@ struct PointResult {
 };
 
 struct Result {
-    std::array<PointResult, maximum_points> points{};
+    std::array<PointResult, 4> points{};
     std::size_t count = 0;
-    // Bit i is set when point i agreed with the consensus transform on this
-    // frame. The group solve uses the same mask, so a reader can tell a
-    // confidently placed point from one that only rode the transform.
-    std::uint64_t mask = 0;
     Transform transform;
     Transform motion;
     bool lost = true;
@@ -64,7 +56,7 @@ struct Result {
 
 class Tracker {
 public:
-    Tracker(const Point* points, std::size_t count, Options options = {});
+    Tracker(const Point* points, std::size_t count, Options options = {}, const std::uint8_t* model = nullptr, std::size_t model_size = 0);
     ~Tracker();
     Tracker(Tracker&&) noexcept;
     Tracker& operator=(Tracker&&) noexcept;
