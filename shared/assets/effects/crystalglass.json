@@ -1,0 +1,61 @@
+{
+ "id": "crystalglass",
+ "name": "Crystal Glass",
+ "category": "stylize",
+ "since": "6.0.0",
+ "description": "Bends the layer through refractive glass with bright edges and internal noise.",
+ "params": [
+  {
+   "id": "tint",
+   "label": "Tint",
+   "type": "color",
+   "default": "#bfe8ff"
+  },
+  {
+   "id": "roughness",
+   "label": "Roughness",
+   "type": "float",
+   "default": 0.3,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "refraction",
+   "label": "Refraction",
+   "type": "float",
+   "default": 0.02,
+   "min": 0,
+   "max": 0.2,
+   "step": 0.001
+  },
+  {
+   "id": "edge",
+   "label": "Edge",
+   "type": "float",
+   "default": 2,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  },
+  {
+   "id": "strength",
+   "label": "Strength",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nlayout(color) uniform half4 tint;\nuniform float roughness;\nuniform float refraction;\nuniform float edge;\nuniform float seed;\nuniform float strength;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat vnoise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n    float a = hash21(i);\n    float b = hash21(i + float2(1.0, 0.0));\n    float c = hash21(i + float2(0.0, 1.0));\n    float d = hash21(i + float2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat2 p = (coord - size * 0.5) / max(size.y, 1.0);\nfloat r = length(p);\nfloat n = vnoise(p * 8.0 + seed);\nhalf4 s = image.eval(coord + (p - 0.5) * refraction * size * 0.01);\nfloat fres = pow(1.0 - clamp(r, 0.0, 1.0), 3.0);\nfloat3 col = s.rgb * (0.8 + 0.5 * n) * tint.rgb;\ncol += float3(1.0) * fres * edge * (1.0 - roughness);\ncol *= strength;\nreturn half4(col, 1.0);\n"
+}

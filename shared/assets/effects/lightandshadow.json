@@ -1,0 +1,79 @@
+{
+ "id": "lightandshadow",
+ "name": "Light and Shadow",
+ "category": "light",
+ "since": "6.0.0",
+ "description": "Adds a moving light source and soft contact shadows over the layer.",
+ "params": [
+  {
+   "id": "light",
+   "label": "Light Position",
+   "type": "point",
+   "default": [
+    0,
+    0
+   ],
+   "min": -5000,
+   "max": 5000,
+   "step": 1,
+   "section": "light"
+  },
+  {
+   "id": "ambient",
+   "label": "Ambient",
+   "type": "float",
+   "default": 0.15,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "section": "light"
+  },
+  {
+   "id": "shadow",
+   "label": "Shadow Strength",
+   "type": "float",
+   "default": 0.8,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "section": "light"
+  },
+  {
+   "id": "falloff",
+   "label": "Falloff",
+   "type": "float",
+   "default": 0.05,
+   "min": 0.0001,
+   "max": 0.5,
+   "step": 0.0001,
+   "section": "light"
+  },
+  {
+   "id": "softness",
+   "label": "Softness",
+   "type": "float",
+   "default": 0.05,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "section": "light"
+  },
+  {
+   "id": "tint",
+   "label": "Tint",
+   "type": "color",
+   "default": "#ffffff",
+   "section": "light"
+  },
+  {
+   "id": "strength",
+   "label": "Strength",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float2 light;\nuniform float ambient;\nuniform float shadow;\nuniform float falloff;\nuniform float softness;\nlayout(color) uniform half4 tint;\nuniform float strength;\n\n\nfloat2 cp = (coord - size * 0.5) / max(size.y, 1.0);\nfloat2 lp = light / max(size.y, 1.0);\nfloat d = length(cp - lp);\nfloat m = 1.0 - shadow * falloff / (0.02 + d * d + softness * 0.05);\nm = clamp(m, 0.0, 1.0);\nhalf4 src = image.eval(coord);\nhalf3 col = src.rgb * (ambient + (1.0 - ambient) * m) * tint.rgb * strength;\nreturn half4(col, src.a);\n"
+}

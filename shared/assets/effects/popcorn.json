@@ -1,0 +1,52 @@
+{
+ "id": "popcorn",
+ "name": "Popcorn",
+ "category": "procedural",
+ "since": "6.0.0",
+ "description": "Sprays popping kernel particles that grow and fade across the layer.",
+ "params": [
+  {
+   "id": "kernel",
+   "label": "Size",
+   "type": "float",
+   "default": 0.05,
+   "min": 0.005,
+   "max": 0.3,
+   "step": 0.001
+  },
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "density",
+   "label": "Density",
+   "type": "float",
+   "default": 18,
+   "min": 1,
+   "max": 200,
+   "step": 1
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float kernel;\nuniform float speed;\nuniform float density;\nlayout(color) uniform half4 color;\nuniform float seed;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat2 p = coord / max(size, float2(1.0));\nfloat cell = max(0.02, 1.0 / max(density, 0.1));\nfloat2 g = floor(p / cell);\nfloat2 f = fract(p / cell) - 0.5;\nfloat h = hash21(g + seed);\nfloat life = fract(h * 7.0 + time * speed * (0.5 + 0.5 * h));\nfloat2 j = float2(hash21(g + 1.7) - 0.5, hash21(g + 3.1) - 0.5) * cell * 0.5;\nfloat d = length(f - j) - kernel * (0.4 + 0.6 * sin(life * 6.28318));\nfloat m = 1.0 - smoothstep(0.0, 0.15, d);\nm *= step(0.2, life) * step(life, 1.0);\nhalf3 col = color.rgb * (0.7 + 0.3 * sin(float(g.x + g.y) * 1.7 + time));\nreturn half4(col * m, m);\n"
+}

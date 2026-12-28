@@ -1,0 +1,61 @@
+{
+ "id": "metaballs",
+ "name": "Metaballs",
+ "category": "distort",
+ "since": "6.0.0",
+ "description": "Merges orbiting blobs into smooth metaball shapes with a soft outline.",
+ "params": [
+  {
+   "id": "radius",
+   "label": "Radius",
+   "type": "float",
+   "default": 0.18,
+   "min": 0.01,
+   "max": 1,
+   "step": 0.001
+  },
+  {
+   "id": "blend",
+   "label": "Blend",
+   "type": "float",
+   "default": 0.4,
+   "min": 0.01,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "count",
+   "label": "Count",
+   "type": "float",
+   "default": 6,
+   "min": 2,
+   "max": 32,
+   "step": 1
+  },
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float radius;\nuniform float blend;\nuniform float count;\nuniform float speed;\nlayout(color) uniform half4 color;\nuniform float seed;\n\n\nfloat2 p = (coord - size * 0.5) / max(min(size.x, size.y), 1.0);\nfloat d = 1e9;\nint n = int(count);\n    if (n < 2) n = 2;\n    for (int i = 0; i < 32; i++) {\n        if (i >= n) break;\n    float a = float(i) * 2.39996 + time * speed * 0.3 + seed;\n    float r = 0.18 + 0.12 * sin(float(i) * 3.7 + time * speed);\n    float2 c = float2(cos(a), sin(a)) * r;\n    d = min(d, length(p - c) - radius * (0.7 + 0.3 * sin(float(i) * 1.7 + time * speed * 1.3)));\n}\nfloat m = 1.0 - d * 1.8;\nm = smoothstep(0.0, blend * 0.5, m);\nreturn half4(color.rgb * m, m);\n"
+}

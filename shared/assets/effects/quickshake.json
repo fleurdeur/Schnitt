@@ -1,0 +1,75 @@
+{
+ "id": "quickshake",
+ "name": "Quick Shake",
+ "category": "move",
+ "since": "6.0.0",
+ "description": "Applies a short, sharp positional jitter with fast decay.",
+ "params": [
+  {
+   "id": "amount",
+   "label": "Amount",
+   "type": "float",
+   "default": 20,
+   "min": 0,
+   "max": 500,
+   "step": 1
+  },
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "frequency",
+   "label": "Frequency",
+   "type": "float",
+   "default": 20,
+   "min": 1,
+   "max": 120,
+   "step": 1
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 4,
+   "min": 0.1,
+   "max": 20,
+   "step": 0.1
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  },
+  {
+   "id": "axis",
+   "label": "Axis",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Both",
+    "Horizontal",
+    "Vertical"
+   ]
+  },
+  {
+   "id": "jitter",
+   "label": "Jitter",
+   "type": "float",
+   "default": 0.6,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float amount;\nuniform float speed;\nuniform float frequency;\nuniform float decay;\nuniform float seed;\nuniform float axis;\nuniform float jitter;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat vnoise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n    float a = hash21(i);\n    float b = hash21(i + float2(1.0, 0.0));\n    float c = hash21(i + float2(0.0, 1.0));\n    float d = hash21(i + float2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat t = time * speed;\nfloat n1 = vnoise(float2(t * frequency * 6.28318, seed * 17.0)) - 0.5;\nfloat n2 = vnoise(float2(t * frequency * 6.28318 + 5.2, seed * 7.0)) - 0.5;\nfloat decayF = exp(-max(time * decay, 0.0));\nfloat2 d = float2(n1, n2) * amount * max(size.y, 1.0) * decayF * (0.4 + 0.6 * jitter);\nif (axis > 1.5) d.x = 0.0;\nif (axis > 2.5) d.y = 0.0;\nreturn image.eval(coord + d);\n"
+}

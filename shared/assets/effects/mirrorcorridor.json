@@ -1,0 +1,64 @@
+{
+ "id": "mirrorcorridor",
+ "name": "Mirror Corridor",
+ "category": "other",
+ "since": "6.0.0",
+ "description": "Builds an infinite mirrored corridor of repeating reflections around the layer.",
+ "params": [
+  {
+   "id": "depth",
+   "label": "Depth",
+   "type": "float",
+   "default": 12,
+   "min": 1,
+   "max": 128,
+   "step": 1
+  },
+  {
+   "id": "fov",
+   "label": "Fov",
+   "type": "float",
+   "default": 6,
+   "min": 0.1,
+   "max": 64,
+   "step": 0.1
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -50,
+   "max": 50,
+   "step": 0.1
+  },
+  {
+   "id": "brightness",
+   "label": "Brightness",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 3,
+   "step": 0.01
+  },
+  {
+   "id": "fog",
+   "label": "Fog",
+   "type": "float",
+   "default": 0.3,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float depth;\nuniform float fov;\nuniform float offset;\nuniform float brightness;\nuniform float fog;\nuniform float seed;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat vnoise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n    float a = hash21(i);\n    float b = hash21(i + float2(1.0, 0.0));\n    float c = hash21(i + float2(0.0, 1.0));\n    float d = hash21(i + float2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat2 p = (coord - size * 0.5) / max(min(size.x, size.y), 1.0);\nfloat r = length(p);\nfloat a = atan(p.y, p.x);\nfloat rep = 0.5 + 0.5 * sin(a * depth * 6.28318 + r * fov * 8.0 + offset + seed);\nfloat3 col = image.eval(coord).rgb * brightness * rep;\ncol = mix(col, float3(1.0), fog * 0.3);\ncol += float3(0.05) * vnoise(p * 6.0 + seed);\nreturn half4(col, 1.0);\n"
+}

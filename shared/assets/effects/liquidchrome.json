@@ -1,0 +1,61 @@
+{
+ "id": "liquidchrome",
+ "name": "Liquid Chrome",
+ "category": "distort",
+ "since": "6.0.0",
+ "description": "Warps the layer through flowing liquid chrome with a brushed reflection.",
+ "params": [
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "distortion",
+   "label": "Distortion",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 3,
+   "step": 0.01
+  },
+  {
+   "id": "scale",
+   "label": "Scale",
+   "type": "float",
+   "default": 4,
+   "min": 0.1,
+   "max": 50,
+   "step": 0.1
+  },
+  {
+   "id": "contrast",
+   "label": "Contrast",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "tint",
+   "label": "Tint",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "seed",
+   "label": "Seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 100,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float speed;\nuniform float distortion;\nuniform float scale;\nuniform float contrast;\nlayout(color) uniform half4 tint;\nuniform float seed;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat vnoise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n    float a = hash21(i);\n    float b = hash21(i + float2(1.0, 0.0));\n    float c = hash21(i + float2(0.0, 1.0));\n    float d = hash21(i + float2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat2 p = coord / max(size, float2(1.0));\nfloat2 d = float2(\n    vnoise(p * scale * 3.0 + float2(time * speed, 0.0) + seed) - 0.5,\n    vnoise(p * scale * 3.0 + float2(0.0, time * speed) + seed * 2.0) - 0.5);\nfloat2 q = coord + d * size * 0.03 * distortion;\nhalf4 s = image.eval(q);\nfloat n = vnoise(q / max(size, float2(1.0)) * scale * 7.0 + float2(time * speed, -time * speed) + seed);\nfloat3 col = s.rgb * (0.7 + 0.6 * n) * tint.rgb;\ncol = (col - 0.5) * contrast + 0.5;\ncol = mix(col, float3(1.0), 0.12);\nreturn half4(col, s.a);\n"
+}

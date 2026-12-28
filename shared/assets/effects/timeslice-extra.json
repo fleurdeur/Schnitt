@@ -1,0 +1,74 @@
+{
+ "id": "timeslice-extra",
+ "name": "Timeslice Extra",
+ "category": "move",
+ "since": "6.0.0",
+ "description": "Stroboscopic slicing with angle, frame offset and soft edges.",
+ "params": [
+  {
+   "id": "direction",
+   "label": "Direction",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Horizontal",
+    "Vertical"
+   ]
+  },
+  {
+   "id": "slices",
+   "label": "Slices",
+   "type": "float",
+   "default": 6,
+   "min": 1,
+   "max": 64,
+   "step": 1
+  },
+  {
+   "id": "frames",
+   "label": "Frames",
+   "type": "float",
+   "default": 4,
+   "min": 1,
+   "max": 64,
+   "step": 1
+  },
+  {
+   "id": "angle",
+   "label": "Angle",
+   "type": "angle",
+   "default": 0,
+   "min": -3600,
+   "max": 3600,
+   "step": 0.1
+  },
+  {
+   "id": "frameoffset",
+   "label": "Frame Offset",
+   "type": "float",
+   "default": 0,
+   "min": -100,
+   "max": 100,
+   "step": 0.1
+  },
+  {
+   "id": "softedges",
+   "label": "Soft Edges",
+   "type": "float",
+   "default": 0.2,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "amount",
+   "label": "Amount",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float direction;\nuniform float slices;\nuniform float frames;\nuniform float angle;\nuniform float frameoffset;\nuniform float softedges;\nuniform float amount;\n\n\nfloat2 p = coord - size * 0.5;\nfloat2 o = float2(cos(angle * 0.0174533), sin(angle * 0.0174533)) * frameoffset * max(size.y, 1.0) * 0.01;\nfloat2 q = p + o;\nfloat stepSize = max(size.y / max(slices, 1.0), 1.0);\nfloat slice = floor(q.y / stepSize);\nfloat span = fract(q.y / stepSize);\nif (direction > 1.5) slice = floor(q.x / stepSize);\nif (direction < 1.5) span = fract(q.x / stepSize);\nq = float2(slice * stepSize, span * stepSize) + size * 0.5;\nfloat edge = smoothstep(0.0, softedges * stepSize, min(span, 1.0 - span));\nhalf4 s = image.eval(q);\nreturn half4(s.rgb, s.a * mix(1.0, edge, amount));\n"
+}

@@ -1,0 +1,96 @@
+{
+ "id": "d3book",
+ "name": "3D Book",
+ "category": "3d",
+ "since": "6.0.0",
+ "description": "Renders an open book with a curved cover, page block and soft lighting.",
+ "params": [
+  {
+   "id": "rotX",
+   "label": "Rotation X",
+   "type": "angle",
+   "default": -20,
+   "min": -3600,
+   "max": 3600,
+   "step": 0.1
+  },
+  {
+   "id": "rotY",
+   "label": "Rotation Y",
+   "type": "angle",
+   "default": -15,
+   "min": -3600,
+   "max": 3600,
+   "step": 0.1
+  },
+  {
+   "id": "width",
+   "label": "Width",
+   "type": "float",
+   "default": 2,
+   "min": 0.2,
+   "max": 20,
+   "step": 0.01
+  },
+  {
+   "id": "depth",
+   "label": "Depth",
+   "type": "float",
+   "default": 1.2,
+   "min": 0.2,
+   "max": 20,
+   "step": 0.01
+  },
+  {
+   "id": "pageColor",
+   "label": "Page Color",
+   "type": "color",
+   "default": "#f2e8d5"
+  },
+  {
+   "id": "coverColor",
+   "label": "Cover Color",
+   "type": "color",
+   "default": "#7a3b2e"
+  },
+  {
+   "id": "shading",
+   "label": "Shading",
+   "type": "float",
+   "default": 0.7,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "light",
+   "label": "Light Angle",
+   "type": "angle",
+   "default": 135,
+   "min": -3600,
+   "max": 3600,
+   "step": 0.1
+  },
+  {
+   "id": "shine",
+   "label": "Shine",
+   "type": "float",
+   "default": 0.3,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "lighting",
+   "label": "Lighting",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Classic",
+    "Soft",
+    "Direct"
+   ]
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float rotX;\nuniform float rotY;\nuniform float width;\nuniform float depth;\nlayout(color) uniform half4 pageColor;\nlayout(color) uniform half4 coverColor;\nuniform float shading;\nuniform float light;\nuniform float shine;\nuniform float lighting;\n\n\nfloat sdBox(float3 p, float3 b) {\n    float3 q = abs(p) - b;\n    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);\n}\nfloat sdRoundBox(float3 p, float3 b, float r) {\n    return sdBox(p, b - r) - r;\n}\n\nfloat map(float3 p) {\n    float3 b = float3(width * 0.5, depth * 0.5, 0.08);\n    float d = sdRoundBox(p, b, 0.03);\n    float groove = sdBox(p - float3(0.0, 0.0, 0.09), float3(0.012, depth * 0.45, 0.02));\n    return max(d, -groove);\n}\n\nfloat3 shade(float3 p, float3 n, float d) {\n    float pageMask = 1.0 - smoothstep(0.0, 0.06, abs(p.z) - 0.09);\n    float3 base = mix(coverColor, pageColor, pageMask);\n    return base * (0.35 + 0.65 * d) * (0.6 + 0.4 * lighting);\n}\n\nfloat3 normal(float3 p, float e) {\n    float2 k = float2(1.0, -1.0);\n    return normalize(k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) + k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e));\n}\nhalf4 march(float3 ro, float3 rd) {\n    float t = 0.0;\n    bool hit = false;\n    for (int i = 0; i < 96; i++) {\n        float3 p = ro + rd * t;\n        float h = map(p);\n        if (h < 0.001) { hit = true; break; }\n        t += h * 0.7;\n        if (t > 8.0) break;\n    }\n    if (!hit) return half4(0.0);\n    float3 p = ro + rd * t;\n    float3 n = normal(p, 0.002);\n    float3 l = normalize(float3(cos(radians(135.0)), -sin(radians(135.0)), -1.0));\n    float d = max(dot(n, l), 0.0);\n    float3 col = shade(p, n, d);\n    col += float3(1.0) * pow(d, 32.0) * shine * shading;\n    return half4(col, 1.0);\n}\n\nhalf4 main(float2 coord) {\n    float2 uv = (coord - size * 0.5) / max(min(size.x, size.y), 1.0);\n    float3 ro = float3(0.0, 0.0, 3.4);\n    float3 rd = normalize(float3(uv * 1.5, -1.0));\n    return march(ro, rd);\n}\n"
+}

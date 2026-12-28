@@ -1,0 +1,61 @@
+{
+ "id": "flagwave",
+ "name": "Flag Wave",
+ "category": "distort",
+ "since": "6.0.0",
+ "description": "Waves a fabric-like flag across the layer with folds and a soft taper.",
+ "params": [
+  {
+   "id": "wave",
+   "label": "Wave",
+   "type": "float",
+   "default": 1,
+   "min": 0.1,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "amplitude",
+   "label": "Amplitude",
+   "type": "float",
+   "default": 0.15,
+   "min": 0,
+   "max": 1,
+   "step": 0.001
+  },
+  {
+   "id": "folds",
+   "label": "Folds",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "taper",
+   "label": "Taper",
+   "type": "float",
+   "default": 0.4,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float wave;\nuniform float speed;\nuniform float amplitude;\nuniform float folds;\nlayout(color) uniform half4 color;\nuniform float taper;\n\n\nfloat2 p = (coord - size * 0.5) / max(size.y, 1.0);\nfloat w = sin(p.x * wave * 6.28318 + time * speed) * amplitude;\nw += sin(p.x * wave * 2.0 * 6.28318 - time * speed * 1.7) * amplitude * 0.4;\nfloat d = abs(p.y) - 0.5 + w * folds;\nfloat m = 1.0 - smoothstep(0.0, 0.02, d);\nfloat3 col = color.rgb * (0.6 + 0.4 * sin(p.x * 20.0 + time * speed));\ncol *= smoothstep(0.0, taper, 1.0 - abs(p.x));\nreturn half4(col, m);\n"
+}

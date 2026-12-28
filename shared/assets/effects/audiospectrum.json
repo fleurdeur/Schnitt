@@ -1,0 +1,67 @@
+{
+ "id": "audiospectrum",
+ "name": "Audio Spectrum",
+ "category": "other",
+ "since": "6.0.0",
+ "description": "Draws a responsive bar spectrum around the layer with glow.",
+ "params": [
+  {
+   "id": "bins",
+   "label": "Bins",
+   "type": "float",
+   "default": 24,
+   "min": 2,
+   "max": 128,
+   "step": 1
+  },
+  {
+   "id": "scale",
+   "label": "Scale",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.01,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "mirror",
+   "label": "Mirror",
+   "type": "switch",
+   "default": false
+  },
+  {
+   "id": "speed",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "step": 0.01
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "glow",
+   "label": "Glow",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 2,
+   "step": 0.01
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.001
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float bins;\nuniform float scale;\nuniform float mirror;\nuniform float speed;\nlayout(color) uniform half4 color;\nuniform float glow;\nuniform float offset;\n\n\nfloat hash21(float2 p) {\n    p = fract(p * float2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\nfloat vnoise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n    float a = hash21(i);\n    float b = hash21(i + float2(1.0, 0.0));\n    float c = hash21(i + float2(0.0, 1.0));\n    float d = hash21(i + float2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat2 p = (coord - size * 0.5) / max(size.y, 1.0);\nfloat nb = max(2.0, bins);\nfloat idx = floor((p.x * 0.5 + 0.5) * nb);\nfloat h = hash21(float2(idx, floor(time * speed * 3.0)));\nfloat hh = fract(h * 7.13 + 0.37 + offset * 0.1);\nfloat hgt = 0.05 + pow(hh, 1.7) * scale * 0.9;\nif (mirror > 0.5) hgt = abs(hgt - 0.5) * 2.0;\nfloat bar = step(abs(p.y), hgt);\nfloat g = exp(-max(abs(p.y) - hgt, 0.0) * 18.0) * glow;\nhalf3 col = color.rgb * (bar * 0.85 + g * 0.5);\nhalf4 s = image.eval(coord);\nreturn half4(s.rgb * 0.25 + col, s.a);\n"
+}

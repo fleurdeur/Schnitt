@@ -1,0 +1,85 @@
+{
+ "id": "mirror-modes",
+ "name": "Mirror Modes",
+ "category": "other",
+ "since": "6.0.0",
+ "description": "Mirrors the layer across horizontal, vertical, radial or angled axes.",
+ "params": [
+  {
+   "id": "modes",
+   "label": "Mode",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "None",
+    "Horizontal",
+    "Vertical",
+    "Both",
+    "Radial",
+    "Angled"
+   ]
+  },
+  {
+   "id": "angle",
+   "label": "Angle",
+   "type": "angle",
+   "default": 0,
+   "min": -3600,
+   "max": 3600,
+   "step": 0.1
+  },
+  {
+   "id": "center",
+   "label": "Center",
+   "type": "point",
+   "default": [
+    0,
+    0
+   ],
+   "min": -5000,
+   "max": 5000,
+   "step": 1
+  },
+  {
+   "id": "style",
+   "label": "Style",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Overlay",
+    "Replace"
+   ]
+  },
+  {
+   "id": "alpha",
+   "label": "Alpha",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "point",
+   "default": [
+    0,
+    0
+   ],
+   "min": -5000,
+   "max": 5000,
+   "step": 1
+  },
+  {
+   "id": "blend",
+   "label": "Blend",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float modes;\nuniform float angle;\nuniform float2 center;\nuniform float style;\nuniform float alpha;\nuniform float2 offset;\nuniform float blend;\n\n\nfloat2 c = coord - size * 0.5;\nfloat2 o = offset;\nfloat2 ctr = center;\nfloat2 d = c + o - ctr;\nif (modes > 1.5 && modes < 2.5) d.y = -d.y;\nelse if (modes > 2.5 && modes < 3.5) d.x = -d.x;\nelse if (modes > 3.5 && modes < 4.5) { d.x = -d.x; d.y = -d.y; }\nelse if (modes > 4.5 && modes < 5.5) d = -d;\nelse if (modes > 5.5) {\n    float a = angle * 0.0174533;\n    float2 r = float2(cos(a), -sin(a));\n    d = 2.0 * dot(d, r) * r - d;\n}\nfloat2 q = ctr + d + size * 0.5;\nhalf4 s = image.eval(q);\nif (style > 0.5) s = mix(s, image.eval(coord), blend);\nreturn half4(s.rgb, s.a * alpha);\n"
+}
