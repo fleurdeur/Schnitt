@@ -88,42 +88,29 @@ enum class FxKind(val id: Int, val xml: String, @StringRes val label: Int, val p
     RingModulator(10, "ringmod", R.string.audio_fx_ring_modulator, listOf(
         FxParam("freq", R.string.audio_param_frequency, 5f, 5000f, 100f, "Hz", log = true),
     )),
+    Rotate8D(11, "audio8d", R.string.audio_fx_8d, listOf(
+        FxParam("turn", R.string.audio_param_seconds_per_turn, 1f, 30f, 8f, "s", log = true),
+        FxParam("width", R.string.audio_param_width, 0f, 1f, 1f, "%"),
+        FxParam("room", R.string.audio_param_room, 0f, 1f, 0.25f, "%"),
+    )),
+    Harmony(12, "harmony", R.string.audio_fx_harmony, listOf(
+        FxParam("pitch1", R.string.audio_param_voice_1_pitch, -12f, 12f, 4f, "st"),
+        FxParam("level1", R.string.audio_param_voice_1_level, 0f, 1f, 0.5f, "%"),
+        FxParam("pitch2", R.string.audio_param_voice_2_pitch, -12f, 12f, 7f, "st"),
+        FxParam("level2", R.string.audio_param_voice_2_level, 0f, 1f, 0.35f, "%"),
+    )),
+    Distortion(13, "distortion", R.string.audio_fx_distortion, listOf(
+        FxParam("drive", R.string.audio_param_drive, 0f, 60f, 24f, "dB"),
+        FxParam("tone", R.string.audio_param_tone, 500f, 20000f, 9000f, "Hz", log = true),
+        FxParam("level", R.string.audio_param_level, -36f, 12f, -6f, "dB"),
+    )),
+    BassTreble(-1, "basstreble", R.string.audio_fx_bass_treble, listOf(
+        FxParam("bass", R.string.audio_param_bass, -12f, 12f, 0f, "dB"),
+        FxParam("treble", R.string.audio_param_treble, -12f, 12f, 0f, "dB"),
+    )),
     BassBoost(-1, "bassboost", R.string.audio_preset_bass_boost, listOf(
         FxParam("amount", R.string.audio_param_amount, 0f, 18f, 8f, "dB"),
         FxParam("freq", R.string.audio_param_frequency, 40f, 250f, 110f, "Hz", log = true),
-    )),
-    DeHum(11, "dehum", R.string.audio_fx_dehum, listOf(
-        FxParam("fundamental", R.string.audio_param_fundamental, 40f, 70f, 60f, "Hz"),
-        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
-    )),
-    Expander(12, "expander", R.string.audio_fx_expander, listOf(
-        FxParam("threshold", R.string.audio_param_threshold, -80f, 0f, -30f, "dB"),
-        FxParam("ratio", R.string.audio_param_ratio, 1f, 10f, 2f, ":1", log = true),
-        FxParam("attack", R.string.audio_param_attack, 0.1f, 200f, 10f, "ms", log = true),
-        FxParam("release", R.string.audio_param_release, 5f, 2000f, 120f, "ms", log = true),
-    )),
-    Clipper(13, "clipper", R.string.audio_fx_clipper, listOf(
-        FxParam("ceiling", R.string.audio_param_ceiling, -24f, 0f, -1f, "dB"),
-        FxParam("drive", R.string.audio_param_drive, 0f, 24f, 6f, "dB"),
-    )),
-    Chorus(14, "chorus", R.string.audio_fx_chorus, listOf(
-        FxParam("rate", R.string.audio_param_rate, 0.05f, 8f, 0.8f, "Hz", log = true),
-        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 0.5f, "%"),
-        FxParam("mix", R.string.audio_param_mix, 0f, 1f, 0.5f, "%"),
-    )),
-    DeEsser(15, "deesser", R.string.audio_fx_deesser, listOf(
-        FxParam("frequency", R.string.audio_param_frequency, 2000f, 12000f, 6500f, "Hz", log = true),
-        FxParam("threshold", R.string.audio_param_threshold, -60f, 0f, -24f, "dB"),
-        FxParam("amount", R.string.audio_param_amount, 0f, 1f, 0.7f, "%"),
-    )),
-    EightD(16, "eightd", R.string.audio_fx_eight_d, listOf(
-        FxParam("speed", R.string.audio_param_speed, 0.02f, 2f, 0.15f, "rev/s", log = true),
-        FxParam("depth", R.string.audio_param_depth, 0f, 1f, 1f, "%"),
-    )),
-    Limiter(7, "limiter", R.string.audio_fx_limiter, listOf(
-        FxParam("lookahead", R.string.audio_param_lookahead, 1f, 5f, 3f, "ms"),
-        FxParam("ceiling", R.string.audio_param_ceiling, -12f, 0f, -1f, "dB"),
-        FxParam("release", R.string.audio_param_release, 5f, 2000f, 100f, "ms", log = true),
     )),
 }
 
@@ -196,6 +183,7 @@ private fun AudioFx.units(kind: FxKind): List<FxUnit> = when (kind) {
         val freq = this[kind.params[1]]
         listOf(FxUnit(FxKind.Eq.id, mix, bypass || amount < 0.05f, floatArrayOf(freq, amount, freq * 1.6f, amount * 0.6f, 0.8f, 1500f, 0f, 1f, 5000f, 0f, 1f, 10000f, 0f)))
     }
+    FxKind.BassTreble -> listOf(FxUnit(FxKind.Eq.id, mix, bypass || (this[kind.params[0]] == 0f && this[kind.params[1]] == 0f), floatArrayOf(150f, this[kind.params[0]], 400f, 0f, 1f, 1500f, 0f, 1f, 5000f, 0f, 1f, 4500f, this[kind.params[1]])))
     FxKind.LowPass, FxKind.HighPass -> listOf(FxUnit(kind.id, mix, bypass, FloatArray(kind.params.size) { this[kind.params[it]] } + if (flatSlope) 1f else 0f))
     else -> listOf(FxUnit(kind.id, mix, bypass, FloatArray(kind.params.size) { this[kind.params[it]] }))
 }
@@ -279,7 +267,7 @@ val AudioPresets: List<AudioPreset> by lazy { listOf(
         AudioFx.of(FxKind.Echo, "time" to 260f, "feedback" to 0.2f, "level" to 0.18f, "lowCut" to 200f),
     )),
     AudioPreset(R.string.audio_preset_underwater, listOf(
-        AudioFx.of(FxKind.LowPass, "freq" to 500f, "resonance" to 2.5f, "slope" to 24f),
+        AudioFx.of(FxKind.LowPass, "freq" to 500f, "resonance" to 0.70710677f, "slope" to 24f),
         AudioFx.of(FxKind.Reverb, "room" to 0.6f, "damping" to 0.85f, "wet" to 0.35f, "dry" to 0.8f, "width" to 0.6f, "preDelay" to 10f),
     )),
     AudioPreset(R.string.audio_fx_echo, listOf(

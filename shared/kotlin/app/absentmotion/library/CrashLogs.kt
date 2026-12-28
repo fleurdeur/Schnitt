@@ -187,13 +187,18 @@ internal fun writeCrash(folder: File, time: Long, reason: CrashReason, header: S
     crashEntries(folder).drop(keep).forEach { it.file.delete() }
 }
 
-internal fun systemName(): String = if (PlatformFeatures.desktop) "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})"
+internal fun systemName(): String = if (PlatformFeatures.desktopAi) "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})"
     else "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}"
 
 private val HsErrName = Regex("""hs_err_pid\d+\.log""")
 
 internal fun hsErrFiles(folders: List<File>, after: Long): List<File> =
     folders.distinct().flatMap { dir -> dir.listFiles { f -> HsErrName.matches(f.name) && f.isFile && f.lastModified() > after }.orEmpty().toList() }.sortedBy { it.lastModified() }
+
+internal fun hsErrFolders(): List<File> = listOfNotNull(System.getProperty("user.dir"), System.getProperty("java.io.tmpdir")).map(::File)
+
+internal fun crashedWhileDrawing(after: Long, folders: List<File> = hsErrFolders()): Boolean =
+    hsErrFiles(folders, after).any { file -> runCatching { parseHsErr(file.inputStream().use { it.readAtMost(4 shl 20) }.decodeToString())?.whileDrawing() }.getOrNull() == true }
 
 object CrashLogs {
     private const val MaxDetail = 64 * 1024
@@ -205,6 +210,10 @@ object CrashLogs {
     @Volatile private var screen = "starting"
     @Volatile var gpu = ""
     @Volatile var display = ""
+    @Volatile var graphicsMb: () -> Long = { -1L }
+    private var graphics = -1L
+    private var graphicsRss = 0L
+    private var samples = 0
     @Volatile var project: () -> Scene? = { null }
     private val crumbs = Ring<Crumb>(30)
     private val memory = Ring<MemorySample>(12)
@@ -213,9 +222,6 @@ object CrashLogs {
     @Volatile private var last = ""
     @Volatile private var summarized: Pair<Any, String>? = null
     private var state: MappedByteBuffer? = null
-    @Volatile private var lastPersistAt = 0L
-    @Volatile private var lastLagNoteAt = 0L
-    @Volatile private var lastPressureNoteAt = 0L
     private var worker: ScheduledExecutorService? = null
     private val pending = AtomicBoolean(false)
     private val previous: Snapshot? by lazy { runCatching { readPrevious() }.getOrNull() }
@@ -232,17 +238,25 @@ object CrashLogs {
         this.app = app
         activities = app.getSystemService(ActivityManager::class.java)
         val code = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionCodeLong }.getOrDefault(0L)
-        about = "Schnitt ${versionName(app)} ($code)\n${systemName()}"
+        about = "AbsentMotion ${versionName(app)} ($code)\n${systemName()}"
         folder = File(app.filesDir, "crashlogs")
         publish()
         val chained = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching {
+            folder?.let { dir ->
                 val now = System.currentTimeMillis()
-                val what = failedDuring?.takeIf { (failed, _) -> generateSequence(error) { it.cause }.any { it === failed } }?.second ?: doing
-                val trace = runCatching { error.stackTraceToString() }.getOrDefault(error.toString())
-                val facts = runCatching { snapshot() }.getOrElse { last }
-                folder?.let { writeCrash(it, now, crashReason(error, what), "$about\nKind: Java exception on thread ${thread.name}\nDoing: $what", "${errorLines(trace)}\n\n$facts\n\n${trace.take(MaxDetail)}") }
+                val oom = generateSequence(error) { it.cause }.any { it is OutOfMemoryError }
+                val what = runCatching { failedDuring?.takeIf { (failed, _) -> generateSequence(error) { it.cause }.any { it === failed } }?.second ?: doing }.getOrDefault(doing)
+                val reason = runCatching { crashReason(error, what) }.getOrDefault(if (oom) CrashReason.Memory else CrashReason.Error)
+                val header = "$about\nKind: Java exception on thread ${thread.name}\nDoing: $what"
+                val wrote = runCatching {
+                    val trace = runCatching { error.stackTraceToString() }.getOrElse { "${error.javaClass.name}: ${error.message.orEmpty()}" }
+                    val facts = if (oom) last else runCatching { snapshot() }.getOrElse { last }
+                    writeCrash(dir, now, reason, header, "${errorLines(trace)}\n\n$facts\n\n${trace.take(MaxDetail)}")
+                }.isSuccess
+                if (!wrote) runCatching {
+                    writeCrash(dir, now, reason, header, "${error.javaClass.name}: ${error.message.orEmpty()}\n\n$last")
+                }
             }
             chained?.uncaughtException(thread, error)
         }
@@ -253,7 +267,7 @@ object CrashLogs {
                     state = runCatching { RandomAccessFile(File(app.filesDir, "crash-state"), "rw").use { it.channel.map(FileChannel.MapMode.READ_WRITE, 0, StateBytes.toLong()) } }.getOrNull()
                     if (PlatformFeatures.desktop) runCatching { recordHsErr(app) }
                 }
-                pool.scheduleWithFixedDelay({ runCatching { sample(); persist(false) } }, 5, 5, TimeUnit.SECONDS)
+                pool.scheduleWithFixedDelay({ runCatching { sample(); persist() } }, 5, 5, TimeUnit.SECONDS)
             }
         }.getOrNull()
     }
@@ -277,50 +291,20 @@ object CrashLogs {
 
     fun memoryWarning(level: Int) = note(if (level == 20) "app hidden" else "low memory warning (level $level)")
 
-    /** Frame-time watchdog entry point (throttled): preview DRS reports sustained slow frames here. */
-    fun lag(frameMs: Float) {
-        val now = System.currentTimeMillis()
-        if (now - lastLagNoteAt < 60_000L) return
-        lastLagNoteAt = now
-        note("lag: frame ~" + String.format(java.util.Locale.ROOT, "%.0f", frameMs) + "ms")
-    }
+    fun opened(scene: Scene) = note("opened project ${projectBrief(scene)}")
 
-    private fun pressureNote(availMb: Long, totalMb: Long, low: Boolean) {
-        val now = System.currentTimeMillis()
-        if (now - lastPressureNoteAt < 60_000L) return
-        lastPressureNoteAt = now
-        note("memory pressure: " + availMb + "MB free of " + totalMb + "MB" + if (low) " (system low-memory)" else "")
-    }
-
-    fun opened(scene: Scene) = note("opened project ${projectBrief(scene)}, ${projectCountsText(scene)}")
-
-    fun closed(scene: Scene) = note("closed project ${projectBrief(scene)}, ${projectCountsText(scene)}")
+    fun closed(scene: Scene) = note("closed project ${projectBrief(scene)}")
 
     private fun sample() {
         val info = ActivityManager.MemoryInfo()
         activities?.getMemoryInfo(info)
-        var peak = 0L
-        var swap = 0L
-        val rss = runCatching {
-            File("/proc/self/status").useLines { lines ->
-                var value = 0L
-                for (line in lines) {
-                    val v = line.filter(Char::isDigit).toLongOrNull() ?: continue
-                    when {
-                        line.startsWith("VmRSS:") -> value = v / 1024
-                        line.startsWith("VmHWM:") -> peak = v / 1024
-                        line.startsWith("VmSwap:") -> swap = v / 1024
-                    }
-                }
-                value
-            }
-        }.getOrElse { Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20 }
-        val javaMb = Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20
-        memory.add(MemorySample(rss, info.availMem shr 20, info.lowMemory, peak, swap, javaMb))
-        val totalMb = info.totalMem shr 20
-        if (info.lowMemory || (totalMb > 0 && (info.availMem shr 20) < totalMb * 12 / 100)) {
-            pressureNote(info.availMem shr 20, totalMb, info.lowMemory)
+        val rss = runCatching { File("/proc/self/status").useLines { lines -> lines.first { it.startsWith("VmRSS:") }.filter(Char::isDigit).toLong() / 1024 } }
+            .getOrElse { Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20 }
+        if (task != null || samples++ % 6 == 0 || kotlin.math.abs(rss - graphicsRss) > 64) {
+            graphics = runCatching { graphicsMb() }.getOrDefault(-1L)
+            graphicsRss = rss
         }
+        memory.add(MemorySample(rss, info.availMem shr 20, info.lowMemory, graphics))
     }
 
     private fun gb(bytes: Long) = String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1073741824.0)
@@ -342,12 +326,7 @@ object CrashLogs {
             val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
             val flavour = when (BuildConfig.FLAVOR) { "foss" -> "Latest"; "compat" -> "Compatible"; "compat32" -> "Compatible 32-bit"; else -> BuildConfig.FLAVOR }
             val reader = if (runCatching { MediaReader.ffamp(app) }.getOrDefault(false)) "FFamp" else "system decoder"
-            // Hone uses the FFamp readers, so the reader alone never showed
-            // it: report the preview ENGINE too (Standard / FFamp / Hone).
-            val engine = PreviewEngine.entries
-                .firstOrNull { it.name == settings.getString("previewEngine", null) }
-                ?: PreviewEngine.Standard
-            lines += "App: $flavour, preview engine ${engine.name} (media reader $reader), preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
+            lines += "App: $flavour, media reader $reader, preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
         }
         memoryLine(memory.toList())?.let { lines += it }
         runCatching { project() }.getOrNull()?.let { scene ->
@@ -366,13 +345,7 @@ object CrashLogs {
         return lines.joinToString("\n")
     }
 
-    private fun persist(force: Boolean = true) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastPersistAt < 15_000L) {
-            last = snapshot()
-            return
-        }
-        lastPersistAt = now
+    private fun persist() {
         val text = snapshot()
         last = text
         val map = state ?: return
@@ -399,16 +372,16 @@ object CrashLogs {
         val prefs = app.getSharedPreferences("crashlogs", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val seen = prefs.getLong("hsErrSeen", now - 7 * 24 * 3600_000L)
-        val folders = listOfNotNull(System.getProperty("user.dir"), System.getProperty("java.io.tmpdir")).map(::File)
         val dir = folder ?: return
-        for (file in hsErrFiles(folders, seen)) runCatching {
+        for (file in hsErrFiles(hsErrFolders(), seen)) runCatching {
             val text = file.inputStream().use { it.readAtMost(4 shl 20) }.decodeToString()
             val crash = parseHsErr(text)?.takeIf { it.ours && !it.forProbe } ?: return@runCatching
             val before = previous?.takeIf { it.pid == crash.pid }
             val head = text.substringBefore("\nRegisters:").take(8 * 1024)
             writeCrash(dir, file.lastModified(), CrashReason.Engine, "$about\nKind: Native crash\nDoing: ${before?.doing ?: "unknown"}",
-                listOfNotNull(crash.text(), before?.context?.takeIf { it.isNotBlank() }, head).joinToString("\n\n"))
+                listOfNotNull(crash.text(), drawingCrash(File(app.filesDir, DRAWING_CRASH), crash.pid), before?.context?.takeIf { it.isNotBlank() }, head).joinToString("\n\n"))
         }
+        File(app.filesDir, DRAWING_CRASH).delete()
         prefs.edit().putLong("hsErrSeen", now).apply()
     }
 

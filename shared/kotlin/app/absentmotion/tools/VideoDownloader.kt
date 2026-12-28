@@ -52,22 +52,13 @@ class SavedMedia(val uri: Uri, val mime: String, val name: String) {
     val video get() = mime.startsWith("video/")
 }
 
-/** One flat search hit: [page] is the item's own watch/page URL. */
-data class AudioSearchHit(val id: String, val title: String, val page: String, val durationSeconds: Double = 0.0)
-
-data class VideoSearchHit(
-    val id: String, val title: String, val author: String, val page: String,
-    val durationSeconds: Double = 0.0, val thumbnail: String? = null,
-)
+class BundledPython(val library: File, val home: File, val certificates: File, val opens: (VideoCodec) -> Boolean, val join: (List<File>, Plan, SaveMode) -> File)
 
 internal const val PYTHON_RELEASE = "https://www.python.org/ftp/python/3.14.10/"
 internal const val YT_DLP_RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 private const val PYTHON_LIB = "libpython3.14.so"
 private const val STDLIB = "lib/python3.14"
 private const val TAG = "AMDownloader"
-// yt-dlp's 'visionos' INNERTUBE_CLIENT userAgent (see audioPreviewHeaders).
-private const val VISIONOS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
-private const val DESKTOP_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 private const val ENGINE_ESTIMATE = 3_100_000L
 private val SystemCertificates = listOf("/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts")
@@ -77,26 +68,27 @@ object VideoDownloader : VideoFetcher {
         "python-3.14.10-aarch64-linux-android.tar.gz", PYTHON_RELEASE + "python-3.14.10-aarch64-linux-android.tar.gz",
         23_027_305, "423c80b957330cf0ebb92b9b20f2294c292144a441bdb0ceb8c69d14928e569b",
     )
+    private val bundled by lazy { app.absentmotion.platform.bundledPython() }
     private val lock = Mutex()
     private val installLock = Mutex()
     private val changes = MutableStateFlow(0)
     override val revision = changes.asStateFlow()
     @Volatile private var running = false
     @Volatile private var restartNeeded = false
-    @Volatile private var startAttempted = false
 
-    override val downloadBytes: Long get() = python.bytes + ENGINE_ESTIMATE
+    override val downloadBytes: Long get() = if (bundled == null) python.bytes + ENGINE_ESTIMATE else ENGINE_ESTIMATE
 
-    override val available: Boolean get() = Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a"
+    override val available: Boolean get() = bundled != null || Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a"
 
     private fun folder(context: Context) = File(context.filesDir, "downloader")
-    private fun home(context: Context) = File(folder(context), "python")
+    private fun home(context: Context) = bundled?.home ?: File(folder(context), "python")
     private fun engine(context: Context) = File(folder(context), "yt-dlp.zip")
     private fun nextEngine(context: Context) = File(folder(context), "yt-dlp.next")
     private fun prefs(context: Context) = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
 
-    override fun installed(context: Context): Boolean =
-        File(home(context), ".ok").let { it.isFile && it.readText() == python.sha256 } && engine(context).length() > 100_000L
+    private fun hasPython(context: Context) = bundled != null || File(home(context), ".ok").let { it.isFile && it.readText() == python.sha256 }
+
+    override fun installed(context: Context): Boolean = hasPython(context) && engine(context).isFile
 
     override fun storedBytes(context: Context): Long = folder(context).walk().filter { it.isFile }.sumOf { it.length() }
 
@@ -112,7 +104,7 @@ object VideoDownloader : VideoFetcher {
         val dir = folder(context)
         check(dir.isDirectory || dir.mkdirs()) { context.getString(R.string.downloader_engine_failed) }
         val home = home(context)
-        if (!File(home, ".ok").let { it.isFile && it.readText() == python.sha256 }) {
+        if (!hasPython(context)) {
             val archive = File(dir, python.name)
             try {
                 if (archive.length() != python.bytes || archive.inputStream().use(CaptionModel::sha256) != python.sha256) {
@@ -126,33 +118,15 @@ object VideoDownloader : VideoFetcher {
             unpackPython(archive, home)
             archive.delete()
         }
-        progress(0.88f)
+        val before = if (bundled == null) 0.88f else 0f
+        progress(before)
         if (!engine(context).isFile) {
             val (tag, sha) = latestEngine()
-            downloadEngine(tag, sha, engine(context)) { progress(0.88f + it * 0.12f) }
+            downloadEngine(tag, sha, engine(context)) { progress(before + it * (1f - before)) }
             prefs(context).edit().putString("engine", tag).putLong("checked", System.currentTimeMillis()).apply()
         }
         progress(1f)
     } }
-
-    /**
-     * Re-downloads the current yt-dlp engine over whatever is installed
-     * (the recovery path for a broken or incompatible engine, where
-     * [install] alone would keep the existing file). Returns true when
-     * this process already initialized Python — successfully or not — so
-     * the fresh engine file only takes effect on the next app start; the
-     * caller should then say so instead of retrying in-process.
-     */
-    suspend fun reinstallEngine(context: Context, progress: (Float) -> Unit): Boolean = lock.withLock {
-        withContext(Dispatchers.IO) {
-            engine(context).delete()
-            nextEngine(context).delete()
-            File(folder(context), "yt-dlp.prev").delete()
-            prefs(context).edit().remove("engine").remove("pending").remove("bad").remove("previous").apply()
-            install(context, progress)
-            running || startAttempted
-        }
-    }
 
     override suspend fun updateIfDue(context: Context): Unit = withContext(Dispatchers.IO) {
         if (!installed(context)) return@withContext
@@ -182,7 +156,7 @@ object VideoDownloader : VideoFetcher {
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", "Schnitt")
+            connection.setRequestProperty("User-Agent", "AbsentMotion")
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw DownloadProblem(R.string.downloader_engine_failed, "HTTP ${connection.responseCode}")
             val size = connection.contentLengthLong
             if (size !in 1..(64L shl 20)) throw DownloadProblem(R.string.downloader_engine_failed, "size $size")
@@ -247,19 +221,18 @@ object VideoDownloader : VideoFetcher {
         }
         val glue = context.assets.open("downloader/am_dl.py").use { it.readBytes() }
         File(dir, "am_dl.py").let { if (!it.isFile || !it.readBytes().contentEquals(glue)) it.writeBytes(glue) }
-        val certificates = File(dir, "certificates.pem")
-        certificates(certificates)
-        val temp = File(context.cacheDir, "downloader-temp").apply { mkdirs() }
-        Os.setenv("SSL_CERT_FILE", certificates.path, true)
-        Os.setenv("TMPDIR", temp.path, true)
-        Os.setenv("HOME", dir.path, true)
+        val trusted = bundled?.certificates ?: File(dir, "certificates.pem").also { certificates(it) }
+        Os.setenv("SSL_CERT_FILE", trusted.path, true)
+        if (bundled == null) {
+            Os.setenv("TMPDIR", File(context.cacheDir, "downloader-temp").apply { mkdirs() }.path, true)
+            Os.setenv("HOME", dir.path, true)
+        }
         val home = home(context)
-        val lib = File(home, "lib")
+        val libs = bundled?.let { listOf(it.library) } ?: listOf("libcrypto_python.so", "libssl_python.so", PYTHON_LIB).map { File(home, "lib/$it") }
         val paths = listOf(engine(context).path, dir.path).joinToString(", ") { path -> "bytes.fromhex('${path.toByteArray().joinToString("") { "%02x".format(it) }}').decode()" }
         val boot = "import sys\nsys.path[0:0] = [$paths]\nimport am_dl\n"
-        startAttempted = true
         try {
-            PyEngine.start(listOf("libcrypto_python.so", "libssl_python.so", PYTHON_LIB).map { File(lib, it).path }, home.path, boot)
+            PyEngine.start(libs.map { it.path }, home.path, boot)
         } catch (e: Exception) {
             if (swapped == null || !previous.isFile) throw e
             Log.w(TAG, "engine $swapped did not start, going back to the previous one", e)
@@ -333,200 +306,9 @@ object VideoDownloader : VideoFetcher {
 
     override suspend fun check(context: Context, url: String): LinkInfo {
         val data = python(context, JSONObject().put("op", "check").put("url", url))
-        return parseLinkInfo(data.toString())
-    }
-
-    /**
-     * One flat, windowed page of search hits: at most [limit] entries
-     * starting at [offset], without extracting formats for any of them.
-     * [query] may be raw search text, a stale "ytsearchN:..." string, or a
-     * single http(s) link/playlist page. Each hit carries its own
-     * watch/page URL so preview and import act on that one item instead of
-     * re-running (and re-downloading) the whole search.
-     */
-    suspend fun searchAudio(context: Context, query: String, offset: Int, limit: Int): List<AudioSearchHit> {
-        val trimmed = query.trim()
-        val text = if (Regex("^ytsearch\\d+:").containsMatchIn(trimmed)) trimmed.substringAfter(':').trim() else trimmed
-        if (text.isBlank()) return emptyList()
-        val boundedLimit = limit.coerceIn(1, 20)
-        val boundedOffset = offset.coerceAtLeast(0)
-        val window = "${boundedOffset + 1}:${boundedOffset + boundedLimit}"
-        val target = if (text.startsWith("http://") || text.startsWith("https://")) {
-            text
-        } else {
-            // yt-dlp's search count bounds how many entries exist at all;
-            // the playlist window then selects only the requested page.
-            "ytsearch${boundedOffset + boundedLimit}:$text"
-        }
-        val data = python(
-            context,
-            JSONObject().put("op", "check").put("url", target)
-                .put("flat", true).put("playlist_items", window),
-        )
-        // A successful answer without items is an engine/parse failure,
-        // not an empty search: say so instead of returning no hits.
-        val items = data.optJSONArray("items")
-            ?: throw DownloadProblem(R.string.downloader_engine_broken, "search returned no items")
-        val hits = ArrayList<AudioSearchHit>(items.length())
-        for (i in 0 until items.length()) {
-            val item = items.optJSONObject(i) ?: continue
-            // Flat hits carry their page in different fields depending on
-            // the extractor: 'page', then the raw entry 'url', then the
-            // stub format's url. A synthetic search string leaked into
-            // 'page' by an older engine must not shadow the real url.
-            val stubUrl = item.optJSONArray("formats")?.optJSONObject(0)?.optString("url")
-            val page = listOf(item.optString("page"), item.optString("url"), stubUrl)
-                .firstOrNull { it != null && (it.startsWith("http://") || it.startsWith("https://")) }
-                .orEmpty()
-            if (page.isEmpty()) continue
-            val title = item.optString("title").ifBlank { page }
-            hits += AudioSearchHit(item.optString("id"), title, page, item.optDouble("duration", 0.0))
-        }
-        // Defensive windowing if the extractor ignored playlist_items and
-        // returned the full prefix instead of just the requested page.
-        val windowed = if (hits.size > boundedLimit) {
-            if (boundedOffset < hits.size) hits.subList(boundedOffset, minOf(boundedOffset + boundedLimit, hits.size)) else emptyList()
-        } else hits
-        return windowed.distinctBy { it.page }
-    }
-
-    /**
-     * One flat page of video hits, for the video library. [byDate] asks
-     * YouTube for upload-date order instead of relevance.
-     */
-    suspend fun searchVideos(context: Context, query: String, byDate: Boolean, offset: Int, limit: Int): List<VideoSearchHit> {
-        val text = query.trim().substringAfter("ytsearch:", query.trim()).substringAfter("ytsearchdate:", query.trim()).trim()
-        if (text.isBlank()) return emptyList()
-        val boundedLimit = limit.coerceIn(1, 20)
-        val boundedOffset = offset.coerceAtLeast(0)
-        val window = "${boundedOffset + 1}:${boundedOffset + boundedLimit}"
-        val target = if (text.startsWith("http://") || text.startsWith("https://")) text
-            else "${if (byDate) "ytsearchdate" else "ytsearch"}${boundedOffset + boundedLimit}:$text"
-        val data = python(context, JSONObject().put("op", "check").put("url", target).put("flat", true).put("playlist_items", window))
-        val items = data.optJSONArray("items") ?: return emptyList()
-        val hits = ArrayList<VideoSearchHit>()
-        for (i in 0 until items.length()) {
-            val item = items.optJSONObject(i) ?: continue
-            val stubUrl = item.optJSONArray("formats")?.optJSONObject(0)?.optString("url")
-            val page = listOf(item.optString("page"), item.optString("url"), stubUrl)
-                .firstOrNull { it != null && (it.startsWith("http://") || it.startsWith("https://")) }.orEmpty()
-            if (page.isEmpty()) continue
-            val id = item.optString("id")
-            val thumbs = item.optJSONArray("thumbnails")
-            val thumbnail = (if (thumbs != null && thumbs.length() > 0) thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") else null)
-                ?.takeIf { it.isNotBlank() }
-                ?: id.takeIf { it.isNotBlank() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
-            hits += VideoSearchHit(id, item.optString("title").ifBlank { page }, item.optString("uploader").ifBlank { item.optString("channel") },
-                page, item.optDouble("duration", 0.0), thumbnail)
-        }
-        return hits.distinctBy { it.page }
-    }
-
-    /** Downloads [url] at the best quality and saves it, for a one-tap import. */
-    suspend fun importBest(context: Context, url: String, progress: (Float) -> Unit): List<SavedMedia> {
-        val info = parseLinkInfo(python(context, JSONObject().put("op", "check").put("url", url)).toString())
-        val item = info.items.firstOrNull() ?: throw DownloadProblem(R.string.downloader_error_novideo)
-        val options = qualities(item, SaveMode.Both, av1Hardware)
-        // qualities() is sorted best first: keep up to 4K and the highest frame rate.
-        return download(context, url, info, SaveMode.Both, options.indices.firstOrNull() ?: 0, progress)
-    }
-
-
-    /**
-     * Resolves one link for audio preview: the parsed [LinkInfo] plus,
-     * when one exists, a direct low-bitrate AAC audio stream URL the
-     * player can start playing progressively instead of downloading the
-     * whole file first. HLS/DASH manifests are skipped because the
-     * preview player cannot play them. Returns a null stream (and the
-     * caller downloads the smallest format instead) when no direct AAC
-     * stream is available.
-     */
-    suspend fun audioPreview(context: Context, url: String): Pair<String?, LinkInfo> {
-        // 'visionos' is yt-dlp's JS-less YouTube client: it yields direct
-        // https AAC (m4a) streams with no player-JS challenge, which is
-        // fast and reliable on Android, where the JS runtime is a borrowed
-        // WebView (the default client set tries that first). Only when
-        // visionos yields no formats at all (gated videos) fall back to
-        // the default clients, which may solve a JS challenge instead.
-        val (stream, info) = audioPreviewWith(context, url, listOf("visionos"))
-        if (stream != null || info.first?.formats?.isNotEmpty() == true) return stream to info
-        return audioPreviewWith(context, url, null)
-    }
-
-    private suspend fun audioPreviewWith(context: Context, url: String, playerClients: List<String>?): Pair<String?, LinkInfo> {
-        val request = JSONObject().put("op", "check").put("url", url)
-        if (!playerClients.isNullOrEmpty()) request.put("player_clients", JSONArray(playerClients))
-        val data = python(context, request)
         val info = parseLinkInfo(data.toString())
-        val items = data.optJSONArray("items") ?: return null to info
-        val first = items.optJSONObject(0) ?: return null to info
-        val formats = first.optJSONArray("formats") ?: return null to info
-        var best: Pair<Int, String>? = null
-        for (i in 0 until formats.length()) {
-            val format = formats.optJSONObject(i) ?: continue
-            val stream = format.optString("url")
-            if (!stream.startsWith("http://") && !stream.startsWith("https://")) continue
-            val proto = format.optString("proto").lowercase()
-            if ("m3u8" in proto || "dash" in proto || "sabr" in proto) continue
-            val video = format.optString("v")
-            if (video.isNotEmpty() && video != "none") continue
-            val audio = format.optString("a").lowercase()
-            // A format row with no audio codec (vcodec missing parses as
-            // "") must not be handed to the preview player: it prepares
-            // and "plays" a silent video-only stream. Require real audio.
-            if (audio.isEmpty() || audio == "none") continue
-            val ext = format.optString("ext").lowercase()
-            // AAC in an mp4/m4a container is what MediaPlayer streams
-            // reliably; opus/webm audio-only streams are left to the
-            // download-and-cache fallback.
-            if (ext != "m4a" && ext != "mp4" && !audio.startsWith("mp4a") && !audio.startsWith("aac")) continue
-            val note = format.optString("note").lowercase()
-            if ("drc" in note) continue
-            // Alternate audio tracks (descriptive/dubbed/commentary) can
-            // be silent, ducked or simply not the track the user tapped;
-            // the download fallback resolves the original track instead.
-            if ("descriptive" in note || "dubbed" in note || "commentary" in note) continue
-            val abr = format.optInt("abr", 0).takeIf { it > 0 } ?: format.optInt("tbr", 0)
-            val candidate = (abr.takeIf { it > 0 } ?: Int.MAX_VALUE) to stream
-            val current = best
-            if (current == null || candidate.first < current.first) best = candidate
-        }
-        return best?.second to info
-    }
-
-    /**
-     * Headers a direct [audioPreview] stream must be fetched with.
-     * yt-dlp attaches per-format http_headers (the player client's
-     * User-Agent at minimum) and its own downloader sends them, but the
-     * format rows crossing into Kotlin drop http_headers, and Android's
-     * MediaPlayer otherwise sends its own Stagefright user-agent.
-     * googlevideo answers many of those requests 403, which MediaPlayer
-     * reports only as a generic IO error — the old preview then showed
-     * "playing" with no sound and no message. The UA is re-derived from
-     * the stream URL's own client hint (`c=`/`cver=`, mirroring yt-dlp's
-     * INNERTUBE_CLIENTS userAgent values); when the hint is absent the
-     * visionos Safari UA is used, as visionos is the first client tried.
-     * A mismatch that still 403s is handled by the caller's
-     * download-and-play fallback, which goes through yt-dlp itself.
-     */
-    fun audioPreviewHeaders(stream: String): Map<String, String> {
-        if (!stream.startsWith("http://") && !stream.startsWith("https://")) return emptyMap()
-        val host = runCatching { URL(stream).host.lowercase() }.getOrDefault("")
-        val googleVideo = "googlevideo.com" in host || "youtube.com" in host || "googleusercontent.com" in host
-        if (!googleVideo) return mapOf("User-Agent" to DESKTOP_UA)
-        fun param(name: String): String = Regex("""[?&]$name=([^&]+)""").find(stream)?.groupValues?.get(1).orEmpty()
-        val client = param("c").uppercase()
-        val version = param("cver")
-        val userAgent = when (client) {
-            "VISIONOS" -> VISIONOS_UA
-            "TVHTML5", "TVHTML5_SIMPLY" -> "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
-            "ANDROID" -> if (version.isNotBlank()) "com.google.android.youtube/$version (Linux; U; Android 11) gzip" else "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip"
-            "ANDROID_VR" -> if (version.isNotBlank()) "com.google.android.apps.youtube.vr.oculus/$version (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" else "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
-            "IOS" -> if (version.isNotBlank()) "com.google.ios.youtube/$version (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" else "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-            "IOS_PRODUCER" -> if (version.isNotBlank()) "com.google.ios.youtubeproducer/$version (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" else "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-            else -> VISIONOS_UA
-        }
-        return mapOf("User-Agent" to userAgent, "Referer" to "https://www.youtube.com/")
+        val opens = bundled?.opens ?: return info
+        return info.copy(items = info.items.map { item -> item.copy(formats = item.formats.filter { opens(it.video) }) })
     }
 
     override suspend fun thumbnail(urls: List<String>): ImageBitmap? = withContext(Dispatchers.IO) { urls.asSequence().take(4).firstNotNullOfOrNull { thumbnail(it, 192) } }
@@ -552,9 +334,9 @@ object VideoDownloader : VideoFetcher {
         }.getOrNull()
 
     override val av1Hardware: Boolean by lazy {
-        Build.VERSION.SDK_INT >= 31 && app.absentmotion.media.CodecList.regular.codecInfos.any { info ->
+        bundled?.opens(VideoCodec.Av1) ?: (Build.VERSION.SDK_INT >= 31 && MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             !info.isEncoder && MediaFormat.MIMETYPE_VIDEO_AV1 in info.supportedTypes && info.isHardwareAccelerated
-        }
+        })
     }
 
     override suspend fun download(context: Context, url: String, info: LinkInfo, mode: SaveMode, choice: Int, progress: (Float) -> Unit): List<SavedMedia> {
@@ -612,7 +394,8 @@ object VideoDownloader : VideoFetcher {
         }
         progress(0.95f)
         return withContext(Dispatchers.IO) {
-            if (mode == SaveMode.AudioOnly) saveAudio(context, files.single(), name) else saveVideo(context, files, mode == SaveMode.Both, plan.webm, name)
+            bundled?.let { saveJoined(context, it.join(files, plan, mode), name) }
+                ?: if (mode == SaveMode.AudioOnly) saveAudio(context, files.single(), name) else saveVideo(context, files, mode == SaveMode.Both, plan.webm, name)
         }.also { progress(1f) }
     }
 
@@ -644,46 +427,10 @@ object VideoDownloader : VideoFetcher {
         }
     }
 
-    /**
-     * Saves the sound of a direct audio or video link without the yt-dlp
-     * downloader. This keeps audio import working on 32-bit and x86 devices
-     * where the yt-dlp runtime is not available.
-     */
-    suspend fun directAudio(context: Context, url: String, name: String): SavedMedia? = withContext(Dispatchers.IO) {
-        val target = File(context.cacheDir, "direct-audio-${System.nanoTime()}.mp4")
-        try {
-            val connection = URL(url).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 20_000
-                connection.readTimeout = 30_000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
-                connection.setRequestProperty("Referer", "https://www.tiktok.com/")
-                if (connection.responseCode !in 200..299) return@withContext null
-                val limit = 512L shl 20
-                var written = 0L
-                connection.inputStream.use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(1 shl 16)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            written += read
-                            if (written > limit) return@withContext null
-                            output.write(buffer, 0, read)
-                        }
-                    }
-                }
-            } catch (e: java.io.IOException) {
-                Log.w(TAG, "direct audio download failed", e)
-                return@withContext null
-            } finally {
-                connection.disconnect()
-            }
-            runCatching { saveAudio(context, target, safeName(name)) }.onFailure { Log.w(TAG, "direct audio save failed", it) }.getOrNull()
-        } finally {
-            target.delete()
-        }
+    private suspend fun saveJoined(context: Context, file: File, name: String): SavedMedia {
+        val mime = when (file.extension) { "webm" -> "video/webm"; "m4a" -> "audio/mp4"; else -> "video/mp4" }
+        val saved = "$name.${file.extension}"
+        return SavedMedia(MediaStoreExport(context).save(null, saved, mime) { out -> file.inputStream().use { it.copyTo(out) } }, mime, saved)
     }
 
     private suspend fun saveAudio(context: Context, source: File, name: String): SavedMedia {
@@ -827,7 +574,7 @@ internal fun latestRelease(asset: String): Pair<String, String> {
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", "Schnitt")
+        connection.setRequestProperty("User-Agent", "AbsentMotion")
         connection.responseCode
         connection.getHeaderField("Location")?.substringAfterLast("/tag/", "")
     } finally {
@@ -845,7 +592,7 @@ internal fun readSmall(url: String): String {
     try {
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", "Schnitt")
+        connection.setRequestProperty("User-Agent", "AbsentMotion")
         if (connection.responseCode != HttpURLConnection.HTTP_OK) throw DownloadProblem(R.string.downloader_engine_failed, "HTTP ${connection.responseCode}")
         return connection.inputStream.use { String(it.readAtMost(1 shl 16), Charsets.UTF_8) }
     } finally {
@@ -862,9 +609,6 @@ internal fun safeName(title: String): String {
 internal fun problemFor(raw: String): Int {
     val text = raw.lowercase()
     return when {
-        "js challenge" in text || "challenge solver" in text || "javascript runtime" in text || "no supported javascript" in text -> R.string.downloader_engine_broken
-        "no suitable extractor" in text || "no extractor found" in text -> R.string.downloader_error_unsupported
-        "http error 429" in text -> R.string.downloader_error_blocked
         "unsupported url" in text -> R.string.downloader_error_unsupported
         "not a bot" in text -> R.string.downloader_error_bot
         "sign in" in text || "login" in text || "log in" in text || "authentication" in text || "cookies" in text || "age-restricted" in text || "confirm your age" in text -> R.string.downloader_error_login
@@ -952,12 +696,14 @@ private fun octal(header: ByteArray, offset: Int, length: Int): Long {
 
 private fun paxPath(data: ByteArray): String? {
     var position = 0
-    val text = String(data, Charsets.UTF_8)
     var found: String? = null
-    while (position < text.length) {
-        val space = text.indexOf(' ', position).takeIf { it > position } ?: break
-        val length = text.substring(position, space).toIntOrNull() ?: break
-        val record = text.substring(space + 1, (position + length - 1).coerceAtMost(text.length))
+    while (position < data.size) {
+        var space = position
+        while (space < data.size && data[space] != ' '.code.toByte()) space++
+        if (space == position || space >= data.size) break
+        val length = String(data, position, space - position, Charsets.US_ASCII).toIntOrNull() ?: break
+        if (length <= space - position + 1 || length > data.size - position) break
+        val record = String(data, space + 1, position + length - space - 2, Charsets.UTF_8)
         if (record.startsWith("path=")) found = record.removePrefix("path=")
         position += length
     }

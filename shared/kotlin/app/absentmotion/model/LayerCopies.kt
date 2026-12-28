@@ -40,18 +40,32 @@ internal fun Scene.withCopiedLayerIds(): Scene {
     return Scene(node.copy(children = node.children.map { if (it.name in Scene.LAYER_TAGS) copies.next().node else it }))
 }
 
-internal fun XmlNode.layerIds(): List<Long> = buildList {
-    fun collect(node: XmlNode) {
-        if (node.name in Scene.LAYER_TAGS) node["id"]?.toLongOrNull()?.let(::add)
-        node.children.forEach(::collect)
-    }
-    collect(this@layerIds)
+internal fun XmlNode.collectLayerIds(into: MutableCollection<Long>) {
+    if (name in Scene.LAYER_TAGS) this["id"]?.toLongOrNull()?.let(into::add)
+    for (child in children) child.collectLayerIds(into)
 }
 
-internal fun XmlNode.duplicateLayerIds(): Boolean = layerIds().filter { it != 0L }.let { it.size != it.toHashSet().size }
+internal fun XmlNode.layerIds(): List<Long> = ArrayList<Long>().also { collectLayerIds(it) }
+
+internal fun XmlNode.layerIdSet(): Set<Long> = HashSet<Long>().also { collectLayerIds(it) }
+
+internal fun XmlNode.duplicateLayerIds(): Boolean {
+    val seen = HashSet<Long>()
+    val stack = ArrayDeque<XmlNode>()
+    stack.addLast(this)
+    while (stack.isNotEmpty()) {
+        val node = stack.removeLast()
+        if (node.name in Scene.LAYER_TAGS) {
+            val id = node["id"]?.toLongOrNull()
+            if (id != null && id != 0L && !seen.add(id)) return true
+        }
+        for (child in node.children) stack.addLast(child)
+    }
+    return false
+}
 
 internal fun XmlNode.withUniqueLayerIds(taken: Set<Long> = emptySet()): XmlNode {
-    val used = HashSet(taken).apply { addAll(layerIds()) }
+    val used = HashSet(taken).also { collectLayerIds(it) }
     val seen = HashSet(taken)
     var next = used.maxOrNull() ?: 9_999_999L
     fun scene(node: XmlNode): XmlNode {
@@ -78,7 +92,7 @@ internal fun XmlNode.withUniqueLayerIds(taken: Set<Long> = emptySet()): XmlNode 
 
 internal fun XmlNode.withSiblingRefs(map: (Long) -> Long?): XmlNode {
     var result = this
-    for (name in listOf("noiseId", "pathLayer")) this[name]?.toLongOrNull()?.let(map)?.let { result = result.with(name, it.toString()) }
+    for (name in listOf("noiseId", "pathLayer", "lookAt")) this[name]?.toLongOrNull()?.let(map)?.let { result = result.with(name, it.toString()) }
     for (slot in MotionSlot.entries) MotionRecord.parse(this[slot.attr])?.takeIf { it.transition }?.let { record ->
         map(record.partner)?.let { result = result.with(slot.attr, record.copy(partner = it).toString()) }
     }

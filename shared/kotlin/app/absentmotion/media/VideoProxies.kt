@@ -52,33 +52,28 @@ import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.makeProxyOnDesktop
 import app.absentmotion.model.Scene
 import app.absentmotion.model.layerTracks
+import app.absentmotion.model.playsBackward
 
 internal object ProxyRules {
     const val MAX_LONG_SIDE = 1920
     const val MAX_SHORT_SIDE = 1080
     const val MAX_SYNC_GAP_US = 2_000_000L
-    const val HEAVY_PIXELS = 120_000_000L
-    const val HEAVY_BITRATE = 20_000_000L
     const val SHORT_SIDE = 540
     val SHORT_SIDES = listOf(360, 540, 720)
     const val MAX_TRIES = 3
-    const val FRAMES_DIFFER = "frames differ"
+    const val FRAMES_DIFFER = "other frame times"
 
-    fun failures(record: String?): Int = when (record) {
-        null -> 0
-        FRAMES_DIFFER -> Int.MAX_VALUE
+    const val FORGET_MS = 24 * 3_600_000L
+
+    fun failures(record: String?, ageMs: Long = 0): Int = when {
+        record == null -> 0
+        record == FRAMES_DIFFER -> Int.MAX_VALUE
+        ageMs !in 0..FORGET_MS -> 0
         else -> record.toIntOrNull() ?: 1
     }
 
-    fun pixels(width: Int, height: Int, fps: Int): Long = width.toLong() * height * fps.coerceIn(1, 120)
-
-    fun heavy(width: Int, height: Int, fps: Int): Boolean = width > 0 && height > 0 && pixels(width, height, fps) > HEAVY_PIXELS
-
-    fun needed(width: Int, height: Int, syncGapUs: Long, hdr: Boolean, sdr: Boolean = false, bitrate: Long = 0, fps: Int = 30): Boolean =
-        (!hdr || sdr) && width > 0 && height > 0 && (
-            max(width, height) > MAX_LONG_SIDE || min(width, height) > MAX_SHORT_SIDE || syncGapUs > MAX_SYNC_GAP_US ||
-                bitrate > HEAVY_BITRATE || heavy(width, height, fps)
-            )
+    fun needed(width: Int, height: Int, syncGapUs: Long, hdr: Boolean, sdr: Boolean = false): Boolean =
+        (!hdr || sdr) && width > 0 && height > 0 && (max(width, height) > MAX_LONG_SIDE || min(width, height) > MAX_SHORT_SIDE || syncGapUs > MAX_SYNC_GAP_US)
 
     fun size(width: Int, height: Int, shortSide: Int = SHORT_SIDE, always: Boolean = false): Pair<Int, Int> {
         val big = always || max(width, height) > MAX_LONG_SIDE || min(width, height) > MAX_SHORT_SIDE
@@ -107,8 +102,10 @@ internal object ProxyRules {
         MessageDigest.getInstance("SHA-256").digest("$uri\n$it$mark".toByteArray()).joinToString("") { b -> "%02x".format(b) }.take(32)
     }
 
-    fun sameFrames(source: LongArray, proxy: LongArray): Boolean =
-        source.size == proxy.size && source.indices.all { abs(source[it] - proxy[it]) <= 1_000 }
+    fun sameFrames(source: LongArray, proxy: LongArray): Boolean {
+        val lead = if (proxy.size > source.size && proxy[0] == 0L) 1 else 0
+        return source.size + lead == proxy.size && source.indices.all { abs(source[it] - proxy[it + lead]) <= 1_000 }
+    }
 }
 
 object VideoProxies {
@@ -118,23 +115,32 @@ object VideoProxies {
     const val LIMIT = "proxyLimitGb"
     val LIMITS_GB = listOf(1, 2, 5, 10, 20)
     private const val LIMIT_GB = 2
+    private const val LATE_NS = 100_000_000L
+    private const val STUCK_NS = 1_000_000_000L
+    private const val MISSED_NS = 500_000_000L
     private val scope = CoroutineScope(SupervisorJob() + Executors.newSingleThreadExecutor { Thread(it, "am-proxy").apply { priority = Thread.MIN_PRIORITY } }.asCoroutineDispatcher())
     private val files = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stateLock = Any()
     private val queued = HashMap<String, Job>()
-    private val forced = Collections.synchronizedSet(HashSet<String>())
-    private val interrupted = Collections.synchronizedSet(HashSet<String>())
-    private val removing = Collections.synchronizedSet(HashSet<String>())
-    private val settled = Collections.synchronizedSet(HashSet<String>())
+    private val forced = HashSet<String>()
+    private val backward = HashSet<String>()
+    private val interrupted = HashSet<String>()
+    private val removing = HashSet<String>()
+    private val settled = HashSet<String>()
     private val retryAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val owners = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val evicted = Collections.synchronizedSet(HashSet<String>())
+    private val owners = HashMap<String, String>()
+    private val evicted = HashSet<String>()
     private val open = java.util.concurrent.ConcurrentHashMap<Any, Set<String>>()
+    private val copying = HashSet<String>()
+
+    internal fun copying(uri: String, on: Boolean) { synchronized(stateLock) { if (on) copying += uri else copying -= uri } }
     private val making = MutableStateFlow<Map<String, Float>>(emptyMap())
     private val made = MutableStateFlow(0)
     private val changes = MutableStateFlow(0)
     @Volatile private var generation = 0
-    @Volatile private var clearing = false
+    private var clearing = 0
     @Volatile private var app: Context? = null
+    @Volatile internal var freeDecoders: (() -> Unit)? = null
     @Volatile internal var paused = false
         set(value) {
             field = value
@@ -145,12 +151,32 @@ object VideoProxies {
     val revision: StateFlow<Int> = made.asStateFlow()
     val settings: StateFlow<Int> = changes.asStateFlow()
     @Volatile var playing = false
+        set(value) {
+            if (field && !value) late = lateNow
+            field = value
+            lateNow = false
+            lateSince = 0L
+        }
+    @Volatile private var late = false
+    @Volatile private var lateNow = false
+    @Volatile private var lateSince = 0L
+    @Volatile private var missedAt = 0L
+    internal val behind: Boolean get() = if (playing) late || lateNow else missedAt.let { it != 0L && System.nanoTime() - it < MISSED_NS }
+
+    private val stuck: Boolean get() = PlatformFeatures.desktopAi && lateSince.let { it != 0L && System.nanoTime() - it > STUCK_NS }
+
+    internal fun showed(onTime: Boolean) {
+        if (!onTime && !playing) missedAt = System.nanoTime()
+        if (onTime || !playing) lateSince = 0L
+        else if (lateSince == 0L) lateSince = System.nanoTime()
+        else if (System.nanoTime() - lateSince > LATE_NS) lateNow = true
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(SETTING, true)
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(SETTING, PlatformFeatures.autoProxies)
 
-    fun used(context: Context): Boolean = prefs(context).getBoolean(USE, enabled(context))
+    fun used(context: Context): Boolean = prefs(context).getBoolean(USE, enabled(context) || !PlatformFeatures.autoProxies)
 
     fun shortSide(context: Context): Int = prefs(context).getInt(SIZE, ProxyRules.SHORT_SIDE).takeIf { it in ProxyRules.SHORT_SIDES } ?: ProxyRules.SHORT_SIDE
 
@@ -167,7 +193,7 @@ object VideoProxies {
 
     fun limitChanged(context: Context) {
         val app = context.applicationContext
-        files.launch { trim(app) }
+        scope.launch { trim(app) }
     }
 
     fun dir(context: Context): File = File(context.cacheDir, "proxies")
@@ -175,7 +201,7 @@ object VideoProxies {
     fun bytes(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     internal fun ready(context: Context, uri: String, version: String?): String? {
-        if (clearing || uri in removing || !used(context)) return null
+        if (synchronized(stateLock) { clearing > 0 || uri in removing } || !used(context)) return null
         val file = File(dir(context), (ProxyRules.key(uri, version, shortSide(context)) ?: return null) + ".mp4")
         if (!file.isFile) return null
         file.setLastModified(System.currentTimeMillis())
@@ -183,107 +209,135 @@ object VideoProxies {
     }
 
     fun has(context: Context, uri: String): Boolean =
-        !clearing && uri !in removing && ProxyRules.key(uri, mediaVersion(context, uri), shortSide(context))?.let { File(dir(context), "$it.mp4").isFile } == true
+        synchronized(stateLock) { clearing == 0 && uri !in removing } && ProxyRules.key(uri, mediaVersion(context, uri), shortSide(context))?.let { File(dir(context), "$it.mp4").isFile } == true
 
-    fun makeable(context: Context, uri: String): Boolean = PlatformFeatures.proxies && !alphaVideo(context, uri) && (!PlatformFeatures.desktop || runCatching { !sourceInfo(context, uri).hdr }.getOrDefault(true))
+    fun makeable(context: Context, uri: String): Boolean = PlatformFeatures.proxies && !alphaVideo(context, uri) && (!PlatformFeatures.desktopAi || runCatching { !sourceInfo(context, uri).hdr }.getOrDefault(true))
 
     private fun alphaVideo(context: Context, uri: String): Boolean =
         runCatching { sourceInfo(context, uri).alpha }.getOrDefault(false) || !PlatformFeatures.desktop && runCatching { ffampAlpha(context, Uri.parse(openableUri(uri))) }.getOrDefault(false)
 
     fun among(context: Context, uris: Collection<String>): Set<String> = uris.filterTo(HashSet()) { has(context, it) }
 
-    internal fun busy(uri: String): Boolean = synchronized(queued) { uri in queued }
+    internal fun busy(uri: String): Boolean = synchronized(stateLock) { uri in queued }
 
     internal fun request(context: Context, uri: String) {
-        if (uri in settled || paused || !enabled(context) || (retryAt[uri] ?: 0L) - System.nanoTime() > 0) return
-        enqueue(context, uri)
+        synchronized(stateLock) {
+            if (uri in settled || uri in removing || uri in copying || paused || !enabled(context) || (retryAt[uri] ?: 0L) - System.nanoTime() > 0) return
+            enqueueLocked(context, uri)
+        }
+    }
+
+    internal fun requestBackward(context: Context, uri: String) {
+        synchronized(stateLock) { if (backward.add(uri)) settled -= uri }
+        request(context, uri)
     }
 
     fun create(context: Context, uri: String) {
-        forced += uri
-        making.update { if (uri in it) it else it + (uri to 0f) }
-        if (paused) interrupted += uri else enqueue(context, uri)
+        synchronized(stateLock) {
+            if (uri in removing) return
+            forced += uri
+            making.update { if (uri in it) it else it + (uri to 0f) }
+            if (paused) interrupted += uri else enqueueLocked(context, uri)
+        }
     }
 
     fun remove(context: Context, uri: String) {
         val app = context.applicationContext
-        forced -= uri
-        interrupted -= uri
-        removing += uri
-        synchronized(queued) { queued[uri] }?.cancel()
+        val oldJob = synchronized(stateLock) {
+            forced -= uri
+            interrupted -= uri
+            removing += uri
+            queued[uri]
+        }
+        oldJob?.cancel()
         making.update { it - uri }
         made.update { it + 1 }
         files.launch {
             try {
+                oldJob?.join()
                 val version = mediaVersion(app, uri)
                 val key = ProxyRules.key(uri, version) ?: return@launch
                 val folder = dir(app).apply { mkdirs() }
                 File(folder, "$key.off").writeText("")
                 ProxyRules.SHORT_SIDES.forEach { side -> ProxyRules.key(uri, version, side)?.let { gone(File(folder, "$it.mp4")) } }
-                settled += uri
+                synchronized(stateLock) { settled += uri }
             } finally {
-                removing -= uri
+                synchronized(stateLock) { removing -= uri }
                 made.update { it + 1 }
             }
         }
     }
 
-    private fun enqueue(context: Context, uri: String) {
+    private fun enqueueLocked(context: Context, uri: String) {
         val app = context.applicationContext.also { this.app = it }
         val started = generation
-        synchronized(queued) {
-            if (uri in queued) return
-            var ran = false
-            val job = scope.launch(start = CoroutineStart.LAZY) {
-                val self = coroutineContext.job
-                while (uri !in forced && synchronized(queued) { queued.keys.any { it != uri && it in forced } }) yield()
-                val force = uri in forced
-                ran = force
-                try { prepare(app, uri, force) { started != generation || paused || self.isCancelled || !force && !enabled(app) } }
-                catch (e: Exception) {
-                    forced -= uri
-                    retryAt[uri] = System.nanoTime() + ProxyRules.RETRY_NS
-                    Log.w("AMProxy", "cannot make a preview copy of $uri", e)
+        if (uri in queued || uri in removing) return
+        var ran = false
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext.job
+            while (synchronized(stateLock) { clearing > 0 }) kotlinx.coroutines.delay(50)
+            while (synchronized(stateLock) { uri !in forced && queued.keys.any { it != uri && it in forced } }) yield()
+            val force = synchronized(stateLock) { uri in forced }
+            ran = force
+            try {
+                prepare(app, uri, force, started) {
+                    synchronized(stateLock) { started != generation || paused || self.isCancelled || uri in removing } || !force && !enabled(app)
                 }
+            } catch (e: Exception) {
+                synchronized(stateLock) { forced -= uri }
+                retryAt[uri] = System.nanoTime() + ProxyRules.RETRY_NS
+                Log.w("AMProxy", "cannot make a preview copy of $uri", e)
+            }
+            synchronized(stateLock) {
                 when {
-                    started != generation || self.isCancelled -> {}
+                    started != generation || self.isCancelled || uri in removing -> {}
                     paused -> if (uri !in settled) interrupted += uri
                     force -> forced -= uri
                 }
             }
-            queued[uri] = job
-            job.invokeOnCompletion {
-                synchronized(queued) { if (queued[uri] === job) queued.remove(uri) }
-                making.update { it - uri }
-                if (!ran && uri in forced && !paused && started == generation) enqueue(app, uri)
-            }
-            job.start()
         }
+        queued[uri] = job
+        job.invokeOnCompletion {
+            val restart = synchronized(stateLock) {
+                if (queued[uri] === job) queued.remove(uri)
+                !ran && uri in forced && uri !in removing && !paused && started == generation
+            }
+            making.update { it - uri }
+            if (restart) synchronized(stateLock) {
+                if (uri in forced && uri !in removing && !paused && started == generation) enqueueLocked(app, uri)
+            }
+        }
+        job.start()
     }
 
     private fun resume() {
         val app = app ?: return
-        val again = synchronized(interrupted) { interrupted.toList().also { interrupted.clear() } }
-        for (uri in again) if (uri in forced) enqueue(app, uri) else request(app, uri)
+        synchronized(stateLock) {
+            if (paused) return
+            val again = interrupted.toList()
+            interrupted.clear()
+            for (uri in again) {
+                if (uri in removing) continue
+                if (uri in forced) enqueueLocked(app, uri)
+                else if (uri !in settled && enabled(app) && (retryAt[uri] ?: 0L) - System.nanoTime() <= 0) enqueueLocked(app, uri)
+            }
+        }
     }
 
     internal fun forgetChecks() {
-        settled.clear()
+        synchronized(stateLock) { settled.clear() }
         retryAt.clear()
     }
 
     fun settingChanged() {
-        settled.clear()
+        synchronized(stateLock) { settled.clear() }
         made.update { it + 1 }
         changes.update { it + 1 }
     }
 
     private fun waitWhilePlaying(cancelled: () -> Boolean): Boolean {
-        // Playback wins: while the preview is playing, the transcode waits
-        // instead of running beside it and stealing CPU/GPU from the decoder.
-        // It resumes as soon as playback stops.
         var waited = false
-        while (playing && !cancelled()) {
+        while (playing && !stuck && !cancelled()) {
             waited = true
             Thread.sleep(50)
         }
@@ -292,18 +346,25 @@ object VideoProxies {
 
     fun clear(context: Context) {
         val app = context.applicationContext
-        generation++
-        settled.clear()
-        forced.clear()
-        interrupted.clear()
-        clearing = true
+        val toCancel = synchronized(stateLock) {
+            generation++
+            settled.clear()
+            forced.clear()
+            interrupted.clear()
+            clearing++
+            queued.values.toList()
+        }
+        toCancel.forEach { it.cancel() }
         making.value = emptyMap()
         made.update { it + 1 }
         files.launch {
-            try { dir(app).listFiles { f -> f.extension != "off" }?.forEach(::gone) }
-            finally {
-                clearing = false
+            try {
+                toCancel.forEach { runCatching { it.join() } }
+                dir(app).listFiles { f -> f.extension != "off" }?.forEach(::gone)
+            } finally {
+                synchronized(stateLock) { clearing = (clearing - 1).coerceAtLeast(0) }
                 made.update { it + 1 }
+                changes.update { it + 1 }
             }
         }
     }
@@ -314,7 +375,7 @@ object VideoProxies {
             .filter { (_, keys) -> keys.any { File(folder, "$it.mp4").isFile } }
         val gone = dropped.filter { !used(it.first) }
         if (gone.isEmpty()) return
-        gone.forEach { (uri, keys) -> keys.forEach { key -> listOf("mp4", "failed", "off").forEach { File(folder, "$key.$it").delete() } }; settled -= uri }
+        gone.forEach { (uri, keys) -> keys.forEach { key -> listOf("mp4", "failed", "off").forEach { File(folder, "$key.$it").delete() } }; synchronized(stateLock) { settled -= uri } }
         made.update { it + 1 }
     }
 
@@ -325,7 +386,7 @@ object VideoProxies {
         }
     }
 
-    private fun prepare(context: Context, uri: String, force: Boolean, cancelled: () -> Boolean) {
+    private fun prepare(context: Context, uri: String, force: Boolean, started: Int, cancelled: () -> Boolean) {
         val version = mediaVersion(context, uri)
         val base = ProxyRules.key(uri, version) ?: return
         val short = shortSide(context)
@@ -337,70 +398,85 @@ object VideoProxies {
         if (cancelled()) return
         if (alphaVideo(context, uri)) {
             (listOf(done) + ProxyRules.SHORT_SIDES.mapNotNull { ProxyRules.key(uri, version, it) }.map { File(folder, "$it.mp4") }).forEach { it.delete() }
-            settled += uri
+            synchronized(stateLock) { settled += uri }
             return
         }
-        if (force) off.delete() else if (off.isFile) { settled += uri; return }
-        val failures = ProxyRules.failures(failed.takeIf { it.isFile }?.readText())
+        if (force) off.delete() else if (off.isFile) { synchronized(stateLock) { settled += uri }; return }
+        val failures = ProxyRules.failures(failed.takeIf { it.isFile }?.readText(), System.currentTimeMillis() - failed.lastModified())
         if (done.isFile) kept(key, uri)
-        if (done.isFile || failures >= (if (force) Int.MAX_VALUE else ProxyRules.MAX_TRIES)) { settled += uri; return }
+        if (done.isFile || failures >= (if (force) Int.MAX_VALUE else ProxyRules.MAX_TRIES)) { synchronized(stateLock) { settled += uri }; return }
         val resized = ProxyRules.SHORT_SIDES.filter { it != short }.mapNotNull { ProxyRules.key(uri, version, it) }.map { File(folder, "$it.mp4") }.filter { it.isFile }
         val info = sourceInfo(context, uri)
-        val sdr by lazy { info.hdr && !PlatformFeatures.desktop && sdrFromHdr(context, uri) }
+        val sdr by lazy { info.hdr && !PlatformFeatures.desktopAi && sdrFromHdr(context, uri) }
         val lighter = !force && (!info.hdr || sdr) && min(info.width, info.height) >= ProxyRules.MAX_SHORT_SIDE && AppSettings.lighterPreview(context)
-        // High frame-rate or bitrate-heavy clips stutter even at 1080p, so they get the same
-        // lighter copy as oversized files; HDR keeps its own path (its colours must not shift).
-        val heavy = !info.hdr && ProxyRules.heavy(info.width, info.height, info.fps)
-        val always = force || lighter || resized.isNotEmpty() || heavy
-        if (PlatformFeatures.desktop && info.hdr || !always && !ProxyRules.needed(info.width, info.height, VideoSources.syncGapUs(context, uri), info.hdr, sdr, info.bitrate, info.fps)) { settled += uri; return }
+        val always = force || lighter || resized.isNotEmpty() || synchronized(stateLock) { uri in backward }
+        if (!PlatformFeatures.proxies || PlatformFeatures.desktopAi && info.hdr || !always && !ProxyRules.needed(info.width, info.height, VideoSources.syncGapUs(context, uri), info.hdr, sdr)) { synchronized(stateLock) { settled += uri }; return }
         if (reuseEarlier(context, File(folder, "${ProxyRules.earlierKey(uri, version)}.mp4"), done, info, short, always)) {
             kept(key, uri)
-            settled += uri
+            synchronized(stateLock) { settled += uri }
             made.update { it + 1 }
             return
         }
         val needed = ProxyRules.bytes(info.width, info.height, info.fps, info.durationUs, short, always)
         val budget = budget(context)
-        if (needed > budget) { settled += uri; return }
+        if (needed > budget) { synchronized(stateLock) { settled += uri }; return }
         trim(context, budget - needed)
         if (!ProxyRules.roomFor(folder.usableSpace, needed)) {
             Log.w("AMProxy", "no room for a preview copy of $uri: $needed bytes needed, ${folder.usableSpace} free")
-            settled += uri
+            synchronized(stateLock) { settled += uri }
             return
         }
         val part = File(folder, "$key.part")
         waitWhilePlaying(cancelled)
         if (cancelled()) return
         Log.i("AMProxy", "making a preview copy of $uri (${info.width}x${info.height})")
-        val started = System.nanoTime()
+        val startedNs = System.nanoTime()
         try {
             making.update { it + (uri to 0f) }
             var shown = 0f
             val progress = { p: Float -> if (p - shown >= 0.01f) { shown = p; making.update { it + (uri to p) } } }
-            val finished = if (PlatformFeatures.desktop) {
+            val finished = if (PlatformFeatures.desktopAi) {
                 val (width, height) = ProxyRules.size(info.width, info.height, short, always)
                 makeProxyOnDesktop(uri, part, width, height, ProxyRules.bitrate(width, height, info.fps), info.durationUs, { waitWhilePlaying(cancelled); cancelled() }, progress)
-            } else transcode(context, uri, part, cancelled, plan = { w, h, fps -> proxyPlan(w, h, fps, short, always) }, rotation = info.rotation, hold = { waitWhilePlaying(cancelled) }, progress = progress)
+            } else {
+                fun copy() = transcode(context, uri, part, cancelled, plan = { w, h, fps -> proxyPlan(w, h, fps, short, always) }, rotation = info.rotation, hold = { waitWhilePlaying(cancelled) }, progress = progress, fromZero = true)
+                try { copy() } catch (e: Exception) {
+                    val free = freeDecoders
+                    if (cancelled() || playing || free == null) throw e
+                    Log.w("AMProxy", "trying the preview copy of $uri again with the preview's decoders closed", e)
+                    free()
+                    part.delete()
+                    shown = 0f
+                    copy()
+                }
+            }
             if (!finished || cancelled()) { part.delete(); return }
             if (!ProxyRules.sameFrames(VideoSources.timestamps(context, uri), VideoSources.timestamps(context, Uri.fromFile(part).toString()))) {
                 part.delete()
                 failed.writeText(ProxyRules.FRAMES_DIFFER)
-                settled += uri
+                synchronized(stateLock) { settled += uri }
                 Log.w("AMProxy", "the preview copy of $uri has different frame times; using the original")
                 return
             }
-            if (cancelled()) { part.delete(); return }
-            check(part.renameTo(done))
+            val commit = synchronized(stateLock) {
+                if (cancelled() || started != generation || uri in removing) {
+                    false
+                } else {
+                    check(part.renameTo(done))
+                    kept(key, uri)
+                    settled += uri
+                    true
+                }
+            }
+            if (!commit) { part.delete(); return }
             resized.forEach { it.delete() }
             failed.delete()
-            kept(key, uri)
-            settled += uri
-            Log.i("AMProxy", "preview copy of $uri ready in ${(System.nanoTime() - started) / 1_000_000} ms, ${done.length()} bytes")
+            Log.i("AMProxy", "preview copy of $uri ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, ${done.length()} bytes")
             trim(context)
             made.update { it + 1 }
         } catch (e: Exception) {
             part.delete()
-            if (!cancelled()) failed.writeText("${failures + 1}")
+            if (!cancelled() && !playing) failed.writeText("${failures + 1}")
             throw e
         }
     }
@@ -416,13 +492,16 @@ object VideoProxies {
             val size = f.length()
             if (total + size > budget && f.nameWithoutExtension !in keep && f.delete()) {
                 removed = true
-                owners.remove(f.nameWithoutExtension)?.let { uri -> evicted += uri; settled -= uri }
+                synchronized(stateLock) {
+                    if (evicted.size > 2048) evicted.clear()
+                    owners.remove(f.nameWithoutExtension)?.let { uri -> evicted += uri; settled -= uri }
+                }
             } else total += size
         }
         if (removed) made.update { it + 1 }
     }
 
-    private fun kept(key: String, uri: String) { if (uri !in evicted) owners[key] = uri }
+    private fun kept(key: String, uri: String) { synchronized(stateLock) { if (uri !in evicted) owners[key] = uri } }
 }
 
 internal fun mediaVersion(context: Context, uri: String): String? = if (PlatformFeatures.desktop) {
@@ -431,6 +510,9 @@ internal fun mediaVersion(context: Context, uri: String): String? = if (Platform
         if (file.isFile) "${file.length()}:${file.lastModified()}" else null
     }.getOrNull()
 } else fileVersion(context.contentResolver, Uri.parse(uri))
+
+internal fun Scene.backwardVideoUris(): Set<String> =
+    layerTracks().mapNotNullTo(LinkedHashSet()) { track -> track.layer.takeIf { it.playsBackward }?.mediaFill?.takeIf { it.video && !isMissing(it.uri) }?.uri }
 
 internal fun Scene.videoUris(): Set<String> =
     layerTracks().mapNotNullTo(LinkedHashSet()) { track -> track.layer.mediaFill?.takeIf { it.video && !isMissing(it.uri) }?.uri }
@@ -466,7 +548,7 @@ private fun sdrFromHdr(context: Context, uri: String): Boolean {
     }
 }
 
-private class SourceInfo(val width: Int, val height: Int, val hdr: Boolean, val fps: Int, val durationUs: Long, val rotation: Int, val alpha: Boolean = false, val bitrate: Long = 0)
+private class SourceInfo(val width: Int, val height: Int, val hdr: Boolean, val fps: Int, val durationUs: Long, val rotation: Int, val alpha: Boolean)
 
 private fun sourceInfo(context: Context, uri: String): SourceInfo {
     val extractor = MediaExtractor()
@@ -476,8 +558,9 @@ private fun sourceInfo(context: Context, uri: String): SourceInfo {
         val (width, height) = visibleSize(format)
         val fps = (format.numberOf(MediaFormat.KEY_FRAME_RATE)?.toFloat() ?: 30f).roundToInt().coerceIn(1, 120)
         val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
-        val bitrate = format.numberOf(MediaFormat.KEY_BIT_RATE)?.toLong() ?: 0L
-        return SourceInfo(width, height, isHdrTransfer(format.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)), fps, durationUs, format.intOr(MediaFormat.KEY_ROTATION, 0), bitrate = bitrate)
+        val pixels = if (format.containsKey("am-pixels")) format.getString("am-pixels").orEmpty() else ""
+        val alpha = pixels.startsWith("yuva") || pixels.startsWith("gbrap") || pixels.startsWith("ya") || listOf("rgba", "bgra", "argb", "abgr").any { it in pixels }
+        return SourceInfo(width, height, isHdrTransfer(format.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)), fps, durationUs, format.intOr(MediaFormat.KEY_ROTATION, 0), alpha)
     } finally { extractor.release() }
 }
 
@@ -505,7 +588,7 @@ private fun proxyPlan(visibleWidth: Int, visibleHeight: Int, fps: Int, shortSide
             setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
-        val codec = MediaCodec.createByCodecName(app.absentmotion.media.CodecList.regular.findEncoderForFormat(format)
+        val codec = MediaCodec.createByCodecName(MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format)
             ?: error("no encoder for a ${width}x$height preview copy"))
         try { codec.configureFitting(format, null, MediaCodec.CONFIGURE_FLAG_ENCODE) } catch (t: Throwable) { codec.release(); throw t }
         codec
@@ -517,7 +600,7 @@ private const val END_SLACK_US = 500_000L
 internal fun transcode(
     context: Context, uri: String, out: File, cancelled: () -> Boolean,
     plan: (visibleWidth: Int, visibleHeight: Int, fps: Int) -> VideoPlan = ::proxyPlan, rotation: Int = 0, sound: AudioCopy? = null,
-    startUs: Long = 0, endUs: Long = Long.MAX_VALUE, progress: (Float) -> Unit, hold: () -> Boolean = { false },
+    startUs: Long = 0, endUs: Long = Long.MAX_VALUE, progress: (Float) -> Unit, hold: () -> Boolean = { false }, fromZero: Boolean = false,
 ): Boolean {
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null
@@ -551,6 +634,7 @@ internal fun transcode(
         muxer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         if (rotation != 0) muxer.setOrientationHint(rotation)
         var nextUs = Long.MIN_VALUE / 2
+        var lead = fromZero
         val info = MediaCodec.BufferInfo()
         val matrix = FloatArray(16)
         var inputDone = false
@@ -610,7 +694,10 @@ internal fun transcode(
                     check(available.tryAcquire(2, TimeUnit.SECONDS)) { "the decoder did not deliver frame $pts" }
                     frames.updateTexImage()
                     frames.getTransformMatrix(matrix)
-                    gl.draw(matrix, (pts - startUs).coerceAtLeast(0) * 1000)
+                    val atUs = (pts - startUs).coerceAtLeast(0)
+                    if (lead && atUs > 1_000) gl.draw(matrix, 0)
+                    lead = false
+                    gl.draw(matrix, atUs * 1000)
                     if (spanUs > 0) progress(((pts - startUs).toFloat() / spanUs).coerceIn(0f, 0.99f))
                 }
                 if (decodeDone) encoder.signalEndOfInputStream()
@@ -750,7 +837,7 @@ internal fun transcodeJoined(
 }
 
 private fun shownFrom(extractor: MediaExtractor, startUs: Long, endUs: Long): Long {
-    val first = firstShownUs(generateSequence { extractor.sampleTime.takeIf { it >= 0 && it <= endUs + END_SLACK_US }?.also { extractor.advance() } }, startUs, endUs)
+    val first = firstShownUs(extractor.sampleTimes().takeWhile { it <= endUs + END_SLACK_US }.filter { it >= 0 }, startUs, endUs)
     extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
     return first
 }

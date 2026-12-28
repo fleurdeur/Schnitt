@@ -7,6 +7,8 @@ import app.absentmotion.model.effects
 import app.absentmotion.model.isMask
 import app.absentmotion.model.leansOnBelow
 
+internal const val TEXT_PHYSICS_EFFECT = "absent.textphysics"
+
 internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): List<Int> {
     val end = last.coerceAtLeast(0)
     val at = playhead.coerceIn(0, end)
@@ -25,41 +27,9 @@ internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): List<Int> {
     }
 }
 
-/** Membership in sorted, non-overlapping ranges without scanning them all. */
-internal fun List<IntRange>.inRanges(frame: Int): Boolean {
-    var low = 0
-    var high = lastIndex
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val range = this[mid]
-        when {
-            frame < range.first -> high = mid - 1
-            frame > range.last -> low = mid + 1
-            else -> return true
-        }
-    }
-    return false
-}
+private fun XmlNode.visual(): XmlNode = copy(attrs = attrs - setOf("label", "lock"), children = children.map { it.visual() })
 
-private val InvisibleAttrs = setOf("label", "lock")
-
-// Compare without building the two mirrored trees the old version allocated:
-// labels and locks are the only attributes that do not change the picture.
-private fun XmlNode.visualEquals(other: XmlNode): Boolean {
-    if (this === other) return true
-    if (name != other.name || text != other.text || children.size != other.children.size) return false
-    var notable = 0
-    for ((key, value) in attrs) {
-        if (key in InvisibleAttrs) continue
-        notable++
-        if (other.attrs[key] != value) return false
-    }
-    if (other.attrs.keys.count { it !in InvisibleAttrs } != notable) return false
-    for (i in children.indices) if (!children[i].visualEquals(other.children[i])) return false
-    return true
-}
-
-private fun sameVisual(a: XmlNode?, b: XmlNode?): Boolean = a === b || (a != null && b != null && a.visualEquals(b))
+private fun sameVisual(a: XmlNode?, b: XmlNode?): Boolean = a === b || a != null && b != null && a.visual() == b.visual()
 
 private fun Scene.visualLayers(): List<Layer> = layers.filter { it.kind != "audio" }
 
@@ -72,8 +42,9 @@ private fun Layer.drivesEverything(): Boolean = kind == "camera" || kind == "lig
 
 private fun XmlNode.references(): Set<String> = buildSet {
     fun walk(node: XmlNode) {
-        for (key in listOf("parent", "pathLayer")) node[key]?.takeIf { it != "0" }?.let(::add)
+        for (key in listOf("parent", "pathLayer", "lookAt")) node[key]?.takeIf { it != "0" }?.let(::add)
         if (node.name == "valueLink") node["layer"]?.let(::add)
+        if (node.name == "property" && node["name"] == "colliderLayer") node["value"]?.let(::add)
         node.children.forEach(::walk)
     }
     walk(this@references)
@@ -101,6 +72,12 @@ private fun Scene.addBelowUsers(users: HashMap<String, MutableSet<String>>) {
     }
 }
 
+private fun Scene.addColliderUsers(users: HashMap<String, MutableSet<String>>) {
+    val texts = layers.filter { layer -> layer.effects.any { it["id"] == TEXT_PHYSICS_EFFECT && it["hidden"] != "true" } }
+    if (texts.isEmpty()) return
+    for (layer in layers) if (layer.enabledColliders().isNotEmpty()) for (text in texts) if (text.id != layer.id) users.getOrPut(layer.id.toString()) { mutableSetOf() } += text.id.toString()
+}
+
 internal fun previewDirtyRanges(before: Scene, after: Scene): List<IntRange> {
     val whole = listOf(0..maxOf(before.lastFrame, after.lastFrame))
     if (before.visualHeader() != after.visualHeader()) return whole
@@ -117,11 +94,14 @@ internal fun previewDirtyRanges(before: Scene, after: Scene): List<IntRange> {
     for (layer in old + next) for (ref in layer.node.references()) users.getOrPut(ref) { mutableSetOf() } += layer.id.toString()
     before.addBelowUsers(users)
     after.addBelowUsers(users)
+    before.addColliderUsers(users)
+    after.addColliderUsers(users)
     val dirty = (previous.keys + current.keys).filter { !sameVisual(previous[it]?.node, current[it]?.node) }.toMutableSet()
     val queue = ArrayDeque(dirty.flatMap { id -> listOf(id) + listOfNotNull(previous[id], current[id]).flatMap { it.node.innerIds() } })
     while (queue.isNotEmpty()) users[queue.removeFirst()]?.forEach { if (dirty.add(it)) queue.addLast(it) }
     if (dirty.any { id -> listOfNotNull(previous[id], current[id]).any { it.drivesEverything() } }) return whole
     val last = maxOf(before.lastFrame, after.lastFrame)
+    if (last < 0) return emptyList()
     return dirty.flatMap { id ->
         listOfNotNull(previous[id]?.let { before to it }, current[id]?.let { after to it }).map { (scene, layer) ->
             (scene.frameAt(layer.startTime) - 1).coerceIn(0, last)..(scene.frameAt(layer.endTime) + 1).coerceIn(0, last)

@@ -93,7 +93,6 @@ internal fun SearchField(
     faint: Color = Am.OnDarkDim,
     autoFocus: Boolean = false,
     onClose: (() -> Unit)? = null,
-    onSearch: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -105,11 +104,7 @@ internal fun SearchField(
         BasicTextField(
             text, onChange, Modifier.weight(1f).padding(start = 6.dp).focusRequester(requester),
             textStyle = TextStyle(color = content, fontSize = 14.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content).withUiFont(), singleLine = true, cursorBrush = SolidColor(content),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = {
-                focus.clearFocus()
-                keyboard?.hide()
-                onSearch?.invoke()
-            }),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(hint, color = faint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -31,13 +31,13 @@ internal const val AddedEffectMaxBytes = 512 * 1024
 internal const val AddedEffectStoredBytes = AddedEffectMaxBytes + 16 * 1024
 internal const val AddedEffectCategory = "added"
 internal const val AddedEffectPrefix = "user."
-private const val MaxPackEffects = 20
-private const val OfficialPackEffects = 4096
+private const val MaxPackEffects = 200
+private const val OfficialPackEffects = 500
 private val effectKey = Regex("[a-z0-9-]{1,40}")
 internal val addedEffectKey = Regex("[a-z0-9](?:[a-z0-9]|-(?!-)){0,31}\\.[a-z0-9-]{1,40}")
 internal const val AddedEffectBundleLimit = 32 * 1024 * 1024
 
-private val OldCategories = mapOf("stylize" to "drawing", "noise" to "procedural", "beat" to "move", "transform" to "move", "matte" to "key")
+private val OldCategories = mapOf("stylize" to "drawing", "noise" to "procedural", "beat" to "move")
 
 private val MovedEffects = mapOf(
     "stylize" to mapOf(
@@ -65,12 +65,7 @@ private val MovedEffects = mapOf(
 )
 
 private fun movedCategory(effect: String, category: String?): String? =
-    category?.let { raw ->
-        // Packs from other editors prefix their categories (legacy-color, amz-procedural, ...).
-        val stripped = raw.removePrefix("legacy-").removePrefix("amz-")
-        MovedEffects[stripped]?.get(effect) ?: OldCategories[stripped]
-            ?: stripped.takeIf { it in EffectCatalog.Categories }
-    }
+    category?.let { MovedEffects[it]?.get(effect) ?: OldCategories[it] ?: it }
 
 internal fun creatorSlug(author: String): String {
     if (author.isBlank()) return "unknown"
@@ -123,7 +118,7 @@ internal fun List<AddedEffectPreview>.withPictures(pictures: Map<String, Pair<By
     preview.copy(picture = small ?: preview.picture, hero = large)
 }
 
-internal fun isAddedEffectFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("json", "abmfx", "aureaplugin")
+internal fun isAddedEffectFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("json", "abmfx")
 
 private fun InputStream.effectBytes(limit: Int = AddedEffectMaxBytes): ByteArray = ByteArrayOutputStream().use { out ->
     val buffer = ByteArray(8192)
@@ -163,8 +158,6 @@ private fun parseAddedEffect(bytes: ByteArray, keepSource: Boolean = false): Add
         (source.opt(field) as? String)?.let { json.put(field, it) }
     }
     for (field in listOf("passes", "images", "repeat", "when")) source.opt(field)?.let { json.put(field, it) }
-    // Other editors call the pass list "stages".
-    if (!source.has("passes")) source.opt("stages")?.let { json.put("passes", it) }
     val version = if (source.has("version")) requireNotNull(addedEffectVersion(source.opt("version"))) else 1L
     json.put("version", version)
     val deviceKey = "$slug.$key"
@@ -194,14 +187,8 @@ private fun readAddedEffectEntries(name: String, bytes: ByteArray, cacheDir: Fil
     try {
         temp.writeBytes(bytes)
         return ZipFile(temp).use { zip ->
-            val isAurea = zip.getEntry("plugin.json") != null || zip.entries().asSequence().any { it.name.endsWith("plugin.json") }
-            if (isAurea) {
-                // An Aurea .aureaplugin: convert its GLSL passes to one Schnitt effect.
-                val converted = AureaImporter.convert(bytes.inputStream()).getOrThrow()
-                return listOf(effectEntry(name, converted.toString().toByteArray(Charsets.UTF_8)))
-            }
             val entries = zip.entries().asSequence().filter {
-                !it.isDirectory && '/' !in it.name && '\\' !in it.name && (it.name.endsWith(".json", ignoreCase = true) || it.name.endsWith(".xml", ignoreCase = true))
+                !it.isDirectory && '/' !in it.name && '\\' !in it.name && it.name.endsWith(".json", ignoreCase = true)
             }.take(most + 1).toList()
             require(entries.size in 1..most)
             entries.map { entry -> zip.getInputStream(entry).use { effectEntry(entry.name, it.effectBytes()) } }.also { read ->
@@ -216,9 +203,7 @@ private fun readAddedEffectEntries(name: String, bytes: ByteArray, cacheDir: Fil
 
 private fun effectEntry(name: String, bytes: ByteArray, key: String? = null): Pair<String, Result<AddedEffect>> {
     val parsed = runCatching {
-        // Nova Editor packs ship their original XML effects; translate at import.
-        val effective = if (name.endsWith(".xml", ignoreCase = true)) NovaImporter.convert(bytes).getOrThrow().toString().toByteArray(Charsets.UTF_8) else bytes
-        parseAddedEffect(effective, keepSource = key != null).also { if (key != null) require(it.definition.key == key) }
+        parseAddedEffect(bytes, keepSource = key != null).also { if (key != null) require(it.definition.key == key) }
     }
     val label = parsed.getOrNull()?.definition?.name ?: (
         runCatching { JSONObject(bytes.toString(Charsets.UTF_8)).opt("name") as? String }.getOrNull()
@@ -278,27 +263,15 @@ internal class AddedEffectStore(private val filesDir: File, private val preferen
     fun hero(key: String) = File(directory, "$key.hero.webp")
 
     fun definitions(): List<EffectDefinition> = synchronized(lock) {
-        // Safe mode starts without the imported effects: a bad third-party
-        // shader is one of the most common reasons the app dies on open.
-        if (app.absentmotion.platform.SafeMode.active) return emptyList()
-        val files = directory.listFiles().orEmpty().filter {
+        directory.listFiles().orEmpty().filter {
             it.extension == "json" && addedEffectKey.matches(it.nameWithoutExtension)
-        }.sortedBy { it.name }
-        // The catalog is rebuilt every time the effects library, plugin sheet or
-        // presets open; re-parsing every installed effect each time made big
-        // packs (Toji Motion and friends) feel like they hang. The stamp makes
-        // repeats free and still notices an install, update or removal.
-        val stamp = files.joinToString("|") { "${it.name}:${it.length()}:${it.lastModified()}" }
-        cached?.takeIf { it.first == stamp }?.let { return it.second }
-        val parsed = files.mapNotNull { file ->
+        }.sortedBy { it.name }.mapNotNull { file ->
             runCatching {
-                file.inputStream().use { parseAddedEffect(it.effectBytes(), keepSource = true).definition }
+                file.inputStream().use { parseAddedEffect(it.effectBytes(AddedEffectStoredBytes), keepSource = true).definition }
                     .takeIf { it.key == file.nameWithoutExtension }
                     ?.copy(addedModified = Files.getLastModifiedTime(file.toPath()).to(TimeUnit.NANOSECONDS))
             }.getOrNull()
         }
-        cached = stamp to parsed
-        parsed
     }
 
     fun bundleBytes(scene: Scene): Long = synchronized(lock) {
@@ -373,7 +346,6 @@ internal class AddedEffectStore(private val filesDir: File, private val preferen
 
     private companion object {
         val lock = Any()
-        var cached: Pair<String, List<EffectDefinition>>? = null
     }
 }
 

@@ -11,6 +11,7 @@ import app.absentmotion.i18n.AppText
 import app.absentmotion.platform.Color
 import kotlin.math.roundToInt
 import app.absentmotion.model.Scene
+import app.absentmotion.audio.mutes
 import app.absentmotion.model.copyLayers
 import app.absentmotion.model.isMask
 import app.absentmotion.model.CameraFov
@@ -26,12 +27,12 @@ import app.absentmotion.model.atVideoTime
 import app.absentmotion.model.withSpeedKeyframeToggled
 import app.absentmotion.model.Easing
 import app.absentmotion.model.MediaDeclaration
+import app.absentmotion.model.tracksTimeline
+import app.absentmotion.model.frameAfterClip
 import app.absentmotion.model.KeyScope
 import app.absentmotion.model.Layer
 import app.absentmotion.model.addEffect
 import app.absentmotion.model.PropRef
-import app.absentmotion.model.valueAt
-import app.absentmotion.model.withKeyframes
 import app.absentmotion.model.mediaUris
 import app.absentmotion.model.withEffect
 import app.absentmotion.model.effectTargets
@@ -72,52 +73,6 @@ fun EditorState.addShape(def: ShapeDef) {
     panel = EditorPanel.Tools
 }
 
-/**
- * Creates a full-frame shape carrying the Copy Background effect
- * (absent.backdrop, formerly "Adjustment layer") as its first effect:
- * the renderer lifts the composite drawn below this layer, so every
- * effect added after it applies to the layers underneath at once.
- * Masked to the shape by default, hence the opaque full-frame rect.
- */
-fun EditorState.addAdjustmentLayer() {
-    val scene = scene
-    val base = AppText.get(R.string.add_quick_adjustment)
-    val number = (scene.layers.mapNotNull { it.label.removePrefix("$base ").toIntOrNull().takeIf { _ -> it.label.startsWith("$base ") } }.maxOrNull() ?: 0) + 1
-    val id = Layer.newId()
-    val w = scene.width / 2f
-    val h = scene.height / 2f
-    fun pt(x: Float, y: Float) = "${app.absentmotion.model.num(x)} ${app.absentmotion.model.num(y)}"
-    val d = "M ${pt(-w, -h)} L ${pt(w, -h)} L ${pt(w, h)} L ${pt(-w, h)} Z"
-    val attrs = linkedMapOf(
-        "id" to "$id", "label" to "$base $number",
-        "startTime" to "${scene.frameStart(frame)}", "endTime" to "${scene.endTimeFor(frame, settings.defaultLayerDuration * 1000)}",
-        "fillType" to "color",
-    )
-    val backdrop = XmlNode(
-        "effect",
-        linkedMapOf("id" to "absent.backdrop", "hidden" to "false"),
-        listOf(
-            XmlNode("property", mapOf("name" to "mix", "type" to "float", "value" to "0.000000")),
-            XmlNode("property", mapOf("name" to "mask", "type" to "bool", "value" to "true")),
-            XmlNode("property", mapOf("name" to "spill", "type" to "bool", "value" to "false")),
-        ),
-    )
-    val node = XmlNode(
-        "shape",
-        attrs,
-        listOf(
-            XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(scene.width / 2f, scene.height / 2f, 0f)))))),
-            XmlNode("fillColor", mapOf("value" to "#ffffffff")),
-            XmlNode("path", linkedMapOf("d" to d, "fillRule" to "evenodd")),
-            backdrop,
-        ),
-    )
-    edit { it.add(Layer(node)) }
-    selectedId = id
-    panel = EditorPanel.Effects
-    effectIndex = 0
-}
-
 fun EditorState.stepBack(): Boolean {
     when {
         quickEffectsOpen -> quickEffectsOpen = false
@@ -136,13 +91,30 @@ fun EditorState.stepBack(): Boolean {
     return true
 }
 
+fun EditorState.openTransformTab(tab: Int): Boolean {
+    val layer = selectedLayer ?: return false
+    if (layer.kind == "audio") return false
+    if (layer.kind == "camera" && tab > 2 && !(tab == 3 && scene.depthOrder)) return false
+    easingOpen = false
+    volumeOpen = false
+    transformTab = tab.coerceIn(0, 5)
+    panel = EditorPanel.MoveTransform
+    revealCount++
+    return true
+}
+
 fun EditorState.deselectLayer() {
     endGesture()
     selectedId = null
     panel = EditorPanel.Tools
     effectIndex = -1
+    quickEffectsOpen = false
     volumeOpen = false
     easingOpen = false
+    beatMarkersOpen = false
+    beatLinkOpen = false
+    reframeOpen = false
+    midiMarkersOpen = false
     keypad = null
     keyTarget = null
     cropAspect = null
@@ -188,12 +160,31 @@ fun EditorState.deleteSelected() {
 
 fun EditorState.duplicateSelected() {
     val layer = selected ?: return
-    val copy = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true, newId = scene::freeLayerId).single().withLabel(AppText.get(R.string.edit_layer_copy_name, layer.label))
+    val copy = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true, newId = scene.freeLayerIds()).single().withLabel(AppText.get(R.string.edit_layer_copy_name, layer.label))
     edit { it.addAbove(copy, layer.id) }
     selectedId = copy.id
 }
 
 fun EditorState.toggleHidden(id: Long) = edit { it.update(id) { layer -> layer.withHidden(!layer.hidden) } }
+
+fun EditorState.soloActive(id: Long): Boolean {
+    val own = scene.layers
+    return soloBefore?.keys?.any { key -> own.any { it.id == key } } == true && own.isNotEmpty() && own.all { it.hidden != (it.id == id) }
+}
+
+fun EditorState.toggleSolo(id: Long) {
+    val all = soloBefore.orEmpty()
+    val ids = scene.layers.map { it.id }.toSet()
+    if (id !in ids) return
+    val before = all.filterKeys { it in ids }
+    if (before.isNotEmpty() && soloActive(id)) {
+        soloBefore = (all - ids).ifEmpty { null }
+        edit { it.updateAll(ids) { layer -> layer.withHidden(before[layer.id] ?: false) } }
+    } else {
+        if (before.isEmpty() || scene.layers.none { soloActive(it.id) }) soloBefore = all - ids + scene.layers.associate { it.id to it.hidden }
+        edit { it.updateAll(ids) { layer -> layer.withHidden(layer.id != id) } }
+    }
+}
 
 fun EditorState.setLock(id: Long, lock: String?) = edit { it.update(id) { layer -> layer.withLock(lock) } }
 
@@ -259,6 +250,18 @@ fun EditorState.skipBack() {
     jumpedFrom(from)
 }
 
+fun EditorState.skipToStart() {
+    val from = playheadFrame
+    frame = 0
+    jumpedFrom(from)
+}
+
+fun EditorState.skipToEnd() {
+    val from = playheadFrame
+    parkAtEnd()
+    jumpedFrom(from)
+}
+
 fun EditorState.skipForward() {
     val from = playheadFrame
     val next = stops().firstOrNull { it > frame }
@@ -312,6 +315,13 @@ fun EditorState.toggleKeyframe() {
     }
 }
 
+val EditorState.hasKeyframes: Boolean get() = keyTarget?.let { target -> keyLayer?.keyframes(target.ref)?.isNotEmpty() } == true
+
+fun EditorState.deleteAllKeyframes() {
+    val target = keyTarget ?: return
+    editKeyValue { it.withoutKeyframes(target.ref) }
+}
+
 val EditorState.easing: Easing? get() = keyTarget?.let { keyLayer?.easing(it.ref) }
 
 fun EditorState.setEasing(easing: Easing, key: Any? = null) {
@@ -322,7 +332,7 @@ fun EditorState.setEasing(easing: Easing, key: Any? = null) {
 
 fun EditorState.openEasing(layer: Layer, ref: PropRef, elsewhere: Int? = null) {
     val current = keyLayer?.takeIf { it.id == layer.id && (keyTarget?.ref == SpeedRef) == (ref == SpeedRef) }
-        ?: if (ref == SpeedRef) layer.atVideoTime(sampleMs, scene.fps) else layer.at(sampleMs, scene.fps)
+        ?: if (ref == SpeedRef) layer.atVideoTime(sampleMs, scene.fps) else layer.at(sampleMs, scene.fps, drawn = true)
     if (current.easing(ref) != null) { easingOpen = true; return }
     val middle = current.nearestStretchMiddle(ref)
     if (middle == null || ref == SpeedRef) { hintEasing(current.keyframes(ref).size, elsewhere); return }
@@ -367,70 +377,6 @@ fun EditorState.pasteCurveToAll() {
     editKeyValue { it.withEasingEverywhere(ref, curve) }
 }
 
-/**
- * Index of the END key of the segment a midpoint key would split, or -1 when
- * the property has fewer than two usable keys. [stretchAt] already returns
- * the end-key index (the segment's easing lives on that key), so the start
- * key is `end - 1`. When the playhead sits outside the keyed range the
- * nearest segment is chosen, matching the parking choice in [openEasing].
- */
-internal fun XmlNode.midpointSegmentEnd(snap: ClosedFloatingPointRange<Float>): Int {
-    val keys = keyframes
-    if (keys.size < 2) return -1
-    val end = stretchAt(snap)
-    val chosen = when {
-        end in 1..keys.lastIndex -> end
-        snap.endInclusive < keys.first().t -> 1
-        snap.start > keys.last().t -> keys.lastIndex
-        else -> -1
-    }
-    return if (chosen in 1..keys.lastIndex && keys[chosen].t > keys[chosen - 1].t) chosen else -1
-}
-
-/** Whether the segment under the playhead can take a midpoint key. */
-fun EditorState.canInsertMidpoint(): Boolean {
-    val ref = keyTarget?.ref ?: return false
-    val layer = keyLayer ?: return false
-    val element = layer.element(ref) ?: return false
-    return element.midpointSegmentEnd(layer.snap) >= 0
-}
-
-/**
- * Splits the current segment at its eased midpoint: a new keyframe lands
- * exactly on the curve at 50%, so multi-point curves can be built (and
- * re-shaped per half) without changing the motion at the split point.
- * The playhead is parked on the new key afterwards, as in [openEasing].
- */
-fun EditorState.insertMidpoint() {
-    val ref = keyTarget?.ref ?: return
-    val layer = keyLayer ?: return
-    val element = layer.element(ref) ?: return
-    val end = element.midpointSegmentEnd(layer.snap)
-    if (end < 0) return
-    val keys = element.keyframes
-    val midT = (keys[end - 1].t + keys[end].t) / 2f
-    editKeyValue { current ->
-        val el = current.element(ref) ?: return@editKeyValue current
-        val segEnd = el.midpointSegmentEnd(current.snap)
-        if (segEnd < 0) return@editKeyValue current
-        val ks = el.keyframes
-        val a = ks[segEnd - 1]
-        val b = ks[segEnd]
-        val t = (a.t + b.t) / 2f
-        if (t <= a.t || t >= b.t) return@editKeyValue current
-        val midV = el.valueAt(t) ?: return@editKeyValue current
-        // The new key carries the split segment's easing (stored on its END
-        // key, b) so the first half keeps the curve it was split from; the
-        // second half keeps the same easing on b. Both halves can then be
-        // reshaped independently.
-        val mid = app.absentmotion.model.Keyframe(t, midV, e = b.e)
-        current.withElement(ref, el.withKeyframes(ks.toMutableList().apply { add(segEnd, mid) }))
-    }
-    val time = if (ref == SpeedRef) layer.startTime + VideoTiming(layer).localMs(midT.toDouble() / 1_000_000).roundToInt()
-        else layer.timeOf(midT)
-    frame = scene.frameAt(time)
-}
-
 internal fun Scene.centred(layer: Layer, timeMs: Int): Layer {
     val local = withWorldLocation(layer, timeMs) { _, _ -> width / 2f to height / 2f }.location
     return layer.withTransform("location", local[0], local[1], if (layer.kind == "camera") -cameraZoom else 0f)
@@ -464,7 +410,29 @@ fun EditorState.removeAudioOfChosen(): Int {
     return ids.size
 }
 
-fun EditorState.pasteStyleOnChosen(parts: Set<StylePart>): PastedStyle? = pasteStyleOn(chosenLayers.map { it.id }, parts)
+private val Layer.hasSound: Boolean get() = kind == "audio" || mediaFill?.video == true
+
+private val EditorState.chosenSounds: List<Layer> get() = chosenLayers.filter { it.hasSound && !it.locked }
+
+private val Layer.muted: Boolean get() = element(app.absentmotion.audio.GainRef)?.mutes == true
+
+val EditorState.chosenHasSound: Boolean get() = chosenSounds.isNotEmpty()
+
+val EditorState.chosenMuted: Boolean get() = chosenSounds.let { list -> list.isNotEmpty() && list.all { it.muted } }
+
+internal fun Layer.withMute(mute: Boolean): Layer {
+    if (mute == muted) return this
+    val old = node.child("gain")
+    val gain = if (mute) XmlNode("gain", mapOf("value" to "0")).with("before", old?.with("before", null)?.toXml())
+    else old?.get("before")?.let { runCatching { XmlNode.parse(it) }.getOrNull() }?.takeIf { it.name == "gain" } ?: XmlNode("gain", mapOf("value" to "1"))
+    return copy(node = node.withChild("gain", gain))
+}
+
+fun EditorState.muteChosen(mute: Boolean): Int {
+    val ids = chosenSounds.map { it.id }
+    if (ids.isNotEmpty()) edit { s -> ids.fold(s) { acc, id -> acc.update(id) { it.withMute(mute) } } }
+    return ids.size
+}
 
 fun EditorState.pasteEffectsOnChosen(): Pair<Int, Int> {
     val ids = chosenLayers.map { it.id }.toSet()
@@ -474,26 +442,38 @@ fun EditorState.pasteEffectsOnChosen(): Pair<Int, Int> {
     return targets to ids.size - targets
 }
 
-private var copiedLayers: List<Layer> = emptyList()
+private var copiedLayers: List<Layer> by mutableStateOf(emptyList())
 private var copiedMedia: List<MediaDeclaration> = emptyList()
 private var copiedFrame: Pair<Int, Int>? = null
 
 val EditorState.canPaste: Boolean get() = copiedLayers.isNotEmpty()
 val EditorState.pasteCount: Int get() = copiedLayers.size
 
-internal fun clipboardUris(): Set<String> = (copiedLayers.map { it.node } + EffectClipboard.effects).flatMapTo(HashSet()) { it.keptUris() }
+internal fun clipboardUris(): Set<String> =
+    (copiedLayers.map { it.node } + EffectClipboard.effects).flatMapTo(HashSet()) { it.keptUris() } +
+        StyleClipboard.snapshot?.uris.orEmpty()
 
-internal val copiedLayerForStyle: Layer? get() = copiedLayers.lastOrNull()
-internal val copiedMediaForStyle: List<MediaDeclaration> get() = copiedMedia
+internal val copiedLayerForStyle: Layer? get() = StyleClipboard.snapshot?.layer
 
 val EditorState.chosenLayers: List<Layer>
     get() = if (MultiSelect.active) scene.layers.filter { it.id in MultiSelect.ids }
     else listOfNotNull(selectedId?.let { scene.layer(it) })
 
+fun EditorState.moveChosen(dx: Float, dy: Float): Boolean {
+    val layers = chosenLayers.filter { it.kind != "audio" && !it.locked }
+    if (layers.isEmpty()) return false
+    val ms = sampleMs
+    edit { scene -> layers.fold(scene) { acc, layer -> acc.update(layer.id, ms, drawn = true) { acc.withWorldLocation(it, ms) { x, y -> x + dx to y + dy } } } }
+    return true
+}
+
 fun EditorState.copySelected() {
-    copiedLayers = scene.layersToCopy(chosenLayers.map { it.id }.toSet())
+    val chosen = chosenLayers
+    copiedLayers = scene.layersToCopy(chosen.map { it.id }.toSet())
     copiedMedia = scene.media
     copiedFrame = scene.width to scene.height
+    val last = chosen.lastOrNull()
+    if (last != null) StyleClipboard.capture(last, scene.media) else StyleClipboard.clear()
     app.absentmotion.platform.markLayerCopy()
 }
 
@@ -509,7 +489,7 @@ internal fun Scene.layersToCopy(ids: Set<Long>): List<Layer> {
 
 fun EditorState.duplicateChosen() {
     if (!MultiSelect.active) return duplicateSelected()
-    val copies = chosenLayers.zip(copyLayers(chosenLayers.map { scene.pinnedPath(it) }, preserveOutsideParents = true, newId = scene::freeLayerId))
+    val copies = chosenLayers.zip(copyLayers(chosenLayers.map { scene.pinnedPath(it) }, preserveOutsideParents = true, newId = scene.freeLayerIds()))
         .associate { (source, copy) -> source.id to copy.withLabel(AppText.get(R.string.edit_layer_copy_name, source.label)) }
     if (copies.isEmpty()) return
     edit { it.withCopiesAbove(copies) }
@@ -529,9 +509,15 @@ fun EditorState.pasteLayer() {
     val copies = scene.pastedCopies(copiedLayers, copiedFrame, timeMs)
     if (copies.isEmpty()) return
     val wanted = copies.flatMap { it.node.mediaUris() }.toSet()
+    val before = scene.layers.mapTo(HashSet()) { it.id }
     edit { s -> copies.fold(copiedMedia.filter { it.uri in wanted }.fold(s) { acc, media -> acc.withMedia(media) }) { acc, layer -> acc.add(layer) } }
     MultiSelect.clear()
     deselectLayer()
+    val pasted = scene.layers.filter { it.id !in before && it.kind != "audio" }.mapTo(HashSet()) { it.id }
+    if (pasted.isNotEmpty()) {
+        MultiSelect.ids = pasted
+        MultiSelect.active = true
+    }
 }
 
 internal fun Scene.pastedCopies(layers: List<Layer>, from: Pair<Int, Int>?, timeMs: Int): List<Layer> {
@@ -546,10 +532,19 @@ internal fun Scene.pastedCopies(layers: List<Layer>, from: Pair<Int, Int>?, time
     var dy = y * height / h - y
     val cx = (placed.minOf { it.location[0] } + placed.maxOf { it.location[0] }) / 2f + dx
     val cy = (placed.minOf { it.location[1] } + placed.maxOf { it.location[1] }) / 2f + dy
-    if (cx !in 0f..width.toFloat() || cy !in 0f..height.toFloat()) { dx += width / 2f - cx; dy += height / 2f - cy }
+    val visits = placed.any { layer -> layer.locationStops().any { (px, py) -> px + dx in 0f..width.toFloat() && py + dy in 0f..height.toFloat() } }
+    if (!visits && (cx !in 0f..width.toFloat() || cy !in 0f..height.toFloat())) { dx += width / 2f - cx; dy += height / 2f - cy }
     if (dx == 0f && dy == 0f) return copies
     val ids = placed.mapTo(HashSet()) { it.id }
     return copies.map { if (it.id in ids) it.copy(node = it.node.mapTransform("location") { v -> v[0] += dx; v[1] += dy }) else it }
+}
+
+private fun Layer.locationStops(): List<Pair<Float, Float>> {
+    val node = node.child("transform")?.child("location") ?: return emptyList()
+    return node.children.filter { it.name == "kf" }.mapNotNull { kf ->
+        val v = kf["v"]?.split(',').orEmpty().map { it.trim().toFloatOrNull() ?: 0f }
+        if (v.size < 2) null else v[0] to v[1]
+    }
 }
 
 fun EditorState.changeSettings(width: Int, height: Int, fps: Int, bgColor: Int) =
@@ -559,9 +554,13 @@ fun EditorState.rename(title: String) = edit { it.withTitle(title) }
 
 fun EditorState.renameLayer(id: Long, label: String) = edit { it.update(id) { layer -> layer.withLabel(label) } }
 
+internal fun EditorState.landingFrame(sound: Boolean = false): Int = if (project.tracksTimeline) scene.frameAfterClip(frame, sound) else frame
+
 fun EditorState.addImage(media: MediaDeclaration) {
-    val layer = scene.imageLayer(media, frame, settings.defaultLayerDuration) ?: return
+    val at = landingFrame()
+    val layer = scene.imageLayer(media, at, settings.defaultLayerDuration) ?: return
     edit { it.add(layer, listOf(media)) }
+    if (at != frame) frame = at
     selectedId = layer.id
     panel = EditorPanel.Tools
     addOpen = false

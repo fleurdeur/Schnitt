@@ -34,6 +34,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.foundation.gestures.awaitEachGesture
+import app.absentmotion.editor.DrawingMode
+import app.absentmotion.editor.Affine
+import app.absentmotion.model.MediaDeclaration
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -61,96 +67,72 @@ import app.absentmotion.R
 @Composable
 internal fun TrackOverlay(state: EditorState, mode: TrackMode, modifier: Modifier) {
     var size by remember { mutableStateOf(IntSize.Zero) }
+    Canvas(modifier.onSizeChanged { size = it }.pointerInput(mode) { trackGestures(state, mode) }) { drawTrack(state, mode, trackView(state, mode, size)) }
+}
+
+internal class TrackView(val scale: Float, val dx: Float, val dy: Float, val media: MediaDeclaration?, val toScene: Affine?)
+
+internal fun trackView(state: EditorState, mode: DrawingMode, size: IntSize): TrackView {
     val scene = state.scene
     val scale = if (size.width == 0) 1f else min(size.width.toFloat() / scene.width, size.height.toFloat() / scene.height)
-    val dx = (size.width - scene.width * scale) / 2
-    val dy = (size.height - scene.height * scale) / 2
     val video = scene.layer(mode.layerId)
     val media = video?.mediaFill?.uri?.let(scene::media)
-    val toScene = if (video != null && media != null) scene.videoToScene(video, state.frame, media.width, media.height) else null
-    val current by rememberUpdatedState(toScene)
-    val view by rememberUpdatedState(Triple(scale, dx, dy))
-    val bounds by rememberUpdatedState((media?.width ?: 1) to (media?.height ?: 1))
-    Canvas(
-        modifier.onSizeChanged { size = it }.pointerInput(mode) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                val (s, ox, oy) = view
-                val m = current ?: return@awaitEachGesture
-                val inverse = m.inverse() ?: return@awaitEachGesture
-                if (mode.running) return@awaitEachGesture
-                fun screen(p: Pt) = m.map(p).let { Offset(it.x * s + ox, it.y * s + oy) }
-                // Auto tracking seeds inside a resizable box; its corners win the
-                // grab over the tracked points.
-                val box = mode.region.takeIf { mode.auto && it.size == 4 }?.toFloatArray()
-                if (box != null) {
-                    val corners = listOf(Pt(box[0], box[1]), Pt(box[2], box[1]), Pt(box[2], box[3]), Pt(box[0], box[3])).map(::screen)
-                    val corner = corners.indices.minByOrNull { (corners[it] - down.position).getDistance() } ?: -1
-                    if (corner >= 0 && (corners[corner] - down.position).getDistance() <= 48.dp.toPx()) {
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            val at = inverse.map(Pt((change.position.x - ox) / s, (change.position.y - oy) / s))
-                            if (corner % 3 == 0) box[0] = at.x.coerceIn(0f, box[2] - 16f) else box[2] = at.x.coerceIn(box[0] + 16f, bounds.first.toFloat())
-                            if (corner <= 1) box[1] = at.y.coerceIn(0f, box[3] - 16f) else box[3] = at.y.coerceIn(box[1] + 16f, bounds.second.toFloat())
-                            mode.region.clear()
-                            mode.region += box.toList()
-                            change.consume()
-                        }
-                        return@awaitEachGesture
-                    }
-                }
-                val index = mode.points.indices.minByOrNull { (screen(mode.points[it]) - down.position).getDistance() } ?: return@awaitEachGesture
-                val grab = screen(mode.points[index]) - down.position
-                if (grab.getDistance() > 48.dp.toPx()) return@awaitEachGesture
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed || mode.running || index !in mode.points.indices) break
-                    val at = change.position + grab
-                    val p = inverse.map(Pt((at.x - ox) / s, (at.y - oy) / s))
-                    mode.points[index] = Pt(p.x.coerceIn(0f, (bounds.first - 1f).coerceAtLeast(0f)), p.y.coerceIn(0f, (bounds.second - 1f).coerceAtLeast(0f)))
-                    change.consume()
-                }
-            }
-        },
-    ) {
-        val m = toScene ?: return@Canvas
-        val frame = media ?: return@Canvas
-        fun screen(p: Pt) = m.map(p).let { Offset(it.x * scale + dx, it.y * scale + dy) }
-        val shown = mode.live ?: mode.points.toList()
-        if (mode.auto && mode.region.size == 4) {
-            val corners = listOf(Pt(mode.region[0], mode.region[1]), Pt(mode.region[2], mode.region[1]), Pt(mode.region[2], mode.region[3]), Pt(mode.region[0], mode.region[3])).map(::screen)
-            for (k in 0..3) {
-                drawLine(Color.Black, corners[k], corners[(k + 1) % 4], 3.5.dp.toPx())
-                drawLine(Am.Accent, corners[k], corners[(k + 1) % 4], 1.5.dp.toPx())
-            }
-            for (c in corners) {
-                drawCircle(Color.Black, 7.dp.toPx(), c)
-                drawCircle(Color.White, 4.5.dp.toPx(), c)
-            }
+    return TrackView(scale, (size.width - scene.width * scale) / 2, (size.height - scene.height * scale) / 2, media,
+        if (video != null && media != null) scene.videoToScene(video, state.frame, media.width, media.height) else null)
+}
+
+internal suspend fun PointerInputScope.trackGestures(state: EditorState, mode: TrackMode) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        down.consume()
+        val look = trackView(state, mode, size)
+        val (s, ox, oy) = Triple(look.scale, look.dx, look.dy)
+        val m = look.toScene ?: return@awaitEachGesture
+        val inverse = m.inverse() ?: return@awaitEachGesture
+        if (mode.running) return@awaitEachGesture
+        fun screen(p: Pt) = m.map(p).let { Offset(it.x * s + ox, it.y * s + oy) }
+        val index = mode.points.indices.minByOrNull { (screen(mode.points[it]) - down.position).getDistance() } ?: return@awaitEachGesture
+        val grab = screen(mode.points[index]) - down.position
+        if (grab.getDistance() > 48.dp.toPx()) return@awaitEachGesture
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed || mode.running || index !in mode.points.indices) break
+            val at = change.position + grab
+            val p = inverse.map(Pt((at.x - ox) / s, (at.y - oy) / s))
+            mode.points[index] = Pt(p.x.coerceIn(0f, ((look.media?.width ?: 1) - 1f).coerceAtLeast(0f)), p.y.coerceIn(0f, ((look.media?.height ?: 1) - 1f).coerceAtLeast(0f)))
+            change.consume()
         }
-        val half = (MotionTracker.PATCH_RADIUS + 0.5f) * trackFactor(frame.width, frame.height)
-        val mint = if (mode.lostFrame != null && !mode.running) Am.Warning else Am.Accent
-        if (shown.size == 2) {
-            drawLine(Color.Black, screen(shown[0]), screen(shown[1]), 3.dp.toPx())
-            drawLine(Color.White, screen(shown[0]), screen(shown[1]), 1.dp.toPx())
+    }
+}
+
+internal fun DrawScope.drawTrack(state: EditorState, mode: TrackMode, look: TrackView) {
+    val m = look.toScene ?: return
+    val frame = look.media ?: return
+    val scale = look.scale
+    val dx = look.dx
+    val dy = look.dy
+    fun screen(p: Pt) = m.map(p).let { Offset(it.x * scale + dx, it.y * scale + dy) }
+    val shown = mode.live ?: mode.points.toList()
+    val half = (MotionTracker.PATCH_RADIUS + 0.5f) * trackFactor(frame.width, frame.height)
+    val mint = if (mode.lostFrame != null && !mode.running) Am.Warning else Am.Accent
+    if (shown.size == 2) {
+        drawLine(Color.Black, screen(shown[0]), screen(shown[1]), 3.dp.toPx())
+        drawLine(Color.White, screen(shown[0]), screen(shown[1]), 1.dp.toPx())
+    }
+    for (p in shown) {
+        val corners = listOf(Pt(p.x - half, p.y - half), Pt(p.x + half, p.y - half), Pt(p.x + half, p.y + half), Pt(p.x - half, p.y + half)).map(::screen)
+        for (k in 0..3) {
+            drawLine(Color.Black, corners[k], corners[(k + 1) % 4], 3.5.dp.toPx())
+            drawLine(mint, corners[k], corners[(k + 1) % 4], 1.5.dp.toPx())
         }
-        for (p in shown) {
-            val corners = listOf(Pt(p.x - half, p.y - half), Pt(p.x + half, p.y - half), Pt(p.x + half, p.y + half), Pt(p.x - half, p.y + half)).map(::screen)
-            for (k in 0..3) {
-                drawLine(Color.Black, corners[k], corners[(k + 1) % 4], 3.5.dp.toPx())
-                drawLine(mint, corners[k], corners[(k + 1) % 4], 1.5.dp.toPx())
-            }
-            val c = screen(p)
-            val arm = 9.dp.toPx()
-            for ((ax, ay) in listOf(arm to 0f, 0f to arm)) {
-                drawLine(Color.Black, c - Offset(ax, ay), c + Offset(ax, ay), 3.5.dp.toPx())
-                drawLine(Color.White, c - Offset(ax, ay), c + Offset(ax, ay), 1.5.dp.toPx())
-            }
-            drawCircle(Color.Black, 15.dp.toPx(), c, style = Stroke(4.dp.toPx()))
-            drawCircle(mint, 15.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+        val c = screen(p)
+        val arm = 9.dp.toPx()
+        for ((ax, ay) in listOf(arm to 0f, 0f to arm)) {
+            drawLine(Color.Black, c - Offset(ax, ay), c + Offset(ax, ay), 3.5.dp.toPx())
+            drawLine(Color.White, c - Offset(ax, ay), c + Offset(ax, ay), 1.5.dp.toPx())
         }
+        drawCircle(Color.Black, 15.dp.toPx(), c, style = Stroke(4.dp.toPx()))
+        drawCircle(mint, 15.dp.toPx(), c, style = Stroke(2.dp.toPx()))
     }
 }
 
@@ -163,10 +145,10 @@ internal fun TrackPanel(state: EditorState, mode: TrackMode) {
     app.absentmotion.ui.theme.ThemeFade.Hold(mode.running)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    DisposableEffect(mode) { onDispose { mode.job?.cancel() } }
+    TrackSession(mode)
     val idle = !mode.running
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Choices(stringResource(R.string.track_track), listOf(stringResource(R.string.track_position) to 1, stringResource(R.string.track_position_rotation_scale) to 2, stringResource(R.string.track_auto) to 0), if (mode.auto) 0 else mode.points.size, idle) { state.setTrackPointCount(mode, it) }
+        Choices(stringResource(R.string.track_track), listOf(stringResource(R.string.track_position) to 1, stringResource(R.string.track_position_rotation_scale) to 2), mode.points.size, idle) { state.setTrackPointCount(mode, it) }
         Choices(stringResource(R.string.track_direction), TrackRange.entries.map { stringResource(RangeLabels.getValue(it)) to it }, mode.range, idle && mode.lostFrame == null) { mode.range = it }
         TargetChoice(state, mode, idle && mode.lostFrame == null)
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +160,7 @@ internal fun TrackPanel(state: EditorState, mode: TrackMode) {
                     }
                 } else {
                     Text(
-                        mode.message.ifEmpty { stringResource(if (mode.auto || mode.points.size > 1) R.string.track_hint_two else R.string.track_hint_one) },
+                        mode.message.ifEmpty { stringResource(if (mode.points.size > 1) R.string.track_hint_two else R.string.track_hint_one) },
                         color = if (mode.lostFrame != null) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4,
                     )
                 }
@@ -236,4 +218,9 @@ internal fun ActionChip(text: String, enabled: Boolean, onClick: () -> Unit) {
             .alpha(if (enabled) 1f else DimAlpha).clickable(enabled = enabled, onClick = onClick),
         Alignment.Center,
     ) { Text(text, Modifier.padding(horizontal = 4.dp), color = Am.Accent, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp)) }
+}
+
+@Composable
+internal fun TrackSession(mode: TrackMode) {
+    DisposableEffect(mode) { onDispose { mode.job?.cancel() } }
 }

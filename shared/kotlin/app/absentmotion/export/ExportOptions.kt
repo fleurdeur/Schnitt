@@ -1,5 +1,6 @@
 package app.absentmotion.export
 
+import app.absentmotion.i18n.AppText
 import app.absentmotion.model.xmlBytes
 
 import androidx.annotation.StringRes
@@ -15,6 +16,16 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 enum class ExportKind { Video, Package, Frame, FrameAs, Sequence, Gif, Xml, Audio }
+
+val ExportMenuDefault: List<Pair<ExportKind, Boolean>> = listOf(ExportKind.Video, ExportKind.Audio, ExportKind.Package, ExportKind.Frame, ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif, ExportKind.Xml).map { it to true }
+
+fun exportMenu(text: String?): List<Pair<ExportKind, Boolean>> {
+    val saved = text.orEmpty().split(',').mapNotNull { part -> ExportKind.entries.firstOrNull { it.name == part.removePrefix("-") }?.let { it to !part.startsWith("-") } }.distinctBy { it.first }
+    val all = saved + ExportMenuDefault.filter { (kind, _) -> saved.none { it.first == kind } }
+    return if (all.any { it.second }) all else ExportMenuDefault
+}
+
+fun exportMenuText(menu: List<Pair<ExportKind, Boolean>>): String = menu.joinToString(",") { (kind, on) -> if (on) kind.name else "-" + kind.name }
 
 data class Resolution(val label: String, val shortSide: Int)
 
@@ -55,6 +66,7 @@ data class AudioSettings(
     val bitrateKbps: Int = 128,
     val sampleRate: Int = 44100,
     val channels: Int = 2,
+    val even: Boolean = false,
 ) {
     val effectiveRate: Int get() = if (codec == AudioCodec.Opus) 48000 else sampleRate
 }
@@ -69,6 +81,7 @@ enum class AudioFormat(@StringRes val label: Int, val ext: String, val mime: Str
     M4a(R.string.export_audio_m4a, "m4a", "audio/mp4", false),
     Ogg(R.string.export_audio_ogg, "ogg", "audio/ogg", false),
     Mp3(R.string.export_audio_mp3, "mp3", "audio/mpeg", false),
+    Flac24(R.string.export_audio_flac24, "flac", "audio/flac", true),
 }
 
 fun videoCodecsFor(container: Container): List<Codec> = when (container) {
@@ -133,6 +146,8 @@ enum class ImageKind(@StringRes val label: Int, val ext: String, val mime: Strin
     Bmp(R.string.export_image_bmp, "bmp", "image/bmp", false, false, 3.0),
 }
 
+fun frameTitle(image: ImageKind): String = AppText.get(R.string.export_kind_frame_png).replace("PNG", AppText.get(image.label).substringBefore(' '))
+
 val ImageQualities = listOf(50, 70, 85, 95, 100)
 const val BackgroundWhite = 0xFFFFFFFF.toInt()
 const val BackgroundBlack = 0xFF000000.toInt()
@@ -144,15 +159,6 @@ enum class FrameInterpolation(@StringRes val label: Int, @StringRes val help: In
     Ai(R.string.export_interpolation_ai, R.string.export_interpolation_ai_help, R.string.export_interpolation_ai_levels),
 }
 
-enum class RateMode(@StringRes val label: Int) {
-    Quality(R.string.export_rate_quality),
-    Pixels(R.string.export_rate_pixels),
-    Bitrate(R.string.export_rate_bitrate),
-}
-
-const val MaxBitrateMbps = 1000
-const val MaxBitsPerPixel = 16f
-
 enum class SmoothLevel(@StringRes val label: Int) {
     Low(R.string.export_level_low), Medium(R.string.export_level_medium), High(R.string.export_level_high)
 }
@@ -161,16 +167,20 @@ enum class MotionBlur(@StringRes val label: Int, val shutter: Float) {
     Off(R.string.export_interpolation_off, 0f), Low(R.string.export_level_low, 90f), Medium(R.string.export_level_medium, 180f), High(R.string.export_level_high, 360f)
 }
 
+private val SlowMotion = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 1f)
+
 data class Smoothing(
     val method: FrameInterpolation = FrameInterpolation.Off,
     val level: SmoothLevel = SmoothLevel.Medium,
     val blur: MotionBlur = MotionBlur.Off,
     val blurScale: Float = 1f,
+    val slow: Boolean = false,
 ) {
     val active: Boolean get() = method != FrameInterpolation.Off || blur != MotionBlur.Off
     @get:StringRes val label: Int get() = if (method != FrameInterpolation.Off) method.label else R.string.export_motion_blur
 
     fun flowParams(medium: FloatArray): FloatArray = when {
+        slow -> SlowMotion
         method != FrameInterpolation.Flow -> medium
         level == SmoothLevel.Low -> floatArrayOf(8f, 4f, 4f, 1f, 0.15f, 4f)
         level == SmoothLevel.High && Tier.runs(Feature.FlowHigh) -> floatArrayOf(2f, 6f, 8f, 2f, 0.15f, 4f)
@@ -182,7 +192,7 @@ data class ExportSettings(
     val shortSide: Int,
     val fps: Int,
     val codec: Codec = Codec.H264,
-    val quality: Float = 0.72f,
+    val quality: Float = 0.5f,
     val image: ImageKind = ImageKind.Png,
     val imageQuality: Int = 95,
     val background: Int = BackgroundWhite,
@@ -193,9 +203,6 @@ data class ExportSettings(
     val interpolationLevel: SmoothLevel = SmoothLevel.Medium,
     val motionBlur: MotionBlur = MotionBlur.Off,
     val bitrate: Int = 0,
-    val rateMode: RateMode = RateMode.Quality,
-    val bitsPerPixel: Float = 0.6f,
-    val bitrateMbps: Int = 50,
     val hardwareInterpolation: Boolean = false,
     val transparent: Boolean = false,
 ) {
@@ -222,26 +229,19 @@ fun exportSize(scene: Scene, shortSide: Int, even: Boolean): Pair<Int, Int> {
 }
 
 fun frameCount(scene: Scene, fps: Int): Int =
-    if (fps == scene.fps) scene.lastFrame + 1 else (((scene.totalTime + 1L) * fps + 999) / 1000).toInt().coerceAtLeast(1)
+    if (fps == scene.fps) scene.frameAt(scene.exportUntil) - scene.frameAt(scene.exportFrom) + 1 else ((scene.exportMs.toLong() * fps + 999) / 1000).toInt().coerceAtLeast(1)
 
-fun frameTimeMs(scene: Scene, fps: Int, index: Int): Int = if (fps == scene.fps) scene.frameStart(index) else (index * 1000L / fps).toInt()
+fun gifFrameCount(scene: Scene, fps: Int): Int = gifFrameCount(frameCount(scene, fps), fps)
+
+fun frameTimeMs(scene: Scene, fps: Int, index: Int): Int =
+    if (fps == scene.fps) scene.frameStart(scene.frameAt(scene.exportFrom) + index) else scene.exportFrom + (index * 1000L / fps).toInt()
 
 fun sequenceFrameName(index: Int, ext: String): String = String.format(Locale.ROOT, "frame_%05d.%s", index + 1, ext)
 
-fun videoBitsPerPixel(width: Int, height: Int, s: ExportSettings): Double = when (s.rateMode) {
-    // 0.15..16 bits per pixel on an exponential curve. The old ceiling of
-    // 1.5 bpp starved 4K/8K exports; the curve still keeps low settings
-    // compact while giving lossless-grade headroom at the top.
-    RateMode.Quality -> (0.03 * 10.0.pow(s.quality.coerceIn(0f, 1f).toDouble())) * s.codec.bitsVsH264
-    RateMode.Pixels -> s.bitsPerPixel.coerceIn(0.001f, 16f).toDouble()
-    RateMode.Bitrate -> s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000 / (width.toDouble() * height * s.fps.coerceAtLeast(1))
-}
-
 fun videoBitrate(width: Int, height: Int, s: ExportSettings): Int {
     if (s.bitrate > 0) return s.bitrate
-    val rate = if (s.rateMode == RateMode.Bitrate) s.bitrateMbps.coerceIn(1, MaxBitrateMbps).toDouble() * 1_000_000
-        else width.toDouble() * height * s.fps * videoBitsPerPixel(width, height, s)
-    return rate.coerceIn(1.0, Int.MAX_VALUE.toDouble()).roundToInt()
+    val bitsPerPixel = 0.03 * 10.0.pow(s.quality.coerceIn(0f, 1f).toDouble()) * s.codec.bitsVsH264
+    return (width.toDouble() * height * s.fps * bitsPerPixel).coerceAtMost(Int.MAX_VALUE.toDouble()).roundToInt()
 }
 
 fun soleVideo(scene: Scene): String? {
@@ -265,6 +265,7 @@ fun audioBytesPerSecond(s: ExportSettings): Double = when (s.audioFormat) {
     AudioFormat.Wav16 -> s.audio.sampleRate * s.audio.channels * 2.0
     AudioFormat.Wav24 -> s.audio.sampleRate * s.audio.channels * 3.0
     AudioFormat.Flac -> s.audio.sampleRate * s.audio.channels * 2.0 * 0.6
+    AudioFormat.Flac24 -> s.audio.sampleRate * s.audio.channels * 3.0 * 0.6
     AudioFormat.M4a, AudioFormat.Ogg, AudioFormat.Mp3 -> s.audio.bitrateKbps * 125.0
 }
 
@@ -282,19 +283,19 @@ fun optionNote(kind: ExportKind, scene: Scene, s: ExportSettings): UiText? = whe
 }
 
 fun estimateBytes(kind: ExportKind, scene: Scene, s: ExportSettings, hasAudio: Boolean, bitrates: IntRange? = null): Long {
-    val seconds = (scene.totalTime + 1) / 1000.0
+    val seconds = scene.exportMs / 1000.0
     val frames = frameCount(scene, s.fps)
     return when (kind) {
         ExportKind.Video -> exportSize(scene, s.shortSide, true).let {
             (videoBitrate(it.first, it.second, s, bitrates) / 8.0 * seconds).toLong() + audioTrackBytes(scene, s, hasAudio)
         }
-        ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { it.first.toLong() * it.second * frames * GifBytesPerPixel }.toLong()
+        ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { it.first.toLong() * it.second * gifFrameCount(frames, s.fps) * GifBytesPerPixel }.toLong()
         ExportKind.Sequence -> exportSize(scene, s.shortSide, false).let {
             (it.first.toLong() * it.second * frames * s.image.bytesPerPixel)
         }.toLong()
         ExportKind.Frame -> (scene.width.toLong() * scene.height * ImageKind.Png.bytesPerPixel).toLong()
         ExportKind.FrameAs -> (scene.width.toLong() * scene.height * s.image.bytesPerPixel).toLong()
-        ExportKind.Xml -> scene.savedNode().xmlBytes()
+        ExportKind.Xml -> scene.withoutHome().savedNode().xmlBytes()
         ExportKind.Audio -> (audioBytesPerSecond(s) * seconds).toLong() + 4096
         ExportKind.Package -> scene.savedNode().xmlBytes() + scene.packageBytes()
     }

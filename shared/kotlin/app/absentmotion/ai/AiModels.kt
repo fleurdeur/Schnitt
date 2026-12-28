@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
 import app.absentmotion.ui.home.HOME_PAGE
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -26,34 +25,26 @@ internal const val CUTOUT_PARAM_768 = "absent-cutout-768.param"
 internal const val CUTOUT_PARAM_1024 = "absent-cutout-1024.param"
 internal const val CUTOUT_SMALL_PARAM = "absent-cutout-s-512.param"
 
-internal class ModelFile(val name: String, val url: String, val bytes: Long, val sha256: String, val wrong: Int = R.string.ai_model_download_wrong, val fallback: String? = null)
+internal class ModelFile(val name: String, val url: String, val bytes: Long, val sha256: String, val wrong: Int = R.string.ai_model_download_wrong, val follow: Boolean = true)
 
 internal const val MODEL_RELEASE = "$HOME_PAGE/releases/download/ai-models-1/"
-internal const val MODEL_RELEASE_2 = "$HOME_PAGE/releases/download/ai-models-2/"
 internal const val MODEL_RELEASE_3 = "$HOME_PAGE/releases/download/ai-models-3/"
 internal const val MODEL_RELEASE_5 = "$HOME_PAGE/releases/download/ai-models-5/"
-internal const val MODEL_RELEASE_6 = "$HOME_PAGE/releases/download/ai-models-6/"
 internal const val MODEL_RELEASE_7 = "$HOME_PAGE/releases/download/ai-models-7/"
 internal const val MODEL_RELEASE_8 = "$HOME_PAGE/releases/download/ai-models-8/"
 internal const val MODEL_RELEASE_9 = "$HOME_PAGE/releases/download/ai-models-9/"
+internal const val MODEL_RELEASE_10 = "$HOME_PAGE/releases/download/ai-models-10/"
+internal const val STEM_VOICE_PARAM = "spleeter-2stems-voice.param"
+internal const val STEM_VOICE_BIN = "spleeter-2stems-voice.bin"
+internal const val STEM_REST_PARAM = "spleeter-2stems-rest.param"
+internal const val STEM_REST_BIN = "spleeter-2stems-rest.bin"
 internal const val NOISE_MODEL = "deepfilternet3.amdf"
-internal const val ENCODER_PARAM = "mobilesam_encoder.param"
-internal const val ENCODER_BIN = "mobilesam_encoder.bin"
-internal const val DECODER_PARAM = "mobilesam_decoder.param"
-internal const val DECODER_BIN = "mobilesam_decoder.bin"
 
 internal object AddonRelease {
     @Volatile var base = "$HOME_PAGE/releases/download/ai-models-4/"
 }
 
-private const val UPSTREAM_RELEASES = "https://github.com/Comett1225/AbsentMotion/releases/download/"
-
-private fun upstreamFallback(release: String, name: String): String? {
-    val tail = release.removePrefix("$HOME_PAGE/releases/download/")
-    return if (tail != release) UPSTREAM_RELEASES + tail + name else null
-}
-
-internal fun addon(name: String, bytes: Long, sha: String) = ModelFile(name, AddonRelease.base + name, bytes, sha, fallback = upstreamFallback(AddonRelease.base, name))
+internal fun addon(name: String, bytes: Long, sha: String) = ModelFile(name, AddonRelease.base + name, bytes, sha)
 private const val RIFE_SOURCE = "https://raw.githubusercontent.com/TNTwise/rife-ncnn-vulkan/13338e38debe2e400b3eeecf6792312d01a692f9/models/"
 
 private fun rife(folder: String, paramBytes: Long, paramSha: String, binBytes: Long, binSha: String) = listOf(
@@ -61,8 +52,7 @@ private fun rife(folder: String, paramBytes: Long, paramSha: String, binBytes: L
     ModelFile("flownet.bin", "$RIFE_SOURCE$folder/flownet.bin", binBytes, binSha),
 )
 
-private fun hosted(name: String, bytes: Long, sha: String, release: String = MODEL_RELEASE) =
-    ModelFile(name, release + name, bytes, sha, fallback = upstreamFallback(release, name))
+private fun hosted(name: String, bytes: Long, sha: String, release: String = MODEL_RELEASE) = ModelFile(name, release + name, bytes, sha)
 
 internal enum class AiModel(val folder: String, @StringRes val title: Int, val licence: String, val gmacPerMegapixel: Double, val files: List<ModelFile>) {
     SmoothLow("rife-v4.25-lite", R.string.ai_model_smooth_low, "RIFE 4.25 lite (MIT)", 10.7, rife("rife-v4.25-lite",
@@ -88,7 +78,7 @@ internal enum class AiModel(val folder: String, @StringRes val title: Int, val l
     CartoonMax("realesrgan-x4plus-anime", R.string.ai_model_cartoon_max, "Real-ESRGAN x4plus anime (BSD-3-Clause)", 5706.432, listOf(
         hosted("realesrgan-x4plus-anime.param", 30_290, "2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4", MODEL_RELEASE_5),
         hosted("realesrgan-x4plus-anime.bin", 8_943_500, "fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc", MODEL_RELEASE_5))),
-    Cutout("cutout-2", R.string.ai_model_cutout, "Schnitt cut-out (Apache-2.0)", 79.0, listOf(
+    Cutout("cutout-2", R.string.ai_model_cutout, "AbsentMotion cut-out (Apache-2.0)", 79.0, listOf(
         hosted(CUTOUT_PARAM_768, 19_350, "f5f6b00c7d7e313590c4150252bce38d292b51a77cc46f887175afe2a8577c48", MODEL_RELEASE_3),
         hosted(CUTOUT_PARAM_1024, 19_356, "12cbc7eb86afccbee2dbcd79bee799171ee4adcf4d59f1ff0e9278341885b262", MODEL_RELEASE_3),
         hosted("absent-cutout.bin", 64_875_088, "14d86bb8fa66fc57d900dcf8bba6c823008917bcf2db4207188ba844957acff7", MODEL_RELEASE_3))),
@@ -109,20 +99,22 @@ internal enum class AiModel(val folder: String, @StringRes val title: Int, val l
         hosted(ENCODER_BIN, 14_601_812, "970e5d9c9ffa1e9676b1262d6b5a17d45db14277f1fae73728158a38d9258622", MODEL_RELEASE_8),
         hosted(DECODER_PARAM, 17_204, "b7046704fcad0d4d46186aa06e3fb137dce19e2dd50ed1e7db4e97406c28232c", MODEL_RELEASE_8),
         hosted(DECODER_BIN, 9_951_920, "96189b4802d3927fc5555415e261105277d6d0f5c5f3444c739ebf9b0d006fa9", MODEL_RELEASE_8))),
-    StemModel("bs-roformer", R.string.split_audio, "BS-RoFormer (GPL-3.0)", 0.0, listOf(
-        ModelFile("BSRoformer-anvuew-Q8_0.gguf",
-            "https://huggingface.co/chenmozhijin/BSRoformer-GGUF/resolve/main/anvuew/BS-RoFormer/BSRoformer-anvuew-Q8_0.gguf",
-            55_663_712, "f0b0093b29ec92aaf6a866973996953a6687df02e0cad68a3833672060c177af")));
+    SoundSplit("spleeter-2stems", R.string.ai_model_sound_split, "Spleeter 2 stems (MIT)", 1.0, listOf(
+        hosted(STEM_VOICE_PARAM, 4_538, "600a44c6166a1128ed051e7a7998a8b838cbd658fe69c77c078cafc26dccc1a4", MODEL_RELEASE_10),
+        hosted(STEM_VOICE_BIN, 19_660_432, "12a6f03f66dc2daee30035acde9606aeb5f11823890b12148f3972d5cbd85acd", MODEL_RELEASE_10),
+        hosted(STEM_REST_PARAM, 4_538, "600a44c6166a1128ed051e7a7998a8b838cbd658fe69c77c078cafc26dccc1a4", MODEL_RELEASE_10),
+        hosted(STEM_REST_BIN, 19_660_432, "2b65f73be0c174391adefaddc69e09796ed313f16d4eac08c6a1a8e130b3460c", MODEL_RELEASE_10))),
+    Depth("depth-anything-v2-small", R.string.ai_model_depth, "Depth Anything V2 Small (Apache-2.0)", 380.0, listOf(
+        hosted("depth-anything-v2-small-392.param", 22_779, "8bb14284c48401df369cad3b7eb4d122bc94852450e5bd9768d90c9764bb8202", MODEL_RELEASE_10),
+        hosted("depth-anything-v2-small-392.bin", 49_685_216, "5dff8a825304cf32a7a41fd9bf35c395553ddb52fa203cdbc8c94a850253e8e8", MODEL_RELEASE_10)));
 
     val bytes: Long get() = files.sumOf { it.bytes }
     val param: String? get() = files.firstOrNull { it.name.endsWith(".param") }?.name
-    val bin: String? get() = files.firstOrNull { it.name.endsWith(".bin") }?.name
+    val bin: String get() = files.first { it.name.endsWith(".bin") }.name
 
     fun dir(context: Context) = File(context.filesDir, "models/ai/$folder")
     fun file(context: Context, name: String) = File(dir(context), name)
-    fun installed(context: Context) = files.all {
-        file(context, it.name).let { file -> file.isFile && file.length() == it.bytes }
-    }
+    fun installed(context: Context) = files.all { file(context, it.name).let { file -> file.isFile && file.length() == it.bytes } }
     fun onDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     fun delete(context: Context) {
@@ -188,18 +180,7 @@ internal enum class AiModel(val folder: String, @StringRes val title: Int, val l
 
 @Volatile internal var modelConnection: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }
 
-internal suspend fun fetch(file: ModelFile, target: File, active: () -> Unit, progress: (Float) -> Unit) {
-    try {
-        fetchOnce(file, target, active, progress)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val fb = file.fallback ?: throw e
-        fetchOnce(ModelFile(file.name, fb, file.bytes, file.sha256, file.wrong), target, active, progress)
-    }
-}
-
-private suspend fun fetchOnce(file: ModelFile, target: File, active: () -> Unit, progress: (Float) -> Unit) = coroutineScope {
+internal suspend fun fetch(file: ModelFile, target: File, active: () -> Unit, progress: (Float) -> Unit) = coroutineScope {
     val part = File(target.path + ".part")
     if (part.length() >= file.bytes) part.delete()
     val have = part.length()
@@ -207,6 +188,7 @@ private suspend fun fetchOnce(file: ModelFile, target: File, active: () -> Unit,
     val connection = modelConnection(file.url)
     val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { connection.disconnect() } }
     try {
+        connection.instanceFollowRedirects = file.follow
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
         if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")

@@ -11,33 +11,13 @@ fun openableUri(uri: String): String {
 
 private val OPENABLE_SCHEMES = setOf("content", "file")
 
-/**
- * A file URI as a [File]. Hosts with drive letters sometimes spell the path
- * with backslashes (file://C:\pictures\a.jpg), which URI itself rejects;
- * those are still ordinary local paths and must go through the same folder
- * checks as the usual file:/... form.
- */
-internal fun localFile(uri: String): File? = runCatching {
-    val raw = uri.substringAfter("file:", "")
-    val decoded = java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
-    if (decoded.split('/', '\\').any { it == "." || it == ".." }) return@runCatching null
-    if (uri.startsWith("file:", ignoreCase = true) && '\\' in raw) {
-        File(decoded.trimStart('/'))
-    } else {
-        File(URI(uri))
-    }
-}.getOrNull()
+internal fun onNetwork(file: File): Boolean = file.path.startsWith("\\\\")
+
+internal fun onNetwork(uri: String): Boolean = runCatching { URI(uri).path.orEmpty().replace('\\', '/').startsWith("//") }.getOrDefault(true)
 
 internal fun modelFolder(uri: String): File? {
     if (!uri.startsWith("file:", ignoreCase = true)) return null
-    return localFile(uri)?.let(::realFile)?.parentFile?.takeIf { it.name.startsWith("model-") && it.isDirectory }
-}
-
-/** Resolves links as well as dot segments, which canonical paths miss on some hosts. Missing files follow their nearest existing parent. */
-private fun realFile(file: File): File {
-    runCatching { file.toPath().toRealPath().toFile() }.getOrNull()?.let { return it }
-    val parent = file.parentFile ?: return file.canonicalFile
-    return File(realFile(parent), file.name)
+    return runCatching { File(URI(uri)).canonicalFile.parentFile }.getOrNull()?.takeIf { it.name.startsWith("model-") && it.isDirectory }
 }
 
 class MediaAccess private constructor(private val filesDir: File?, private val own: List<File> = emptyList()) {
@@ -47,7 +27,12 @@ class MediaAccess private constructor(private val filesDir: File?, private val o
         if (filesDir == null) return true
         return when (uri.substringBefore(':', "").lowercase()) {
             "content" -> uri.startsWith("content://", ignoreCase = true) && uri.substring("content://".length).substringBefore('/').isNotEmpty()
-            "file" -> inMediaFolder(filesDir, uri) || own.any { inside(it, uri) } || userFiles && !inside(filesDir, uri)
+            "file" -> {
+                if (!userFiles && !onNetwork(filesDir) && runCatching { onNetwork(File(URI(uri))) }.getOrDefault(true)) return false
+                val target = resolvedPath(uri) ?: return false
+                val base = canonicalPath(filesDir) ?: return false
+                inMediaFolder(base, target) || own.any { canonicalPath(it)?.let { dir -> inside(dir, target) } == true } || userFiles && !inside(base, target) && target != base
+            }
             else -> false
         }
     }
@@ -64,7 +49,7 @@ class MediaAccess private constructor(private val filesDir: File?, private val o
     }
 
     companion object {
-        private const val BLOCKED = "blocked-"
+        internal const val BLOCKED = "blocked-"
 
         val Unlimited = MediaAccess(null)
 
@@ -72,25 +57,28 @@ class MediaAccess private constructor(private val filesDir: File?, private val o
 
         fun forApp(context: Context): MediaAccess = forPhone(context.filesDir)
 
-        private fun inside(dir: File, uri: String): Boolean = try {
-            val base = realFile(dir).toPath()
-            val path = realFile(localFile(uri) ?: return false).toPath()
-            path.startsWith(base) && path != base
+        private fun canonicalPath(file: File): java.nio.file.Path? = try {
+            file.canonicalFile.toPath()
         } catch (e: Exception) {
-            false
+            null
         }
 
-        private fun inMediaFolder(filesDir: File, uri: String): Boolean = try {
-            val base = realFile(filesDir).toPath()
-            val path = realFile(localFile(uri) ?: return false).toPath()
+        private fun resolvedPath(uri: String): java.nio.file.Path? = try {
+            File(URI(uri)).canonicalFile.toPath()
+        } catch (e: Exception) {
+            null
+        }
+
+        private fun inside(base: java.nio.file.Path, path: java.nio.file.Path): Boolean =
+            path.startsWith(base) && path != base
+
+        private fun inMediaFolder(base: java.nio.file.Path, path: java.nio.file.Path): Boolean {
             val inside = if (path.startsWith(base) && path != base) base.relativize(path) else null
-            when (inside?.getName(0)?.toString()) {
+            return when (inside?.getName(0)?.toString()) {
                 "media" -> inside.nameCount > 1
                 "templates" -> inside.nameCount > 3 && inside.getName(2).toString() == "media"
                 else -> false
             }
-        } catch (e: Exception) {
-            false
         }
     }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +95,10 @@ internal val TilePalettes = listOf(
     0xFF85A776 to 0xFF8C7968, 0xFFE9B96A to 0xFF895060, 0xFFD26E72 to 0xFF772F54, 0xFFB1BD93 to 0xFF4F8F7A,
 )
 
+object MusicLibrary {
+    var open: (() -> Unit)? = null
+}
+
 internal val AudioPermission get() = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
@@ -102,8 +107,6 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val activity = LocalActivity.current
     val scope = LocalEditorScope.current
     var browsing by remember { mutableStateOf(false) }
-    var libraryOpen by remember { mutableStateOf(false) }
-    var speaking by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var view by remember { mutableStateOf(state.settings.soundView) }
     val query = debounced(search)
@@ -151,10 +154,9 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
             item(key = "viewAll") { ActionTile(cell, stringResource(R.string.view_all), { MediaGridIcon(Modifier.size(20.dp)) }) { browsing = true } }
             item(key = "files") { ActionTile(cell, stringResource(R.string.sounds_from_files), { Icon(TextIcons.Import, null, Modifier.size(20.dp), tint = Am.OnDark) }, ::fromFiles) }
+            MusicLibrary.open?.let { open -> item(key = "music") { ActionTile(cell, stringResource(R.string.sounds_tab_songs), { Icon(ChromeIcons.AudioTab, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); open() } } }
             if (app.absentmotion.platform.PlatformFeatures.linkFolders) item(key = "folder") { ActionTile(cell, app.absentmotion.platform.linkFolderLabel(), { Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Am.OnDark) }) { app.absentmotion.platform.linkMediaFolder() } }
             item(key = "record") { ActionTile(cell, stringResource(R.string.audio_record), { Icon(PanelIcons.Mic, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); state.recordOpen = true } }
-            item(key = "speech") { ActionTile(cell, stringResource(R.string.text_to_speech), { Icon(ChromeIcons.Captions, null, Modifier.size(20.dp), tint = Am.OnDark) }) { speaking = true } }
-            item(key = "library") { ActionTile(cell, stringResource(R.string.audio_library), { Icon(app.absentmotion.ui.home.HomeIcons.Download, null, Modifier.size(20.dp), tint = Am.OnDark) }) { libraryOpen = true } }
             if (!allowed) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
                 AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask)
             }
@@ -172,7 +174,7 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
                             .clickable { preview.toggle(file.uri) },
                     ) {
                         WaveformArt(file.title.hashCode(), Modifier.align(Alignment.Center).fillMaxWidth().height(30.dp))
-                        Text(file.title, Modifier.padding(start = 3.dp, top = 0.5.dp).fillMaxWidth(), color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(file.title, Modifier.padding(start = 3.dp, top = 0.5.dp).fillMaxWidth(), color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                         Text(duration(file.durationMs), Modifier.padding(start = 3.dp, top = 15.dp).fillMaxWidth(), color = Color.White, fontSize = 9.sp, maxLines = 1)
                         Box(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(26.dp).background(Color(0x32000000))
@@ -189,8 +191,6 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
         if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(80.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
         else LazyHorizontalGrid(AtLeastTwo(84.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
     }
-    if (speaking) VoiceSheet(state) { speaking = false }
-    if (libraryOpen) AudioLibrarySheet(state) { libraryOpen = false }
     if (browsing) SoundLibrary(
         library.audio, view, allowed, blocked, preview, state.addingMedia,
         onView = { view = it; state.settings.soundView = it }, onAsk = ::ask, onFiles = ::fromFiles,
@@ -374,15 +374,17 @@ internal fun duration(ms: Long): String {
 
 @Composable
 internal fun WaveformArt(seed: Int, modifier: Modifier) {
-    Canvas(modifier) {
-        val gap = 3.dp.toPx()
-        var x = gap
-        var i = 0
-        while (x < size.width - gap) {
-            val h = size.height * (0.15f + 0.85f * abs(sin((i + seed % 7) * 0.45f) * sin(i * 0.17f + 1f)))
-            drawLine(Color.White.copy(alpha = 0.55f), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 1.dp.toPx())
-            x += gap; i++
-        }
+    Canvas(modifier) { drawWaveformArt(seed) }
+}
+
+internal fun DrawScope.drawWaveformArt(seed: Int) {
+    val gap = 3.dp.toPx()
+    var x = gap
+    var i = 0
+    while (x < size.width - gap) {
+        val h = size.height * (0.15f + 0.85f * abs(sin((i + seed % 7) * 0.45f) * sin(i * 0.17f + 1f)))
+        drawLine(Color.White.copy(alpha = 0.55f), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 1.dp.toPx())
+        x += gap; i++
     }
 }
 
@@ -400,9 +402,9 @@ internal class SoundPreview(private val context: Context) {
             player = nextPlayer
             nextPlayer.apply {
                 setDataSource(context, Uri.parse(next))
-                setOnPreparedListener { it.start() }
-                setOnCompletionListener { stop() }
-                setOnErrorListener { _, _, _ -> stop(); true }
+                setOnPreparedListener { if (player === it) it.start() }
+                setOnCompletionListener { if (player === it) stop() }
+                setOnErrorListener { mp, _, _ -> if (player === mp) stop(); true }
                 prepareAsync()
             }
             uri = next
@@ -410,8 +412,14 @@ internal class SoundPreview(private val context: Context) {
     }
 
     fun stop() {
-        player?.release()
+        val current = player
         player = null
         uri = null
+        current?.apply {
+            setOnPreparedListener(null)
+            setOnCompletionListener(null)
+            setOnErrorListener(null)
+            release()
+        }
     }
 }

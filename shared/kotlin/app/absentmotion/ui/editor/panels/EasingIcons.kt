@@ -30,34 +30,54 @@ private fun svg(data: String): Path = PathParser().parsePathString(data).toPath(
 private const val REVERSE_ARROWS = "M16 3L20 7L16 11M20 7L4 7M8 21L4 17L8 13M4 17L20 17"
 private const val CHEVRON_LEFT = "M15 18L9 12L15 6"
 private const val CHEVRON_RIGHT = "M9 18L15 12L9 6"
+private const val LOOP_CHECK = "M5 13L9.5 17.5L19 7"
+private const val LOOP_EDIT = "M12 20H21M16.5 3.5A2.1 2.1 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z"
+
+@Composable
+internal fun LoopStepIcon(showingControls: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(85.px, 70.px)) { drawLoopStep(showingControls, tint) }
+}
+
+internal fun DrawScope.drawLoopStep(showingControls: Boolean, tint: Color) {
+    val k = size.height / 24f
+    withTransform({ translate((size.width - size.height) / 2f, 0f); scale(k, k, Offset.Zero) }) {
+        drawPath(svg(if (showingControls) LOOP_EDIT else LOOP_CHECK), tint, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
 
 @Composable
 internal fun ReverseIcon(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(85.px, 70.px)) {
-        val k = size.height / 24f
-        withTransform({ translate((size.width - size.height) / 2f, 0f); scale(k, k, Offset.Zero) }) {
-            drawPath(svg(REVERSE_ARROWS), tint, style = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+    Canvas(modifier.size(85.px, 70.px)) { drawReverse(tint) }
+}
+
+internal fun DrawScope.drawReverse(tint: Color) {
+    val k = size.height / 24f
+    withTransform({ translate((size.width - size.height) / 2f, 0f); scale(k, k, Offset.Zero) }) {
+        drawPath(svg(REVERSE_ARROWS), tint, style = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 @Composable
 internal fun ChevronIcon(next: Boolean, tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(70.px)) {
-        val k = size.width / 24f
-        scale(k, k, Offset.Zero) {
-            drawPath(svg(if (next) CHEVRON_RIGHT else CHEVRON_LEFT), tint, style = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+    Canvas(modifier.size(70.px)) { drawChevron(next, tint) }
+}
+
+internal fun DrawScope.drawChevron(next: Boolean, tint: Color) {
+    val k = size.width / 24f
+    scale(k, k, Offset.Zero) {
+        drawPath(svg(if (next) CHEVRON_RIGHT else CHEVRON_LEFT), tint, style = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 @Composable
 internal fun CurveThumb(easing: Easing, tint: Color, modifier: Modifier = Modifier) {
     val bounce = remember(easing) { if (easing.type == "bounce") NativeEngine.ease(easing.toString(), FloatArray(60) { it / 59f }) else null }
-    Canvas(modifier.size(68.px)) {
-        val k = size.width / 68f
-        scale(k, k, Offset.Zero) { drawThumb(easing, tint, bounce) }
-    }
+    Canvas(modifier.size(68.px)) { drawCurveThumb(easing, tint, bounce) }
+}
+
+internal fun DrawScope.drawCurveThumb(easing: Easing, tint: Color, bounce: FloatArray?) {
+    val k = size.width / 68f
+    scale(k, k, Offset.Zero) { drawThumb(easing, tint, bounce) }
 }
 
 private fun tx(u: Float) = 3f + 61f * u
@@ -84,19 +104,12 @@ private fun DrawScope.drawThumb(easing: Easing, tint: Color, bounce: FloatArray?
     when (easing.type) {
         "cubicBezier" -> if (easing.p.size >= 4) {
             val p = easing.p
-            // Overshoot curves leave the 0..1 box: rescale vertically so the
-            // handles and the curve peak stay inside the tile.
-            val lo = minOf(0f, p[1], p[3]); val hi = maxOf(1f, p[1], p[3])
-            val span = (hi - lo).takeIf { it > 1f } ?: 1f
-            fun sy(v: Float) = if (span > 1f) 4f + 60f * (1f - (v.coerceIn(lo, hi) - lo) / span) else ty(v)
             drawPath(
-                Path().apply { moveTo(tx(0f), sy(0f)); cubicTo(tx(p[0]), sy(p[1]), tx(p[2]), sy(p[3]), tx(1f), sy(1f)) },
+                Path().apply { moveTo(tx(0f), ty(0f)); cubicTo(tx(p[0]), ty(p[1]), tx(p[2]), ty(p[3]), tx(1f), ty(1f)) },
                 line, style = curve,
             )
-            drawLine(line, Offset(tx(0f), sy(0f)), Offset(tx(p[0]), sy(p[1])), 4.4f, cap = StrokeCap.Round)
-            drawCircle(tint, 5.5f, Offset(tx(p[0]), sy(p[1])))
-            drawLine(line, Offset(tx(1f), sy(1f)), Offset(tx(p[2]), sy(p[3])), 4.4f, cap = StrokeCap.Round)
-            drawCircle(tint, 5.5f, Offset(tx(p[2]), sy(p[3])))
+            segment(0f, p[0], 0f, p[1]); dot(p[0], p[1])
+            segment(1f, p[2], 1f, p[3]); dot(p[2], p[3])
         }
         "bounce" -> if (bounce != null) {
             polyline({ bounce[(it * (bounce.size - 1)).roundToInt()] }, bounce.size)

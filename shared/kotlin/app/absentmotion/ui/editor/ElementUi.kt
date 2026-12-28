@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import app.absentmotion.platform.BitmapFactory
+import app.absentmotion.ui.AppDialog
 import app.absentmotion.platform.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +69,16 @@ private fun rememberStore(): ProjectStore {
     return remember { ProjectStore(context) }
 }
 
+internal suspend fun saveToMyElementsNotified(state: EditorState, context: android.content.Context, store: ProjectStore) {
+    try {
+        if (state.saveToMyElements(store)) Toast.makeText(context, context.getString(R.string.element_saved_to_my_assets), Toast.LENGTH_SHORT).show()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Toast.makeText(context, context.getString(R.string.element_save_failed), Toast.LENGTH_LONG).show()
+    }
+}
+
 @Composable
 internal fun rememberSaveToMyElements(state: EditorState): (done: () -> Unit) -> Unit {
     val context = LocalContext.current
@@ -76,13 +86,7 @@ internal fun rememberSaveToMyElements(state: EditorState): (done: () -> Unit) ->
     val scope = LocalEditorScope.current
     return { done ->
         scope.launch {
-            try {
-                if (state.saveToMyElements(store)) Toast.makeText(context, context.getString(R.string.element_saved_to_my_assets), Toast.LENGTH_SHORT).show()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.makeText(context, context.getString(R.string.element_save_failed), Toast.LENGTH_LONG).show()
-            }
+            saveToMyElementsNotified(state, context, store)
             done()
         }
     }
@@ -128,7 +132,7 @@ private fun ElementCard(info: ProjectInfo, onClick: () -> Unit) {
         thumbnail?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Text(
             info.title, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.27f)).padding(horizontal = 3.dp),
-            color = Color.White, fontSize = deskSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = Color.White, fontSize = deskSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
         )
     }
 }
@@ -160,7 +164,7 @@ internal fun ElementProperties(state: EditorState, onBack: () -> Unit, modifier:
             PropertyButton(stringResource(R.string.element_unlink), Modifier.weight(1f), enabled = link != null) { unlink() }
         }
     }
-    if (missing && link != null) AlertDialog(
+    if (missing && link != null) AppDialog(
         onDismissRequest = { missing = false },
         text = { Text(stringResource(R.string.this_asset_pointed_to_a_project)) },
         confirmButton = {

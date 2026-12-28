@@ -1,6 +1,7 @@
 package app.absentmotion.ui.editor
 
 import app.absentmotion.platform.readAtMost
+import app.absentmotion.ui.AppDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
@@ -25,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
@@ -65,14 +65,14 @@ import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.EffectClipboard
 import app.absentmotion.editor.pasteEffectsOnChosen
 import app.absentmotion.editor.MultiSelect
-import app.absentmotion.editor.StylePart
-import app.absentmotion.editor.PastedStyle
-import app.absentmotion.editor.copiedLayerForStyle
+import app.absentmotion.editor.StyleClipboard
+import app.absentmotion.editor.canPasteStyle
 import app.absentmotion.editor.pasteStyleOnChosen
-import app.absentmotion.editor.pasteLayer
-import app.absentmotion.editor.canPaste
-import app.absentmotion.editor.pasteCount
+import app.absentmotion.editor.PastedStyle
 import app.absentmotion.editor.removeAudioOfChosen
+import app.absentmotion.editor.chosenHasSound
+import app.absentmotion.editor.chosenMuted
+import app.absentmotion.editor.muteChosen
 import app.absentmotion.editor.addCamera
 import app.absentmotion.editor.addLight
 import app.absentmotion.editor.addEmptyGroup
@@ -80,9 +80,8 @@ import app.absentmotion.editor.addModel
 import app.absentmotion.editor.addNull
 import app.absentmotion.editor.alignSelection
 import app.absentmotion.editor.distributeSelection
+import app.absentmotion.editor.groupAsFrames
 import app.absentmotion.editor.groupLayersCentred
-import app.absentmotion.editor.pasteStyle
-import app.absentmotion.editor.StyleAll
 import app.absentmotion.editor.setParent
 import app.absentmotion.editor.setParentOfChosen
 import app.absentmotion.editor.unparentChildrenOf
@@ -103,6 +102,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import app.absentmotion.model.canAnimate
+import app.absentmotion.model.effects
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -162,7 +162,7 @@ internal fun rememberObjectImport(state: EditorState): ObjectImport {
     }
     asking?.let { count ->
         val simplified = stringResource(R.string.model_simplified, "$count", "$MODEL_HIGH_DETAIL_BUDGET")
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { asking = null }, title = { Text(stringResource(R.string.model_detail_ask_title)) },
             text = { Text(stringResource(R.string.model_detail_ask_body, triangles(count), triangles(MODEL_TRIANGLE_BUDGET), triangles(MODEL_HIGH_DETAIL_BUDGET))) },
             dismissButton = { DialogPill(stringResource(R.string.model_detail_keep, triangles(MODEL_TRIANGLE_BUDGET)), primary = false, editor = true) { asking = null } },
@@ -196,12 +196,13 @@ internal fun ObjectPage(state: EditorState, modifier: Modifier) {
 
 @Composable
 private fun ObjectTiles(state: EditorState, reading: Boolean, pick: () -> Unit, importSvg: () -> Unit, importModel: () -> Unit, speak: () -> Unit) = BoxWithConstraints {
+    val context = LocalContext.current
     val tile = Modifier.size(minOf(70.dp, (maxWidth - 44.dp) / 4), 80.dp)
     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ObjectTile(stringResource(R.string.camera), PanelIcons.Camera, tile, enabled = !state.inGroup) { state.addCamera() }
             ObjectTile(stringResource(R.string.light_layer), PanelIcons.Brightness, tile) { state.addLight() }
-            ObjectTile(stringResource(R.string.structure_null), ChromeIcons.NullObject, tile) { state.addNull() }
+            ObjectTile(stringResource(R.string.structure_null), ChromeIcons.NullObject, tile) { state.addNull(); app.absentmotion.ui.editor.panels.nullTip(context) }
             ObjectTile(stringResource(R.string.structure_empty_group), SelectionIcons.Group, tile) { state.addEmptyGroup() }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,7 +258,7 @@ internal suspend fun EditorState.importSvgFile(context: Context, uri: Uri) {
     if (result.skipped.isNotEmpty()) say(context.resources.getQuantityString(R.plurals.structure_svg_imported, result.shapes, result.shapes.toString(), result.skipped.joinToString(", ") { it.resolve(context) }))
 }
 
-private suspend fun importModel(context: Context, state: EditorState, picked: List<Uri>): Pair<String?, Int> =
+internal suspend fun importModel(context: Context, state: EditorState, picked: List<Uri>): Pair<String?, Int> =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val names = picked.map { uri ->
@@ -310,10 +311,13 @@ private suspend fun importModel(context: Context, state: EditorState, picked: Li
         } catch (_: OutOfMemoryError) {
             folder.deleteRecursively()
             context.getString(R.string.model_too_large) to 0
+        } catch (_: StackOverflowError) {
+            folder.deleteRecursively()
+            context.getString(R.string.model_unreadable, "") to 0
         }
     }
 
-private class ModelTooLarge : Exception()
+internal class ModelTooLarge : Exception()
 
 @Composable
 internal fun MultiBar(state: EditorState, modifier: Modifier) {
@@ -325,7 +329,9 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
     var transition by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var animation by remember { mutableStateOf<Set<Long>?>(null) }
     transition?.let { TransitionSheet(state, it) { transition = null } }
+    var stretch by remember { mutableStateOf<Set<Long>?>(null) }
     animation?.let { AnimationSheet(state, it) { animation = null } }
+    stretch?.let { StretchSheet(state, it) { stretch = null } }
     BoxWithConstraints(modifier.padding(6.dp)) {
     val cell = minOf(40.dp, maxWidth / 8.7f)
     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).background(Am.PanelInset), verticalAlignment = Alignment.CenterVertically) {
@@ -333,53 +339,80 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
         val context = LocalContext.current
         val copied = EffectClipboard.effects
         var moreMenu by remember { mutableStateOf(false) }
+        var styleOpen by remember { mutableStateOf(false) }
         Box(Modifier.width(cell).fillMaxHeight()) {
-            BarButton(PanelIcons.More, stringResource(R.string.structure_more_actions), Modifier.fillMaxSize(), layers.isNotEmpty()) { moreMenu = true }
+            BarButton(PanelIcons.More, stringResource(R.string.structure_more_actions), Modifier.fillMaxSize(), layers.isNotEmpty()) { styleOpen = false; moreMenu = true }
             Presence(moreMenu) {
-                MenuPopup(AboveLeft, { moreMenu = false }, TransformOrigin(0f, 1f)) {
-                    val note = if (copied.isEmpty()) stringResource(R.string.effects_none_copied)
-                        else pluralStringResource(R.plurals.effects_count, copied.size, copied.size.toString())
-                    MenuRow(stringResource(R.string.effects_add_to_all)) {
-                        moreMenu = false
-                        state.playing = false
-                        state.effectCategory = null
-                        state.effectTargets = layers.map { it.id }.toSet()
-                        state.effectBrowserOpen = true
-                    }
-                    val pasteN = maxOf(1, state.pasteCount)
-                    MenuRow(pluralStringResource(R.plurals.menu_paste_layers, pasteN, pasteN.toString()), enabled = state.canPaste, icon = ChromeIcons.Paste) {
-                        moreMenu = false
-                        state.pasteLayer()
-                    }
-                    MenuRow(stringResource(R.string.effects_paste_all), enabled = copied.isNotEmpty(), subText = note) {
-                        moreMenu = false
-                        pasteEffectsOnSelection(state, context)
-                    }
-                    MenuRow(stringResource(R.string.multi_animation)) {
-                        moreMenu = false
-                        state.playing = false
-                        val ids = layers.map { it.id }.toSet()
-                        if (layers.any { it.canAnimate }) animation = ids
-                        else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
-                    }
-                    MenuRow(stringResource(R.string.multi_presets)) {
-                        moreMenu = false
-                        state.playing = false
-                        state.presetsOpen = true
-                    }
-                    val style = copiedLayerForStyle != null
-                    for (part in StylePart.entries) MenuRow(stringResource(PasteLabels.getValue(part)), enabled = style) {
-                        moreMenu = false
-                        styleToast(context, state.pasteStyleOnChosen(setOf(part)))
-                    }
-                    MenuRow(stringResource(R.string.structure_paste_style), enabled = style) {
-                        moreMenu = false
-                        styleToast(context, state.pasteStyleOnChosen(StyleAll))
-                    }
-                    MenuRow(stringResource(R.string.structure_remove_audio_all), enabled = layers.any { it.mediaFill?.video == true }) {
-                        moreMenu = false
-                        val n = state.removeAudioOfChosen()
-                        Toast.makeText(context, context.resources.getQuantityString(R.plurals.structure_audio_removed, n, n.toString()), Toast.LENGTH_SHORT).show()
+                val closeMore = { styleOpen = false; moreMenu = false }
+                val snapshot = StyleClipboard.snapshot
+                MenuPopup(AboveLeft, closeMore, TransformOrigin(0f, 1f)) {
+                    if (styleOpen && snapshot != null) {
+                        PasteStylePanel(
+                            snapshot = snapshot,
+                            selected = StyleClipboard.selection,
+                            onToggle = StyleClipboard::toggle,
+                            onBack = { styleOpen = false },
+                            onCancel = closeMore,
+                            onPaste = {
+                                val parts = StyleClipboard.activeSelection()
+                                closeMore()
+                                styleToast(context, state.pasteStyleOnChosen(parts))
+                            },
+                        )
+                    } else {
+                        val note = if (copied.isEmpty()) stringResource(R.string.effects_none_copied)
+                            else pluralStringResource(R.plurals.effects_count, copied.size, copied.size.toString())
+                        MenuRow(stringResource(R.string.effects_add_to_all)) {
+                            closeMore()
+                            state.playing = false
+                            state.effectCategory = null
+                            state.effectTargets = layers.map { it.id }.toSet()
+                            state.effectBrowserOpen = true
+                        }
+                        MenuRow(stringResource(R.string.effects_paste_all), enabled = copied.isNotEmpty(), subText = note) {
+                            closeMore()
+                            pasteEffectsOnSelection(state, context)
+                        }
+                        MenuRow(stringResource(R.string.multi_animation)) {
+                            closeMore()
+                            state.playing = false
+                            val ids = layers.map { it.id }.toSet()
+                            if (layers.any { it.canAnimate }) animation = ids
+                            else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
+                        }
+                        MenuRow(stringResource(R.string.multi_presets)) {
+                            closeMore()
+                            state.playing = false
+                            state.presetsOpen = true
+                        }
+                        val style = state.canPasteStyle
+                        MenuRow(
+                            stringResource(R.string.menu_paste_style),
+                            enabled = style,
+                            icon = ChromeIcons.PasteStyle,
+                            trailing = ChromeIcons.ChevronRight,
+                            trailingAction = if (style) ({ styleOpen = true }) else null,
+                            trailingDescription = stringResource(R.string.style_options),
+                            trailingTag = "multi-paste-style-options",
+                        ) {
+                            closeMore()
+                            styleToast(context, state.pasteStyleOnChosen())
+                        }
+                        MenuRow(stringResource(R.string.structure_remove_audio_all), enabled = layers.any { it.mediaFill?.video == true }) {
+                            closeMore()
+                            val n = state.removeAudioOfChosen()
+                            Toast.makeText(context, context.resources.getQuantityString(R.plurals.structure_audio_removed, n, n.toString()), Toast.LENGTH_SHORT).show()
+                        }
+                        val muted = state.chosenMuted
+                        MenuRow(stringResource(if (muted) R.string.structure_unmute_all else R.string.structure_mute_all), enabled = state.chosenHasSound) {
+                            closeMore()
+                            state.muteChosen(!muted)
+                        }
+                        MenuRow(stringResource(R.string.multi_stretch_timing), enabled = layers.any { it.endTime > it.startTime }) {
+                            closeMore()
+                            state.playing = false
+                            stretch = layers.map { it.id }.toSet()
+                        }
                     }
                 }
             }
@@ -417,18 +450,11 @@ private val AlignNames = listOf(
     R.string.structure_align_top, R.string.structure_align_middle, R.string.structure_align_bottom,
 )
 
-internal val PasteLabels = mapOf(
-    StylePart.ColorFill to R.string.structure_paste_fill_color, StylePart.BorderShadow to R.string.structure_paste_border_shadow,
-    StylePart.Blending to R.string.structure_paste_blending, StylePart.Effects to R.string.effects_paste_effects,
-    StylePart.Motions to R.string.structure_paste_motions, StylePart.Transform to R.string.structure_paste_transform,
-)
-
 @Composable
 internal fun MultiTopBar(state: EditorState, modifier: Modifier) {
     val ids = MultiSelect.ids
     val scope = rememberCoroutineScope()
     var alignment by remember { mutableStateOf(false) }
-    var flexOpen by remember { mutableStateOf(false) }
     val tint = Am.OnAccent
     Row(modifier.background(Am.Accent), verticalAlignment = Alignment.CenterVertically) {
         SelectionButton(SelectionIcons.Cancel, stringResource(R.string.structure_cancel_selection), Modifier.width(40.dp).fillMaxHeight(), tint) { MultiSelect.clear() }
@@ -458,6 +484,10 @@ internal fun MultiTopBar(state: EditorState, modifier: Modifier) {
                             groupMenu = false
                             scope.launch { state.groupLayersCentred(ids, "exclude") }
                         }
+                        MenuRow(stringResource(R.string.structure_group_frames), icon = app.absentmotion.ui.home.HomeIcons.FrameRate) {
+                            groupMenu = false
+                            scope.launch { state.groupAsFrames(ids) }
+                        }
                     }
                 }
             }
@@ -472,7 +502,6 @@ internal fun MultiTopBar(state: EditorState, modifier: Modifier) {
                 HoldName(linkLabel)
                 Presence(parentMenu) { MultiParentMenu(state) { parentMenu = false } }
             }
-            SelectionButton(SelectionIcons.DistributeHorizontal, "Flex layout", cell, tint, ids.size > 1) { flexOpen = true }
             SelectionButton(ChromeIcons.Trash, stringResource(R.string.structure_delete_selected), cell, tint, ids.isNotEmpty()) { state.deleteChosen() }
             SelectionButton(SelectionIcons.Next, stringResource(R.string.structure_alignment_options), cell, tint) { alignment = true }
         } else {
@@ -485,17 +514,17 @@ internal fun MultiTopBar(state: EditorState, modifier: Modifier) {
             SelectionButton(SelectionIcons.DistributeHorizontal, stringResource(R.string.structure_distribute_horizontal), cell, tint, ids.size > 2) { scope.launch { state.distributeSelection(true) } }
         }
     }
-    FlexDialog(state, ids, flexOpen) { flexOpen = false }
 }
 
 internal fun styleToast(context: Context, pasted: PastedStyle?, onto: Boolean = true) {
+    if (pasted == null) return
     val resources = context.resources
-    val n = pasted?.layers ?: 0
+    val n = pasted.layers
     val lines = listOfNotNull(
-        resources.getQuantityString(R.plurals.structure_style_pasted, n, n.toString()).takeIf { onto },
-        pasted?.skipped?.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.effects_paste_skipped, it, it.toString()) },
-        pasted?.unpaired?.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.structure_transitions_skipped, it, it.toString()) },
-    ) + pasted?.notes.orEmpty().map { it.resolve(context) }
+        resources.getQuantityString(R.plurals.structure_style_pasted, n, n.toString()).takeIf { onto && n > 0 },
+        pasted.skipped.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.effects_paste_skipped, it, it.toString()) },
+        pasted.unpaired.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.structure_transitions_skipped, it, it.toString()) },
+    ) + pasted.notes.map { it.resolve(context) }
     if (lines.isNotEmpty()) Toast.makeText(context, lines.joinToString("\n"), if (lines.size > 1) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 }
 
@@ -519,7 +548,7 @@ private fun SelectionButton(icon: ImageVector, description: String, modifier: Mo
 }
 
 @Composable
-internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boolean = false, onPick: (Int) -> Unit) {
+internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boolean = false, picture: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
     Popup(if (below) DropOrRise else ChoicePosition, onDismiss, PopupProperties(focusable = true)) {
         Column(
@@ -527,7 +556,8 @@ internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boole
                 .verticalScroll(rememberScrollState()),
         ) {
             items.forEachIndexed { i, label ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(i); onDismiss() }.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(i); onDismiss() }.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (picture != null) Box(Modifier.padding(end = 10.dp).size(28.dp), Alignment.Center) { picture(i) }
                     Text(label, color = Am.OnDark, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -541,7 +571,7 @@ internal fun ParentMenu(state: EditorState, below: Boolean = false, onDismiss: (
     val others = state.scene.layers.filter { it.id != layer.id }.reversed()
     val current = layer.node["parent"]?.toLongOrNull()
     ChoiceList(
-        listOf(stringResource(R.string.none)) + others.map { (if (it.id == current) "> " else "") + it.shownName() }, onDismiss, below,
+        listOf(stringResource(R.string.structure_no_parent)) + others.map { (if (it.id == current) "> " else "") + it.shownName() }, onDismiss, below, { others.getOrNull(it - 1)?.let { layer -> LayerThumbnail(layer, state.engine, Modifier.fillMaxSize()) } },
     ) { i -> state.setParent(if (i == 0) null else others[i - 1].id) }
 }
 
@@ -551,19 +581,9 @@ internal fun MultiParentMenu(state: EditorState, below: Boolean = false, onDismi
     val skippedText = stringResource(R.string.structure_link_parent_skipped)
     val ids = MultiSelect.ids
     val others = state.scene.layers.filter { it.id !in ids }.reversed()
-    ChoiceList(listOf(stringResource(R.string.none)) + others.map { it.shownName() }, onDismiss, below) { i ->
+    ChoiceList(listOf(stringResource(R.string.structure_no_parent)) + others.map { it.shownName() }, onDismiss, below, { others.getOrNull(it - 1)?.let { layer -> LayerThumbnail(layer, state.engine, Modifier.fillMaxSize()) } }) { i ->
         val skipped = state.setParentOfChosen(if (i == 0) null else others[i - 1].id)
         if (skipped > 0) Toast.makeText(context, skippedText, Toast.LENGTH_LONG).show()
-    }
-}
-
-@Composable
-internal fun PasteStyleMenu(state: EditorState, chosen: Boolean = false, onDismiss: () -> Unit) {
-    val parts = StylePart.entries
-    val context = LocalContext.current
-    ChoiceList(parts.map { stringResource(PasteLabels.getValue(it)) } + stringResource(R.string.structure_paste_style), onDismiss) { i ->
-        val picked = if (i < parts.size) setOf(parts[i]) else StyleAll
-        styleToast(context, if (chosen) state.pasteStyleOnChosen(picked) else state.pasteStyle(picked), onto = chosen)
     }
 }
 

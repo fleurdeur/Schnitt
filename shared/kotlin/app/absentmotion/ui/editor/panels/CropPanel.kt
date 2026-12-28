@@ -60,6 +60,8 @@ import app.absentmotion.editor.KeypadField
 import app.absentmotion.editor.KeypadRequest
 import app.absentmotion.editor.applyRealCrop
 import app.absentmotion.editor.canRealCrop
+import app.absentmotion.editor.deleteCropKeyframes
+import app.absentmotion.editor.hasCropKeyframes
 import app.absentmotion.editor.closeRealCrop
 import app.absentmotion.editor.discardUntouchedAddedCrop
 import app.absentmotion.editor.resetRealCrop
@@ -114,6 +116,7 @@ internal fun CropPanel(state: EditorState, modifier: Modifier) {
     val catalog by state.engine.effects.collectAsState()
     val labels = catalog.find(CROP_ID)?.params?.associate { it.id to it.label }.orEmpty()
     val scope = rememberCoroutineScope()
+    val fitJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val playing = state.playing
     val page = pager.currentPage
     val change = remember(layer.id, index) { if (index >= 0) uncropped(layer.id, index) else null }
@@ -123,16 +126,23 @@ internal fun CropPanel(state: EditorState, modifier: Modifier) {
     }
     DisposableEffect(Unit) {
         onDispose {
+            fitJob[0]?.cancel()
+            fitJob[0] = null
             state.previewChange = null
             state.keyTarget = null
             if (state.panel != EditorPanel.Crop && state.cropPage == 1) state.discardUntouchedAddedCrop()
         }
     }
     fun fitAspect(ratio: Float?, onBox: (CropBox) -> Unit) {
+        fitJob[0]?.cancel()
+        fitJob[0] = null
         state.cropAspect = ratio
         if (ratio == null) return
-        scope.launch {
-            val q = state.engine.layerQuad(layer.id, state.timeMs) ?: return@launch
+        val id = layer.id
+        val p = page
+        fitJob[0] = scope.launch {
+            val q = state.engine.layerQuad(id, state.timeMs) ?: return@launch
+            if (state.selectedId != id || state.cropAspect != ratio || state.cropPage != p) return@launch
             val w = kotlin.math.hypot(q[2] - q[0], q[3] - q[1])
             val h = kotlin.math.hypot(q[6] - q[0], q[7] - q[1])
             onBox(CropBox.fit(cropRatio(ratio, w, h)))
@@ -150,7 +160,7 @@ internal fun CropPanel(state: EditorState, modifier: Modifier) {
             SideButton(PanelIcons.Back, stringResource(R.string.topbar_back), Modifier.weight(1f)) { state.stepBack() }
             if (page == 0 && index >= 0) {
                 val keyed = layer.onCropKeyframe(index)
-                RecordingKeyframeButton(state, Modifier.weight(1f).fillMaxWidth(), onClick = { state.toggleCropKeyframes() }) {
+                RecordingKeyframeButton(state, Modifier.weight(1f).fillMaxWidth(), canDeleteAll = state.hasCropKeyframes, onDeleteAll = { state.deleteCropKeyframes() }, onClick = { state.toggleCropKeyframes() }) {
                     val description = stringResource(if (keyed) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
                     PanelIcon(if (keyed) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, Am.OnDark, description = description)
                     HoldName(description)

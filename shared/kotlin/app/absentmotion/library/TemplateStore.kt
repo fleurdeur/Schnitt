@@ -43,9 +43,15 @@ class TemplateStore(private val root: File, private val open: (String) -> InputS
     }
 
     suspend fun add(scene: Scene, timeMs: Int, engine: EngineThread): String = withContext(Dispatchers.IO) {
+        root.mkdirs()
         var n = System.currentTimeMillis()
-        while (File(root, "t$n").exists()) n++
-        val id = "t$n"
+        var id: String
+        while (true) {
+            id = "t$n"
+            if (File(root, id).mkdir()) break
+            if (!File(root, id).exists()) throw IOException("Cannot create the template folder")
+            n++
+        }
         try {
             val stored = localize(scene, File(root, "$id/media"))
             write(id, stored)

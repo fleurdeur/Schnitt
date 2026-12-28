@@ -6,11 +6,12 @@ import app.absentmotion.model.Layer
 import app.absentmotion.model.remapped
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
-import app.absentmotion.model.VideoTiming
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.isKeyframed
+import app.absentmotion.model.keySegment
 import app.absentmotion.model.loopStart
 import app.absentmotion.model.valueAt
+import app.absentmotion.model.videoTiming
 import kotlin.math.ceil
 import kotlin.math.abs
 import app.absentmotion.model.LayerTrack
@@ -19,45 +20,6 @@ import app.absentmotion.model.layerTracks
 val GainRef = PropRef(PropRef.Kind.Child, "gain")
 
 const val MAX_GAIN = 5f
-
-const val STEREO_LEVEL_MAX = 10f
-
-val StereoLeftLevelRef = PropRef(PropRef.Kind.Property, "stereoLeftLevel")
-val StereoRightLevelRef = PropRef(PropRef.Kind.Property, "stereoRightLevel")
-val StereoLeftPanRef = PropRef(PropRef.Kind.Property, "stereoLeftPan")
-val StereoRightPanRef = PropRef(PropRef.Kind.Property, "stereoRightPan")
-val StereoInvertRef = PropRef(PropRef.Kind.Property, "stereoInvertPhase")
-
-/** One stereo-mixer pose. Levels are linear gain (100% = 1), pans are -1..1. */
-data class StereoMix(
-    val leftLevel: Float = 1f,
-    val rightLevel: Float = 1f,
-    val leftPan: Float = -1f,
-    val rightPan: Float = 1f,
-    val invert: Boolean = false,
-) {
-    val leftLevelPercent: Float get() = leftLevel * 100f
-    val rightLevelPercent: Float get() = rightLevel * 100f
-    val leftPanPercent: Float get() = leftPan * 100f
-    val rightPanPercent: Float get() = rightPan * 100f
-
-    /** Input-to-output coefficients for the left and right input channels. */
-    fun gains(): FloatArray {
-        val ll = leftLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f - leftPan.coerceIn(-1f, 1f).coerceAtLeast(0f))
-        val lr = leftLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f + leftPan.coerceIn(-1f, 1f).coerceAtMost(0f))
-        val rl = rightLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f - rightPan.coerceIn(-1f, 1f).coerceAtLeast(0f))
-        val rr = rightLevel.coerceIn(0f, STEREO_LEVEL_MAX) * (1f + rightPan.coerceIn(-1f, 1f).coerceAtMost(0f))
-        return if (invert) floatArrayOf(ll, -lr, rl, -rr) else floatArrayOf(ll, lr, rl, rr)
-    }
-}
-
-val Layer.stereoMix: StereoMix get() = StereoMix(
-    leftLevel = element(StereoLeftLevelRef)?.valueAt(t)?.finiteFloat()?.coerceIn(0f, STEREO_LEVEL_MAX) ?: 1f,
-    rightLevel = element(StereoRightLevelRef)?.valueAt(t)?.finiteFloat()?.coerceIn(0f, STEREO_LEVEL_MAX) ?: 1f,
-    leftPan = element(StereoLeftPanRef)?.valueAt(t)?.finiteFloat()?.coerceIn(-1f, 1f) ?: -1f,
-    rightPan = element(StereoRightPanRef)?.valueAt(t)?.finiteFloat()?.coerceIn(-1f, 1f) ?: 1f,
-    invert = element(StereoInvertRef)?.valueAt(t)?.trim()?.let { it == "true" || it == "1" } ?: false,
-)
 
 val Layer.gain: Float get() = element(GainRef)?.valueAt(t)?.finiteFloat() ?: 1f
 
@@ -68,6 +30,19 @@ val Layer.keepPitch: Boolean get() = node["keepPitch"] == "true"
 val Layer.soundUri: String? get() = if (kind == "audio") node["src"] else mediaFill?.takeIf { it.video }?.uri
 
 internal class AudioClip(layer: Layer, val uri: String, private val track: LayerTrack? = null, durationMs: Double = Double.POSITIVE_INFINITY, val id: Long = layer.id) {
+    val layerId = layer.id
+
+    fun analysisKey(): String = buildString {
+        append(uri).append('|').append(outMs)
+        track?.parents?.forEach { (parent, fps) ->
+            append(fps).append(parent.nested?.node?.attrs)
+            parent.node.copy(children = parent.node.children.filter { it.name == "frame" || it.name == "speedMap" }).writeXml(this)
+        }
+        gainLayer.node.copy(children = gainLayer.node.children.filter {
+            it.name == "gain" || it.name == "speedMap" || it.name == AUDIO_FX_TAG
+        }).writeXml(this)
+    }
+
     val startMs = track?.startMs ?: layer.startTime
     val endMs = track?.endMs ?: (layer.endTime + 1)
     private val nestedWindow = track?.linearAudioWindow()
@@ -87,22 +62,23 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
     val fx = layer.audioEffects.spec()
     private val effects = layer.audioEffects
     private val fxKeyed = effects.any { it.animated }
-    private val timing = VideoTiming(layer)
+    private val timing = layer.videoTiming
     private val gainLayer = layer
     private val length = (layer.endTime - layer.startTime).coerceAtLeast(1).toFloat()
+    private val gainKeys = layer.element(GainRef)?.takeIf { it.isKeyframed }
 
-    fun gainAt(projectMs: Double): Float =
-        gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).gain.coerceIn(0f, MAX_GAIN)
+    private fun localT(projectMs: Double): Float = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()
 
-    /** Stereo-mixer gains [ll, lr, rl, rr] at a project time, or null when identity (untouched). */
-    fun stereoAt(projectMs: Double): FloatArray? {
-        val gains = gainLayer.copy(t = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()).stereoMix.gains()
-        return if (gains[0] == 1f && gains[1] == 0f && gains[2] == 0f && gains[3] == 1f) null else gains
-    }
+    fun gainAt(projectMs: Double): Float = gainLayer.copy(t = localT(projectMs)).gain.coerceIn(0f, MAX_GAIN)
 
-    private fun stereoPair(aMs: Double, bMs: Double): Pair<FloatArray?, FloatArray?> {
-        val a = stereoAt(aMs); val b = stereoAt(bMs)
-        return if (a == null && b == null) null to null else (a ?: floatArrayOf(1f, 0f, 0f, 1f)) to (b ?: floatArrayOf(1f, 0f, 0f, 1f))
+    private fun keyCut(t0: Double, dt: Double, from: Int, last: Int): Int? {
+        val keys = gainKeys ?: return null
+        val first = keys.keySegment(localT(t0 + from * dt))
+        if (keys.keySegment(localT(t0 + last * dt)) == first) return null
+        var lo = from
+        var hi = last
+        while (hi - lo > 1) ((lo + hi) ushr 1).let { if (keys.keySegment(localT(t0 + it * dt)) == first) lo = it else hi = it }
+        return hi
     }
 
     fun fxAt(projectMs: Double): FxSpec? =
@@ -140,10 +116,10 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
         }
         val samples = ceil((mark - pos) / step).coerceAtLeast(1.0)
         if (samples < to - from) to = from + samples.toInt()
+        keyCut(t0, dt, from, to - 1)?.let { to = it }
         val b = t0 + to * dt
-        val (sgA, sgB) = stereoPair(a, b)
         return Span(from, to, pos, step, gainAt(a), gainAt(b), a - startMs, (endMs - startMs).toDouble(),
-            inMedia = pos >= inMs && pos < outMs, sg0 = sgA, sg1 = sgB, gains = gainCurve(a, to - from, to - from, dt))
+            inMedia = pos >= inMs && pos < outMs, gains = gainCurve(a, to - from, to - from, dt))
     }
 
     private fun nestedSpan(t0: Double, n: Int, dt: Double, after: Int): Span? {
@@ -166,9 +142,9 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
                 abs(media - (pos + step * (to - from))) > maxOf(0.01, abs(step) * 0.05)) break
             to++
         }
-        val (sgA, sgB) = stereoPair(at, t0 + (to - 1) * dt)
+        keyCut(t0, dt, from, to - 1)?.let { to = it }
         return Span(from, to, pos, step, gainAt(at), gainAt(t0 + (to - 1) * dt),
-            local.ms - gainLayer.startTime, length.toDouble(), inMedia, sg0 = sgA, sg1 = sgB, gains = gainCurve(at, to - from, to - from - 1, dt))
+            local.ms - gainLayer.startTime, length.toDouble(), inMedia, gainCurve(at, to - from, to - from - 1, dt))
     }
 
     private fun gainCurve(start: Double, count: Int, last: Int, dt: Double): FloatArray? {
@@ -181,7 +157,6 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
         val from: Int, val to: Int, val pos: Double, val step: Double, val g0: Float, val g1: Float,
         val clipMs0: Double, val lengthMs: Double,
         val inMedia: Boolean,
-        val sg0: FloatArray? = null, val sg1: FloatArray? = null,
         val gains: FloatArray? = null,
     )
 

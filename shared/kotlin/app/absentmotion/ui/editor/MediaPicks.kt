@@ -13,13 +13,17 @@ import app.absentmotion.model.withEffect
 import app.absentmotion.model.withEffectProperty
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.addAudio
+import app.absentmotion.editor.inARow
+import app.absentmotion.model.tracksTimeline
 import app.absentmotion.editor.keepCopy
+import app.absentmotion.editor.copyLater
 import app.absentmotion.i18n.AppText
 import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.platform.Context
 import app.absentmotion.platform.Uri
 
 internal object MediaPicks {
+    val FileTypes = arrayOf("image/*", "video/*", "audio/*", "application/mxf", "image/vnd.adobe.photoshop", "image/x-photoshop", "application/json", "application/zip", "application/octet-stream")
     private const val FRESH_MS = 120_000L
 
     private var owner: Any? = null
@@ -67,6 +71,12 @@ internal object MediaPicks {
 
     val waiting: Int get() = pictures.size + sounds.size + shared.size + pastes.size + drops.size
 
+    fun waitingFor(projectId: String): Int {
+        val picked = pictures.size + sounds.size
+        val own = if (target == null || target == projectId) picked else 0
+        return own + shared.count { it.project == projectId } + pastes.count { it.first == projectId } + drops.count { it.project == projectId }
+    }
+
     fun paste(project: String) { pastes += project to System.currentTimeMillis() }
 
     fun drop(project: String, incoming: Incoming, frame: Int?, layer: Boolean, slot: Int? = null) { drops += Drop(project, incoming, frame, layer, slot) }
@@ -83,30 +93,30 @@ internal object MediaPicks {
 
     suspend fun deliver(state: EditorState, context: Context) {
         val now = System.currentTimeMillis()
-        val pictures = take(pictures, now)
-        val sounds = take(sounds, now)
-        val slot = slot.also { slot = null }
-        if (target == null || target == state.projectId) {
-            if (pictures.size + sounds.size > 0) state.landNext(slot, pictures.size + sounds.size)
-            if (pictures.isNotEmpty()) state.addPictures(context, pictures)
-            if (sounds.isNotEmpty()) state.addSounds(context, sounds)
+        val match = target == null || target == state.projectId
+        val pickedPictures = if (match) take(pictures, now) else emptyList()
+        val pickedSounds = if (match) take(sounds, now) else emptyList()
+        val pickedSlot = if (match) slot.also { slot = null } else null
+        if (match) {
+            if (pickedPictures.size + pickedSounds.size > 0) state.landNext(pickedSlot, pickedPictures.size + pickedSounds.size)
+            if (pickedPictures.isNotEmpty()) state.addPictures(context, pickedPictures)
+            if (pickedSounds.isNotEmpty()) state.addSounds(context, pickedSounds)
         }
-        while (shared.isNotEmpty()) {
-            val pick = shared.removeAt(0)
-            if (pick.project != state.projectId) continue
+        val ownShared = shared.filter { it.project == state.projectId }.also { shared.removeAll(it) }
+        for (pick in ownShared) {
             state.addingMedia = true
             try {
                 for ((uri, mime) in pick.media) state.addPicked(context, uri, alwaysCopy = true, mime = mime)
             } finally { state.addingMedia = false }
         }
-        val pasted = pastes.toList().also { pastes.clear() }.count { it.first == state.projectId && now - it.second <= FRESH_MS }
+        pastes.removeAll { now - it.second > FRESH_MS }
+        val pasted = pastes.filter { it.first == state.projectId }.also { pastes.removeAll(it) }.size
         repeat(pasted) { state.pasteClipboard(context) }
-        while (drops.isNotEmpty()) {
-            val drop = drops.removeAt(0)
-            if (drop.project == state.projectId && now - drop.at <= FRESH_MS) {
-                if (drop.layer) state.landNext(drop.slot, drop.incoming.files.size + drop.incoming.links.size + (if (drop.incoming.picture != null) 1 else 0))
-                state.receive(context, drop.incoming, drop.frame, drop.layer)
-            }
+        drops.removeAll { now - it.at > FRESH_MS }
+        val ownDrops = drops.filter { it.project == state.projectId }.also { drops.removeAll(it) }
+        for (drop in ownDrops) {
+            if (drop.layer) state.landNext(drop.slot, drop.incoming.files.size + drop.incoming.links.size + (if (drop.incoming.picture != null) 1 else 0))
+            state.receive(context, drop.incoming, drop.frame, drop.layer)
         }
     }
 
@@ -116,8 +126,20 @@ internal object MediaPicks {
 
 internal suspend fun EditorState.addPictures(context: Context, uris: List<Uri>) {
     keepAccess(context, uris)
+    addEach(uris) { addPicked(context, it) }
+}
+
+internal suspend fun <T> EditorState.addEach(items: List<T>, add: suspend (T) -> Unit) {
+    val fresh = ArrayList<Long>()
     addingMedia = true
-    try { uris.forEach { addPicked(context, it) } } finally { addingMedia = false }
+    try {
+        for (item in items) {
+            val before = scene.layers.mapTo(HashSet()) { it.id }
+            add(item)
+            scene.layers.mapNotNullTo(fresh) { layer -> layer.id.takeIf { it !in before } }
+        }
+    } finally { addingMedia = false }
+    if (items.size > 1 && project.tracksTimeline) edit { it.inARow(fresh) }
 }
 
 internal suspend fun EditorState.addSounds(context: Context, uris: List<Uri>) {
@@ -135,7 +157,7 @@ internal suspend fun EditorState.addSounds(context: Context, uris: List<Uri>) {
 }
 
 internal suspend fun EditorState.keepPickedCopy(context: Context, media: MediaDeclaration, alwaysCopy: Boolean): MediaDeclaration? =
-    keepCopy(context, media, always = alwaysCopy).takeIf { (!alwaysCopy || store.inMediaFolder(it.uri)) && !app.absentmotion.editor.inCache(context, it.uri) }
+    if (!alwaysCopy && copyLater(context, media)) media else keepCopy(context, media, always = alwaysCopy).takeIf { (!alwaysCopy || store.inMediaFolder(it.uri)) && !app.absentmotion.editor.inCache(context, it.uri) }
 
 internal suspend fun EditorState.pickBlipSound(context: Context, uri: Uri, layerId: Long, effect: Int) {
     keepAccess(context, listOf(uri))

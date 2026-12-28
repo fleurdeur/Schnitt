@@ -14,9 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.adaptive.AdaptiveSpace
 import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
 import app.absentmotion.ui.adaptive.adaptiveWindowSize
@@ -104,11 +103,11 @@ internal fun DeskDialog(title: String?, width: Dp? = null, onDismiss: () -> Unit
     DisposableEffect(Unit) { onDispose { focus.clearFocus() } }
     LaunchedEffect(Unit) { requester.requestFocus() }
     val fade = modalFade()
-    DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade)).pointerInput(outside) { detectTapGestures { if (outside) close() } }.padding(24.dp), Alignment.Center) {
+    DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade)).pointerInput(outside) { detectTapGestures { if (outside && app.absentmotion.ui.theme.Scrims.closes) close() } }.padding(24.dp), Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val card = if (width == null) Modifier.size(adaptiveWindowSize(maxWidth, maxHeight))
                 else Modifier.widthIn(max = width).fillMaxWidth().let { if (height == Dp.Infinity) it.fillMaxHeight() else if (height != null) it.height(height) else it.heightIn(max = 720.dp) }
-            Column(card.alpha(fade).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Am.Panel).pointerInput(Unit) { detectTapGestures { } }
+            Column(card.shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Am.Panel).pointerInput(Unit) { detectTapGestures { } }
                 .onKeyEvent {
                     if (onConfirm != null && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) { focus.clearFocus(); onConfirm(); true } else false
                 }.focusRequester(requester).focusTarget()) {
@@ -128,7 +127,6 @@ internal val mac = System.getProperty("os.name").orEmpty().lowercase().contains(
 
 internal val DeskMod = if (mac) "⌘" else "Ctrl+"
 internal val DeskAlt = if (mac) "⌥" else "Alt+"
-internal val DeskShift = if (mac) "⇧" else "Shift+"
 internal val DeskRedoKeys = if (mac) "⇧⌘Z" else "Ctrl+Shift+Z"
 
 internal fun deskSp(phone: Float): TextUnit = if (deskLayout && phone < 12f) 12.sp else phone.sp
@@ -139,22 +137,23 @@ internal fun deskShortcut(label: Int, keys: String): String = if (keys.isEmpty()
 internal fun deskKeys(action: String, fallback: String): String = DeskDrop.keyNames[action] ?: fallback
 
 @Composable
-internal fun DeskIcon(icon: ImageVector, hint: String, enabled: Boolean = true, active: Boolean = false, size: Dp = 36.dp, iconSize: DpSize = DpSize(size - 14.dp, size - 14.dp), shortcut: app.absentmotion.desk.Shortcut? = null, action: () -> Unit) {
-    val button = @Composable { BarButton(icon, hint, Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (active) Am.Field else Color.Transparent), enabled = enabled, iconSize = iconSize, hint = hint, onClick = action) }
+internal fun DeskIcon(icon: ImageVector, hint: String, enabled: Boolean = true, active: Boolean = false, size: Dp = 36.dp, iconSize: DpSize = DpSize(size - 14.dp, size - 14.dp), shortcut: app.absentmotion.desk.Shortcut? = null, onLongClick: (() -> Unit)? = null, action: () -> Unit) {
+    val button = @Composable { BarButton(icon, hint, Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (active) Am.Field else Color.Transparent), enabled = enabled, iconSize = iconSize, onLongClick = onLongClick, hint = hint, onClick = action) }
     if (shortcut == null) button() else ShortcutMenuBox(shortcut) { button() }
 }
 
 @Composable
-internal fun DeskSheetHost(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun DeskSheetHost(onDismiss: () -> Unit, clear: Boolean = false, content: @Composable () -> Unit) {
     val focus = LocalFocusManager.current
     fun close() { focus.clearFocus(); onDismiss() }
     BackHandler { close() }
     DisposableEffect(Unit) { onDispose { focus.clearFocus() } }
     val fade = modalFade()
-    DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade)).pointerInput(Unit) { detectTapGestures { close() } }.padding(24.dp), Alignment.Center) {
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (clear) 0.1f else 1f, app.absentmotion.ui.theme.Motion.fast(), label = "sheet dim")
+    DeskCursorHost(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade * dim)).pointerInput(Unit) { detectTapGestures { if (app.absentmotion.ui.theme.Scrims.closes) close() } }.padding(24.dp), Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
             val size = adaptiveWindowSize(minOf(maxWidth, 720.dp), maxHeight)
-            Box(Modifier.size(size).alpha(fade).clip(RoundedCornerShape(12.dp))) {
+            Box(Modifier.size(size).clip(RoundedCornerShape(12.dp))) {
                 CompositionLocalProvider(LocalWide provides false, LocalAdaptiveSpace provides AdaptiveSpace(size.width, size.height)) { content() }
             }
         }
@@ -204,24 +203,24 @@ internal fun DeskParentButton(onClick: () -> Unit) {
     }
 }
 
-internal fun Modifier.rightClickAt(action: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press && (event.buttons.isSecondaryPressed || mac && event.keyboardModifiers.isCtrlPressed)) {
-                event.changes.firstOrNull()?.position?.let(action)
-                event.changes.forEach { it.consume() }
-            }
-        }
-    }
-}
-
 internal fun Modifier.rightClick(action: () -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.type == PointerEventType.Press && (event.buttons.isSecondaryPressed || mac && event.keyboardModifiers.isCtrlPressed)) {
                 action()
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
+internal fun Modifier.rightClickAt(action: (Offset) -> Unit): Modifier = if (!deskLayout) this else pointerInput(action) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press && (event.buttons.isSecondaryPressed || mac && event.keyboardModifiers.isCtrlPressed)) {
+                event.changes.firstOrNull()?.position?.let(action)
                 event.changes.forEach { it.consume() }
             }
         }

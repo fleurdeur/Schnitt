@@ -18,12 +18,11 @@ internal interface UpdateSource {
 internal val GitHubReleaseAssetHosts = setOf("objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
 internal object GitHubSource : UpdateSource {
-    private val repository = HOME_PAGE.removePrefix("https://github.com/").lowercase(Locale.ROOT)
-    // Enough for the offer plus a browsable version history; the API caps this at 100.
-    override val releases = "https://api.github.com/repos/" + HOME_PAGE.removePrefix("https://github.com/") + "/releases?per_page=30"
-    override val signers = RELEASE_SIGNERS
+    private val repository = UPDATE_HOME.removePrefix("https://github.com/").lowercase(Locale.ROOT)
+    override val releases = "https://api.github.com/repos/" + UPDATE_HOME.removePrefix("https://github.com/") + "/releases?per_page=10"
+    override val signers = setOf(RELEASE_SIGNER)
 
-    override fun asset(tag: String, name: String) = "$HOME_PAGE/releases/download/$tag/$name"
+    override fun asset(tag: String, name: String) = "$UPDATE_HOME/releases/download/$tag/$name"
 
     override fun allows(url: URI, first: Boolean): Boolean {
         if (!url.isAbsolute || url.isOpaque || !url.scheme.equals("https", ignoreCase = true)) return false
@@ -37,42 +36,14 @@ internal object GitHubSource : UpdateSource {
     }
 }
 
-/**
- * Every key this app has ever been published with. Appended to, never replaced: a
- * build must keep trusting older keys so that the update path survives a signing
- * rotation instead of locking existing installs out of in-app updates.
- */
-internal val RELEASE_SIGNERS = setOf("df8c29edd8310850e2e1382aa33b3d81ba1b9f7ef79814dd59dc8fc208bad3e8")
-
-/** The key new releases are signed with. Present for tests and diagnostics. */
-internal const val RELEASE_SIGNER = "df8c29edd8310850e2e1382aa33b3d81ba1b9f7ef79814dd59dc8fc208bad3e8"
+internal const val RELEASE_SIGNER = "5faf34792b681e8806a143e8a71c3cc550b4e5edd388ba292a46dc09cdb7e964"
 
 internal val STORE_INSTALLERS = setOf("com.android.vending")
 
-/**
- * Whether this build may install updates from inside the app.
- *
- * Only used to choose between in-app install and opening the release page; the
- * platform installer still refuses any APK whose certificate does not match the
- * installed app, so this must not be the narrow gate in front of a genuine
- * update. A device that reports several signers, a rotation history, or no
- * signer at all is allowed through rather than being forced to a browser
- * download.
- */
 internal fun updatesInApp(installer: String?, signers: Set<String>, history: Set<String>, trusted: Set<String>?): Boolean {
     if (installer in STORE_INSTALLERS) return false
     if (trusted == null) return true
-    fun norm(values: Set<String>) = values.mapTo(HashSet()) { it.lowercase(Locale.ROOT).replace(":", "") }
-    val trustedSet = norm(trusted)
-    val current = norm(signers)
-    // Some devices report no signer for the running app; let the release-signer
-    // check and the platform installer decide instead of forcing a browser download.
-    if (current.isEmpty()) return true
-    // Trusted through any of its signers, or through a rotation history entry.
-    if (current.any { it in trustedSet }) return true
-    if (norm(history).any { it in trustedSet }) return true
-    // Multi-signer installs: trusted when at least one signer is a release key.
-    return current.size > 1 && trustedSet.isNotEmpty() && current.any { it in trustedSet }
+    return signers.size == 1 && (signers.first() in trusted || history.any { it in trusted })
 }
 
 internal const val MAX_REDIRECTS = 5
@@ -110,7 +81,7 @@ internal class TrustedHttp(private val source: UpdateSource, private val connect
                 connection.useCaches = false
                 connection.connectTimeout = connectMs
                 connection.readTimeout = readMs
-                connection.setRequestProperty("User-Agent", "Schnitt")
+                connection.setRequestProperty("User-Agent", "AbsentMotion")
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 val code = connection.responseCode

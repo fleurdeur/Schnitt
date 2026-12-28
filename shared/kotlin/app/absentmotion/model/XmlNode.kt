@@ -21,6 +21,7 @@ data class XmlNode(
         @Volatile var ids: Map<Long, XmlNode>? = null
         @Volatile var tracks: List<LayerTrack>? = null
         @Volatile var media: List<MediaDeclaration>? = null
+        @Volatile var ends: Set<Int>? = null
     }
 
     @Volatile private var sceneCache: SceneCache? = null
@@ -29,6 +30,8 @@ data class XmlNode(
     internal fun sceneCache(): SceneCache = sceneCache ?: synchronized(this) {
         sceneCache ?: SceneCache().also { sceneCache = it }
     }
+
+    internal fun dropSceneCache() { sceneCache = null }
 
     override fun hashCode(): Int {
         val cached = hashCache
@@ -47,6 +50,7 @@ data class XmlNode(
 
     @Volatile internal var keyCache: List<Keyframe>? = null
     @Volatile internal var effectCache: List<XmlNode>? = null
+    @Volatile internal var scanCache: MediaScan? = null
     @Volatile private var editFlagsCache: Int = -1
 
     internal fun editFlags(): Int {
@@ -57,6 +61,7 @@ data class XmlNode(
             name == "shape" && this["outlineShape"] != null -> EDIT_FLAG_OUTLINE
             name == "facepath" -> EDIT_FLAG_FACE
             name == "stabpath" -> EDIT_FLAG_STAB
+            name == "effect" && this["hidden"] != "true" && (this["id"] == "absent.motionblur" || this["id"] == "absent.shutterblur") -> EDIT_FLAG_MOTION_BLUR
             else -> 0
         }
         for (child in children) flags = flags or child.editFlags()
@@ -101,14 +106,20 @@ data class XmlNode(
         write(out, 0)
     }
 
-    private fun write(out: Appendable, depth: Int) {
-        repeat(depth) { out.append("  ") }
+    internal fun writeOpenTag(out: Appendable) {
         out.append('<').append(name)
         for ((key, value) in attrs) {
             out.append(' ').append(key).append("=\"")
             escape(out, value)
             out.append('"')
         }
+    }
+
+    internal fun writeAt(out: Appendable, depth: Int) = write(out, depth)
+
+    private fun write(out: Appendable, depth: Int) {
+        repeat(depth) { out.append("  ") }
+        writeOpenTag(out)
         if (children.isEmpty() && text.isEmpty()) {
             out.append(" />\n")
             return
@@ -155,17 +166,26 @@ data class XmlNode(
                     for (i in 0 until count) put(parser.getAttributeName(i), parser.getAttributeValue(i))
                 }
             }
-            val children = ArrayList<XmlNode>()
-            val text = StringBuilder()
+            var children: ArrayList<XmlNode>? = null
+            var text: StringBuilder? = null
             while (true) {
                 when (parser.next()) {
-                    XmlPullParser.START_TAG -> children += read(parser, depth + 1, budget)
-                    XmlPullParser.TEXT -> text.append(parser.text)
+                    XmlPullParser.START_TAG -> {
+                        val child = read(parser, depth + 1, budget)
+                        (children ?: ArrayList<XmlNode>().also { children = it }).add(child)
+                    }
+                    XmlPullParser.TEXT -> {
+                        val chunk = parser.text ?: ""
+                        if (chunk.isNotEmpty() && (name == "content" || !(chunk.isBlank() && (chunk.indexOf('\n') >= 0 || chunk.indexOf('\t') >= 0)))) {
+                            (text ?: StringBuilder().also { text = it }).append(chunk)
+                        }
+                    }
                     XmlPullParser.END_TAG -> break
                     XmlPullParser.END_DOCUMENT -> throw IllegalArgumentException(AppText.get(R.string.xml_err_unexpected_end, name))
                 }
             }
-            return if (children.isEmpty()) XmlNode(name, attrs, text = text.toString()) else XmlNode(name, attrs, children)
+            val childList = children
+            return if (childList == null) XmlNode(name, attrs, text = text?.toString() ?: "") else XmlNode(name, attrs, childList)
         }
 
         private fun escape(out: Appendable, s: String) {
@@ -225,3 +245,4 @@ internal const val EDIT_FLAG_GROUPS = 1
 internal const val EDIT_FLAG_OUTLINE = 2
 internal const val EDIT_FLAG_FACE = 4
 internal const val EDIT_FLAG_STAB = 8
+internal const val EDIT_FLAG_MOTION_BLUR = 16

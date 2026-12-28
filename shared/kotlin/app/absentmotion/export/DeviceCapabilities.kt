@@ -118,8 +118,6 @@ data class DeviceReport(
         return if (turned) height to width else width to height
     }
 
-    val videoCodecs: List<Codec> get() = Codec.entries.filter { encodersFor(it.mime).isNotEmpty() }
-
     fun unconfirmed(width: Int, height: Int): List<EncoderCaps> = encoders.filter { encoder ->
         val (w, h) = encoder.sizeForExport(width, height)
         encoder.video && encoder.inRange(w, h) && !encoder.fitsSize(w, h)
@@ -161,6 +159,7 @@ data class DeviceReport(
         audioFormatProblem(s.audioFormat, sdk)?.let { return it }
         val (mime, label) = when (s.audioFormat) {
             AudioFormat.Flac -> "audio/flac" to "FLAC"
+            AudioFormat.Flac24 -> "audio/flac-24" to "FLAC 24-bit"
             AudioFormat.M4a -> AudioCodec.Aac.mime to AudioCodec.Aac.label
             AudioFormat.Ogg -> AudioCodec.Opus.mime to AudioCodec.Opus.label
             else -> return null
@@ -378,7 +377,7 @@ internal class Attempt<T>(private val limitMs: Long, private val name: String, p
 }
 
 private fun exactSizes(open: List<EncoderCaps>, width: Int, height: Int): Map<String, SizePoint> {
-    val infos = app.absentmotion.media.CodecList.regular.codecInfos.associateBy { it.name }
+    val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.associateBy { it.name }
     return open.mapNotNull { caps ->
         val video = infos[caps.name]?.takeIf { it.isEncoder }?.let { runCatching { it.getCapabilitiesForType(caps.mime).videoCapabilities }.getOrNull() }
         val (w, h) = caps.sizeForExport(width, height)
@@ -403,7 +402,7 @@ internal val ProbeSizes = VideoResolutions.map { it.shortSide }.flatMap { side -
     listOf(16, 20, 21).flatMap { wide -> val long = (side * wide / 9 + 1) and 1.inv(); listOf(side to long, long to side) } + (side to side)
 }
 
-internal fun analyseEncoders(): List<EncoderCaps> = app.absentmotion.media.CodecList.regular.codecInfos
+internal fun analyseEncoders(): List<EncoderCaps> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
     .filter { it.isEncoder && !it.alias }
     .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } } +
     if (app.absentmotion.platform.PlatformFeatures.ffamp) listOf(EncoderCaps("ffamp-pcm", AudioCodec.Pcm.mime, false, maxChannels = 2),
@@ -413,7 +412,8 @@ private fun encoderCaps(info: MediaCodecInfo, mime: String): EncoderCaps? {
     val caps = info.getCapabilitiesForType(mime)
     caps.videoCapabilities?.let { v ->
         val probes = if (mime == Codec.H264.mime) ProbeSizes.map { (w, h) -> alignedAvc540p(w, h, v.widthAlignment, v.heightAlignment) }.distinct() else ProbeSizes
-        val sizes = probes.filter { (w, h) -> v.isSizeSupported(w, h) }.map { (w, h) -> SizePoint(w, h, v.getSupportedFrameRatesFor(w, h).upper) }
+        val sizes = probes.filter { (w, h) -> runCatching { v.isSizeSupported(w, h) }.getOrDefault(false) }
+            .map { (w, h) -> SizePoint(w, h, runCatching { v.getSupportedFrameRatesFor(w, h).upper }.getOrDefault(0.0)) }
         return EncoderCaps(
             info.name, mime, info.hardware,
             v.supportedWidths.lower..v.supportedWidths.upper, v.supportedHeights.lower..v.supportedHeights.upper,
@@ -422,9 +422,13 @@ private fun encoderCaps(info: MediaCodecInfo, mime: String): EncoderCaps? {
         )
     }
     caps.audioCapabilities?.let { a ->
-        val rates = a.supportedSampleRates?.toList() ?: a.supportedSampleRateRanges.flatMap { r -> listOf(44100, 48000).filter { it in r.lower..r.upper } }
+        val rates = audioSampleRates(a.supportedSampleRates, a.supportedSampleRateRanges.map { it.lower..it.upper })
         return EncoderCaps(info.name, mime, info.hardware, bitrates = a.bitrateRange.lower..a.bitrateRange.upper,
             sampleRates = rates, maxChannels = a.maxInputChannelCount)
     }
     return null
 }
+
+internal fun audioSampleRates(supported: IntArray?, ranges: List<IntRange>): List<Int> =
+    supported?.toList() ?: ranges.flatMap { r -> listOf(44100, 48000).filter { it in r } }
+        .ifEmpty { if (ranges.isEmpty()) emptyList() else listOf(-1) }

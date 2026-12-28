@@ -56,7 +56,9 @@ internal object TextBlips {
         val length = (layer.endTime - layer.startTime) / 1000f
         val delay = value("delay", 0f)
         val times = runCatching {
-            NativeEngine.blipTimes(layer.content, value("speed", 30f), value("pause", 0.25f), value("every", 1f).roundToInt())
+            blipCache.get(layer.node, effect) ?: NativeEngine.blipTimes(
+                layer.content, value("speed", 30f), value("pause", 0.25f), value("every", 1f).roundToInt(),
+            ).also { made -> blipCache.put(layer.node, effect, made) }
         }.getOrNull()?.map { it + delay }?.filter { it >= 0f && it < length } ?: return null
         if (times.isEmpty()) return null
         val voice = value("voice", 0f).roundToInt()
@@ -65,7 +67,9 @@ internal object TextBlips {
         val variation = value("variation", 1f).coerceAtLeast(0f)
         val seed = value("seed", 1f).roundToInt()
         val key = "$voice|$volume|$pitch|$variation|$seed|${times.joinToString(",")}" + (custom?.let { "|$it" } ?: "")
-        val file = File(folder, "blips-${Integer.toHexString(key.hashCode())}-${key.length}.wav")
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val file = File(folder, "blips-$digest.wav")
         fun build(): Boolean {
             if (file.isFile) { file.setLastModified(System.currentTimeMillis()); return true }
             failed[file.path]?.let { if (System.currentTimeMillis() - it < RETRY_MS) return false }

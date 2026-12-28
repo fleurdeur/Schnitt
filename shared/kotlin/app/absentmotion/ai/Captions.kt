@@ -24,7 +24,6 @@ import app.absentmotion.model.formatColor
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.withBorderAdded
 import app.absentmotion.model.withContent
-import app.absentmotion.model.withSplit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -60,6 +59,40 @@ data class CaptionStyle(
     val effectiveLanguage: String get() = if (language != "auto") language else if (english) "en" else "auto"
 }
 
+internal val CAPTION_LANGUAGES: List<Pair<String, String>> = listOf(
+    "auto" to "Auto",
+    "en" to "English",
+    "es" to "Español",
+    "fr" to "Français",
+    "de" to "Deutsch",
+    "it" to "Italiano",
+    "pt" to "Português",
+    "ru" to "Русский",
+    "ja" to "日本語",
+    "ko" to "한국어",
+    "zh" to "中文",
+    "ar" to "العربية",
+    "hi" to "हिन्दी",
+    "tr" to "Türkçe",
+    "pl" to "Polski",
+    "nl" to "Nederlands",
+    "sv" to "Svenska",
+    "uk" to "Українська",
+    "vi" to "Tiếng Việt",
+    "th" to "ไทย",
+    "id" to "Bahasa Indonesia",
+    "ms" to "Bahasa Melayu",
+    "tl" to "Tagalog",
+    "fa" to "فارسی",
+    "bn" to "বাংলা",
+    "ur" to "اردو",
+    "he" to "עברית",
+    "el" to "Ελληνικά",
+    "cs" to "Čeština",
+    "ro" to "Română",
+    "hu" to "Magyar",
+)
+
 private const val MAX_CAPTION_MS = 3000
 private const val PAUSE_MS = 500
 private const val HANG_MS = 150
@@ -94,15 +127,28 @@ fun chunkWords(words: List<Word>, maxWords: Int): List<Chunk> {
             pieces += run
             return
         }
-        val parts = maxOf(2, (run.size + most - 1) / most)
-        val even = run.size.toFloat() / parts
-        val cut = (1 until run.size).minBy { at ->
-            val crowded = at > most || run.size - at > most * (parts - 1)
-            kotlin.math.abs(at - even) - (run[at].startMs - run[at - 1].endMs) / 250f +
-                (if (wordKey(run[at - 1].text) in weakEnds) 1.5f else 0f) + (if (crowded) 100f else 0f)
+        val stack = ArrayDeque<List<Word>>()
+        stack.addLast(run)
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeLast()
+            if (cur.size == 1 || cur.size <= most && cur.last().endMs - cur.first().startMs <= MAX_CAPTION_MS) {
+                pieces += cur
+                continue
+            }
+            if (most == 1) {
+                for (w in cur) pieces += listOf(w)
+                continue
+            }
+            val parts = maxOf(2, (cur.size + most - 1) / most)
+            val even = cur.size.toFloat() / parts
+            val cut = (1 until cur.size).minBy { at ->
+                val crowded = at > most || cur.size - at > most * (parts - 1)
+                kotlin.math.abs(at - even) - (cur[at].startMs - cur[at - 1].endMs) / 250f +
+                    (if (wordKey(cur[at - 1].text) in weakEnds) 1.5f else 0f) + (if (crowded) 100f else 0f)
+            }
+            stack.addLast(cur.subList(cut, cur.size))
+            stack.addLast(cur.subList(0, cut))
         }
-        split(run.subList(0, cut))
-        split(run.subList(cut, run.size))
     }
     phrases.forEach(::split)
     return pieces.mapIndexed { i, piece ->
@@ -113,40 +159,6 @@ fun chunkWords(words: List<Word>, maxWords: Int): List<Chunk> {
         Chunk(text, start, maxOf(end, start + 1))
     }
 }
-
-internal val CAPTION_LANGUAGES: List<Pair<String, String>> = listOf(
-    "auto" to "Auto",
-    "en" to "English",
-    "es" to "Espa├▒ol",
-    "fr" to "Fran├ºais",
-    "de" to "Deutsch",
-    "it" to "Italiano",
-    "pt" to "Portugu├¬s",
-    "ru" to "╨á╤â╤ü╤ü╨║╨╕╨╣",
-    "ja" to "µùÑµ£¼Φ¬₧",
-    "ko" to "φò£Ω╡¡∞û┤",
-    "zh" to "Σ╕¡µûç",
-    "ar" to "╪º┘ä╪╣╪▒╪¿┘è╪⌐",
-    "hi" to "αñ╣αñ┐αñ¿αÑìαñªαÑÇ",
-    "tr" to "T├╝rk├ºe",
-    "pl" to "Polski",
-    "nl" to "Nederlands",
-    "sv" to "Svenska",
-    "uk" to "╨ú╨║╤Ç╨░╤ù╨╜╤ü╤î╨║╨░",
-    "vi" to "Tiß║┐ng Viß╗çt",
-    "th" to "α╣äα╕ùα╕ó",
-    "id" to "Bahasa Indonesia",
-    "ms" to "Bahasa Melayu",
-    "tl" to "Tagalog",
-    "fa" to "┘ü╪º╪▒╪│█î",
-    "bn" to "αª¼αª╛αªéαª▓αª╛",
-    "ur" to "╪º╪▒╪»┘ê",
-    "he" to "╫ó╫æ╫¿╫Ö╫¬",
-    "el" to "╬ò╬╗╬╗╬╖╬╜╬╣╬║╬¼",
-    "cs" to "─îe┼ítina",
-    "ro" to "Rom├ón─â",
-    "hu" to "Magyar",
-)
 
 fun captionSize(width: Int, height: Int, percent: Int): Float = 0.06f * min(width, height) / 3f * percent / 100f
 
@@ -246,31 +258,6 @@ internal fun Scene.srtChunks(text: String, layerId: Long? = null): List<Chunk> {
         val last = out.lastOrNull()
         if (last != null && last.endMs == frameStart(a) && last.text == shown) out[out.lastIndex] = last.copy(endMs = frameStart(b))
         else out += Chunk(shown, frameStart(a), frameStart(b))
-    }
-    return out
-}
-
-/**
- * Ripple-deletes [startMs, endMs) from one clip: splits the clip at both
- * frame boundaries, removes the middle piece, and shifts every later layer
- * in the scene earlier by the removed duration. Returns null when the range
- * cannot be cut (edges of the clip, grouped scenes are the caller's guard).
- */
-internal fun Scene.rippleDeleteRange(clipId: Long, startMs: Int, endMs: Int): Scene? {
-    val clip = layer(clipId) ?: return null
-    val f0 = frameAt(startMs.coerceIn(clip.startTime, clip.endTime))
-    val f1 = frameAt(endMs.coerceIn(clip.startTime, clip.endTime))
-    if (f1 <= f0) return null
-    val cutStart = frameStart(f0)
-    val cutEnd = frameStart(f1)
-    val first = withSplit(clip, f1, Layer.newId()) ?: return null
-    val left = first.layer(clipId) ?: return null
-    val both = first.withSplit(left, f0, Layer.newId()) ?: return null
-    val middle = both.layers.firstOrNull { it.startTime == cutStart && it.endTime == cutEnd - 1 } ?: return null
-    var out = both.remove(middle.id)
-    val delta = cutEnd - cutStart
-    for (l in out.layers) {
-        if (l.startTime >= cutEnd) out = out.update(l.id) { it.withTimes(it.startTime - delta, it.endTime - delta) }
     }
     return out
 }
@@ -576,6 +563,9 @@ internal object Whisper {
     private external fun nativeRun(handle: Long, pcm: FloatArray, english: Boolean, listener: IntConsumer): ByteArray?
     private external fun nativeRunLanguage(handle: Long, pcm: FloatArray, language: String, listener: IntConsumer): ByteArray?
 
+    suspend fun transcribe(model: File, heads: Int, pcm: FloatArray, english: Boolean, progress: (Int) -> Unit): List<Word> =
+        transcribe(model, heads, pcm, if (english) "en" else "auto", progress)
+
     suspend fun transcribe(model: File, heads: Int, pcm: FloatArray, language: String, progress: (Int) -> Unit): List<Word> = withContext(Dispatchers.Default) {
         val handle = nativeOpen(model.path, heads)
         check(handle != 0L) { AppText.get(R.string.ai_caption_model_load_failed) }
@@ -654,14 +644,8 @@ internal object CaptionModel {
                 if (count < 0) break
                 output.write(buffer, 0, count)
                 done += count
-                if (done > bytes) {
-                    // Close before deleting: Windows refuses to remove a file
-                    // that still has an open handle, and a broken download must
-                    // not leave its part behind.
-                    output.close()
-                    part.delete()
-                    check(false) { AppText.get(wrong) }
-                }
+                if (done > bytes) part.delete()
+                check(done <= bytes) { AppText.get(wrong) }
                 progress(done.toFloat() / bytes)
             }
         }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -121,13 +123,7 @@ data class WhatsNew(val title: String, val intro: List<String>, val sections: Li
                     line.startsWith("## ") -> { close(); name = line.removePrefix("## ").trim() }
                     line.startsWith("### ") && name != null -> { closeGroup(); group = line.removePrefix("### ").trim() }
                     line.startsWith("# ") && name == null && title.isEmpty() -> title = line.removePrefix("# ").trim()
-                    name == null -> if (line.startsWith("- ") || line.startsWith("* ")) {
-                        // A bullet with no '## ' section above it opens an implicit
-                        // untitled section, so content placed before any heading can
-                        // never silently hide the whole dialog (the 5.36.3 bug).
-                        name = ""
-                        items += line.drop(2).trim()
-                    } else {
+                    name == null -> {
                         if (joinIntro && intro.isNotEmpty()) intro[intro.lastIndex] = intro.last() + " " + line else intro += line
                         joinIntro = true
                     }
@@ -182,7 +178,7 @@ private class Line(val section: Int, val group: Int, val text: String?, val row:
 private fun lines(notes: WhatsNew): List<Line> = buildList {
     add(Line(-1, -1, null, -1, false))
     notes.sections.forEachIndexed { s, section ->
-        if (section.title.isNotBlank()) add(Line(s, -1, null, -1, false))
+        add(Line(s, -1, null, -1, false))
         val rows = section.items.map { -1 to it } + section.groups.flatMapIndexed { g, group -> listOf(g to null) + group.items.map { g to it } }
         rows.forEachIndexed { n, (g, text) -> add(Line(s, g, text, n, n == rows.lastIndex)) }
     }
@@ -217,13 +213,14 @@ fun WhatsNewCard(notes: WhatsNew, button: String, links: (String) -> String?, on
     var labelHeight by remember { mutableIntStateOf(0) }
     val pinned = remember(lines) { derivedStateOf { pin(list, lines, labelHeight) } }
     Column((if (wide) modifier.fillMaxSize() else modifier.widthIn(max = 560.dp).fillMaxWidth()).clip(shape).background(Am.Card)) {
-        Row(Modifier.weight(1f, fill = wide)) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Row(Modifier.weight(1f, fill = wide)) {
             if (wide) Column(Modifier.weight(0.38f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 12.dp, top = 22.dp)) {
                 Text(notes.title, Modifier.semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
                 notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 8.dp), color = Am.HomeMid, fontSize = 15.sp, lineHeight = 21.sp) }
             }
-            Box(Modifier.weight(if (wide) 0.62f else 1f)) {
-                LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)) {
+            val overscroll = androidx.compose.foundation.rememberOverscrollEffect()
+            Box(Modifier.weight(if (wide) 0.62f else 1f).clipToBounds().overscroll(overscroll)) {
+                LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp), overscrollEffect = overscroll?.withoutVisualEffect()) {
                     lines.forEachIndexed { index, line ->
                         val section = notes.sections.getOrNull(line.section)
                         when {
@@ -248,7 +245,7 @@ fun WhatsNewCard(notes: WhatsNew, button: String, links: (String) -> String?, on
                 }
                 WhatsNewPinned(notes, pinned) { labelHeight = it }
             }
-        }
+        } }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Am.HomeLine))
         Box(Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(Am.Navy).clickable(role = Role.Button, onClick = onClose).padding(10.dp), Alignment.Center) {
             Text(button, color = Am.OnNavy, fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
@@ -331,69 +328,125 @@ private fun Chevron(modifier: Modifier) {
 }
 
 object WhatsNewNotes {
-    private val Version = Regex("""^\d+\.\d+\.\d+""")
+    private data class VersionKey(val major: Int, val minor: Int, val patch: Int) : Comparable<VersionKey> {
+        override fun compareTo(other: VersionKey): Int =
+            compareValuesBy(this, other, VersionKey::major, VersionKey::minor, VersionKey::patch)
 
-    fun key(versionName: String): String? = Version.find(versionName.trim())?.value
+        override fun toString(): String = "$major.$minor.$patch"
+    }
 
-    fun pending(context: Context, settings: AppSettings): WhatsNew? {
-        val key = key(versionName(context)) ?: return null
-        if (settings.whatsNewSeen == key) return null
-        if (settings.onboarding < ONBOARDING_DONE) {
-            settings.whatsNewSeen = key
-            return null
-        }
-        val name = notesFor(key, settings.whatsNewSeen) { exists(context, it) }
-        if (name == null) {
-            settings.whatsNewSeen = key
-            return null
-        }
-        return read(context, name)
+    private val Version = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)""")
+
+    private fun parseVersion(versionName: String): VersionKey? {
+        val match = Version.find(versionName.trim()) ?: return null
+        val major = match.groupValues[1].toIntOrNull() ?: return null
+        val minor = match.groupValues[2].toIntOrNull() ?: return null
+        val patch = match.groupValues[3].toIntOrNull() ?: return null
+        return VersionKey(major, minor, patch)
+    }
+
+    fun key(versionName: String): String? = parseVersion(versionName)?.toString()
+
+    fun pending(context: Context, settings: AppSettings): WhatsNew? =
+        pending(
+            versionName = versionName(context),
+            seen = settings.whatsNewSeen,
+            onboarding = settings.onboarding,
+            available = available(context),
+            exists = { exists(context, it) },
+            read = { read(context, it) },
+        )
+
+    internal fun pending(
+        versionName: String,
+        seen: String?,
+        onboarding: Int,
+        available: Collection<String>,
+        exists: (String) -> Boolean = { it in available },
+        read: (String) -> WhatsNew?,
+    ): WhatsNew? {
+        if (onboarding < ONBOARDING_DONE) return null
+        val key = key(versionName) ?: return null
+        if (seen != null && (seen == key || key(seen) == key)) return null
+        if (available.isNotEmpty()) return candidates(key, available).firstNotNullOfOrNull { read(it) }
+        val name = notesFor(key, seen, exists) ?: return null
+        return read(name)
     }
 
     fun currentName(context: Context): String? {
-        // Resolved once per process: asset probes + a PackageManager call must
-        // not run on the main thread every time a settings card composes.
-        if (nameResolved) return cachedName
-        synchronized(this) {
-            if (!nameResolved) {
-                cachedName = key(versionName(context))?.let { key -> notesFor(key, null) { exists(context, it) } }
-                nameResolved = true
-            }
-        }
-        return cachedName
+        val key = key(versionName(context)) ?: return null
+        val list = available(context)
+        return if (list.isNotEmpty()) notesFor(key, list) else notesFor(key, null) { exists(context, it) }
     }
 
-    @Volatile private var cachedName: String? = null
-    @Volatile private var nameResolved = false
+    fun current(context: Context): WhatsNew? {
+        val key = key(versionName(context)) ?: return null
+        val list = available(context)
+        if (list.isNotEmpty()) return candidates(key, list).firstNotNullOfOrNull { read(context, it) }
+        val name = notesFor(key, null) { exists(context, it) } ?: return null
+        return read(context, name)
+    }
 
-    fun current(context: Context): WhatsNew? = currentName(context)?.let { read(context, it) }
+    fun unseen(context: Context, settings: AppSettings): Boolean =
+        key(versionName(context)).let { it != null && it != settings.whatsNewSeen && key(settings.whatsNewSeen.orEmpty()) != it }
 
-    fun unseen(context: Context, settings: AppSettings): Boolean = key(versionName(context)).let { it != null && it != settings.whatsNewSeen }
+    private fun available(context: Context): List<String> =
+        runCatching { context.assets.list("whats-new") }.getOrNull().orEmpty()
+            .filter { it.endsWith(".md") }
+            .map { it.removeSuffix(".md") }
 
     private fun exists(context: Context, name: String) = runCatching { context.assets.open("whats-new/$name.md").close() }.isSuccess
 
     private fun read(context: Context, name: String): WhatsNew? {
         val text = runCatching { context.assets.open("whats-new/$name.md").bufferedReader().use { it.readText() } }.getOrNull() ?: return null
-        return WhatsNew.parse(text).takeIf { it.title.isNotBlank() || it.intro.isNotEmpty() || it.sections.isNotEmpty() }
+        return WhatsNew.parse(text).takeIf { it.sections.isNotEmpty() }
     }
+
+    private fun candidates(key: String, available: Iterable<String>): List<String> {
+        val target = parseVersion(key) ?: return emptyList()
+        return available
+            .mapNotNull { name -> parseVersion(name)?.takeIf { it <= target }?.let { it to name } }
+            .sortedWith(compareByDescending<Pair<VersionKey, String>> { it.first }.thenByDescending { it.second == key })
+            .map { it.second }
+    }
+
+    fun notesFor(key: String, available: Iterable<String>): String? = candidates(key, available).firstOrNull()
 
     fun notesFor(key: String, seen: String?, exists: (String) -> Boolean): String? {
         if (exists(key)) return key
-        val release = key.substringBeforeLast('.') + ".0"
-        return release.takeIf { it != key && seen?.substringBeforeLast('.') != release.substringBeforeLast('.') && exists(it) }
+        val target = parseVersion(key) ?: return null
+        for (patch in target.patch - 1 downTo 0) {
+            val candidate = "${target.major}.${target.minor}.$patch"
+            if (exists(candidate)) return candidate
+        }
+        for (major in target.major downTo maxOf(0, target.major - 1)) {
+            val maxMinor = if (major == target.major) target.minor - 1 else MAX_FALLBACK_PROBE
+            for (minor in maxMinor downTo 0) {
+                for (patch in MAX_FALLBACK_PROBE downTo 0) {
+                    val candidate = "$major.$minor.$patch"
+                    if (exists(candidate)) return candidate
+                }
+            }
+        }
+        return null
     }
 
     fun seen(context: Context, settings: AppSettings) {
         key(versionName(context))?.let { settings.whatsNewSeen = it }
     }
+
+    private const val MAX_FALLBACK_PROBE = 20
 }
 
 @Composable
 fun CurrentWhatsNew(settings: AppSettings, onClose: () -> Unit) {
     val context = LocalContext.current
     val notes = remember { WhatsNewNotes.current(context) }
-    LaunchedEffect(notes) { if (notes == null) onClose() else WhatsNewNotes.seen(context, settings) }
-    if (notes != null) WhatsNewDialog(notes, onClose)
+    LaunchedEffect(notes) { if (notes == null) onClose() }
+    if (notes != null) WhatsNewDialog(notes) {
+        WhatsNewNotes.seen(context, settings)
+        onClose()
+    }
 }
 
 @Composable
@@ -421,10 +474,12 @@ fun WhatsNewDialog(notes: WhatsNew, onClose: () -> Unit) {
     val links = rememberReportLinks()
     val wide = adaptiveWindowIsWide()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        if (wide) AdaptiveWindow(1000.dp, 720.dp) {
-            WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
-        } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
-            WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+        app.absentmotion.ui.editor.panels.NativeOverlayLayer {
+            if (wide) AdaptiveWindow(1000.dp, 720.dp, onDismiss = onClose) {
+                WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+            } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
+                WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+            }
         }
     }
 }
@@ -435,7 +490,7 @@ internal fun MarkdownBody(notes: WhatsNew) {
     Text(notes.title, Modifier.padding(top = 16.dp).semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
     notes.intro.forEach { Text(rich(it, style), Modifier.padding(top = 12.dp), color = Am.HomeInk, fontSize = 15.sp, lineHeight = 22.sp) }
     notes.sections.forEach { section ->
-        if (section.title.isNotBlank()) Text(section.title, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Am.Navy, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+        Text(section.title, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Am.Navy, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
         section.items.forEach { WhatsNewItem(it, style, Modifier.padding(bottom = 8.dp)) }
         section.groups.forEach { group ->
             WhatsNewLabel(group, Modifier.padding(top = 12.dp, bottom = 8.dp))

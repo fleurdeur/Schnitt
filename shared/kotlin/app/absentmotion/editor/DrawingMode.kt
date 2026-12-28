@@ -83,6 +83,7 @@ class FreehandMode(layerId: Long, created: Boolean, val target: StrokeTarget = S
     var color by mutableIntStateOf(DrawingDefaults.color)
         private set
     var settingsOpen by mutableStateOf(false)
+    var colourOpen by mutableStateOf(false)
     var eyedropper by mutableStateOf(false)
     var layersOpen by mutableStateOf(false)
     var brushesOpen by mutableStateOf(false)
@@ -252,7 +253,7 @@ fun EditorState.switchBrushMask(id: Long) = edit { it.update(id) { layer -> laye
 
 fun EditorState.cutBrushMask(id: Long) {
     val layer = scene.layer(id)?.takeIf { it.hasBrushMask } ?: return
-    val piece = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true, newId = scene::freeLayerId).single()
+    val piece = copyLayers(listOf(scene.pinnedPath(layer)), preserveOutsideParents = true, newId = scene.freeLayerIds()).single()
         .withLabel(AppText.get(R.string.edit_layer_copy_name, layer.label)).withBrushMask(on = true, invert = !layer.brushMaskInverted)
     edit { it.update(id) { l -> l.withBrushMask(on = true) }.addAbove(piece, id) }
     if (drawing?.layerId == id) leaveDrawing()
@@ -307,7 +308,7 @@ fun EditorState.convertToPoints(): Boolean {
     val layer = selected ?: return false
     if (layer.kind != "shape" || layer.shape.isEmpty() && layer.outlineShape == null) return false
     val before = scene
-    edit { s -> s.update(id, sampleMs) { it.asPoints() ?: it } }
+    edit { s -> s.update(id, sampleMs, drawn = true) { it.asPoints() ?: it } }
     return scene.node !== before.node
 }
 
@@ -352,13 +353,13 @@ fun Scene.worldMatrix(id: Long, timeMs: Int): Matrix? {
         val parent = l.node["parent"]?.toLongOrNull()?.takeIf { it != l.id }?.let { layerAt(it, timeMs) }
         if (parent == null || depth >= 16) return c
         val p = effective(parent, depth + 1)
-        val vx = (c[0] + c[2] - p[2]) * p[4]
-        val vy = (c[1] + c[3] - p[3]) * p[5]
+        val vx = c[0] * p[4]
+        val vy = c[1] * p[5]
         val a = Math.toRadians(p[6].toDouble())
         val rx = (vx * cos(a) - vy * sin(a)).toFloat()
         val ry = (vx * sin(a) + vy * cos(a)).toFloat()
-        c[0] = p[0] + rx - c[2] + p[2]
-        c[1] = p[1] + ry - c[3] + p[3]
+        c[0] = p[0] + rx
+        c[1] = p[1] + ry
         c[4] *= p[4]; c[5] *= p[5]; c[6] += p[6]
         return c
     }

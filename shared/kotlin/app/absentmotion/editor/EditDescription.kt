@@ -8,6 +8,7 @@ import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.audioEffects
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
+import app.absentmotion.model.LINK_EDITED
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
@@ -28,6 +29,7 @@ fun summarizeEdit(before: Scene, after: Scene, effectName: (String) -> String? =
     val removed = diff.removed
     if (added.isNotEmpty() || removed.isNotEmpty()) {
         val text = when {
+            removed.isEmpty() && diff.isCut() -> txt(R.string.timeline_split)
             removed.isEmpty() -> named(added.map { it.layer }, R.string.history_add_named, R.string.history_add_layer, R.string.history_add_layers)
             added.isEmpty() -> named(removed.map { it.layer }, R.string.history_delete_named, R.string.history_delete_layer, R.string.history_delete_layers)
             else -> txt(R.string.history_edit_layers)
@@ -107,7 +109,7 @@ fun EditorState.goTo(spot: EditSpot): Boolean {
 
 private fun Scene.pathTo(id: Long): List<Long>? {
     if (layer(id) != null) return emptyList()
-    for (group in layers) if (group.isPlainGroup) group.nested?.pathTo(id)?.let { return listOf(group.id) + it }
+    for (group in layers) if (group.isEditableGroup) group.nested?.pathTo(id)?.let { return listOf(group.id) + it }
     return null
 }
 
@@ -116,6 +118,13 @@ private class Spotted(val path: List<Long>, val layer: Layer)
 private class Changed(val path: List<Long>, val old: Layer, val new: Layer)
 
 private class SceneDiff {
+    fun isCut() = added.all { part ->
+        changed.any {
+            part.layer.startTime - it.new.endTime in 0..1 && it.old.endTime == part.layer.endTime ||
+                it.new.startTime - part.layer.endTime in 0..1 && it.old.startTime == part.layer.startTime
+        }
+    }
+
     val added = ArrayList<Spotted>()
     val removed = ArrayList<Spotted>()
     val changed = ArrayList<Changed>()
@@ -134,7 +143,7 @@ private class SceneDiff {
         for (layer in new) {
             val was = byId[layer.id] ?: continue
             if (was.node == layer.node) continue
-            val inside = was.isPlainGroup && layer.isPlainGroup && was.node.withChild("scene", null) == layer.node.withChild("scene", null)
+            val inside = was.isEditableGroup && layer.isEditableGroup && was.node.withChild("scene", null).with(LINK_EDITED, null) == layer.node.withChild("scene", null).with(LINK_EDITED, null)
             if (!inside || !walk(was.nested!!, layer.nested!!, path + layer.id)) changed += Changed(path, was, layer)
         }
         val kept = old.map { it.id }.filter { it in newIds }
@@ -284,7 +293,7 @@ private fun childArea(name: String, before: List<XmlNode>, after: List<XmlNode>)
 private fun attributeArea(key: String): Int? = when (key) {
     "startTime", "endTime", "inTime", "outTime", "loop" -> R.string.history_timing
     "label" -> R.string.history_rename
-    "src", "fillImage", "fillVideo", "mediaFillMode" -> R.string.history_media
+    "src", "fillImage", "fillVideo", "mediaFillMode", "mediaCrop" -> R.string.history_media
     "fillType" -> R.string.history_fill
     "speed" -> R.string.history_speed
     "hidden" -> R.string.history_visibility

@@ -15,9 +15,38 @@ data class GoogleFamily(val family: String, val category: Int, val weights: Set<
 
 private fun closest(options: Set<Int>, weight: Int) = options.minByOrNull { kotlin.math.abs(it - weight) * 2 + if (it < weight) 1 else 0 }
 
-enum class FontSource { All, Imported, App, Device, Google }
+enum class FontSource { All, Imported, App, Device, Google, Recent }
 
-class FontResults(val local: List<FontEntry>, val google: List<GoogleFamily>)
+class FontResults(val local: List<FontEntry>, val google: List<GoogleFamily>, val open: List<FontEntry> = emptyList())
+
+private val StyleWeights = mapOf(
+    "thin" to 100, "hairline" to 100, "extralight" to 200, "ultralight" to 200, "light" to 300, "regular" to 400, "normal" to 400,
+    "book" to 400, "medium" to 500, "semibold" to 600, "demibold" to 600, "bold" to 700, "extrabold" to 800, "ultrabold" to 800,
+    "black" to 900, "heavy" to 900,
+)
+
+fun googleFontFor(fileName: String, families: List<GoogleFamily>): FontName? {
+    val words = fileName.substringAfterLast('/').substringBeforeLast('.').replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+        .split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }.map { it.lowercase() }.toMutableList()
+    var weight = 400
+    var italic = false
+    fun family() = GoogleFonts.key(words.joinToString("")).let { key -> families.firstOrNull { GoogleFonts.key(it.family) == key } }
+    while (words.size > 1 && family() == null) {
+        val last = words.last()
+        val pair = words[words.size - 2] + last
+        when {
+            last == "italic" || last == "oblique" -> italic = true
+            pair in StyleWeights -> { weight = StyleWeights.getValue(pair); words.removeAt(words.size - 1) }
+            pair == "variablefont" -> words.removeAt(words.size - 1)
+            last in StyleWeights -> weight = StyleWeights.getValue(last)
+            last in setOf("variablefont", "wght", "vf", "static") -> Unit
+            else -> break
+        }
+        words.removeAt(words.size - 1)
+    }
+    if (GoogleFonts.key(words.joinToString("")).isEmpty()) return null
+    return family()?.let { it.nearest(weight, italic) ?: it.regular }
+}
 
 object GoogleFonts {
     const val MAX_AGE = 7L * 24 * 60 * 60 * 1000
@@ -53,13 +82,15 @@ object GoogleFonts {
         return fresh
     }
 
-    fun arrange(imported: List<FontEntry>, app: List<FontEntry>, device: List<FontEntry>, google: List<GoogleFamily>, query: String, source: FontSource): FontResults {
+    fun arrange(imported: List<FontEntry>, app: List<FontEntry>, device: List<FontEntry>, google: List<GoogleFamily>, query: String, source: FontSource,
+        open: List<FontEntry> = emptyList()): FontResults {
         fun pick(entries: List<FontEntry>, wanted: FontSource) = if (source == FontSource.All || source == wanted) entries.filter { matchesSearch(query, it.name.label, it.name.family) } else emptyList()
         val appKeys = app.map { key(it.name.family) }.toSet()
         val deviceShown = device.filter { key(it.name.family) !in appKeys }
         val deviceKeys = deviceShown.map { key(it.name.family) }.toSet()
         val remote = if (query.isBlank() || source != FontSource.All && source != FontSource.Google) emptyList()
             else google.filter { key(it.family) !in appKeys && key(it.family) !in deviceKeys && matchesSearch(query, it.family) }
-        return FontResults(pick(imported, FontSource.Imported) + pick(deviceShown, FontSource.Device) + pick(app, FontSource.App), remote)
+        val extra = if (source != FontSource.All) emptyList() else open.filter { key(it.name.family) !in appKeys && key(it.name.family) !in deviceKeys && matchesSearch(query, it.name.family) }
+        return FontResults(pick(imported, FontSource.Imported) + pick(deviceShown, FontSource.Device) + pick(app, FontSource.App), remote, extra)
     }
 }

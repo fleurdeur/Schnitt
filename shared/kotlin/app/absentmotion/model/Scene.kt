@@ -2,10 +2,12 @@ package app.absentmotion.model
 
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
 const val NATIVE_AMVER = "1002592"
+const val LINK_EDITED = "linkEdited"
 
 @JvmInline
 value class Scene(val node: XmlNode) {
@@ -30,12 +32,28 @@ value class Scene(val node: XmlNode) {
 
     val layers: List<Layer> get() = node.layerList()
 
-    val media: List<MediaDeclaration> get() = node.children.filter { it.name == "media" }.map(::MediaDeclaration)
+    val media: List<MediaDeclaration>
+        get() {
+            val cache = node.sceneCache()
+            return cache.media ?: node.children.mapNotNull { if (it.name == "media") MediaDeclaration(it) else null }.also { cache.media = it }
+        }
 
     fun media(uri: String): MediaDeclaration? = media.firstOrNull { it.uri == uri }
     fun isMissing(uri: String): Boolean = media(uri)?.node?.get("missing") == "true"
 
     val bookmarks: List<Int> get() = node.children.filter { it.name == "bookmark" }.mapNotNull { it["t"]?.toIntOrNull() }.sorted()
+
+    class Mark(val t: Int, val name: String, val colour: String?)
+
+    val bookmarkMarks: List<Mark>
+        get() = node.children.filter { it.name == "bookmark" }.mapNotNull { n -> n["t"]?.toIntOrNull()?.let { Mark(it, n["name"].orEmpty(), n["color"]) } }.sortedBy { it.t }
+
+    fun withBookmarkDetails(t: Int, name: String?, colour: String?): Scene {
+        val children = node.children.map { if (it.name == "bookmark" && it["t"]?.toIntOrNull() == t) it.with("name", name?.take(40)?.ifBlank { null }).with("color", colour?.takeIf { c -> parseColor(c) != null }) else it }
+        return Scene(node.copy(children = children))
+    }
+
+    fun withBookmarkRemoved(t: Int): Scene = Scene(node.copy(children = node.children.filterNot { it.name == "bookmark" && it["t"]?.toIntOrNull() == t }))
 
     fun withBookmarkToggled(frame: Int): Scene {
         val here = { n: XmlNode -> n.name == "bookmark" && n["t"]?.toIntOrNull()?.let { frameAt(it) == frame } == true }
@@ -47,9 +65,7 @@ value class Scene(val node: XmlNode) {
 
     fun withBookmarks(times: List<Int>, beat: Boolean = false): Scene {
         val have = bookmarks.toHashSet()
-        val added = times.distinct().filter { it !in have }.sorted().map {
-            XmlNode("bookmark", if (beat) mapOf("t" to "$it", "beat" to "1") else mapOf("t" to "$it"))
-        }
+        val added = times.distinct().filter { it !in have }.sorted().map { XmlNode("bookmark", if (beat) mapOf("t" to "$it", "beat" to "1") else mapOf("t" to "$it")) }
         if (added.isEmpty()) return this
         val kept = node.children.filter { it.name != "bookmark" }
         val all = (node.children.filter { it.name == "bookmark" } + added).sortedBy { it["t"]?.toIntOrNull() ?: 0 }
@@ -65,17 +81,35 @@ value class Scene(val node: XmlNode) {
 
     fun layer(id: Long): Layer? = node.layerNode(id)?.let { Layer(it) }
 
-    fun layerAt(id: Long, timeMs: Int): Layer? = layer(id)?.at(timeMs, fps)
+    fun layerAt(id: Long, timeMs: Int, drawn: Boolean = false): Layer? = layer(id)?.at(timeMs, fps, drawn)
 
     fun frameStart(frame: Int): Int = (frame * 1000L / fps).toInt()
     fun frameAt(timeMs: Int): Int = frameOfMs(timeMs.toLong(), fps).toInt()
     fun frameTime(frame: Int): Int = ((2 * frame + 1) * 500L / fps).toInt()
     fun frameEnd(frame: Int): Int = frameStart(frame + 1) - 1
     fun endTimeFor(frame: Int, durationMs: Int): Int = frameEnd(frameAt(frameStart(frame) + durationMs.coerceAtLeast(1) - 1))
-    fun firstShownFrame(start: Int): Int = frameAt(start).let { if (frameTime(it) < start) it + 1 else it }
-    fun lastShownFrame(end: Int): Int = frameAt(end).let { if (frameTime(it) > end) it - 1 else it }
+    private val alightFrames: Boolean get() = node["alightImport"] == "true"
+    fun firstShownFrame(start: Int): Int =
+        if (alightFrames) firstFrameFrom(if (start - 1 in shownEnds) start - 1 else start)
+        else frameAt(start).let { if (frameTime(it) < start) it + 1 else it }
+    fun lastShownFrame(end: Int): Int =
+        if (alightFrames) firstFrameFrom(end) - 1
+        else frameAt(end).let { if (frameTime(it) > end) it - 1 else it }
+    private fun firstFrameFrom(ms: Int): Int = -Math.floorDiv(-ms.toLong() * fps, 1000L).toInt()
+    private val shownEnds: Set<Int>
+        get() {
+            val cache = node.sceneCache()
+            return cache.ends ?: layers.mapNotNullTo(HashSet()) { if (it.hidden) null else it.endTime }.also { cache.ends = it }
+        }
     fun showsAnyFrame(start: Int, end: Int): Boolean = firstShownFrame(start) <= lastShownFrame(end)
     val lastFrame: Int get() = frameAt(totalTime)
+
+    fun thumbnailTime(at: Int): Int {
+        val pictures = layers.filter { it.kind != "audio" && !it.hidden }
+        val frame = frameAt(at)
+        return if (pictures.isEmpty() || pictures.any { frame in firstShownFrame(it.startTime)..lastShownFrame(it.endTime) }) at
+        else pictures.minBy { minOf(abs(it.startTime - at), abs(it.endTime - at)) }.let { frameTime((firstShownFrame(it.startTime) + lastShownFrame(it.endTime)) / 2) }
+    }
 
     fun drawnFrames(start: Int, end: Int): Int = (frameAt(end) - frameAt(start - 1)).coerceAtLeast(0)
 
@@ -101,17 +135,17 @@ value class Scene(val node: XmlNode) {
             .with("fps", "$fps").with("bgcolor", formatColor(bgColor)),
     )
 
-    fun update(id: Long, timeMs: Int? = null, change: (Layer) -> Layer): Scene = withChildren(
+    fun update(id: Long, timeMs: Int? = null, drawn: Boolean = false, change: (Layer) -> Layer): Scene = withChildren(
         node.children.map {
             if (it.name !in LAYER_TAGS || Layer(it).id != id) it
-            else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps)).node
+            else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps, drawn)).node
         },
     )
 
-    fun updateAll(ids: Set<Long>, timeMs: Int? = null, change: (Layer) -> Layer): Scene = withChildren(
+    fun updateAll(ids: Set<Long>, timeMs: Int? = null, drawn: Boolean = false, change: (Layer) -> Layer): Scene = withChildren(
         node.children.map {
             if (it.name !in LAYER_TAGS || Layer(it).id !in ids) it
-            else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps)).node
+            else change(if (timeMs == null) Layer(it) else Layer(it).at(timeMs, fps, drawn)).node
         },
     )
 
@@ -123,16 +157,29 @@ value class Scene(val node: XmlNode) {
         return next.withChildren(next.node.children + unique(layer).node)
     }
 
-    fun freeLayerId(): Long = node.layerIds().toHashSet().let { taken -> generateSequence { Layer.newId() }.first { it !in taken } }
+    fun freeLayerId(): Long = node.layerIdSet().let { taken -> generateSequence { Layer.newId() }.first { it !in taken } }
+
+    fun freeLayerIds(): () -> Long {
+        val taken = HashSet(node.layerIdSet())
+        return { generateSequence { Layer.newId() }.first { taken.add(it) } }
+    }
 
     private fun unique(layer: Layer): Layer {
-        val taken = node.layerIds().toHashSet()
-        val incoming = layer.node.layerIds().filter { it != 0L }
-        if (incoming.none { it in taken } && incoming.size == incoming.toHashSet().size) return layer
+        val taken = node.layerIdSet()
+        val seenIncoming = HashSet<Long>()
+        var dup = false
+        val incoming = ArrayList<Long>()
+        layer.node.collectLayerIds(incoming)
+        for (id in incoming) {
+            if (id == 0L) continue
+            if (id in taken || !seenIncoming.add(id)) { dup = true; break }
+        }
+        if (!dup) return layer
         return layer.copy(node = XmlNode("scene", children = listOf(layer.node)).withUniqueLayerIds(taken).children.single())
     }
 
-    fun remove(id: Long): Scene = withChildren(node.children.filterNot { it.name in LAYER_TAGS && Layer(it).id == id }.map { it.withoutValueLinks(setOf(id)) })
+    fun remove(id: Long): Scene = withChildren(node.children.filterNot { it.name in LAYER_TAGS && Layer(it).id == id }
+        .map { child -> child.withoutValueLinks(setOf(id)).let { if (it["lookAt"] == "$id") it.with("lookAt", null) else it } })
 
     fun reorder(id: Long, index: Int): Scene = move(id, index).let { moved ->
         if (moved.layer(id)?.node?.get("pathLayer") == null) moved else moved.update(id) { it.copy(node = it.node.with("pathLayer", null)) }
@@ -155,7 +202,8 @@ value class Scene(val node: XmlNode) {
         if (block.isEmpty()) return this
         val rest = list.filterNot { it.id in ids }
         val at = slot.coerceIn(0, rest.size)
-        return withLayers(rest.subList(0, at) + block + rest.subList(at, rest.size))
+        val unpinned = block.map { if (it.node["pathLayer"] == null) it else it.copy(node = it.node.with("pathLayer", null)) }
+        return withLayers(rest.subList(0, at) + unpinned + rest.subList(at, rest.size))
     }
 
     fun move(id: Long, index: Int): Scene {
@@ -220,46 +268,16 @@ value class Scene(val node: XmlNode) {
 
     companion object {
         val LAYER_TAGS = setOf("shape", "text", "drawing", "embedScene", "camera", "audio", "nullobj", "model", "light")
+        var platform = "android"
 
         fun parse(xml: String) = parse(xml.reader())
 
-        fun parse(source: java.io.Reader) = Scene(XmlNode.parse(source).withStableEffectProperties().withoutAnyValueLinks().withoutStrayBlends().uniqueIds())
+        fun parse(source: java.io.Reader) = Scene(XmlNode.parse(source).withoutAnyValueLinks().withoutStrayBlends().uniqueIds())
 
         fun parseForEngine(xml: String): Pair<Scene, String> {
-            val parsed = XmlNode.parse(xml).withStableEffectProperties()
-            return parsed.withoutAnyValueLinks().withoutStrayBlends().let { raw ->
-                raw.uniqueIds().let { node -> Scene(node) to if (node === parsed) xml else node.toXml() }
-            }
-        }
-
-        /**
-         * AbsentMotion 5.x writes built-in effects with short keys (wavewarp)
-         * and some controls under older names. Canonicalising both on read
-         * repairs already-imported projects, links and old saves without
-         * touching the effect definitions. Alight's full ids are left alone
-         * for the curated foreign-effect migration.
-         */
-        internal fun XmlNode.withStableEffectProperties(): XmlNode {
-            fun visit(node: XmlNode): XmlNode {
-                val raw = node["id"]
-                val key = when {
-                    raw.isNullOrBlank() || raw == "textspacing" -> null
-                    raw.startsWith("absent.") -> raw.removePrefix("absent.")
-                    !raw.contains('.') -> raw
-                    else -> null
-                }
-                val mapped = if (node.name == "effect" && key != null) {
-                    val present = node.children.filter { it.name == "property" }.mapNotNull { it["name"] }.toSet()
-                    node.copy(children = node.children.map { child ->
-                        val target = if (child.name == "property") child["name"]?.let { app.absentmotion.compat.EffectAliases.target(key, it) } else null
-                        if (target != null && target !in present) child.with("name", target) else child
-                    })
-                } else node
-                val attrs = if (node.name == "effect" && raw == "textspacing") mapped.attrs + ("id" to app.absentmotion.compat.ForeignEffectIds.TEXT_SPACING) else mapped.attrs
-                val result = mapped.copy(attrs = attrs)
-                return if (result.children.isEmpty()) result else result.copy(children = result.children.map(::visit))
-            }
-            return visit(this)
+            val parsed = XmlNode.parse(xml)
+            val node = parsed.withoutAnyValueLinks().withoutStrayBlends().uniqueIds()
+            return Scene(node) to if (node === parsed) xml else node.toXml()
         }
 
         private fun XmlNode.uniqueIds(): XmlNode = if (duplicateLayerIds()) withUniqueLayerIds() else this
@@ -272,7 +290,7 @@ value class Scene(val node: XmlNode) {
                     "exportWidth" to "$width", "exportHeight" to "$height", "precompose" to "dynamicResolution",
                     "bgcolor" to formatColor(bgColor), "totalTime" to "0", "fps" to "$fps", "depthOrder" to "true",
                     "amver" to NATIVE_AMVER, "ffver" to "106",
-                    "am" to "app.absentmotion", "amplatform" to "android", "retime" to "freeze", "retimeAdaptFPS" to "false",
+                    "am" to "app.absentmotion", "amplatform" to platform, "retime" to "freeze", "retimeAdaptFPS" to "false",
                 ),
             ),
         )
@@ -294,6 +312,11 @@ internal fun frameOfMs(timeMs: Long, fps: Int): Long = ((timeMs + 1) * fps + 999
 
 internal fun List<Layer>.isMask(index: Int): Boolean = index > 0 && this[index].node["clippingMask"] == "true"
 
+internal val Layer.bookPages: Int
+    get() = nested?.layers?.count {
+        !it.hidden && it.node["clippingMask"] != "true" && it.blend !in setOf("mask", "exclude", "clipping-mask") && it.kind !in setOf("camera", "light", "nullobj", "audio")
+    } ?: 1
+
 internal fun XmlNode.followsBelow(text: Boolean): Boolean = this["hidden"] != "true" && (this["id"] in FOLLOWS_BELOW ||
     (text && this["id"] == "absent.textpath" && effectProperty("shape")?.let { p -> (listOfNotNull(p["value"]) + p.keyframes.map { it.v }).any { it.finiteFloat()?.roundToInt() == 2 } } == true))
 
@@ -310,9 +333,9 @@ fun Scene.pinnedPath(layer: Layer): Layer {
 fun Layer.withPinnedClock(): Layer =
     if (nested == null || node["retimeLength"] != null) this else copy(node = node.with("retimeLength", "${endTime - startTime + nestedCut}"))
 
-data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingPointRange<Float> = t..t, val displayNumbers: Map<PropRef, FloatArray> = emptyMap()) {
+data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingPointRange<Float> = t..t) {
     val mediaFill: MediaFill? get() {
-        if (fillType != "media") return null
+        if (fillType != "media" || node.name == "embedScene") return null
         val uri = node["fillImage"] ?: node["fillVideo"] ?: return null
         return MediaFill(uri, node["fillImage"] == null,
             MediaFillMode.entries.firstOrNull { it.xml == node["mediaFillMode"] } ?: MediaFillMode.Fill,
@@ -350,7 +373,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     val tilt: FloatArray get() = transform("tilt", 0f, 0f)
 
     fun transform(name: String, vararg defaults: Float): FloatArray =
-        displayNumbers[PropRef(PropRef.Kind.Transform, name)]?.copyOf(defaults.size) ?: floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
+        floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
 
     fun propText(name: String): String? = element(PropRef.shape(name))?.valueAt(t)
 
@@ -358,11 +381,12 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
 
     fun activeAt(timeMs: Int): Boolean = !hidden && timeMs in startTime..endTime
 
-    fun at(timeMs: Int, fps: Int): Layer {
+    fun at(timeMs: Int, fps: Int, drawn: Boolean = false): Layer {
         val length = (endTime - startTime).coerceAtLeast(1).toFloat()
         val frame = frameOfMs(timeMs.toLong(), fps)
         fun edge(f: Long) = (f * 1000 / fps - startTime - 0.5f) / length
-        return copy(t = (timeMs - startTime) / length, snap = edge(frame)..edge(frame + 1))
+        val sample = if (drawn) maxOf((frame * 1000 / fps).toInt(), startTime) else timeMs
+        return copy(t = (sample - startTime) / length, snap = edge(frame)..edge(frame + 1))
     }
 
     fun timeOf(time: Float): Int = (startTime + time * (endTime - startTime)).roundToInt()
@@ -421,7 +445,11 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             }.node
             PropRef.Kind.Transform -> node.withChild("transform", (node.child("transform") ?: XmlNode("transform")).withChild(ref.name, element))
             PropRef.Kind.Child -> node.withPath(ref.name, element)
-            PropRef.Kind.Property -> node.copy(children = node.children.map { if (it.name == "property" && it["name"] == ref.name) element else it })
+            PropRef.Kind.Property -> {
+                val old = node.children.firstOrNull { it.name == "property" && it["name"] == ref.name }
+                val value = element.with("name", ref.name).copy(name = "property")
+                node.copy(children = if (old == null) node.children + value else node.children.map { if (it === old) value else it })
+            }
         },
     )
 
@@ -438,6 +466,12 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         if (ref == PathRef) return withShapeKeyToggled()
         val element = element(ref) ?: XmlNode(ref.name, mapOf("value" to fallback))
         return withElement(ref, element.withKeyframeToggled(t, snap))
+    }
+
+    fun withoutKeyframes(ref: PropRef): Layer {
+        if (ref == PathRef) return if (shapeKeys.isEmpty()) this else withContours(contours ?: return this)
+        val element = element(ref)?.takeIf { it.isKeyframed } ?: return this
+        return withElement(ref, element.withoutKeyframes(t))
     }
 
     fun easing(ref: PropRef): Easing? {
@@ -489,7 +523,6 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     fun keyframeTimes(scope: KeyScope? = null): List<Int> {
         val out = sortedSetOf<Int>()
         fun walk(n: XmlNode) {
-            if (scope?.nonEffect == true && n.name == "effect") return
             if (n.name == "speedMap") {
                 if (scope?.ref != SpeedRef) return
                 val timing = VideoTiming(this)
@@ -497,7 +530,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             } else if (n.name == "kf") n["t"]?.finiteFloat()?.let { out.add(timeOf(it)) }
             else if (n.name != "scene") n.children.forEach(::walk)
         }
-        walk(if (scope == null || scope.nonEffect) node else scopeNode(scope) ?: return emptyList())
+        walk(if (scope == null) node else scopeNode(scope) ?: return emptyList())
         return out.toList()
     }
 

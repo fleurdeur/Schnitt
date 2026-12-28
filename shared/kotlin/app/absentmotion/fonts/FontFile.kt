@@ -10,7 +10,6 @@ class FontImportError(val problem: FontProblem) : Exception(problem.name)
 enum class FontKind(val extension: String) { Ttf("ttf"), Otf("otf"), Ttc("ttc"), Woff(""), Woff2("") }
 
 const val MAX_FONT_BYTES = 32 * 1024 * 1024
-const val MAX_EMOJI_FONT_BYTES = 100 * 1024 * 1024
 const val MAX_ZIP_BYTES = 50 * 1024 * 1024
 const val MAX_ZIP_FONTS = 50
 
@@ -19,41 +18,57 @@ private val ZipFontExtensions = ImportableSfntExtensions + setOf("woff", "woff2"
 
 fun isZip(bytes: ByteArray) = bytes.size > 3 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() && bytes[2] == 3.toByte() && bytes[3] == 4.toByte()
 
-fun zipFonts(raw: ByteArray): List<Pair<String, ByteArray>> =
-    try { zipFonts(raw, Charsets.UTF_8) } catch (e: Exception) {
-        if (e is FontImportError && e.problem != FontProblem.Corrupted) throw e
-        zipFonts(raw, Charsets.ISO_8859_1)
-    }
-
-private fun zipFonts(raw: ByteArray, names: java.nio.charset.Charset): List<Pair<String, ByteArray>> {
+fun zipFonts(raw: ByteArray): List<Pair<String, ByteArray>> {
     val found = ArrayList<Pair<String, ByteArray>>()
-    var total = 0L
+    streamZipFonts({ raw.inputStream() }) { name, bytes -> found += name to bytes }
+    return found
+}
+
+fun streamZipFonts(open: () -> java.io.InputStream, onEntry: (String, ByteArray) -> Unit) {
+    var processed = 0
     try {
-        java.util.zip.ZipInputStream(raw.inputStream(), names).use { zip ->
+        streamZipFonts(open, Charsets.UTF_8, 0) { name, bytes ->
+            onEntry(name, bytes)
+            processed++
+        }
+    } catch (e: Exception) {
+        if (e is FontImportError && e.problem != FontProblem.Corrupted) throw e
+        streamZipFonts(open, Charsets.ISO_8859_1, processed, onEntry)
+    }
+}
+
+private fun streamZipFonts(open: () -> java.io.InputStream, names: java.nio.charset.Charset, skip: Int, onEntry: (String, ByteArray) -> Unit): Int {
+    var total = 0L
+    var count = 0
+    var seen = 0
+    try {
+        java.util.zip.ZipInputStream(open(), names).use { zip ->
             val chunk = ByteArray(8192)
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (entry.isDirectory) continue
                 val parts = entry.name.replace('\\', '/').split('/')
                 val wanted = "__MACOSX" !in parts && parts.none { it.startsWith(".") } && parts.last().substringAfterLast('.', "").lowercase() in ZipFontExtensions
-                val sink = if (wanted) ByteArrayOutputStream() else null
+                val deliver = wanted && seen >= skip
+                val sink = if (deliver) ByteArrayOutputStream() else null
                 var size = 0L
                 while (true) {
-                    val count = zip.read(chunk)
-                    if (count < 0) break
-                    size += count
-                    total += count
+                    val read = zip.read(chunk)
+                    if (read < 0) break
+                    size += read
+                    total += read
                     if (size > MAX_FONT_BYTES || total > MAX_ZIP_BYTES) throw FontImportError(FontProblem.ZipTooBig)
-                    sink?.write(chunk, 0, count)
+                    sink?.write(chunk, 0, read)
                 }
-                if (sink != null) {
-                    if (found.size >= MAX_ZIP_FONTS) throw FontImportError(FontProblem.ZipTooBig)
-                    found += parts.last() to sink.toByteArray()
+                if (wanted) {
+                    if (++count > MAX_ZIP_FONTS) throw FontImportError(FontProblem.ZipTooBig)
+                    seen++
+                    if (deliver) onEntry(parts.last(), sink!!.toByteArray())
                 }
             }
         }
     } catch (e: Exception) { throw if (e is FontImportError || e is IllegalArgumentException && names == Charsets.UTF_8) e else FontImportError(FontProblem.Corrupted) }
-    return found
+    return seen
 }
 
 fun daFontUrl(query: String?): String {
@@ -62,7 +77,7 @@ fun daFontUrl(query: String?): String {
 }
 
 private val RequiredTables = listOf("cmap", "head", "maxp")
-private val OutlineTables = listOf("glyf", "CFF ", "CFF2", "CBDT", "EBDT", "sbix")
+private val OutlineTables = listOf("glyf", "CFF ", "CFF2", "COLR", "CBDT", "EBDT", "sbix")
 private val NeededTables = RequiredTables + OutlineTables + listOf("loca", "hhea")
 
 fun fontKind(bytes: ByteArray): FontKind? = when (tag(bytes, 0)) {
@@ -234,8 +249,11 @@ private fun cmapGlyph(cmap: ByteArray, at: Int, code: Int): Int = when (u16(cmap
 
 private val upperOnly = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
-fun uppercaseOnly(file: java.io.File, index: Int = 0): Boolean = upperOnly.getOrPut("${file.path}:${file.lastModified()}:$index") {
-    cmapOf(file, index)?.let { cmap -> ('A'..'Z').any { unicodeGlyph(cmap, it.code) != 0 } && ('a'..'z').none { unicodeGlyph(cmap, it.code) != 0 } } ?: false
+fun uppercaseOnly(file: java.io.File, index: Int = 0): Boolean {
+    if (upperOnly.size > 128) upperOnly.clear()
+    return upperOnly.getOrPut("${file.path}:${file.lastModified()}:$index") {
+        cmapOf(file, index)?.let { cmap -> ('A'..'Z').any { unicodeGlyph(cmap, it.code) != 0 } && ('a'..'z').none { unicodeGlyph(cmap, it.code) != 0 } } ?: false
+    }
 }
 
 private fun cmapOf(file: java.io.File, index: Int, collections: Boolean = true): ByteArray? = runCatching {
@@ -286,9 +304,10 @@ fun fontAxes(file: java.io.File, index: Int = 0): List<FontAxis> {
     val size = u16(fvar, 10)
     fun fixed(at: Int) = u32(fvar, at).toInt() / 65536f
     return (0 until u16(fvar, 8)).mapNotNull { i ->
-        val at = first + i * size
-        if (size < 20 || at + 20 > fvar.size || u16(fvar, at + 16) and 1 != 0) null
-        else FontAxis(tag(fvar, at), fixed(at + 4), fixed(at + 8), fixed(at + 12), found["name"]?.let { nameText(it, u16(fvar, at + 18)) })
+        val at = first.toLong() + i.toLong() * size
+        if (size < 20 || at < 0 || at + 20 > fvar.size) null
+        else if (u16(fvar, at.toInt() + 16) and 1 != 0) null
+        else FontAxis(tag(fvar, at.toInt()), fixed(at.toInt() + 4), fixed(at.toInt() + 8), fixed(at.toInt() + 12), found["name"]?.let { nameText(it, u16(fvar, at.toInt() + 18)) })
     }.filter { it.min <= it.default && it.default <= it.max && it.min < it.max }
 }
 
@@ -303,34 +322,56 @@ fun fontFace(file: java.io.File, index: Int = 0): FontFace? {
 
 private fun unicodeMapped(cmap: ByteArray) = (0 until u16(cmap, 2)).any { u16(cmap, 4 + it * 8) == 0 || u16(cmap, 4 + it * 8) == 3 && u16(cmap, 6 + it * 8) in setOf(1, 10) }
 
-fun unicodeCopy(file: java.io.File, target: java.io.File): java.io.File? = runCatching {
-    if (target.isFile) return@runCatching target
-    if (file.length() > MAX_FONT_BYTES || cmapOf(file, 0, collections = false)?.let(::unicodeMapped) != false) return@runCatching null
+private fun unicodeCopyResult(file: java.io.File, target: java.io.File): java.io.File? {
+    if (target.isFile) return target
+    if (file.length() > MAX_FONT_BYTES) return null
+    val cmap = cmapOf(file, 0, collections = false) ?: return null
+    if (unicodeMapped(cmap)) return null
     val bytes = file.readBytes()
-    val fixed = withUnicodeCmap(bytes).takeIf { it !== bytes } ?: return@runCatching null
+    val fixed = withUnicodeCmap(bytes).takeIf { it !== bytes } ?: return null
     target.parentFile?.mkdirs()
     val part = java.io.File.createTempFile(".font-", ".part", target.parentFile)
     try {
         part.writeBytes(fixed)
         java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     } finally { part.delete() }
-    target
-}.getOrNull()
+    return target
+}
+
+fun unicodeCopy(file: java.io.File, target: java.io.File): java.io.File? = runCatching { unicodeCopyResult(file, target) }.getOrNull()
 
 fun unicodeMapsOnce(dir: java.io.File, marker: java.io.File) {
     if (marker.exists()) return
+    var failed = false
     dir.listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.extension.lowercase() in setOf("ttf", "otf") }?.forEach { file ->
         val fixed = java.io.File(dir, ".font-${file.name}.part").also { it.delete() }
-        if (unicodeCopy(file, fixed) == null) return@forEach
-        runCatching { java.nio.file.Files.move(fixed.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
-        fixed.delete()
+        val made = try {
+            unicodeCopyResult(file, fixed)
+        } catch (_: java.io.IOException) {
+            failed = true
+            fixed.delete()
+            return@forEach
+        } catch (_: Throwable) {
+            fixed.delete()
+            return@forEach
+        } ?: return@forEach
+        try {
+            java.nio.file.Files.move(made.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: java.io.IOException) {
+            failed = true
+        } finally {
+            fixed.delete()
+        }
     }
-    runCatching { marker.parentFile?.mkdirs(); marker.createNewFile() }
+    if (!failed) runCatching { marker.parentFile?.mkdirs(); marker.createNewFile() }
 }
 
 internal fun unicodeGlyph(cmap: ByteArray, code: Int): Int = (0 until u16(cmap, 2))
     .filter { u16(cmap, 4 + it * 8) == 0 || u16(cmap, 4 + it * 8) == 3 && u16(cmap, 6 + it * 8) in setOf(1, 10) }
-    .firstNotNullOfOrNull { cmapGlyph(cmap, u32(cmap, 8 + it * 8).toInt(), code).takeIf { glyph -> glyph != 0 } } ?: 0
+    .firstNotNullOfOrNull {
+        val offset = u32(cmap, 8 + it * 8)
+        if (offset >= cmap.size) null else cmapGlyph(cmap, offset.toInt(), code).takeIf { glyph -> glyph != 0 }
+    } ?: 0
 
 internal fun fontTable(font: ByteArray, tag: String): ByteArray? = tables(font).firstOrNull { it.tag == tag }?.data
 
@@ -621,8 +662,8 @@ private fun inflate(bytes: ByteArray, offset: Int, length: Int, size: Int): Byte
 
 private fun ByteArray.startsWith(text: String) = size >= text.length && text.indices.all { this[it] == text[it].code.toByte() }
 
-private fun tag(bytes: ByteArray, at: Int): String = if (at + 4 > bytes.size) "" else String(bytes, at, 4, Charsets.ISO_8859_1)
+private fun tag(bytes: ByteArray, at: Int): String = if (at < 0 || at > bytes.size - 4) "" else String(bytes, at, 4, Charsets.ISO_8859_1)
 
-private fun u16(bytes: ByteArray, at: Int): Int = if (at + 2 > bytes.size) 0 else (bytes[at].toInt() and 255 shl 8) or (bytes[at + 1].toInt() and 255)
+private fun u16(bytes: ByteArray, at: Int): Int = if (at < 0 || at > bytes.size - 2) 0 else (bytes[at].toInt() and 255 shl 8) or (bytes[at + 1].toInt() and 255)
 
-private fun u32(bytes: ByteArray, at: Int): Long = if (at + 4 > bytes.size) 0 else (u16(bytes, at).toLong() shl 16) or u16(bytes, at + 2).toLong()
+private fun u32(bytes: ByteArray, at: Int): Long = if (at < 0 || at > bytes.size - 4) 0 else (u16(bytes, at).toLong() shl 16) or u16(bytes, at + 2).toLong()

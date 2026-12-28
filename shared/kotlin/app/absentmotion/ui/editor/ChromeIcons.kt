@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -32,6 +33,15 @@ import androidx.compose.ui.unit.dp
 import app.absentmotion.ui.theme.Am
 
 internal const val DimAlpha = 0.35f
+
+object NativeGlass {
+    var button: (@Composable (name: String, description: String, prominent: Boolean, background: Color, modifier: Modifier, onClick: () -> Unit) -> Boolean)? = null
+}
+
+@Composable
+internal fun TopButton(icon: ImageVector, description: String, background: Color, modifier: Modifier, onClick: () -> Unit) {
+    if (NativeGlass.button?.invoke(icon.name, description, false, background, modifier.tutorialGuard(), onClick) != true) BarButton(icon, description, modifier, onClick = onClick)
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -147,8 +157,6 @@ internal object ChromeIcons {
             "A0.5 0.5 0 0 0 14.357 6.641ZM9 8C7.196 10.71 5.03 11.46 2.417 11.948A0.507 0.507 0 0 0 2.115 12.767L9.435 21.65A1 1 0 0 0 10.62 21.854" +
             "C12.735 20.405 16 16.792 16 15")
     val ChevronRight = icon("ChevronRight", stroke = "M9 18L15 12L9 6")
-    val KeyPrevious = icon("KeyPrevious", stroke = "M8.5 7L3.5 12L8.5 17M15.5 5.5L21 12L15.5 18.5L10 12Z")
-    val KeyNext = icon("KeyNext", stroke = "M15.5 7L20.5 12L15.5 17M8.5 5.5L14 12L8.5 18.5L3 12Z")
 }
 
 private val PREVIEW_FRAME = "M3 13L3 11A2 2 0 0 1 5 9L7 9M17 9L19 9A2 2 0 0 1 21 11L21 13M21 23L21 25A2 2 0 0 1 19 27L17 27M7 27L5 27A2 2 0 0 1 3 25L3 23M9 14.6L15 14.6" +
@@ -167,18 +175,20 @@ private fun icon(name: String, stroke: String? = null, fill: String? = null, wid
 
 @Composable
 internal fun LayerParentIcon(modifier: Modifier = Modifier, back: Color = Am.TopBar, ink: Color = Color.White, dot: Color = Am.Accent) {
-    Canvas(modifier.size(40.dp, 42.dp)) {
-        val d = density
-        val line = 1.6f * d
-        drawRoundRect(
-            ink, Offset(9f * d, 11.5f * d), Size(14f * d, 14f * d), CornerRadius(2.5f * d),
-            style = Stroke(line, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.6f * d, 2.6f * d))),
-        )
-        drawRoundRect(back, Offset(16.5f * d, 18.5f * d), Size(13.5f * d, 13.5f * d), CornerRadius(2.5f * d))
-        drawRoundRect(ink, Offset(16.5f * d, 18.5f * d), Size(13.5f * d, 13.5f * d), CornerRadius(2.5f * d), style = Stroke(line))
-        val centre = Offset(32.5f * d, 11.5f * d)
-        drawCircle(back, 6f * d, centre)
-        drawCircle(dot, 6f * d, centre, style = Stroke(line))
-        drawCircle(dot, 2.2f * d, centre)
-    }
+    Canvas(modifier.size(40.dp, 42.dp)) { drawLayerParent(back, ink, dot) }
+}
+
+internal fun DrawScope.drawLayerParent(back: Color = Am.TopBar, ink: Color = Color.White, dot: Color = Am.Accent) {
+    val d = density
+    val line = 1.6f * d
+    drawRoundRect(
+        ink, Offset(9f * d, 11.5f * d), Size(14f * d, 14f * d), CornerRadius(2.5f * d),
+        style = Stroke(line, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.6f * d, 2.6f * d))),
+    )
+    drawRoundRect(back, Offset(16.5f * d, 18.5f * d), Size(13.5f * d, 13.5f * d), CornerRadius(2.5f * d))
+    drawRoundRect(ink, Offset(16.5f * d, 18.5f * d), Size(13.5f * d, 13.5f * d), CornerRadius(2.5f * d), style = Stroke(line))
+    val centre = Offset(32.5f * d, 11.5f * d)
+    drawCircle(back, 6f * d, centre)
+    drawCircle(dot, 6f * d, centre, style = Stroke(line))
+    drawCircle(dot, 2.2f * d, centre)
 }

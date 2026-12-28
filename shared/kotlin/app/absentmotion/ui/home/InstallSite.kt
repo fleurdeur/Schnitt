@@ -4,7 +4,7 @@ import java.io.File
 
 internal enum class InstallKind { Msi, Setup, MacApp, Tarball, AppImage, Deb }
 
-internal const val SETUP_EXE = "SchnittSetup.exe"
+internal const val SETUP_EXE = "AbsentMotionSetup.exe"
 
 internal data class InstallSite(val kind: InstallKind, val target: File)
 

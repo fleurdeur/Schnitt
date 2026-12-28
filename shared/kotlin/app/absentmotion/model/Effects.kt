@@ -1,6 +1,6 @@
 package app.absentmotion.model
 
-val Layer.effects: List<XmlNode> get() = node.children.filter { it.name == "effect" }
+val Layer.effects: List<XmlNode> get() = node.effectCache ?: node.children.filter { it.name == "effect" }.also { node.effectCache = it }
 
 fun Layer.withEffect(index: Int, change: (XmlNode) -> XmlNode): Layer {
     var current = -1
@@ -26,6 +26,18 @@ fun Layer.removeEffect(index: Int): Layer {
     return copy(node = node.copy(children = node.children.filterNot { it.name == "effect" && ++current == index }))
 }
 
+fun Scene.withoutEffect(layer: Long, effect: XmlNode, index: Int): Scene {
+    val all = layer(layer)?.effects.orEmpty()
+    val at = all.indexOfFirst { it === effect }.takeIf { it >= 0 } ?: index.takeIf { all.getOrNull(it)?.get("id") == effect["id"] } ?: return this
+    return update(layer) { it.removeEffect(at) }
+}
+
+fun Layer.withoutEffects(): Layer {
+    if (effects.isEmpty()) return this
+    app.absentmotion.library.CrashLogs.note("removed all effects")
+    return copy(node = node.copy(children = node.children.filterNot { it.name == "effect" }))
+}
+
 fun Layer.duplicateEffect(index: Int): Layer {
     var current = -1
     return copy(node = node.copy(children = node.children.flatMap { if (it.name == "effect" && ++current == index) listOf(it, it.with("gen", null)) else listOf(it) }))
@@ -44,27 +56,6 @@ fun XmlNode.effectProperty(name: String): XmlNode? = children.firstOrNull { it.n
 fun XmlNode.withEffectProperty(name: String, type: String, value: String, t: Float, snap: ClosedFloatingPointRange<Float>): XmlNode {
     val old = effectProperty(name)
     val property = (old ?: XmlNode("property", mapOf("name" to name, "type" to type))).withValueAt(t, value, snap)
-    return copy(children = if (old == null) children + property else children.map { if (it === old) property else it })
-}
-
-/**
- * Manual-control property write: never creates a keyframe. If the user has
- * already placed a key at the current frame, that key is updated; otherwise
- * the plain value changes. This is what deck sliders use so editing a
- * property cannot silently add keyframes.
- */
-fun XmlNode.withEffectPropertyManual(
-    name: String,
-    type: String,
-    value: String,
-    t: Float,
-    snap: ClosedFloatingPointRange<Float>,
-): XmlNode {
-    val old = effectProperty(name)
-    val property = if (old != null && old.isKeyframed) {
-        val here = old.keyframes.indexOfFirst { it.t in snap }
-        if (here >= 0) old.withKeyframes(old.keyframes.toMutableList().also { it[here] = it[here].copy(v = value) }) else old
-    } else (old ?: XmlNode("property", mapOf("name" to name, "type" to type))).with("value", value)
     return copy(children = if (old == null) children + property else children.map { if (it === old) property else it })
 }
 

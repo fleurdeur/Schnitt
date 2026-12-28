@@ -95,7 +95,7 @@ internal class LiveRecording(
     val active: Boolean get() = tracks.isNotEmpty()
 
     private fun sampled(layer: Layer, node: XmlNode, frame: Int, scene: Scene): Layer =
-        if (node.name == "speedMap") layer.atVideoTime(scene.frameTime(frame), scene.fps) else layer.at(scene.frameTime(frame), scene.fps)
+        if (node.name == "speedMap") layer.atVideoTime(scene.frameTime(frame), scene.fps) else layer.at(scene.frameTime(frame), scene.fps, drawn = true)
 
     private fun tolerance(scene: Scene, layer: Layer, node: XmlNode, frame: Int, effect: String?): Float = when {
         effect != null && (node["type"] == "vec2" || node["type"] == "vec3") && normalized(effect, node["name"].orEmpty()) -> 0.5f / max(1, max(scene.width, scene.height))
@@ -123,7 +123,7 @@ internal class LiveRecording(
         track.tolerance = minOf(track.tolerance, tolerance(scene, layer, node, frame, track.effect))
     }
 
-    fun capture(before: Scene, after: Scene, frame: Int, fresh: Set<Long> = emptySet()): Boolean {
+    fun capture(before: Scene, after: Scene, frame: Int): Boolean {
         val olds = before.layers
         val nexts = after.layers
         if (before.fps != after.fps || olds.map { it.id } != nexts.map { it.id }) return false
@@ -145,9 +145,6 @@ internal class LiveRecording(
                     fun away(list: List<Keyframe>) = list.filter { it.t !in at.snap }.map { it.t to it.v }
                     if (pivotId == null && (away(old.keyframes) != away(keys) || keys.none { it.t in at.snap })) whole = true
                     else found += Found(address, old, next, node, value, effect)
-                } else if (pivotId == null && layer.id in fresh && !old.isKeyframed && !node.isKeyframed && node.children.none { it.name == "valueLink" } &&
-                    value != null && was != null && was != value && recordingNumbers(value) != null && recordingNumbers(was) != null) {
-                    found += Found(address, old, next, node, value, effect)
                 }
             }
             val inner = if (node.name == "effect") node["id"] else effect
@@ -173,7 +170,7 @@ internal class LiveRecording(
         if (pivotId != null) {
             val track = tracks.values.singleOrNull() ?: return scene
             val value = recordingNumbers(track.samples.last().value) ?: return scene
-            val next = scene.withPivotMoved(pivotId, scene.frameTime(frame), value[0], value[1], scene.frameStart(frame))
+            val next = scene.withPivotMoved(pivotId, scene.frameStart(frame), value[0], value[1], scene.frameStart(frame))
             val layer = next.layer(pivotId) ?: return next
             val node = layer.element(PropRef.Pivot) ?: return next
             append(track, layer, node, frame, track.samples.last().value, next)

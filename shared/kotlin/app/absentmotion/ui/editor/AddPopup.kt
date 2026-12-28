@@ -1,5 +1,12 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.ui.editor.panels.textScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import app.absentmotion.platform.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -34,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -50,8 +58,6 @@ import app.absentmotion.ui.home.rememberFileBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
-import app.absentmotion.plugins.PluginStore
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
@@ -60,18 +66,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.EditorState
-import app.absentmotion.editor.addAdjustmentLayer
 import app.absentmotion.editor.addShape
 import app.absentmotion.editor.addText
 import app.absentmotion.editor.startFreehand
@@ -93,7 +101,7 @@ import app.absentmotion.ui.HoldName
 internal val AddPopupHeight = 244.dp
 
 private val PopupBar get() = Am.Button
-private val TabShadow = Color.Black.copy(alpha = 0.3f)
+private val TabShadow = Color.Black.copy(alpha = 0.55f)
 private val DotIdle get() = Am.Caption
 private val Disc get() = Am.Panel
 
@@ -116,7 +124,7 @@ private class Tab(@StringRes val label: Int, val icon: ImageVector)
 private val Tabs = listOf(
     Tab(R.string.add_tab_shape, ChromeIcons.ShapeTab), Tab(R.string.add_tab_media, ChromeIcons.MediaTab), Tab(R.string.add_tab_audio, ChromeIcons.AudioTab),
     Tab(R.string.add_tab_object_asset, ChromeIcons.ObjectTab), Tab(R.string.add_tab_template, ChromeIcons.TemplateTab),
-    Tab(R.string.add_tab_tools, app.absentmotion.ui.home.HomeIcons.ToolsTab), Tab(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins),
+    Tab(R.string.add_tab_tools, app.absentmotion.ui.home.HomeIcons.ToolsTab),
 )
 
 @Composable
@@ -128,7 +136,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(42.dp).background(PopupBar), Alignment.Center) {
                     Text(stringResource(Tabs[selectedTab].label), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
-                    if (selectedTab == 1) Box(Modifier.fillMaxWidth()) { MediaPickBar(state, library) }
+                    if (selectedTab == 1) MediaPickBar(state, library)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideLibrary provides true) {
                     Swap(selectedTab, Modifier.weight(1f).fillMaxWidth(), rise = 0.dp) { TabPage(selectedTab, state, library) }
@@ -136,10 +144,17 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             }
         }) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(PopupBar)) {
-                Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val railScroll = androidx.compose.foundation.rememberScrollState()
+                Column(Modifier.fillMaxSize().scrollShade(railScroll.canScrollBackward, railScroll.canScrollForward).verticalScroll(railScroll)) {
                     Column(Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight), Arrangement.SpaceBetween) {
-                        Column(Modifier.padding(top = 4.dp)) {
-                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(52.dp)) { selectedTab = i } }
+                        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                        Column(Modifier.padding(top = 4.dp).railSlide(Tabs.size, tabHeight) { i ->
+                            if (i != selectedTab) {
+                                selectedTab = i
+                                if (state.settings.vibration) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick)
+                            }
+                        }) {
+                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(tabHeight), rail = true) { selectedTab = i } }
                         }
                         QuickBar(state, Modifier.fillMaxWidth(), close = false)
                     }
@@ -150,18 +165,18 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            // The section's assets fill the space above; the section tabs sit at the bottom.
-            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
-            Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
-                val tabWidth = minOf(60.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
-                Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(tabHeight)) {
+                val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+                val scroll = androidx.compose.foundation.rememberScrollState()
+                Row(Modifier.fillMaxHeight().scrollShade(scroll.canScrollBackward, scroll.canScrollForward, vertical = false, depth = 36.dp).horizontalScroll(scroll).padding(start = 6.dp)) {
                     Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
                 }
                 if (selectedTab == 1) MediaPickBar(state, library)
             }
+            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
+            Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
         }
-        QuickBar(state, Modifier.width(60.dp).fillMaxHeight())
+        QuickBar(state, Modifier.width(64.dp).fillMaxHeight())
     }
 }
 
@@ -170,22 +185,56 @@ internal val LocalSideLibrary = androidx.compose.runtime.compositionLocalOf { fa
 
 @Composable
 private fun TabPage(tab: Int, state: EditorState, library: AddLibrary) {
-    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ToolsPage(state, Modifier.fillMaxSize()); 6 -> PluginsPage(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
+    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ProjectToolsGrid(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
 }
 
+internal fun Modifier.railSlide(count: Int, step: androidx.compose.ui.unit.Dp, pick: (Int) -> Unit): Modifier = pointerInput(count, step) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        var released = false
+        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val change = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    released = true
+                    return@withTimeoutOrNull Unit
+                }
+            }
+        } == null && !released
+        if (!held) return@awaitEachGesture
+        val size = step.toPx()
+        pick((down.position.y / size).toInt().coerceIn(0, count - 1))
+        while (true) {
+            val change = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            change.consume()
+            if (!change.pressed) break
+            pick((change.position.y / size).toInt().coerceIn(0, count - 1))
+        }
+    }
+}
+
+private val tabHeight: androidx.compose.ui.unit.Dp @Composable get() = 58.dp + 21.dp * (textScale - 1f)
+
 @Composable
-private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val tint = if (active) Am.Accent else Am.OnDark
+private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Modifier, rail: Boolean = false, onClick: () -> Unit) {
+    val faded by androidx.compose.animation.animateColorAsState(if (active) Am.Accent else Am.OnDark, Motion.fast(), label = "tab tint")
+    val tint = if (rail) faded else if (active) Am.Accent else Am.OnDark
+    val press = remember { MutableInteractionSource() }
+    val tap = if (rail) Modifier.clickable(press, null, enabled = enabled, onClick = onClick).pressScale(press, TilePress) else Modifier.clickable(enabled = enabled, onClick = onClick)
     Column(
-        modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha).clickable(enabled = enabled, onClick = onClick),
+        modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha).then(tap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(6.5.dp))
         Icon(tab.icon, null, Modifier.size(24.dp), tint = tint)
         Spacer(Modifier.height(5.dp))
+        val label = stringResource(tab.label)
+        val scale = textScale
         Text(
-            stringResource(tab.label), Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = tint,
-            fontSize = 9.sp, lineHeight = 10.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
+            label, Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = tint,
+            lineHeight = 10.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = if (scale > 1f && ' ' !in label) 1 else 2,
+            softWrap = scale == 1f || ' ' in label,
+            autoSize = app.absentmotion.ui.theme.WholeWords(7f / scale, 9f),
         )
     }
 }
@@ -197,8 +246,10 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
     val cell = minOf(50.84.dp, (maxWidth - 9.6.dp) / columns)
     val pages = ShapeCatalog.all.chunked(rows * columns)
     val pager = rememberPagerState { pages.size }
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(500); opened = true }
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = if (opened) 1 else 0, verticalAlignment = Alignment.Top) { page ->
             Column(Modifier.padding(start = 9.6.dp, top = 8.9.dp)) {
                 for (row in pages[page].chunked(columns)) {
                     Row {
@@ -226,63 +277,58 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
 }
 
 @Composable
-private fun ToolsPage(state: EditorState, modifier: Modifier) {
-    val importLink = app.absentmotion.ui.home.LocalImportLink.current
-    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null).filterNot { it == "plugins" }
-    val userTools = app.absentmotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }
-    LazyHorizontalGrid(
-        AtLeastTwo(96.dp), modifier.clipToBounds(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        item(key = "mcp") {
-            ToolTile("AI agent", tint = if (state.settings.mcpEnabled) Am.Accent else Am.OnDark, onClick = { state.addOpen = false; state.mcpOpen = true }) {
-                Icon(PanelIcons.Bot, null, Modifier.size(24.dp), tint = if (state.settings.mcpEnabled) Am.Accent else Am.OnDark)
-            }
+internal fun Modifier.scrollShade(back: Boolean, forward: Boolean, vertical: Boolean = true, depth: Dp = 28.dp, color: Color = TabShadow): Modifier {
+    val start by animateFloatAsState(if (back) 1f else 0f, Motion.fast(), label = "shadeStart")
+    val end by animateFloatAsState(if (forward) 1f else 0f, Motion.fast(), label = "shadeEnd")
+    val flip = !vertical && LocalLayoutDirection.current == LayoutDirection.Rtl
+    return drawWithContent {
+        drawContent()
+        val d = depth.toPx()
+        val first = if (flip) end else start
+        val last = if (flip) start else end
+        val along = if (vertical) size.height else size.width
+        if (first > 0f) {
+            val ramp = listOf(color.copy(alpha = color.alpha * first), Color.Transparent)
+            drawRect(if (vertical) Brush.verticalGradient(ramp, 0f, d) else Brush.horizontalGradient(ramp, 0f, d),
+                size = if (vertical) androidx.compose.ui.geometry.Size(size.width, d) else androidx.compose.ui.geometry.Size(d, size.height))
         }
-        item(key = "collab") {
-            val live = app.absentmotion.ai.CollabSession.mode != app.absentmotion.ai.CollabMode.Off
-            ToolTile("Collab", tint = if (live) Am.Accent else Am.OnDark, onClick = { state.addOpen = false; state.collabOpen = true }) {
-                Icon(PanelIcons.Link, null, Modifier.size(24.dp), tint = if (live) Am.Accent else Am.OnDark)
-            }
-        }
-        item(key = "adjustment") {
-            ToolTile(stringResource(R.string.add_adjustment_layer), onClick = { state.addAdjustmentLayer(); state.addOpen = false }) {
-                Icon(DrawingIcons.Tune, null, Modifier.size(24.dp), tint = Am.OnDark)
-            }
-        }
-        items(tools, key = { it }) { id ->
-            val tool = app.absentmotion.ui.home.toolInfo(id)
-            ToolTile(stringResource(tool.title), onClick = { state.openTool(id, importLink) }) {
-                Icon(tool.icon, null, Modifier.size(24.dp), tint = Am.OnDark)
-            }
-        }
-        items(userTools, key = { app.absentmotion.ui.home.UserToolPrefix + it.key }) { tool ->
-            ToolTile(tool.manifest.name, onClick = { state.userTool = tool.key }) {
-                Icon(remember(tool.hash) { app.absentmotion.ui.home.toolLogo(tool) } ?: app.absentmotion.ui.home.HomeIcons.ToolsTab, null, Modifier.size(24.dp), tint = Am.OnDark)
-            }
+        if (last > 0f) {
+            val ramp = listOf(Color.Transparent, color.copy(alpha = color.alpha * last))
+            drawRect(if (vertical) Brush.verticalGradient(ramp, along - d, along) else Brush.horizontalGradient(ramp, along - d, along),
+                topLeft = if (vertical) androidx.compose.ui.geometry.Offset(0f, along - d) else androidx.compose.ui.geometry.Offset(along - d, 0f),
+                size = if (vertical) androidx.compose.ui.geometry.Size(size.width, d) else androidx.compose.ui.geometry.Size(d, size.height))
         }
     }
 }
 
 @Composable
-private fun ToolTile(label: String, tint: Color = Am.OnDark, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    Column(
-        Modifier.size(92.dp, 96.dp).tutorialGuard().pressScale(press, TilePress)
-            .clickable(press, LocalIndication.current, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Am.Field),
-            Alignment.Center,
-        ) { icon() }
-        Spacer(Modifier.height(7.dp))
-        Text(
-            label, color = tint, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
-        )
+internal fun ProjectToolsGrid(state: EditorState, modifier: Modifier) {
+    val importLink = app.absentmotion.ui.home.LocalImportLink.current
+    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null)
+    val userTools = app.absentmotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    LazyVerticalGrid(GridCells.Adaptive(80.dp), modifier.clipToBounds().scrollShade(grid.canScrollBackward, grid.canScrollForward), grid) {
+        items(tools, key = { it }) { id ->
+            val tool = app.absentmotion.ui.home.toolInfo(id)
+            val press = remember { MutableInteractionSource() }
+            Column(
+                Modifier.testTag("project-grid-tool-$id").fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
+                Text(stringResource(tool.title), Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
+            }
+        }
+        items(userTools, key = { app.absentmotion.ui.home.UserToolPrefix + it.key }) { tool ->
+            val press = remember { MutableInteractionSource() }
+            Column(
+                Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openUserTool(tool.key, tool.manifest.panel) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(remember(tool.hash) { app.absentmotion.ui.home.toolLogo(tool) } ?: app.absentmotion.ui.home.HomeIcons.ToolsTab, null, Modifier.size(28.dp), tint = Am.OnDark)
+                Text(tool.manifest.name, Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
+            }
+        }
     }
 }
 
@@ -354,9 +400,11 @@ private fun QuickItem(@StringRes label: Int, icon: ImageVector, height: Dp, icon
         Spacer(Modifier.height(iconTop))
         Icon(icon, null, Modifier.size(24.dp), tint = Am.OnDark)
         Spacer(Modifier.height(labelTop - iconTop - 24.dp))
+        val text = stringResource(label)
+        val scale = textScale
         Text(
-            stringResource(label), Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = Am.OnDark,
-            fontSize = 9.sp, lineHeight = 10.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            text, Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = Am.OnDark, lineHeight = if (scale > 1f) 1.15.em else 10.5.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, maxLines = if (scale > 1f && ' ' !in text) 1 else Int.MAX_VALUE, softWrap = scale == 1f || ' ' in text, autoSize = app.absentmotion.ui.theme.WholeWords(7f / scale, 9f),
         )
     }
 }
@@ -370,31 +418,31 @@ internal class AtLeastTwo(private val cell: Dp) : GridCells {
 }
 
 @Composable
-private fun PluginsPage(state: EditorState, modifier: Modifier) {
-    val context = LocalContext.current
-    var plugins by remember { mutableStateOf(PluginStore(context).list()) }
-    LaunchedEffect(state.pluginOpen) { if (!state.pluginOpen) plugins = PluginStore(context).list() }
-    Column(modifier.padding(10.dp)) {
-        if (plugins.isEmpty()) {
-            Text(stringResource(R.string.plugins_empty), color = Am.OnDarkDim, fontSize = 12.sp, lineHeight = 16.sp)
-        } else LazyHorizontalGrid(AtLeastTwo(100.dp), Modifier.fillMaxWidth().height(96.dp)) {
-            items(plugins, key = { it.id }) { plugin ->
-                val press = remember { MutableInteractionSource() }
-                Column(
-                    Modifier.size(92.dp, 92.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) {
-                        state.pluginOpen = true
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(app.absentmotion.ui.home.HomeIcons.Plugins, null, Modifier.size(24.dp), tint = if (plugin.enabled) Am.Accent else Am.OnDarkDim)
-                    Text(plugin.name, Modifier.padding(top = 5.dp, start = 3.dp, end = 3.dp), color = Am.OnDark, fontSize = 10.sp, maxLines = 2,
-                        textAlign = TextAlign.Center)
+internal fun ProjectToolsPreview(modifier: Modifier = Modifier, grid: @Composable (columns: Int) -> Unit) {
+    val label = stringResource(R.string.add_tab_tools)
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PopupBar)) {
+        Column(Modifier.weight(1f)) {
+            Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(tabHeight).clipToBounds()) {
+                    val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+                    Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState(Int.MAX_VALUE), enabled = false).padding(start = 6.dp)) {
+                        Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == Tabs.lastIndex, enabled = true, Modifier.width(tabWidth)) {} }
+                    }
                 }
+                Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().background(Am.Panel).padding(bottom = 8.dp)) {
+                grid(maxOf(1, (maxWidth / 80.dp).toInt()))
             }
         }
-        Box(
-            Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(18.dp)).background(Am.Accent).clickable { state.pluginOpen = true },
-            Alignment.Center,
-        ) { Text(stringResource(R.string.plugins_open), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.width(SideRailWidth).clearAndSetSemantics {}) {
+            Column {
+                QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 61.dp, iconTop = 7.dp, labelTop = 35.dp) {}
+                QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 61.dp, iconTop = 6.5.dp, labelTop = 35.dp) {}
+                QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp) {}
+                QuickItem(R.string.add_quick_captions, ChromeIcons.Captions, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp) {}
+            }
+            Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
+        }
     }
 }

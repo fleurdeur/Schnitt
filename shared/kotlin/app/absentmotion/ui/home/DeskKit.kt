@@ -70,7 +70,6 @@ import androidx.compose.ui.window.PopupProperties
 import app.absentmotion.platform.BackHandler
 import app.absentmotion.desk.DeskTyping
 import app.absentmotion.platform.Hint
-import app.absentmotion.ui.editor.panels.ThinSwitch
 import app.absentmotion.ui.editor.LocalWide
 import app.absentmotion.ui.adaptive.AdaptiveSpace
 import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
@@ -110,7 +109,7 @@ internal fun DeskModal(
     val dismiss by rememberUpdatedState(onClose)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = DeskModals.ScrimAlpha * fade))
-            .pointerInput(Unit) { detectTapGestures { if (dismissOnScrim) dismiss() } }
+            .pointerInput(Unit) { detectTapGestures { if (dismissOnScrim && app.absentmotion.ui.theme.Scrims.closes) dismiss() } }
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { event -> DeskTyping.active > 0 && top && confirmOnEnter(event, enter) }
             .onKeyEvent { event -> confirmOnEnter(event, enter) },
@@ -240,14 +239,18 @@ internal fun DeskMenuDivider() {
     Box(Modifier.padding(vertical = 4.dp, horizontal = 8.dp).fillMaxWidth().height(1.dp).background(Am.HomeLine))
 }
 
-internal fun Modifier.onSecondaryPress(onPress: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                val change = event.changes.first()
-                onPress(change.position)
-                change.consume()
+@Composable
+internal fun Modifier.onSecondaryPress(onPress: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier {
+    val press by rememberUpdatedState(onPress)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    val change = event.changes.first()
+                    press(change.position)
+                    change.consume()
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package app.absentmotion.ui.home
 
 import android.content.ClipData
+import app.absentmotion.ui.AppDialog
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,7 +84,7 @@ private fun CrashList(onClose: () -> Unit, onCleared: () -> Unit, onOpen: (Crash
     var cleared by remember { mutableIntStateOf(0) }
     var asking by remember { mutableStateOf(false) }
     val logs by produceState<List<CrashEntry>?>(null, cleared) { value = withContext(Dispatchers.IO) { CrashLogs.list(context) } }
-    if (asking) AlertDialog(
+    if (asking) AppDialog(
         onDismissRequest = { asking = false },
         title = { Text(stringResource(R.string.crash_logs_delete_all), color = Am.Navy) },
         confirmButton = {
@@ -145,7 +145,7 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(Am.Navy).clickable {
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Schnitt", scrubReport("$time\n$sentence\n\n$detail")))
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AbsentMotion", scrubReport("$time\n$sentence\n\n$detail")))
                     }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(R.string.crash_copy), color = Am.OnNavy, fontSize = 15.sp, fontWeight = FontWeight.Medium) }

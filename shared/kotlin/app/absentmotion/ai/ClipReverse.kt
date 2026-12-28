@@ -151,7 +151,7 @@ private fun LongArray.atOrAfter(us: Long): Int = binarySearch(us).let { if (it >
 
 internal object ClipReverse {
     suspend fun run(context: Context, layer: Layer, media: MediaDeclaration, progress: AiProgress): ReversedClip {
-        if (app.absentmotion.platform.PlatformFeatures.desktop) return app.absentmotion.platform.desktopReverse(context, layer, media, progress)
+        if (app.absentmotion.platform.PlatformFeatures.desktopAi) return app.absentmotion.platform.desktopReverse(context, layer, media, progress)
         val uri = checkNotNull(layer.mediaFill?.takeIf { it.video }) { AppText.get(R.string.ai_select_video_layer) }.uri
         progress(0f, reverseStatus(null))
         val job = currentCoroutineContext().job
@@ -207,11 +207,11 @@ internal object ClipReverse {
                             channel.writeAll(frame, got.toLong() * frameBytes)
                             got++
                         }
-                        check(got > 0 || done > 0) { AppText.get(R.string.ai_unable_to_process) }
+                        check(got == piece.count()) { AppText.get(R.string.ai_unable_to_process) }
                         for (k in piece.last downTo piece.first) {
                             job.ensureActive()
                             val slot = k - piece.first
-                            if (slot < got) channel.readAll(frame, slot.toLong() * frameBytes)
+                            channel.readAll(frame, slot.toLong() * frameBytes)
                             val video = encoder ?: YuvEncoder.open(output, width, height, fps.roundToInt().coerceIn(1, 240), bitrate,
                                 if (reader.fullRange) MediaFormat.COLOR_RANGE_FULL else MediaFormat.COLOR_RANGE_LIMITED,
                                 reader.colorStandard.takeIf { it == MediaFormat.COLOR_STANDARD_BT601_PAL || it == MediaFormat.COLOR_STANDARD_BT601_NTSC }

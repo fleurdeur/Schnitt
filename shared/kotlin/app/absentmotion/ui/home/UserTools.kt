@@ -1,8 +1,21 @@
 package app.absentmotion.ui.home
 
 import androidx.compose.foundation.background
+import app.absentmotion.ui.AppDialog
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import app.absentmotion.ui.theme.windowFadeIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -30,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,7 +72,6 @@ import app.absentmotion.R
 import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Toast
-import app.absentmotion.platform.cpuWakeLock
 import app.absentmotion.platform.rememberDocumentPicker
 import app.absentmotion.platform.rememberMediaPicker
 import app.absentmotion.platform.rememberVideosPicker
@@ -76,6 +88,14 @@ import app.absentmotion.tools.custom.ToolEnd
 import app.absentmotion.tools.custom.ToolInput
 import app.absentmotion.tools.custom.ToolLogo
 import app.absentmotion.tools.custom.ToolManifest
+import app.absentmotion.tools.custom.ToolModel
+import app.absentmotion.tools.custom.installTool
+import app.absentmotion.tools.custom.toolModelDelete
+import app.absentmotion.tools.custom.toolModelDownload
+import app.absentmotion.tools.custom.toolAiUnavailable
+import app.absentmotion.tools.custom.toolModelReady
+import app.absentmotion.tools.custom.toolModelsAgree
+import app.absentmotion.tools.custom.toolModelsToAsk
 import app.absentmotion.tools.custom.ToolOutput
 import app.absentmotion.tools.custom.ToolProblem
 import app.absentmotion.tools.custom.ToolProject
@@ -162,14 +182,14 @@ private fun Line(text: String, color: Color = Am.Navy, new: Boolean = false) {
 private fun Heading(text: String) = Text(text, Modifier.padding(top = 14.dp, bottom = 4.dp), color = Am.HomeMid, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 
 @Composable
-internal fun ToolPermissions(manifest: ToolManifest, added: Set<Perm> = emptySet(), addedHosts: List<String> = emptyList()) {
+internal fun ToolPermissions(manifest: ToolManifest, added: Set<Perm> = emptySet(), addedHosts: List<String> = emptyList(), newParts: Set<String> = emptySet()) {
     Heading(stringResource(R.string.ctool_can_do))
     val extras = listOfNotNull(
-        manifest.buttons.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.ctool_adds_buttons, it.joinToString { b -> b.label }) },
-        if (manifest.badge || manifest.ticks) stringResource(R.string.ctool_runs_while_editing) else null,
+        manifest.buttons.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.ctool_adds_buttons, it.joinToString { b -> b.label }) to ("buttons" in newParts) },
+        if (manifest.badge || manifest.ticks) stringResource(R.string.ctool_runs_while_editing) to ("running" in newParts) else null,
     )
     if (manifest.perms.isEmpty() && extras.isEmpty()) Line(stringResource(R.string.ctool_perm_none))
-    extras.forEach { Line(it) }
+    extras.forEach { (text, new) -> Line(text, new = new) }
     for (perm in Perm.entries.filter { it in manifest.perms }) {
         Line(when (perm) {
             Perm.Media -> stringResource(R.string.ctool_perm_media)
@@ -181,11 +201,98 @@ internal fun ToolPermissions(manifest: ToolManifest, added: Set<Perm> = emptySet
             Perm.Download -> stringResource(R.string.ctool_perm_download, manifest.downloadMb)
             Perm.Clipboard -> stringResource(R.string.ctool_perm_clipboard)
             Perm.Save -> stringResource(R.string.ctool_perm_save)
-        }, if (perm.sensitive) Danger else Am.Navy, new = perm in added)
+            Perm.Ai -> stringResource(R.string.ctool_perm_ai)
+        }, if (perm.sensitive) Danger else Am.Navy, new = perm in added || perm == Perm.Download && "download" in newParts)
     }
     if (manifest.hosts.isNotEmpty()) {
         Heading(stringResource(R.string.ctool_connects_to))
         manifest.hosts.forEach { Line(it, new = it in addedHosts) }
+    }
+    if (manifest.models.isNotEmpty()) {
+        Heading(stringResource(R.string.ctool_ai_models))
+        manifest.models.forEach { m ->
+            Line(stringResource(R.string.ctool_ai_model_info, m.name, formatBytes(m.bytes), m.host), new = "model:" + m.id in newParts)
+            Line(stringResource(R.string.ctool_ai_licence, m.licence))
+        }
+    }
+}
+
+@Composable
+private fun ToolModelAsk(models: List<ToolModel>, onYes: () -> Unit, onNo: () -> Unit) = AppDialog(
+    onDismissRequest = onNo,
+    title = { Text(stringResource(R.string.ctool_ai_agree_title), color = Am.Navy) },
+    text = {
+        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            models.forEach { m ->
+                Text(stringResource(R.string.ctool_ai_model_info, m.name, formatBytes(m.bytes), m.host), color = Am.Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ctool_ai_licence, m.licence), Modifier.padding(bottom = 8.dp), color = Am.Navy, fontSize = 14.sp)
+            }
+            Text(stringResource(R.string.ctool_ai_agree), color = Am.Navy, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+    },
+    confirmButton = { DialogPill(stringResource(R.string.ctool_ai_download), onClick = onYes) },
+    dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, onClick = onNo) },
+    containerColor = Am.Card,
+)
+
+@Composable
+private fun ToolModelsSection(tool: InstalledTool) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var revision by remember { mutableIntStateOf(0) }
+    var asking by remember { mutableStateOf<ToolModel?>(null) }
+    var busy by remember { mutableStateOf<ToolModel?>(null) }
+    var percent by remember { mutableIntStateOf(0) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    SectionTitle(stringResource(R.string.ctool_ai_models))
+    val unavailable = remember { toolAiUnavailable(context) }
+    tool.manifest.models.forEach { model ->
+        val ready = remember(revision, busy) { toolModelReady(context, tool, model) }
+        val working = busy == model
+        val cannot = unavailable != null && !ready
+        Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(14.dp)) {
+            Text(model.name, color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.ctool_ai_source, formatBytes(model.bytes), model.host), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.ctool_ai_licence, model.licence), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                when { working -> stringResource(R.string.ctool_ai_download_progress, percent); ready -> stringResource(R.string.ctool_ai_downloaded); cannot -> unavailable; else -> stringResource(R.string.ctool_ai_not_downloaded) },
+                Modifier.padding(top = 6.dp), color = Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (!cannot) Spacer(Modifier.height(8.dp))
+            if (!cannot) BigButton(
+                stringResource(when { working -> R.string.cancel; ready -> R.string.ctool_ai_delete; else -> R.string.ctool_ai_download }), Modifier.fillMaxWidth(), primary = !ready && !working,
+                enabled = busy == null || working,
+            ) {
+                when {
+                    working -> job?.cancel()
+                    ready -> scope.launch { withContext(Dispatchers.IO) { toolModelDelete(context, tool, model) }; revision++ }
+                    else -> asking = model
+                }
+            }
+        }
+    }
+    asking?.let { model ->
+        ToolModelAsk(listOf(model), onYes = {
+            asking = null
+            if (!toolModelsAgree(context, tool, listOf(model))) {
+                Toast.makeText(context, context.getString(R.string.ai_cannot_create_model_storage), Toast.LENGTH_LONG).show()
+                return@ToolModelAsk
+            }
+            busy = model
+            percent = 0
+            job = scope.launch {
+                try {
+                    toolModelDownload(context, tool, model) { percent = (it * 100).roundToInt() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: e.javaClass.simpleName, Toast.LENGTH_LONG).show()
+                } finally {
+                    busy = null
+                    revision++
+                }
+            }
+        }, onNo = { asking = null })
     }
 }
 
@@ -195,15 +302,15 @@ internal fun ToolReviewDialog(review: Review, onDone: (InstalledTool?) -> Unit) 
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val logo = remember(review) { review.files["logo.svg"]?.decodeToString()?.let(ToolLogo::parse) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDone(null) },
+    AppDialog(
+        onDismissRequest = { if (!busy) { review.discard(); onDone(null) } },
         title = { Text(stringResource(if (review.previous != null) R.string.ctool_update_title else R.string.ctool_add_title), color = Am.Navy) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 ToolHeader(review.manifest, logo)
                 TrustLine(review.signed)
                 if (review.manifest.description.isNotEmpty()) Text(review.manifest.description, Modifier.padding(top = 10.dp), color = Am.Navy, fontSize = 14.sp, lineHeight = 19.sp)
-                ToolPermissions(review.manifest, review.added, review.addedHosts)
+                ToolPermissions(review.manifest, review.added, review.addedHosts, review.newParts)
             }
         },
         confirmButton = {
@@ -211,7 +318,7 @@ internal fun ToolReviewDialog(review: Review, onDone: (InstalledTool?) -> Unit) 
                 busy = true
                 scope.launch {
                     try {
-                        val tool = withContext(Dispatchers.IO) { ToolStore(context).install(review) }
+                        val tool = withContext(Dispatchers.IO) { installTool(context, review) }
                         ToolsChanged.bump()
                         Toast.makeText(context, context.getString(R.string.ctool_added, review.manifest.name), Toast.LENGTH_SHORT).show()
                         onDone(tool)
@@ -227,7 +334,7 @@ internal fun ToolReviewDialog(review: Review, onDone: (InstalledTool?) -> Unit) 
                 }
             }
         },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, enabled = !busy) { onDone(null) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, enabled = !busy) { review.discard(); onDone(null) } },
         containerColor = Am.Card,
     )
 }
@@ -323,15 +430,15 @@ internal fun ToolPage(tool: InstalledTool, onClose: () -> Unit) {
                     enabled = on
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { ToolStore(context).setEnabled(tool, on) }
+                            withContext(SettingsWriter) { ToolStore(context).setEnabled(tool, on) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            enabled = !on
+                            if (enabled == on) enabled = !on
                             Toast.makeText(context, context.getString(R.string.ctool_write_failed), Toast.LENGTH_LONG).show()
                             return@launch
                         }
-                        if (!on) ToolEffects.forget(context, tool.key)
+                        if (!on && !enabled) ToolEffects.forget(context, tool.key)
                         ToolsChanged.bump()
                     }
                 }
@@ -359,6 +466,7 @@ internal fun ToolPage(tool: InstalledTool, onClose: () -> Unit) {
                 }
             }
         }
+        if (tool.manifest.models.isNotEmpty() && !tool.revoked && !tool.changed) ToolModelsSection(tool)
         Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(horizontal = 14.dp, vertical = 6.dp)) {
             ToolPermissions(tool.manifest)
             Text(stringResource(R.string.ctool_remove), Modifier.padding(top = 12.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { removing = true }.padding(vertical = 6.dp),
@@ -366,7 +474,7 @@ internal fun ToolPage(tool: InstalledTool, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
     }
-    if (removing) AlertDialog(
+    if (removing) AppDialog(
         onDismissRequest = { removing = false },
         title = { Text(tool.manifest.name, color = Am.Navy) },
         text = { Text(stringResource(R.string.ctool_remove_note), color = Am.Navy) },
@@ -387,14 +495,14 @@ internal fun ToolPage(tool: InstalledTool, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun UserToolOpener(tool: InstalledTool?, project: ToolProject? = null, onAdd: ((List<File>) -> Unit)? = null, onClose: () -> Unit) {
+internal fun UserToolOpener(tool: InstalledTool?, project: ToolProject? = null, onAdd: ((List<File>) -> Unit)? = null, panel: Boolean = false, onClose: () -> Unit) {
     if (tool == null) return
     val context = LocalContext.current
     val status = toolStatus(tool)
     if (status != null) LaunchedEffect(tool) {
         Toast.makeText(context, status, Toast.LENGTH_LONG).show()
         onClose()
-    } else UserToolScreen(tool, project, onAdd, onClose)
+    } else UserToolScreen(tool, project, onAdd, panel, onClose)
 }
 
 private sealed interface RunStep {
@@ -405,7 +513,7 @@ private sealed interface RunStep {
 }
 
 @Composable
-private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((List<File>) -> Unit)?, onClose: () -> Unit) {
+private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((List<File>) -> Unit)?, panel: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val values = remember(tool) { mutableStateMapOf<String, Any?>().apply { tool.manifest.inputs.forEach { put(it.id, it.default) } } }
@@ -415,11 +523,10 @@ private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((
     val needsProject = Perm.Project in tool.manifest.perms && project == null
     val ready = !needsProject && tool.manifest.inputs.all { it.type !in FileTypes || values[it.id] != null && values[it.id] != emptyList<Any>() }
     val media = (step as? RunStep.Done)?.result?.outputs.orEmpty().filter { o -> listOf("video/", "image/", "audio/").any { o.mime.startsWith(it) } }
-    fun start() {
-        if (running || !ready) return
+    var asking by remember { mutableStateOf<List<ToolModel>?>(null) }
+    fun begin() {
         step = RunStep.Running(0, "")
         job = scope.launch {
-            val wake = context.cpuWakeLock("absentmotion:usertool")
             step = try {
                 when (val end = runTool(context, tool, ToolStore(context), values.toMap(), project, { f -> (step as? RunStep.Running)?.let { step = it.copy(percent = (f * 100).roundToInt()) } }, { s -> (step as? RunStep.Running)?.let { step = it.copy(status = s) } })) {
                     is ToolEnd.Done -> RunStep.Done(end.result)
@@ -432,13 +539,25 @@ private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((
                 RunStep.Failed(e.text.resolve(context))
             } catch (e: Exception) {
                 RunStep.Failed(e.message ?: e.javaClass.simpleName)
-            } finally {
-                wake?.release()
             }
         }
     }
+    fun start() {
+        if (running || !ready) return
+        val missing = toolModelsToAsk(context, tool)
+        if (missing.isEmpty()) begin() else asking = missing
+    }
+    asking?.let { missing ->
+        ToolModelAsk(missing, onYes = {
+            asking = null
+            if (toolModelsAgree(context, tool, missing)) begin() else Toast.makeText(context, context.getString(R.string.ai_cannot_create_model_storage), Toast.LENGTH_LONG).show()
+        }, onNo = { asking = null })
+    }
     val back = { if (running) job?.cancel() ?: Unit else onClose() }
-    ToolSheet(tool.manifest.name, back, bottom = {
+    val frame: @Composable (@Composable ColumnScope.() -> Unit, @Composable ColumnScope.() -> Unit) -> Unit = { bottom, content ->
+        if (panel) ToolPanel(tool.manifest.name, back, bottom, content) else ToolSheet(tool.manifest.name, back, bottom = bottom, content = content)
+    }
+    frame({
         val view = LocalView.current
         DisposableEffect(running) {
             view.keepScreenOn = running
@@ -457,24 +576,25 @@ private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val runLabel = tool.manifest.run.ifEmpty { stringResource(R.string.ctool_run) }
                 when (val s = step) {
                     is RunStep.Running -> BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { job?.cancel() }
                     is RunStep.Failed -> {
                         var reporting by remember { mutableStateOf(false) }
                         if (reporting) ReportDialog(stringResource(R.string.tools_failed, s.message)) { reporting = false }
-                        BigButton(stringResource(R.string.ctool_run), Modifier.weight(1f), enabled = ready, onClick = ::start)
+                        BigButton(runLabel, Modifier.weight(1f), enabled = ready, onClick = ::start)
                         BigButton(stringResource(R.string.report_button), Modifier.weight(1f), primary = false) { reporting = true }
                     }
                     is RunStep.Done -> if (onAdd != null && media.isNotEmpty()) {
                         BigButton(stringResource(R.string.tools_add_to_project), Modifier.weight(1f), HomeIcons.Plus) { onAdd(media.map { it.file }) }
-                        BigButton(stringResource(R.string.ctool_run), Modifier.weight(1f), primary = false, enabled = ready, onClick = ::start)
-                    } else BigButton(stringResource(R.string.ctool_run), Modifier.weight(1f), enabled = ready, onClick = ::start)
-                    else -> BigButton(stringResource(R.string.ctool_run), Modifier.weight(1f), enabled = ready, onClick = ::start)
+                        BigButton(runLabel, Modifier.weight(1f), primary = false, enabled = ready, onClick = ::start)
+                    } else BigButton(runLabel, Modifier.weight(1f), enabled = ready, onClick = ::start)
+                    else -> BigButton(runLabel, Modifier.weight(1f), enabled = ready, onClick = ::start)
                 }
             }
         }
     }) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (panel) 4.dp else 16.dp))
         if (tool.manifest.description.isNotEmpty()) Text(tool.manifest.description, color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)
         tool.manifest.inputs.forEach { input -> ToolField(input, values[input.id], !running) { v -> values[input.id] = v; if (step !is RunStep.Running) step = RunStep.Ready } }
         val done = step as? RunStep.Done
@@ -485,10 +605,55 @@ private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((
                 Spacer(Modifier.height(8.dp))
             }
             done.result.outputs.forEach { output ->
-                OutputRow(output, output.file in done.saved, onAdd != null, onSaved = { step = done.copy(saved = done.saved + output.file) })
+                OutputRow(output, output.file in done.saved, onAdd != null, onSaved = {
+                    val current = step as? RunStep.Done
+                    if (current != null && current.result === done.result) step = current.copy(saved = current.saved + output.file)
+                })
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+internal fun ToolPanel(title: String, onClose: () -> Unit, bottom: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    app.absentmotion.platform.BackHandler(true, onClose)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        val wide = maxWidth >= 600.dp && maxHeight >= 420.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        val width = if (wide) 380.dp else maxWidth
+        val height = if (wide) minOf(560.dp, maxHeight - 32.dp) else maxHeight * 0.5f
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val roomX = with(density) { (maxWidth - width - 32.dp).toPx().coerceAtLeast(0f) }
+        val roomY = with(density) { (maxHeight - height - 32.dp).toPx().coerceAtLeast(0f) }
+        val shape = if (wide) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        Column(
+            Modifier.align(if (wide) Alignment.TopEnd else Alignment.BottomCenter)
+                .then(if (wide) Modifier.padding(16.dp).absoluteOffset { androidx.compose.ui.unit.IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) } else Modifier)
+                .width(width).heightIn(max = height)
+                .windowFadeIn()
+                .shadow(18.dp, shape).clip(shape).background(Am.SheetBg)
+                .pointerInput(Unit) {}
+                .semantics { paneTitle = title },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).then(if (wide) Modifier.pointerInput(roomX, roomY, rtl) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        offset = androidx.compose.ui.geometry.Offset((offset.x + drag.x).coerceIn(if (rtl) 0f else -roomX, if (rtl) roomX else 0f), (offset.y + drag.y).coerceIn(0f, roomY))
+                    }
+                } else Modifier).padding(start = 18.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, Modifier.weight(1f), color = Am.Navy, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose), Alignment.Center) {
+                    Icon(HomeIcons.Close, stringResource(R.string.action_close), Modifier.size(20.dp), tint = Am.Navy)
+                }
+            }
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), content = content)
+            bottom()
+        }
     }
 }
 
@@ -599,9 +764,9 @@ private fun FileField(value: Pair<*, *>?, enabled: Boolean, onChange: (Any?) -> 
 internal fun ToolVerificationWarning() {
     if (!app.absentmotion.BuildConfig.TOOL_VERIFY_OFF) return
     var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!ToolWarningSeen.seen) }
-    if (shown) AlertDialog(
+    if (shown) AppDialog(
         onDismissRequest = { ToolWarningSeen.seen = true; shown = false },
-        title = { Text(stringResource(R.string.ctool_verification_off_title), color = Danger) },
+        title = { Text(if (app.absentmotion.BuildConfig.TESTER) "AbsentMotion Tester" else stringResource(R.string.ctool_verification_off_title), color = Danger) },
         text = { Text(stringResource(R.string.ctool_verification_off), color = Am.Navy) },
         confirmButton = { DialogPill(stringResource(R.string.ok)) { ToolWarningSeen.seen = true; shown = false } },
         containerColor = Am.Card,

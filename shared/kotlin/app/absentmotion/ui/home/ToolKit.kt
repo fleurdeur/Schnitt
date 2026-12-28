@@ -1,5 +1,7 @@
 package app.absentmotion.ui.home
 
+import app.absentmotion.ui.editor.panels.textScale
+import androidx.compose.foundation.layout.heightIn
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -40,9 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.export.ExportKind
+import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Toast
-import app.absentmotion.platform.cpuWakeLock
 import app.absentmotion.platform.rememberMediaPicker
 import app.absentmotion.platform.rememberStorageAccess
 import app.absentmotion.tools.Compressed
@@ -60,7 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal val LocalAddToProject = androidx.compose.runtime.staticCompositionLocalOf<((Uri) -> Unit)?> { null }
+internal val LocalAddToProject = androidx.compose.runtime.staticCompositionLocalOf<((List<Uri>) -> Unit)?> { null }
 
 internal val LocalImportLink = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -78,33 +80,26 @@ internal class ToolWork(private val scope: CoroutineScope, private val context: 
     var saving by mutableStateOf(false)
         private set
     val running: Boolean get() = step is ToolStep.Running
+    var download by mutableStateOf<Int?>(null)
 
     fun start(block: suspend (progress: (Float) -> Unit) -> Compressed) {
         if (running) return
+        download = null
         step = ToolStep.Running(0)
         job = scope.launch {
-            // Tools decode, analyse and encode for minutes; without a CPU lock
-            // the system can freeze or kill the app when the screen turns off.
-            val wake = context.cpuWakeLock("absentmotion:tool")
             try {
                 val result = block { fraction ->
                     val percent = (fraction * 100).toInt().coerceIn(0, 100)
                     if (step != ToolStep.Running(percent)) step = ToolStep.Running(percent)
                 }
-                step = ToolStep.Done(result, result.file.length())
+                step = ToolStep.Done(result, result.files.sumOf { it.length() })
             } catch (e: CancellationException) {
                 step = ToolStep.Ready
                 throw e
-            } catch (e: OutOfMemoryError) {
-                step = ToolStep.Failed(context.getString(R.string.tools_too_big))
             } catch (e: Exception) {
                 step = ToolStep.Failed(e.message ?: e.javaClass.simpleName)
-            } catch (e: Throwable) {
-                // Engine and library loading errors (LinkageError and friends)
-                // also become a readable Failed row instead of killing the app.
-                step = ToolStep.Failed(e.message ?: e.javaClass.simpleName)
-            } finally {
-                wake?.release()
+            } catch (e: OutOfMemoryError) {
+                step = ToolStep.Failed(context.getString(R.string.tools_too_big))
             }
         }
     }
@@ -146,7 +141,7 @@ internal class ToolWork(private val scope: CoroutineScope, private val context: 
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val output = checkNotNull(context.contentResolver.openOutputStream(uri))
+                    val output = checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                     output.use { out -> done.result.file.inputStream().use { it.copyTo(out) } }
                 }
                 if (step == done) step = done.copy(saved = true)
@@ -211,15 +206,9 @@ internal fun ToolBar(
         onDispose { view.keepScreenOn = false }
     }
     Column(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp)) {
-        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp * textScale), contentAlignment = Alignment.CenterStart) {
             when (step) {
-                is ToolStep.Running -> Column(Modifier.fillMaxWidth()) {
-                    Text(stringResource(running, step.percent), color = Am.Navy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    LinearProgressIndicator(
-                        progress = { step.percent / 100f }, Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(4.dp)),
-                        color = Am.Accent, trackColor = Am.Navy.copy(alpha = 0.12f),
-                    )
-                }
+                is ToolStep.Running -> ToolProgress(work, stringResource(running, step.percent), step.percent)
                 is ToolStep.Done -> BarText(doneText, Am.Navy)
                 is ToolStep.Failed -> BarText(stringResource(R.string.tools_failed, step.message), Am.Accent)
                 ToolStep.Ready -> if (hint != null) BarText(hint, if (warn) Am.Accent else Am.Navy)
@@ -231,7 +220,7 @@ internal fun ToolBar(
                 is ToolStep.Running -> BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { work.cancel() }
                 is ToolStep.Done -> {
                     val add = LocalAddToProject.current
-                    if (add != null) BigButton(stringResource(R.string.tools_add_to_project), Modifier.weight(1f).fillMaxHeight(), HomeIcons.Plus) { add(Uri.fromFile(step.result.file)) }
+                    if (add != null) BigButton(stringResource(R.string.tools_add_to_project), Modifier.weight(1f).fillMaxHeight(), HomeIcons.Plus) { add(step.result.files.map { Uri.fromFile(it) }) }
                     BigButton(stringResource(if (step.saved) R.string.compress_saved else R.string.tools_save), Modifier.weight(1f).fillMaxHeight(), HomeIcons.Download, enabled = !step.saved && !work.saving, primary = add == null) { if (onSave != null) onSave(step) else work.save(step) }
                     if (add == null && share) BigButton(stringResource(R.string.compress_share), Modifier.weight(1f).fillMaxHeight(), ExportIcons.Share, primary = false) { work.share(step) }
                 }
@@ -248,6 +237,18 @@ internal fun ToolBar(
 }
 
 @Composable
+internal fun ToolProgress(work: ToolWork, text: String, percent: Int) {
+    val download = work.download
+    Column(Modifier.fillMaxWidth()) {
+        Text(if (download != null) "${stringResource(R.string.ai_downloading_model)} $download%" else text, color = Am.Navy, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        LinearProgressIndicator(
+            progress = { (download ?: percent) / 100f }, Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(4.dp)),
+            color = if (download != null) Am.Navy else Am.Accent, trackColor = Am.Navy.copy(alpha = 0.12f),
+        )
+    }
+}
+
+@Composable
 internal fun ToolResult(result: Compressed, kind: ExportKind) {
     SectionTitle(stringResource(R.string.compress_result))
     Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp)).background(Am.Scrim)) {
@@ -256,16 +257,19 @@ internal fun ToolResult(result: Compressed, kind: ExportKind) {
 }
 
 @Composable
-internal fun SoundResult(result: Compressed, facts: String) {
+internal fun SoundResult(result: Compressed, length: String) {
     SectionTitle(stringResource(R.string.compress_result))
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(HomeIcons.Audio, null, Modifier.size(24.dp), tint = Am.OnNavy)
-        }
-        Spacer(Modifier.size(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(result.file.name, color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(facts, color = Am.HomeDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (file in result.files) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(HomeIcons.Audio, null, Modifier.size(24.dp), tint = Am.OnNavy)
+            }
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.weight(1f)) {
+                val size = remember(result, file) { formatBytes(file.length()) }
+                Text(file.name, color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.tools_facts, size, length), color = Am.HomeDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

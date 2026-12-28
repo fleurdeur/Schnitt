@@ -1,5 +1,7 @@
 package app.absentmotion
 
+import android.os.Build
+import android.os.Process
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,12 +25,19 @@ internal fun <T> stateReadableFromOpenSnapshots(value: T) = globalState { mutabl
 object Tier {
     val compatible: Boolean = BuildConfig.COMPATIBLE
     var openGl by stateReadableFromOpenSnapshots(false)
+    var vulkanProven by stateReadableFromOpenSnapshots(false)
 
-    fun has(feature: Feature): Boolean = (!compatible && !openGl) || feature.inCompatible
+    internal fun modern(compatible: Boolean, sdk: Int, is64Bit: () -> Boolean): Boolean = !compatible || (sdk >= 33 && is64Bit())
+
+    private val modern: Boolean = modern(compatible, Build.VERSION.SDK_INT) { Process.is64Bit() }
+
+    val weakGraphics: Boolean get() = openGl && !(modern && vulkanProven)
+
+    fun has(feature: Feature): Boolean = (modern && !weakGraphics) || feature.inCompatible
 
     val leftOut: List<Feature> get() = Feature.entries.filterNot(::has)
 
-    fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(if (compatible) R.string.tier_needs_latest else R.string.tier_needs_vulkan)
+    fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(if (!modern) R.string.tier_needs_latest else R.string.tier_needs_vulkan)
 
     fun <T> choice(value: T, feature: Feature): Choice<T> = Choice(value, reason(feature), risky = !has(feature))
 
@@ -38,9 +47,25 @@ object Tier {
 
     fun risk(feature: Feature): Risk? = reason(feature)?.let { Risk(feature, it) }
 
+    private val unlockCounts = mutableMapOf<Feature, Int>()
+
     suspend fun <T> unlocking(features: Collection<Feature>, block: suspend () -> T): T {
-        unlocked = unlocked + features
-        try { return block() } finally { unlocked = unlocked - features.toSet() }
+        val unique = features.toSet()
+        synchronized(this) {
+            for (f in unique) unlockCounts[f] = (unlockCounts[f] ?: 0) + 1
+            unlocked = unlockCounts.keys.toSet()
+        }
+        try {
+            return block()
+        } finally {
+            synchronized(this) {
+                for (f in unique) {
+                    val left = (unlockCounts[f] ?: 1) - 1
+                    if (left <= 0) unlockCounts.remove(f) else unlockCounts[f] = left
+                }
+                unlocked = unlockCounts.keys.toSet()
+            }
+        }
     }
 }
 

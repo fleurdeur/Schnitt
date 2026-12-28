@@ -1,5 +1,8 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.ui.editor.panels.textScale
+import androidx.compose.ui.unit.em
+import app.absentmotion.editor.openEasing
 import app.absentmotion.ui.theme.pressShape
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.tutorial.tutorialTarget
@@ -15,11 +18,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import app.absentmotion.editor.KeyTarget
-import app.absentmotion.editor.toggleKeyframe
-import app.absentmotion.editor.openEasing
 import app.absentmotion.editor.keyframedRefs
+import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.editor.beatLinks
-import app.absentmotion.editor.unlinkAllBeatLinks
 import app.absentmotion.audio.gain
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.contours
@@ -53,19 +54,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import app.absentmotion.editor.isPlainGroup
+import app.absentmotion.editor.isEditableGroup
 import app.absentmotion.editor.picksFrames
-import app.absentmotion.model.addMasterInstance
-import app.absentmotion.model.detachMasterInstance
-import app.absentmotion.model.isMasterComponent
-import app.absentmotion.model.isMasterInstance
-import app.absentmotion.model.makeMasterComponent
-import app.absentmotion.model.syncMasterComponent
-import app.absentmotion.model.unmakeMasterComponent
 import app.absentmotion.model.FrameRef
 import app.absentmotion.model.formatFloats
+import app.absentmotion.model.orbitPlace
+import app.absentmotion.model.orbits
 import app.absentmotion.model.shownFrame
 import app.absentmotion.model.speedable
+import app.absentmotion.model.atVideoTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -98,9 +95,6 @@ import app.absentmotion.editor.KeypadRequest
 import app.absentmotion.editor.editDrawing
 import app.absentmotion.editor.paintOnLayer
 import app.absentmotion.model.paintable
-import app.absentmotion.model.Layer
-import app.absentmotion.model.effects
-import app.absentmotion.model.addEffect
 import app.absentmotion.editor.requestPoints
 import app.absentmotion.editor.canCrop
 import android.widget.Toast
@@ -130,6 +124,7 @@ import app.absentmotion.ui.editor.panels.keypadOutside
 import app.absentmotion.ui.editor.panels.keypadRange
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -164,25 +159,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
-import app.absentmotion.editor.markBeatsNote
 import app.absentmotion.ui.HoldName
 
 @Composable
 fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean = false) {
     val still = state.selectedId?.let { state.scene.layer(it) }
-    val drawn = still?.let { it.shape.isEmpty() && !it.isShapeTemplate } == true
     var properties by remember(state.selectedId) { mutableStateOf(false) }
     var moving by remember(state.selectedId) { mutableStateOf(false) }
     var captions by remember(state.selectedId) { mutableStateOf(false) }
     var controls by remember(state.selectedId) { mutableStateOf(false) }
-    var depthSetup by remember(state.selectedId) { mutableStateOf<Layer?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember(state, context, scope) { app.absentmotion.ai.AiTools(context.applicationContext, state, scope) }
     if (captions) CaptionsSheet(state, clipId = state.selectedId) { captions = false }
     androidx.compose.runtime.LaunchedEffect(state.selectedId) { state.loopOpen = false }
     if (state.loopOpen) still?.let { LoopSheet(state, it) { state.loopOpen = false } }
-    depthSetup?.let { layer -> DepthMapSheet(state, layer) { depthSetup = null } }
     if (properties) {
         ElementProperties(state, { properties = false }, modifier)
         return
@@ -220,103 +211,32 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
         Spacer(Modifier.height(28.px))
         val kind = still?.kind
         if (kind == "camera" && moving) state.selectedId?.let { CameraMovesSheet(state, it) { moving = false } }
-        val presets = Tile(Presets) { openPresets(state) }
-        val effects = Tile(Effects) { state.effectIndex = -1; state.panel = EditorPanel.Effects }
-        val transform = Tile(MoveTransform, onLongClick = if (deskLayout) { { controls = true } } else null, menu = {
-            Presence(controls) { TransformControlsMenu(state) { basic -> controls = false; if (basic != null) state.panel = EditorPanel.MoveTransform } }
-        }) { state.panel = EditorPanel.MoveTransform }
-        val blending = Tile(Blending) { state.panel = EditorPanel.Blending }
-        val rows = when (kind) {
-            "audio" -> {
-                val links = still.beatLinks
-                val audioId = still.id
-                listOf(
-                listOfNotNull(presets, Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true },
-                    Tile(BeatLinkTool, active = links.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true },
-                    if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null),
-                // Audio effects and split audio share one row, opened as the
-                // same full rack that used to sit inside the volume panel.
-                listOf(
-                    Tile(AudioFxTool) { state.easingOpen = false; state.audioFxFocus = null; state.audioFxOpen = true },
-                    Tile(SplitAudioTool) { state.splitAudioOpen = true },
-                ),
-                )
-            }
-            "camera" -> listOf(
-                listOf(Tile(CameraOptions) { state.panel = EditorPanel.Camera }, transform, effects),
-                listOf(presets, Tile(CameraMoves) { state.playing = false; moving = true }),
-            )
-            "model" -> listOf(
-                listOf(Tile(ModelOptions) { state.panel = EditorPanel.Model }, blending),
-                listOf(transform, presets, effects),
-            )
-            "light" -> listOf(listOf(Tile(LightOptions) { state.panel = EditorPanel.Light }, transform))
-            "nullobj" -> listOf(listOf(transform, presets, effects))
-            else -> {
-                val edit = when {
-                    kind == "text" -> Tile(EditText) { state.panel = EditorPanel.EditText }
-                    kind == "embedScene" -> if (still.link != null) Tile(ElementPropsButton) { properties = true }
-                        else if (still.isMasterInstance) Tile(MasterDetachTool) { state.edit { it.detachMasterInstance(still.id) } }
-                        else if (still.cutoutEdge != null) Tile(CutoutEdge) { state.panel = EditorPanel.Edge }
-                        else if (still.isPlainGroup == true) Tile(EditGroup) { state.selectedId?.let(state::enterGroup) } else null
-                    kind == "drawing" -> Tile(EditDrawing) { state.editDrawing() }
-                    drawn -> Tile(EditPoints) { state.requestPoints(enter = true) }
-                    else -> Tile(EditShape) { state.panel = EditorPanel.EditShape }
-                }
-                listOf(
-                    listOfNotNull(Tile(ColorFill) { state.panel = EditorPanel.ColorFill }, Tile(BorderShadow) { state.panel = EditorPanel.BorderShadow }, blending,
-                        if (still?.picksFrames == true) Tile(FramePick, active = still.element(FrameRef) != null) { state.panel = EditorPanel.Frame } else null),
-                    listOfNotNull(transform, edit, presets, effects),
-                )
-            }
-        }
-        val video = still?.mediaFill?.video == true
         val editorScope = LocalEditorScope.current
         var shooting by remember { mutableStateOf(false) }
         val storage = app.absentmotion.platform.rememberStorageAccess()
         val outside = stringResource(R.string.screenshot_outside)
         val saved = stringResource(R.string.screenshot_saved)
         val failed = stringResource(R.string.screenshot_failed)
-        val modelFacts = if (kind == "model") app.absentmotion.ui.editor.panels.rememberModelFacts(still) else null
-        val more = listOfNotNull(
-            if (kind == "model") Tile(TexturesTool) { state.panel = EditorPanel.Textures } else null,
-            if (kind == "model" && modelFacts?.bones?.isNotEmpty() == true) Tile(PoseTool) { state.panel = EditorPanel.Pose } else null,
-            if (kind == "shape" && still.isShapeTemplate == true) Tile(EditPoints) { state.requestPoints(enter = true) } else null,
-            if (kind == "shape" && drawn && still.let(ShapeCatalog::paramsFor).orEmpty().isNotEmpty()) Tile(EditShape) { state.panel = EditorPanel.EditShape } else null,
-            if (kind != "audio") Tile(ThreeDLayer, active = still?.node?.get("threeD") == "true") { state.panel = EditorPanel.ThreeD } else null,
-            if (still?.canCrop == true) Tile(Crop) { state.openCrop() } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && still?.mediaFill != null) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(CaptionTools) { state.playing = false; captions = true } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(ReverseTool, enabled = ai.running == null, active = still.reverseMark != null) { state.playing = false; ai.apply(AiAction.Reverse) } else null,
-            if (video) Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true } else null,
-            if (video) Tile(BeatLinkTool, active = still.beatLinks.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true } else null,
-            if (video) Tile(ScreenshotTool, enabled = !shooting) {
-                state.playing = false
-                fun shoot() {
-                    shooting = true
-                    editorScope.launch {
-                        val done = try { state.screenshotFrame(context, editorScope) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false } finally { shooting = false }
-                        Toast.makeText(context, if (done) saved else failed, Toast.LENGTH_SHORT).show()
-                    }
+        val acts = TileActs({ properties = true }, { moving = true }, { captions = true }, { ai.apply(AiAction.Reverse) }) {
+            fun shoot() {
+                shooting = true
+                editorScope.launch {
+                    val done = try { state.screenshotFrame(context, editorScope) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false } finally { shooting = false }
+                    Toast.makeText(context, if (done) saved else failed, Toast.LENGTH_SHORT).show()
                 }
-                if (!state.canScreenshot(state.selected)) Toast.makeText(context, outside, Toast.LENGTH_SHORT).show()
-                else if (storage.ready { shoot() }) shoot()
-            } else null,
-            if (still?.paintable == true) Tile(DrawOnLayer) { state.paintOnLayer() } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(DepthMapTool, enabled = ai.running == null, active = app.absentmotion.ai.DepthAnything.installed(context)) { depthSetup = still } else null,
-            Tile(LayerPlugins) { state.pluginOpen = true },
-            still?.takeIf { it.isMasterInstance }?.let { group -> Tile(MasterSyncTool) { state.edit { it.syncMasterComponent(group.id) } } },
-            still?.takeIf { it.isMasterInstance }?.let { group -> Tile(MasterDetachTool) { state.edit { it.detachMasterInstance(group.id) } } },
-            still?.takeIf { it.isMasterComponent }?.let { group -> Tile(MasterNewInstanceTool) { state.edit { it.addMasterInstance(group.id) } } },
-            still?.takeIf { it.isMasterComponent }?.let { group -> Tile(MasterUnmakeTool) { state.edit { it.unmakeMasterComponent(group.id) } } },
-            still?.takeIf { it.isPlainGroup && !it.isMasterComponent && !it.isMasterInstance }?.let { group -> Tile(MasterMakeTool) { state.edit { it.makeMasterComponent(group.id) } } },
-
-            if (still != null && still.kind != "audio") Tile(PuppetTool, active = still.effects.any { it["id"] == "absent.puppet" }) { openPuppet(state, still) } else null,
-            if (still != null && still.kind != "audio" && still.kind != "camera") Tile(SketchTool, active = state.sculptOpen && state.sculptSession?.layerId == still.id) { state.openMotionSculpt() } else null,
-            if (still != null && still.keyframedRefs().isNotEmpty()) Tile(LoopTool) { state.loopOpen = true } else null,
-        ) + rememberToolButtons(state, still).map { button -> Tile(Tool(0, button.icon, 19.4f, button.label), enabled = !button.busy, onClick = button.press) }
-        if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
-        else if (more.isEmpty()) TileRows(rows, null)
+            }
+            if (!state.canScreenshot(state.selected)) Toast.makeText(context, outside, Toast.LENGTH_SHORT).show()
+            else if (storage.ready { shoot() }) shoot()
+        }
+        val rows = toolRows(state, still, acts)
+        val posable = kind == "model" && app.absentmotion.ui.editor.panels.rememberModelFacts(still)?.bones?.isNotEmpty() == true
+        val more = moreTools(state, still, acts, posable, ai.running != null, shooting, rememberToolButtons(state, still))
+        val controlsMenu: @Composable () -> Unit = {
+            Presence(controls) { TransformControlsMenu(state) { basic -> controls = false; if (basic != null) state.panel = EditorPanel.MoveTransform } }
+        }
+        val hold = if (deskLayout) { { controls = true } } else null
+        if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it, hold, controlsMenu) } }
+        else if (more.isEmpty()) TileRows(rows, null, hold, controlsMenu)
         else key(state.selectedId) {
             val pages = listOf(rows) + more.chunked(4).chunked(rows.size)
             val pager = rememberPagerState(state.toolPage.takeIf { it.first == state.selectedId }?.second?.coerceIn(0, pages.lastIndex) ?: 0) { pages.size }
@@ -325,7 +245,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             Box {
                 HorizontalPager(pager, Modifier.fillMaxWidth().height(height), pageSpacing = 17.px, verticalAlignment = Alignment.Top,
                     flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = tween(ToolPageSnapMs, easing = FastOutSlowInEasing))) { page ->
-                    Column { TileRows(pages[page], if (page == 0) null else 4) }
+                    Column { TileRows(pages[page], if (page == 0) null else 4, hold, controlsMenu) }
                 }
                 val at = { pager.currentPage + pager.currentPageOffsetFraction }
                 Box(
@@ -352,20 +272,26 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
 private val ToolPageEdge = 28.dp
 private val ToolPageShade = Color.Black.copy(alpha = 0.15f)
 
+internal fun railPanels(state: EditorState, layer: app.absentmotion.model.Layer?): List<Pair<Tool, EditorPanel>> = when {
+    layer == null || app.absentmotion.editor.MultiSelect.active || state.drawing != null -> emptyList()
+    else -> when (layer.kind) {
+        "audio" -> emptyList()
+        "camera" -> listOf(CameraOptions to EditorPanel.Camera, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
+        "model" -> listOf(ModelOptions to EditorPanel.Model, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
+        "light" -> listOf(LightOptions to EditorPanel.Light, MoveTransform to EditorPanel.MoveTransform)
+        "nullobj" -> listOf(MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
+        else -> listOf(ColorFill to EditorPanel.ColorFill, BorderShadow to EditorPanel.BorderShadow, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects) + listOfNotNull(when {
+            layer.kind == "text" -> EditText to EditorPanel.EditText
+            layer.kind == "shape" && (layer.shape.isNotEmpty() || layer.isShapeTemplate) -> EditShape to EditorPanel.EditShape
+            else -> null
+        })
+    }
+}
+
 @Composable
 internal fun PanelRail(state: EditorState, modifier: Modifier) {
     val layer = state.selectedId?.let { state.scene.layer(it) }
-    val panels = when {
-        layer == null || app.absentmotion.editor.MultiSelect.active || state.drawing != null -> emptyList()
-        else -> when (layer.kind) {
-            "audio" -> emptyList()
-            "camera" -> listOf(CameraOptions to EditorPanel.Camera, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-            "model" -> listOf(ModelOptions to EditorPanel.Model, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-            "light" -> listOf(LightOptions to EditorPanel.Light, MoveTransform to EditorPanel.MoveTransform)
-            "nullobj" -> listOf(MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-            else -> listOf(ColorFill to EditorPanel.ColorFill, BorderShadow to EditorPanel.BorderShadow, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-        }
-    }
+    val panels = railPanels(state, layer)
     Column(modifier.background(Am.Button).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 4.dp)) {
         if (layer != null && !app.absentmotion.editor.MultiSelect.active && state.drawing == null) RailButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), state.panel == EditorPanel.Tools) { state.volumeOpen = false; state.panel = EditorPanel.Tools }
         for ((tool, panel) in panels) RailButton(tool.icon, stringResource(tool.label), state.panel == panel) {
@@ -377,14 +303,16 @@ internal fun PanelRail(state: EditorState, modifier: Modifier) {
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+internal fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val tint = if (active) Am.Accent else Am.OnDark
-    Column(Modifier.fillMaxWidth().height(58.dp).tutorialGuard().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().height(58.dp + 21.dp * (textScale - 1f)).tutorialGuard().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(6.5.dp))
         androidx.compose.material3.Icon(icon, null, Modifier.size(24.dp), tint = tint)
         Spacer(Modifier.height(5.dp))
+        val scale = textScale
         Text(label, Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = tint, fontSize = 9.sp, lineHeight = 10.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = if (scale > 1f && ' ' !in label) 1 else 2, softWrap = scale == 1f || ' ' in label,
+            autoSize = app.absentmotion.ui.theme.WholeWords(6f / scale, 9f))
     }
 }
 
@@ -395,11 +323,11 @@ private val SideToolsTop = 57.dp
 private val SideToolsRow = 63.dp
 
 @Composable
-private fun TileRows(rows: List<List<Tile>>, columns: Int?) {
+private fun TileRows(rows: List<List<Tile>>, columns: Int?, hold: (() -> Unit)?, holdMenu: @Composable () -> Unit) {
     rows.forEachIndexed { i, row ->
         if (i > 0) Spacer(Modifier.height(17.px))
         Row(Modifier.fillMaxWidth().height(if (deskLayout) 68.dp else 160.px), Arrangement.spacedBy(17.px)) {
-            for (tile in row) ToolButton(tile.tool, Modifier.weight(1f).tutorialTarget(if (tile.tool === MoveTransform) "tool_transform" else if (tile.tool === Effects) "tool_effects" else null), tile.enabled, tile.active, tile.onLongClick, tile.menu, tile.onClick)
+            for (tile in row) ToolButton(tile.tool, Modifier.weight(1f).tutorialTarget(if (tile.tool === MoveTransform) "tool_transform" else if (tile.tool === Effects) "tool_effects" else null), tile.enabled, tile.active, hold.takeIf { tile.tool === MoveTransform }, holdMenu.takeIf { tile.tool === MoveTransform }, tile.onClick)
             if (columns != null) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -411,19 +339,6 @@ private fun openEffectBrowser(state: EditorState, category: String) {
     state.effectBrowserOpen = true
 }
 
-private fun openPuppet(state: EditorState, layer: Layer) {
-    val definition = state.engine.effects.value.find("absent.puppet") ?: return
-    var index = layer.effects.indexOfFirst { it["id"] == "absent.puppet" }
-    if (index < 0) {
-        state.editSelected { it.addEffect(definition.instance(null, it.endTime - it.startTime)) }
-        index = state.selected?.effects?.indexOfFirst { it["id"] == "absent.puppet" } ?: -1
-    }
-    if (index >= 0) {
-        state.effectIndex = index
-        state.puppetOpen = true
-    }
-}
-
 private fun openPresets(state: EditorState) {
     state.playing = false
     state.presetsOpen = true
@@ -433,16 +348,96 @@ private val ToolShape = RoundedCornerShape(4.dp)
 private val Square = androidx.compose.foundation.shape.CornerSize(0.dp)
 private val ToolLabel get() = Am.OnDarkDim
 
-private class Tool(@StringRes val label: Int, val icon: ImageVector, val iconY: Float, val text: String? = null)
+internal class Tool(@StringRes val label: Int, val icon: ImageVector, val iconY: Float, val text: String? = null)
 
-private class Tile(val tool: Tool, val enabled: Boolean = true, val active: Boolean = false, val onLongClick: (() -> Unit)? = null, val menu: (@Composable () -> Unit)? = null, val onClick: () -> Unit)
+internal class Tile(val tool: Tool, val enabled: Boolean = true, val active: Boolean = false, val onClick: () -> Unit)
+
+internal class TileActs(val properties: () -> Unit, val cameraMoves: () -> Unit, val captions: () -> Unit, val reverse: () -> Unit, val screenshot: () -> Unit)
+
+internal fun toolRows(state: EditorState, still: app.absentmotion.model.Layer?, acts: TileActs): List<List<Tile>> {
+    val kind = still?.kind
+    val drawn = still?.let { it.shape.isEmpty() && !it.isShapeTemplate } == true
+    val presets = Tile(Presets) { openPresets(state) }
+    val effects = Tile(Effects) { state.effectIndex = -1; state.panel = EditorPanel.Effects }
+    val transform = Tile(MoveTransform) { state.panel = EditorPanel.MoveTransform }
+    val blending = Tile(Blending) { state.panel = EditorPanel.Blending }
+    return when (kind) {
+        "audio" -> {
+            val links = still.beatLinks
+            listOf(
+                listOf(
+                    Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true },
+                    Tile(BeatLinkTool, active = links.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true },
+                ),
+                listOfNotNull(
+                    presets,
+                    Tile(Effects) { openEffectBrowser(state, "audio") },
+                    if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
+                ),
+            )
+        }
+        "camera" -> listOf(
+            listOf(Tile(CameraOptions) { state.panel = EditorPanel.Camera }, transform, effects),
+            listOf(presets, Tile(CameraMoves) { state.playing = false; acts.cameraMoves() }),
+        )
+        "model" -> listOf(
+            listOf(Tile(ModelOptions) { state.panel = EditorPanel.Model }, blending),
+            listOf(transform, presets, effects),
+        )
+        "light" -> listOf(listOf(Tile(LightOptions) { state.panel = EditorPanel.Light }, transform))
+        "nullobj" -> listOf(listOf(transform, presets, effects))
+        else -> {
+            val edit = when {
+                kind == "text" -> Tile(EditText) { state.panel = EditorPanel.EditText }
+                kind == "embedScene" -> if (still.cutoutEdge != null) Tile(CutoutEdge) { state.panel = EditorPanel.Edge }
+                    else if (still.isEditableGroup == true) Tile(EditGroup) { state.selectedId?.let(state::enterGroup) }
+                    else if (still.link != null) Tile(ElementPropsButton) { acts.properties() } else null
+                kind == "drawing" -> Tile(EditDrawing) { state.editDrawing() }
+                drawn -> Tile(EditPoints) { state.requestPoints(enter = true) }
+                else -> Tile(EditShape) { state.panel = EditorPanel.EditShape }
+            }
+            listOf(
+                listOfNotNull(Tile(ColorFill) { state.panel = EditorPanel.ColorFill }, Tile(BorderShadow) { state.panel = EditorPanel.BorderShadow }, blending,
+                    if (still?.picksFrames == true) Tile(FramePick, active = still.element(FrameRef) != null) { state.panel = EditorPanel.Frame } else null),
+                listOfNotNull(transform, edit, presets, effects),
+            )
+        }
+    }
+}
+
+internal fun moreTools(state: EditorState, still: app.absentmotion.model.Layer?, acts: TileActs, posable: Boolean, reversing: Boolean, shooting: Boolean, own: List<ToolButtonUi>): List<Tile> {
+    val kind = still?.kind
+    val drawn = still?.let { it.shape.isEmpty() && !it.isShapeTemplate } == true
+    val video = still?.mediaFill?.video == true
+    return listOfNotNull(
+        if (kind == "embedScene" && still.link != null && still.isEditableGroup) Tile(ElementPropsButton) { acts.properties() } else null,
+        if (kind == "model") Tile(TexturesTool) { state.panel = EditorPanel.Textures } else null,
+        if (kind == "model" && posable) Tile(PoseTool) { state.panel = EditorPanel.Pose } else null,
+        if (kind == "shape" && still.isShapeTemplate == true) Tile(EditPoints) { state.requestPoints(enter = true) } else null,
+        if (kind == "shape" && drawn && still.let(ShapeCatalog::paramsFor).orEmpty().isNotEmpty()) Tile(EditShape) { state.panel = EditorPanel.EditShape } else null,
+        if (state.scene.depthOrder && kind in setOf("shape", "text", "drawing", "embedScene")) Tile(ThreeDLayer, active = still?.node?.get("threeD") == "true") {
+            state.editSelected { it.copy(node = it.node.with("threeD", if (it.node["threeD"] == "true") null else "true")) }
+        } else null,
+        if (still?.canCrop == true) Tile(Crop) { state.openCrop() } else null,
+        if (app.absentmotion.platform.PlatformFeatures.ai && still?.mediaFill != null) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
+        if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(CaptionTools) { state.playing = false; acts.captions() } else null,
+        if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(ReverseTool, enabled = !reversing, active = still.reverseMark != null) { state.playing = false; acts.reverse() } else null,
+        if (video) Tile(BeatMarkersTool) { state.playing = false; state.beatMarkersOpen = true } else null,
+        if (video) Tile(BeatLinkTool, active = still.beatLinks.isNotEmpty()) { state.playing = false; state.beatLinkOpen = true } else null,
+        if (video) Tile(ScreenshotTool, enabled = !shooting) { state.playing = false; acts.screenshot() } else null,
+        if (still?.paintable == true) Tile(DrawOnLayer) { state.paintOnLayer() } else null,
+        if (still != null && still.keyframedRefs().isNotEmpty()) Tile(LoopTool) { state.loopOpen = true } else null,
+    ) + own.map { button -> Tile(Tool(0, button.icon, 19.4f, button.label), enabled = !button.busy, onClick = button.press) } +
+        listOfNotNull(if (kind == "text") Tile(AdjustText) { state.panel = EditorPanel.AdjustText } else null)
+}
 
 private val ColorFill = Tool(R.string.layer_tool_fill_color, PanelIcons.PaintBucket, 18.1f)
 private val BorderShadow = Tool(R.string.layer_tool_frame_shadow, PanelIcons.BorderShadow, 18.1f)
 private val Blending = Tool(R.string.layer_tool_opacity_blend, PanelIcons.Blending, 18.3f)
-private val MoveTransform = Tool(R.string.layer_tool_transform, PanelIcons.MoveTransform, 18.1f)
+internal val MoveTransform = Tool(R.string.layer_tool_transform, PanelIcons.MoveTransform, 18.1f)
 private val EditShape = Tool(R.string.layer_tool_shape_options, PanelIcons.EditShape, 16f)
 private val EditText = Tool(R.string.layer_tool_edit_text, TextIcons.Edit, 16f)
+private val AdjustText = Tool(R.string.adjust_text, TextIcons.Adjust, 18.1f)
 private val ElementPropsButton = Tool(R.string.asset_properties, PanelIcons.EditShape, 16f)
 private val EditPoints = Tool(R.string.layer_tool_edit_points, PanelIcons.EditShape, 16f)
 private val EditDrawing = Tool(R.string.layer_tool_edit_drawing, PanelIcons.EditShape, 16f)
@@ -452,27 +447,16 @@ private val CameraMoves = Tool(R.string.camera_moves, PanelIcons.Animate, 19.4f)
 private val ModelOptions = Tool(R.string.layer_tool_model_options, PanelIcons.TabTilt, 19.4f)
 private val LightOptions = Tool(R.string.light_options, PanelIcons.Brightness, 19.4f)
 private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f)
-private val DepthMapTool = Tool(R.string.depth_map, PanelIcons.Brightness, 19.4f)
-private val LayerPlugins = Tool(R.string.home_tab_plugins, app.absentmotion.ui.home.HomeIcons.Plugins, 19.4f)
-private val PuppetTool = Tool(R.string.puppet, PanelIcons.Pin, 19.4f)
-private val SketchTool = Tool(R.string.sculpt_title, PanelIcons.Easing, 19.4f)
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
-private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
+internal val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
 private val CaptionTools = Tool(R.string.auto_captions, ChromeIcons.Captions, 19.4f)
 private val AiTools = Tool(R.string.ai, PanelIcons.Bot, 19.4f)
-private val BeatMarkersTool = Tool(R.string.beat_markers_title, AudioIcons.Beat, 19.4f)
+private val BeatMarkersTool = Tool(R.string.beat_markers_title, AudioIcons.BeatMarker, 19.4f)
 private val BeatLinkTool = Tool(R.string.beat_link, AudioIcons.Beat, 19.4f)
 private val LoopTool = Tool(R.string.loop, PanelIcons.Animate, 19.4f)
-private val AudioFxTool = Tool(R.string.volume_audio_effects, AudioIcons.Effects, 19.4f)
-private val SplitAudioTool = Tool(R.string.split_audio, AudioIcons.Effects, 19.4f)
 private const val ToolPageSnapMs = 120
 private val EditGroup = Tool(R.string.layer_tool_edit_group, SelectionIcons.EnterGroup, 18.1f)
-private val MasterMakeTool = Tool(R.string.master_component, SelectionIcons.Group, 18.1f, text = "Master α")
-private val MasterNewInstanceTool = Tool(R.string.master_component_instance, ChromeIcons.Duplicate, 18.1f, text = "Instance α")
-private val MasterSyncTool = Tool(R.string.master_component_update, PanelIcons.Link, 18.1f, text = "Update α")
-private val MasterDetachTool = Tool(R.string.master_component_detach, PanelIcons.Unlink, 18.1f, text = "Detach α")
-private val MasterUnmakeTool = Tool(R.string.master_component_unmake, SelectionIcons.ToProject, 18.1f, text = "Unmake α")
 private val FramePick = Tool(R.string.layer_tool_frame, app.absentmotion.ui.home.HomeIcons.FrameRate, 18.1f)
 private val CutoutEdge = Tool(R.string.cutout_edge, PanelIcons.TabBorder, 18.1f)
 private val ReverseTool = Tool(R.string.speed_reverse, PanelIcons.Reverse, 19.4f)
@@ -497,7 +481,7 @@ private fun SmallTool(icon: ImageVector, description: String, modifier: Modifier
 }
 
 @Composable
-private fun ToolButton(tool: Tool, modifier: Modifier, enabled: Boolean = true, active: Boolean = false, onLongClick: (() -> Unit)? = null, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit = {}) {
+internal fun ToolButton(tool: Tool, modifier: Modifier, enabled: Boolean = true, active: Boolean = false, onLongClick: (() -> Unit)? = null, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit = {}) {
     val press = remember { MutableInteractionSource() }
     val hovered = if (deskLayout) press.collectIsHoveredAsState().value else false
     Box(
@@ -516,12 +500,13 @@ private fun ToolButton(tool: Tool, modifier: Modifier, enabled: Boolean = true, 
     ) {
         menu?.invoke()
         PanelIcon(tool.icon, if (active) Am.Accent else Am.OnDark, Modifier.align(Alignment.TopCenter).offset(y = (tool.iconY - 12f).dp))
+        val scale = textScale
         Text(
-            tool.text ?: stringResource(tool.label), Modifier.align(Alignment.TopCenter).offset(y = 32.dp).fillMaxWidth().height(if (deskLayout) 30.dp else 24.dp).padding(horizontal = 4.dp)
+            tool.text ?: stringResource(tool.label), Modifier.align(Alignment.TopCenter).offset(y = 32.dp).fillMaxWidth().height(if (deskLayout) 30.dp else if (scale > 1f) 26.dp else 24.dp).padding(horizontal = if (scale > 1f) 2.dp else 4.dp)
                 .wrapContentHeight(Alignment.CenterVertically),
             color = ToolLabel, fontSize = if (deskLayout) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-            lineHeight = if (deskLayout) 14.sp else 11.5.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            autoSize = if (deskLayout) null else androidx.compose.foundation.text.TextAutoSize.StepBased(7.sp, 10.sp, 0.5.sp),
+            lineHeight = if (scale > 1f) 1.15.em else if (deskLayout) 14.sp else 11.5.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            autoSize = app.absentmotion.ui.theme.WholeWords(7f / scale, if (deskLayout) 12f else 10f),
         )
     }
 }
@@ -531,6 +516,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     val selected = state.selected ?: return
     val panel = state.panel
     app.absentmotion.ui.editor.panels.BorderShadowLifetime(state, selected.id, panel)
+    val layer = selected
     if (panel == EditorPanel.Effects) {
         key(selected.id) { app.absentmotion.ui.editor.panels.EffectsPanel(state, modifier) }
         return
@@ -539,56 +525,36 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         app.absentmotion.ui.editor.panels.CropPanel(state, modifier)
         return
     }
-    val layer = selected.copy(displayNumbers = linkedNumbers(state, selected, listOf(PropRef.Location, PropRef.Scale, PropRef.Rotation, PropRef.Pivot, PropRef.Opacity, PropRef.Tilt, PropRef.Skew)))
     val move = panel == EditorPanel.MoveTransform
     val desk = deskLayout
-    var tab by remember(selected.kind) { mutableIntStateOf(0) }
-    var pivotMode by remember(selected.kind) { mutableStateOf(false) }
     var fillMedia by remember(selected.id, panel) { mutableStateOf(false) }
     val basic = state.settings.basicTransform
-    if (tab !in transformTabs(basic, desk)) SideEffect { tab = 0 }
     val canPivot = (!desk || basic) && selected.kind != "camera"
-    val shown = if (tab == 0 && pivotMode && canPivot) PIVOT_TAB else tab
     val catalog by state.engine.effects.collectAsState()
-    val threeD = !desk && shown == ROTATE_TAB && (state.settings.rotate3d || layer.hasTilt()) && (selected.kind != "camera" || state.scene.depthOrder)
-    val turn = if (move) turnFor(selected, catalog, shown, threeD) else null
-    val moveXyz = move && shown == 0 && state.settings.moveXyzRotation
-    val moveTurn = if (moveXyz) (turnFor(selected, catalog, TILT_TAB, threeD = true) ?: Turn()) else null
     var movePad by remember(selected.id) { mutableStateOf(MovePadState()) }
-    val moveCanTilt = selected.kind != "camera" || state.scene.depthOrder
-    if (moveXyz && !moveCanTilt && movePad.group == MovePadGroup.Rotation && (movePad.x || movePad.y)) {
-        SideEffect { movePad = MovePadState(MovePadGroup.Rotation, false, false, true) }
-    }
     var menuOpen by remember { mutableStateOf(false) }
-    val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
-    val known = if (!named) null else when {
-        moveXyz && moveTurn != null -> movePadKeyTarget(movePad, moveTurn)
-        move -> if (selected.kind == "camera" && shown == SIZE_TAB) KeyTarget(app.absentmotion.model.CameraFov, "60.000000") else TransformTargets[shown]
-        panel == EditorPanel.ColorFill && layer.fillType == "color" && !fillMedia -> KeyTarget(PropRef.FillColor, formatColor(layer.fillColor))
-        panel == EditorPanel.BorderShadow -> borderShadowTarget(layer)
-        panel == EditorPanel.Blending -> KeyTarget(OpacityRef, "1.000000")
-        panel == EditorPanel.Speed && layer.node.child("timeRemap") != null -> KeyTarget(app.absentmotion.model.RemapRef, "0.000000")
-        panel == EditorPanel.Frame && layer.picksFrames -> KeyTarget(FrameRef, formatFloats(floatArrayOf(layer.shownFrame(state.sampleMs.toDouble(), state.scene.fps).toFloat())))
-        panel == EditorPanel.SpriteController -> KeyTarget(app.absentmotion.model.SpriteStateRef, "0")
-        else -> null
-    }
-    if (named) SideEffect { state.keyTarget = known }
-    if (state.easingOpen) {
+    val plan = panelPlan(state, selected, catalog, movePad, fillMedia, desk)
+    val shown = plan.tab
+    val turn = plan.turn
+    val moveTurn = plan.moveTurn
+    if (shown != state.transformTab) SideEffect { state.transformTab = shown }
+    if (plan.movePad != movePad) SideEffect { movePad = plan.movePad }
+    if (plan.named) SideEffect { if (state.keyTarget != plan.known) state.keyTarget = plan.known }
+    if (state.easingOpen && !LocalRail.current) {
         EasingPanel(state, modifier)
         return
     }
-    val target = if (named) known else state.keyTarget
-    val menuTab = if (moveXyz && movePad.group == MovePadGroup.Rotation) {
-        if ((moveTurn?.effect ?: -1) >= 0 || movePad.z) ROTATE_TAB else TILT_TAB
-    } else shown
-    val menuTurn = if (moveXyz && movePad.group == MovePadGroup.Rotation && (moveTurn?.effect ?: -1) >= 0) moveTurn else turn
+    val target = if (plan.named) plan.known else state.keyTarget
+    val menuTab = plan.menuTab
+    val menuTurn = plan.menuTurn
     val menuExtra: @Composable (close: () -> Unit) -> Unit = { close ->
         if (shown == 0 || shown == PIVOT_TAB) {
-            if (canPivot) MenuRow(stringResource(R.string.a11y_tab_pivot), trailing = if (shown == PIVOT_TAB) PanelIcons.Check else null, divider = false) { pivotMode = !pivotMode; close() }
+            MenuRow(stringResource(R.string.transform_own_axes), trailing = if (state.settings.moveOwnAxes) PanelIcons.Check else null, divider = false) { state.settings.moveOwnAxes = !state.settings.moveOwnAxes; close() }
+            if (canPivot) MenuRow(stringResource(R.string.a11y_tab_pivot), trailing = if (shown == PIVOT_TAB) PanelIcons.Check else null, divider = false) { state.transformTab = if (shown == PIVOT_TAB) 0 else PIVOT_TAB; close() }
             MenuRow(stringResource(R.string.transform_enable_xyz_rotation), trailing = if (state.settings.moveXyzRotation) PanelIcons.Check else null, divider = true) {
                 val next = !state.settings.moveXyzRotation
                 state.settings.moveXyzRotation = next
-                if (next) pivotMode = false
+                if (next && shown == PIVOT_TAB) state.transformTab = 0
                 close()
             }
         }
@@ -603,7 +569,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             FrameButton(PanelIcons.Keyframe, stringResource(R.string.a11y_add_keyframe), cell.dimmed(), enabled = false)
             FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell.dimmed(), enabled = false)
         } else {
-            val onKeyframe = layer.onKeyframe(target.ref)
+            val onKeyframe = (if (target.ref == app.absentmotion.model.SpeedRef) layer.atVideoTime(state.sampleMs, state.scene.fps) else layer).onKeyframe(target.ref)
             RecordingKeyframeButton(state, cell.tutorialGuard().tutorialTarget("keyframe"), onClick = { state.toggleKeyframe() }) {
                 val description = stringResource(if (onKeyframe) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
                 PanelIcon(if (onKeyframe) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, Am.OnDark, description = description)
@@ -626,9 +592,9 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         }
     }
     val pad: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
-        if (panel == EditorPanel.BorderShadow) BorderShadowTabs(Modifier.align(if (deskLayout) Alignment.TopEnd else Alignment.CenterEnd).width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).background(Am.Panel))
+        if (panel == EditorPanel.BorderShadow && !LocalRail.current) BorderShadowTabs(Modifier.align(if (deskLayout) Alignment.TopEnd else Alignment.CenterEnd).width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).background(Am.Panel))
         when (panel) {
-            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize().tutorialTarget("pad"), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { pivotMode = !pivotMode } } else null, moveTurn, movePad) { movePad = it } }
+            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize().tutorialTarget("pad"), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { state.transformTab = if (shown == PIVOT_TAB) 0 else PIVOT_TAB } } else null, moveTurn, movePad) { movePad = it } }
             EditorPanel.ColorFill -> ColorFillPanel(state, layer, fillMedia, { fillMedia = it }, Modifier.fillMaxSize())
             EditorPanel.EditShape -> EditShapePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Speed -> SpeedPanel(state, layer, Modifier.fillMaxSize())
@@ -641,11 +607,10 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             EditorPanel.Frame -> app.absentmotion.ui.editor.panels.FramePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Textures -> app.absentmotion.ui.editor.panels.TexturesPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Pose -> app.absentmotion.ui.editor.panels.PosePanel(state, layer, Modifier.fillMaxSize())
-        EditorPanel.ThreeD -> app.absentmotion.ui.editor.panels.ThreeDPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.SpriteController -> app.absentmotion.ui.editor.panels.SpriteControllerPanel(state, layer, Modifier.fillMaxSize())
+            EditorPanel.AdjustText -> app.absentmotion.ui.editor.panels.AdjustTextPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }
-        app.absentmotion.ui.editor.panels.ExpressionDialog(state)
         Box(Modifier.width(2.px).fillMaxHeight().background(PanelDark))
         if (move) Box(Modifier.align(Alignment.CenterEnd).width(2.px).fillMaxHeight().background(PanelDark))
     }
@@ -653,36 +618,41 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         val names = TransformTabNames
         val icons = listOf(PanelIcons.TabMove, PanelIcons.TabRotate, PanelIcons.TabSize, PanelIcons.TabTilt, PanelIcons.TabSkew, PanelIcons.TabPivot)
         transformTabs(state.settings.basicTransform, desk).forEach { i ->
-            val icon = if (i == 0 && shown == PIVOT_TAB) icons[PIVOT_TAB] else icons[i]
-            val usable = i <= SIZE_TAB || selected.kind != "camera" || (i == TILT_TAB && state.scene.depthOrder)
+            val pivotShown = i == 0 && canPivot && shown == PIVOT_TAB
+            val icon = if (pivotShown) icons[PIVOT_TAB] else icons[i]
+            val usable = transformTabUsable(state, selected, i)
+            val activeTab = shown == i || pivotShown
             val tip = if (!deskLayout) "" else when (i) {
-                SIZE_TAB -> deskShortcut(R.string.panel_size, "${DeskAlt}${stringResource(R.string.desk_scroll_key)}")
-                ROTATE_TAB -> deskShortcut(R.string.a11y_tab_rotate, "${DeskShift}${DeskAlt}${stringResource(R.string.desk_scroll_key)}")
-                else -> ""
+                0 -> if (pivotShown) deskShortcut(R.string.a11y_tab_pivot, deskKeys("PivotTool", "P")) else deskShortcut(R.string.edit_panel_transform, deskKeys("TransformTool", "T"))
+                ROTATE_TAB -> deskShortcut(R.string.a11y_tab_rotate, deskKeys("RotateTool", "R"))
+                SIZE_TAB -> deskShortcut(R.string.panel_size, deskKeys("SizeTool", "S"))
+                TILT_TAB -> deskShortcut(R.string.a11y_tab_tilt, deskKeys("TiltTool", "L"))
+                SKEW_TAB -> deskShortcut(R.string.a11y_tab_skew, deskKeys("SkewTool", "G"))
+                else -> deskShortcut(R.string.a11y_tab_pivot, deskKeys("PivotTool", "P"))
             }
             val press = remember { MutableInteractionSource() }
             Box(cell) { DeskTip(tip, Modifier.fillMaxSize()) { Box(
-                Modifier.fillMaxSize().then(if (usable) Modifier.clickable(press, null, role = androidx.compose.ui.semantics.Role.Tab) { tab = i } else Modifier.dimmed())
-                    .semantics(mergeDescendants = true) { this.selected = tab == i }.padding(start = 10.px, end = 11.px, top = 5.px, bottom = 5.px),
+                Modifier.fillMaxSize().then(if (usable) Modifier.clickable(press, null, role = androidx.compose.ui.semantics.Role.Tab) { if (!pivotShown) state.transformTab = i } else Modifier.dimmed())
+                    .semantics(mergeDescendants = true) { this.selected = activeTab }.padding(start = 10.px, end = 11.px, top = 5.px, bottom = 5.px),
             ) {
                 Column(
-                    Modifier.fillMaxSize().pressShape(press, PanelShape).fadeBackground(tab == i, PanelDark),
+                    Modifier.fillMaxSize().pressShape(press, PanelShape).fadeBackground(activeTab, PanelDark),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    val tint = if (tab == i) Am.Accent else Am.OnDark
+                    val tint = if (activeTab) Am.Accent else Am.OnDark
                     PanelIcon(icon, tint, size = 17.dp)
                     Text(
-                        stringResource(names[if (i == 0 && shown == PIVOT_TAB) PIVOT_TAB else i]), Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = animatedColor(tint), maxLines = 1, softWrap = false,
+                        stringResource(names[if (pivotShown) PIVOT_TAB else i]), Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = animatedColor(tint), maxLines = 1, softWrap = false,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = if (deskLayout) 14.sp else 9.sp,
                         fontSize = if (deskLayout) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                        autoSize = if (deskLayout) null else androidx.compose.foundation.text.TextAutoSize.StepBased(6.sp, 9.sp, 0.5.sp),
+                        autoSize = if (deskLayout) app.absentmotion.ui.theme.WholeWords(7f / textScale, 12f) else androidx.compose.foundation.text.TextAutoSize.StepBased(6.sp, 9.sp, 0.5.sp),
                     )
                 }
             } } }
         }
     }
-    val rail = LocalRail.current
     val sideHeight = LocalSideHeight.current
+    val rail = LocalRail.current
     if (move && !desk && sideHeight != androidx.compose.ui.unit.Dp.Infinity) androidx.compose.foundation.layout.BoxWithConstraints(modifier.tutorialGuard(any = true).background(Am.Panel)) {
         val beside = maxWidth >= PhoneWidth + 200.dp
         val padWidth = PhoneWidth - 168.px * 2
@@ -717,9 +687,15 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             return@BoxWithConstraints
         }
         Row(Modifier.fillMaxWidth().height(PanelHeight)) {
-            Column(Modifier.width(168.px).fillMaxHeight()) { buttons(Modifier.weight(1f).fillMaxWidth()) }
+            if (!rail) Column(Modifier.width(168.px).fillMaxHeight()) { buttons(Modifier.weight(1f).fillMaxWidth()) }
             Box(Modifier.weight(1f).fillMaxHeight().tutorialGuard().background(Am.PanelInset), content = pad)
             Column(Modifier.width(168.px).fillMaxHeight().tutorialGuard()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
+        }
+        if (rail) Box(Modifier.align(Alignment.TopEnd).padding(top = PanelHeight).width(168.px).heightIn(max = 40.dp).fillMaxHeight()) {
+            FrameButton(PanelIcons.More, stringResource(R.string.effects_more), Modifier.fillMaxSize()) { menuOpen = true }
+            Presence(menuOpen) {
+                TransformMenu(state, menuTab, menuTurn, extra = menuExtra) { menuOpen = false }
+            }
         }
     } else if (rail && !desk) Column(modifier.tutorialGuard(any = true).background(Am.Panel)) {
         Box(Modifier.weight(1f).fillMaxWidth().tutorialGuard().background(if (move) Am.PanelInset else Am.Panel), content = pad)
@@ -737,6 +713,38 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         Box(Modifier.weight(1f).fillMaxHeight().tutorialGuard().background(if (move) Am.PanelInset else Am.Panel), content = pad)
         if (move) Column(Modifier.width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).tutorialGuard()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
     }
+}
+
+internal class PanelPlan(val tab: Int, val turn: Turn?, val moveTurn: Turn?, val movePad: MovePadState, val named: Boolean, val known: KeyTarget?, val menuTab: Int, val menuTurn: Turn?)
+
+internal fun transformTabUsable(state: EditorState, layer: app.absentmotion.model.Layer, tab: Int) = tab <= SIZE_TAB || layer.kind != "camera" || (tab == TILT_TAB && state.scene.depthOrder)
+
+internal fun panelPlan(state: EditorState, layer: app.absentmotion.model.Layer, catalog: app.absentmotion.effects.EffectCatalog, movePad: MovePadState, fillMedia: Boolean, desk: Boolean): PanelPlan {
+    val panel = state.panel
+    val move = panel == EditorPanel.MoveTransform
+    val shown = state.transformTab.takeIf { transformTabUsable(state, layer, it) } ?: 0
+    val canTilt = layer.kind != "camera" || state.scene.depthOrder
+    val threeD = !desk && shown == ROTATE_TAB && (state.settings.rotate3d || layer.hasTilt()) && canTilt
+    val turn = if (move) turnFor(layer, catalog, shown, threeD) else null
+    val moveXyz = move && shown == 0 && state.settings.moveXyzRotation
+    val moveTurn = if (moveXyz) (turnFor(layer, catalog, TILT_TAB, threeD = true) ?: Turn()) else null
+    val pad = if (moveXyz && !canTilt && movePad.group == MovePadGroup.Rotation && (movePad.x || movePad.y)) MovePadState(MovePadGroup.Rotation, false, false, true) else movePad
+    val named = panel != EditorPanel.EditShape && panel != EditorPanel.Speed && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
+    val known = if (!named) null else when {
+        move && shown == 0 && layer.orbits && (moveTurn == null || movePad.group == MovePadGroup.Position) -> KeyTarget(app.absentmotion.model.CameraOrbit, formatFloats(layer.orbitPlace))
+        moveXyz && moveTurn != null -> movePadKeyTarget(movePad, moveTurn)
+        move -> if (layer.kind == "camera" && shown == SIZE_TAB) KeyTarget(app.absentmotion.model.CameraFov, "60.000000") else TransformTargets[shown]
+        panel == EditorPanel.ColorFill && layer.fillType == "color" && !fillMedia -> KeyTarget(PropRef.FillColor, formatColor(layer.fillColor))
+        panel == EditorPanel.BorderShadow -> borderShadowTarget(layer)
+        panel == EditorPanel.Blending -> KeyTarget(OpacityRef, "1.000000")
+        panel == EditorPanel.Frame && layer.picksFrames -> KeyTarget(FrameRef, formatFloats(floatArrayOf(layer.shownFrame(state.sampleMs.toDouble(), state.scene.fps).toFloat())))
+        panel == EditorPanel.AdjustText -> state.textAxis
+        panel == EditorPanel.SpriteController -> KeyTarget(app.absentmotion.model.SpriteStateRef, "0")
+        else -> null
+    }
+    val turning = moveXyz && movePad.group == MovePadGroup.Rotation
+    val byEffect = (moveTurn?.effect ?: -1) >= 0
+    return PanelPlan(shown, turn, moveTurn, pad, named, known, if (turning) (if (byEffect || movePad.z) ROTATE_TAB else TILT_TAB) else shown, if (turning && byEffect) moveTurn else turn)
 }
 
 internal val TransformTabNames = listOf(R.string.a11y_tab_move, R.string.a11y_tab_rotate, R.string.panel_size, R.string.a11y_tab_tilt, R.string.a11y_tab_skew, R.string.a11y_tab_pivot)
@@ -812,12 +820,13 @@ fun ValueKeypad(request: KeypadRequest, onClose: () -> Unit, modifier: Modifier 
     val silent = remember { MutableInteractionSource() }
     val keys = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
+    app.absentmotion.ui.editor.panels.NativeOverlayLayer {
     Column(modifier.focusRequester(keys).focusable().onPreviewKeyEvent { event ->
         if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
             androidx.compose.ui.input.key.Key.Backspace -> backspace()
             androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter -> done()
-            androidx.compose.ui.input.key.Key.Tab -> { active = (active + 1) % fields.size; selected = true }
+            androidx.compose.ui.input.key.Key.Tab -> { active = (active + (if (event.isShiftPressed) fields.size - 1 else 1)) % fields.size; selected = true }
             else -> when (val c = keypadChar(event.utf16CodePoint.toChar())) {
                 null -> return@onPreviewKeyEvent false
                 '-' -> flipSign()
@@ -844,6 +853,7 @@ fun ValueKeypad(request: KeypadRequest, onClose: () -> Unit, modifier: Modifier 
             Spacer(Modifier.height(12.8.dp))
             KeyGrid({ if (ready) type(it) }, { if (ready) backspace() }, { if (ready) flipSign() }, { if (ready) done() })
         }
+    }
     }
 }
 

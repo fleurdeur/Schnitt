@@ -1,6 +1,10 @@
 package app.absentmotion.ui.home
 
 import app.absentmotion.export.formatBytes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateContentSize
+import app.absentmotion.ui.theme.windowFadeIn
+import app.absentmotion.ui.AppDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,13 +37,11 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import app.absentmotion.library.CrashEntry
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -92,29 +94,20 @@ import app.absentmotion.i18n.txt
 fun OpeningOverlay(onCancel: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
-    var elapsedSec by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        delay(250)
-        shown = true
-        val started = System.currentTimeMillis()
-        while (true) {
-            delay(250)
-            elapsedSec = ((System.currentTimeMillis() - started) / 1000).toInt()
-            if (elapsedSec >= 5) slow = true
-        }
-    }
+    LaunchedEffect(Unit) { delay(80); shown = true; delay(4920); slow = true }
     Box(
         Modifier.fillMaxSize().background(if (shown) Color.Black.copy(alpha = if (slow) 0.6f else 0.35f) else Color.Transparent).pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
-        if (shown) Column(Modifier.size(220.dp, 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(Modifier.size(44.dp), color = Am.Accent)
-            if (elapsedSec >= 1) {
-                Text(stringResource(R.string.opening_elapsed, elapsedSec), Modifier.padding(top = 10.dp), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-            }
+        if (shown) Column(
+            Modifier.widthIn(min = 200.dp, max = 300.dp).then(Modifier.windowFadeIn()).clip(RoundedCornerShape(26.dp)).background(Am.Card).padding(24.dp)
+                .animateContentSize(app.absentmotion.ui.theme.Motion.enter()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CircularProgressIndicator(Modifier.size(40.dp), color = Am.Accent, trackColor = Am.HomeLine)
             if (slow) {
-                Text(stringResource(R.string.still_working), Modifier.padding(top = 16.dp), color = Color.White, fontSize = 15.sp)
-                AccentPill(stringResource(R.string.cancel), Modifier.padding(top = 8.dp), primary = false, onClick = onCancel)
+                Text(stringResource(R.string.still_working), Modifier.padding(top = 16.dp), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                DialogPill(stringResource(R.string.cancel), Modifier.padding(top = 14.dp).fillMaxWidth(), primary = false, onClick = onCancel)
             }
         }
     }
@@ -336,14 +329,22 @@ private fun VersionRow(style: HistoryStyle, item: VersionItem, engine: EngineThr
     }
 }
 
-private suspend fun versionThumbnail(version: ProjectVersions.Version, engine: EngineThread): ImageBitmap? = try {
+private const val THUMBNAIL_SOURCE_LIMIT = 4L shl 20
+
+internal suspend fun versionThumbnail(version: ProjectVersions.Version, engine: EngineThread): ImageBitmap? = try {
     val png = version.thumbnail
-    val missing = withContext(Dispatchers.IO) { if (png.exists()) null else version.file.readText().let { it to Scene.parse(it) } }
+    val missing = withContext(Dispatchers.IO) { if (png.exists() || version.file.length() > THUMBNAIL_SOURCE_LIMIT) null else version.file.readText().let { it to Scene.parse(it) } }
     if (missing != null) {
         val (xml, scene) = missing
         val long = maxOf(scene.width, scene.height, 1)
         val temp = File(png.parentFile, png.name + ".tmp")
-        if (engine.stillPng(xml, scene.totalTime / 2, (160 * scene.width / long).coerceAtLeast(1), (160 * scene.height / long).coerceAtLeast(1), temp)) withContext(Dispatchers.IO) { temp.renameTo(png) }
+        try {
+            if (engine.stillPng(xml, scene.totalTime / 2, (160 * scene.width / long).coerceAtLeast(1), (160 * scene.height / long).coerceAtLeast(1), temp)) {
+                withContext(Dispatchers.IO) { temp.renameTo(png) }
+            }
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { temp.delete() }
+        }
     }
     withContext(Dispatchers.IO) { decodeThumbnail(png) }
 } catch (e: CancellationException) {
@@ -355,7 +356,7 @@ private suspend fun versionThumbnail(version: ProjectVersions.Version, engine: E
 internal fun versionLabel(time: Long, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): UiText =
     versionMoment(time, now, R.string.safety_version_today, R.string.safety_version_yesterday, R.string.safety_version_on_date, locale)
 
-private fun versionRestoreText(time: Long, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): UiText =
+internal fun versionRestoreText(time: Long, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): UiText =
     versionMoment(time, now, R.string.safety_restore_today, R.string.safety_restore_yesterday, R.string.safety_restore_on_date, locale)
 
 private fun versionMoment(time: Long, now: Long, today: Int, yesterday: Int, other: Int, locale: Locale): UiText {
@@ -378,7 +379,7 @@ internal fun ClosedDialog(
     var reporting by remember { mutableStateOf(false) }
     if (reporting && crash != null) CrashReportDialog(crash) { reporting = false }
     if (adaptiveWindowIsWide()) {
-        SafetyNotice(stringResource(R.string.absentmotion_closed_unexpectedly), { if (!recovering) onClose() }, body = {
+        SafetyNotice(stringResource(R.string.noirmotion_closed_unexpectedly), { if (!recovering) onClose() }, body = {
             if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
             OutdatedHint(outdated, Modifier.padding(top = 8.dp))
             if (recoveryTitle != null) Text(
@@ -393,9 +394,9 @@ internal fun ClosedDialog(
         })
         return
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!recovering) onClose() },
-        title = { Text(stringResource(R.string.absentmotion_closed_unexpectedly), color = Am.Navy) },
+        title = { Text(stringResource(R.string.noirmotion_closed_unexpectedly), color = Am.Navy) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
@@ -421,38 +422,6 @@ internal fun ClosedDialog(
 internal fun closedText(time: Long, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): UiText =
     versionMoment(time, now, R.string.crash_closed_today, R.string.crash_closed_yesterday, R.string.crash_closed_on_date, locale)
 
-/**
- * Safe mode after repeated crashes: the optional and alpha subsystems stay
- * off, and the person chooses to roll the last project back, continue in safe
- * mode, or leave it.
- */
-@Composable
-internal fun SafeModeDialog(canRollback: Boolean, onRollback: () -> Unit, onContinue: () -> Unit, onExit: () -> Unit) {
-    if (adaptiveWindowIsWide()) {
-        SafetyNotice(stringResource(R.string.safe_mode_title), onContinue, body = {
-            Text(stringResource(R.string.safe_mode_body), color = Am.Navy)
-        }, actions = {
-            if (canRollback) DialogPill(stringResource(R.string.safe_mode_rollback), primary = false, onClick = onRollback)
-            DialogPill(stringResource(R.string.safe_mode_continue), primary = false, onClick = onContinue)
-            DialogPill(stringResource(R.string.safe_mode_exit), onClick = onExit)
-        })
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onContinue,
-        title = { Text(stringResource(R.string.safe_mode_title), color = Am.Navy) },
-        text = { Text(stringResource(R.string.safe_mode_body), color = Am.Navy) },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canRollback) DialogPill(stringResource(R.string.safe_mode_rollback), primary = false, onClick = onRollback)
-                DialogPill(stringResource(R.string.safe_mode_continue), primary = false, onClick = onContinue)
-            }
-        },
-        confirmButton = { DialogPill(stringResource(R.string.safe_mode_exit), onClick = onExit) },
-        containerColor = Am.Card,
-    )
-}
-
 @Composable
 internal fun OpenFailedDialog(onHistory: (() -> Unit)?, outdated: Outdated?, onDismiss: () -> Unit) {
     var reporting by remember { mutableStateOf(false) }
@@ -468,7 +437,7 @@ internal fun OpenFailedDialog(onHistory: (() -> Unit)?, outdated: Outdated?, onD
         })
         return
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.could_not_open_this_project), color = Am.Navy) },
         text = {
@@ -487,7 +456,7 @@ internal fun OpenFailedDialog(onHistory: (() -> Unit)?, outdated: Outdated?, onD
 @Composable
 private fun SafetyNotice(title: String, onDismiss: () -> Unit, body: @Composable ColumnScope.() -> Unit, actions: @Composable () -> Unit) {
     Dialog(onDismiss, sheetDialogProperties()) {
-        AdaptiveWindow(900.dp, 320.dp) {
+        AdaptiveWindow(900.dp, 320.dp, onDismiss = onDismiss) {
             Column(Modifier.fillMaxSize().background(Am.Card).padding(24.dp)) {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Text(title, Modifier.weight(1f).verticalScroll(rememberScrollState()).semantics { heading() }, color = Am.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)

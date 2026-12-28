@@ -176,7 +176,7 @@ internal class FrameEncoder private constructor(
         fun open(context: Context, file: File, stride: Int, rows: Int, fps: Float, rotation: Int, soundFrom: String?): FrameEncoder {
             val width = maxOf(2, stride and 1.inv())
             val height = maxOf(2, rows and 1.inv())
-            val list = app.absentmotion.media.CodecList.regular
+            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
             for (mime in listOf(MediaFormat.MIMETYPE_VIDEO_AVC, MediaFormat.MIMETYPE_VIDEO_HEVC)) {
                 val format = MediaFormat.createVideoFormat(mime, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -223,7 +223,7 @@ internal fun interface FrameWork {
 }
 
 internal suspend fun rewriteVideo(context: Context, job: VideoJob, progress: AiProgress, work: FrameWork): AiMedia {
-    if (app.absentmotion.platform.PlatformFeatures.desktop) return app.absentmotion.platform.desktopRewriteVideo(context, job, progress, work)
+    if (app.absentmotion.platform.PlatformFeatures.desktopAi) return app.absentmotion.platform.desktopRewriteVideo(context, job, progress, work)
     val fill = checkNotNull(job.layer.mediaFill?.takeIf { it.video }) { AppText.get(R.string.ai_select_video_layer) }
     val media = job.media
     check(media.width > 0 && media.height > 0) { AppText.get(R.string.ai_video_no_size) }
@@ -253,6 +253,7 @@ internal suspend fun rewriteVideo(context: Context, job: VideoJob, progress: AiP
             }
             val started = System.nanoTime()
             var done = 0
+            var workNs = 0L
             for (batch in stamps.chunked(enhanceBatch(media.width, media.height))) {
                 val frames = ArrayList<Pair<Long, IntArray>>(batch.size)
                 reader.read(batch) { pts, yuv ->
@@ -260,8 +261,10 @@ internal suspend fun rewriteVideo(context: Context, job: VideoJob, progress: AiP
                     frames += pts to yuv.argb(yuv.width, yuv.height, reader.colorStandard, reader.fullRange)
                 }
                 for ((pts, argb) in frames) {
-                    cool(thermal, progress, done.toFloat() / stamps.size)
+                    cool(thermal, progress, done.toFloat() / stamps.size, workNs)
+                    val working = System.nanoTime()
                     work.frame(pts, argb, size.first, size.second, emit)
+                    workNs = System.nanoTime() - working
                     done++
                     progress(0.01f + 0.97f * done / stamps.size, frameStatus(done, stamps.size, System.nanoTime() - started))
                 }
@@ -291,13 +294,16 @@ internal inline fun releaseJob(encoder: Closeable?, stopThermal: () -> Unit, dis
     }
 }
 
-private suspend fun cool(thermal: ThermalMonitor, progress: AiProgress, at: Float) {
-    if (thermal.state.value.level == ThermalLevel.Hot) delay(HOT_PAUSE_MS)
+private suspend fun cool(thermal: ThermalMonitor, progress: AiProgress, at: Float, workNs: Long) {
+    aiThermalPauseMs(thermal.state.value.level, workNs).takeIf { it > 0 }?.let { delay(it) }
     while (thermal.state.value.level >= ThermalLevel.Critical) {
         progress(at, AppText.get(R.string.ai_cooling_down))
         delay(HOT_PAUSE_MS)
     }
 }
+
+internal fun aiThermalPauseMs(level: ThermalLevel, workNs: Long): Long =
+    if (level == ThermalLevel.Hot) (workNs / 2_000_000L).coerceIn(0L, HOT_PAUSE_MS) else 0L
 
 internal fun frameStatus(done: Int, total: Int, elapsedNs: Long): String {
     if (done < 3) return AppText.get(R.string.ai_frames_start, done.toString(), total.toString())

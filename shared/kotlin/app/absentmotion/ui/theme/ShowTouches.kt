@@ -19,10 +19,10 @@ import app.absentmotion.globalState
 import kotlinx.coroutines.isActive
 
 /**
- * "Show touches" (Aurea-style): a white dot with a thin black outer ring
- * follows each finger, then fades and expands over 280 ms after release.
- * Touches are fed from `MainActivity.dispatchTouchEvent`, so the overlay
- * never consumes input and costs nothing while disabled.
+ * "Show touches": a white dot with a thin dark outer ring follows each finger,
+ * then fades and expands over 280 ms after release. Touches are fed from
+ * `MainActivity.dispatchTouchEvent`, so the overlay never consumes input and
+ * costs nothing while disabled.
  */
 object SchnittTouches {
     class Touch(val pointerId: Int) {
@@ -69,10 +69,10 @@ private const val TOUCH_FADE_NANOS = 280_000_000L
 
 @Composable
 fun SchnittTouchesOverlay() {
-    // The frame loop runs only while a touch is down or fading out. Running
-    // it unconditionally stamped frameNanos every frame, and reading that
-    // stamp in composition recomposed this overlay (and redrew the window)
-    // at full frame rate forever — every screen lagged with the setting on.
+    // The frame loop runs only while a touch is down or fading out. Running it
+    // unconditionally stamped frameNanos every frame and reading that stamp in
+    // composition recomposed this overlay (and redrew the window) at full frame
+    // rate forever — every screen lagged with the setting on.
     LaunchedEffect(SchnittTouches.touches.isNotEmpty()) {
         if (SchnittTouches.touches.isEmpty()) return@LaunchedEffect
         while (isActive) {

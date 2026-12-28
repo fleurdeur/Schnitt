@@ -20,7 +20,7 @@ internal class Ring<T : Any>(private val size: Int) {
 
 internal class Crumb(val time: Long, val text: String)
 
-internal class MemorySample(val appMb: Long, val freeMb: Long, val low: Boolean, val peakMb: Long = 0, val swapMb: Long = 0, val javaMb: Long = 0)
+internal class MemorySample(val appMb: Long, val freeMb: Long, val low: Boolean, val graphicsMb: Long = -1)
 
 internal class Snapshot(val pid: Int, val doing: String, val context: String)
 
@@ -36,28 +36,8 @@ internal fun parseSnapshot(text: String): Snapshot? {
 internal fun memoryLine(samples: List<MemorySample>): String? {
     if (samples.isEmpty()) return null
     val low = if (samples.any { it.low }) ", low memory" else ""
-    val last = samples.last()
-    val extra = listOfNotNull(
-        if (last.peakMb > 0) "peak ${last.peakMb}" else null,
-        if (last.swapMb > 0) "swap ${last.swapMb}" else null,
-        if (last.javaMb > 0) "java heap ${last.javaMb}" else null,
-    ).joinToString(", ")
-    return "Memory, last minute (MB): app ${samples.joinToString(" ") { "${it.appMb}" }}; free ${samples.joinToString(" ") { "${it.freeMb}" }}$low" +
-        if (extra.isNotEmpty()) "; now: $extra" else ""
-}
-
-internal fun projectCountsText(scene: Scene): String {
-    val media = HashSet<String>()
-    var effects = 0
-    fun walk(level: Scene) {
-        for (layer in level.layers) {
-            layer.mediaFill?.uri?.let { media += it }
-            effects += layer.effects.size
-            layer.nested?.let { walk(it) }
-        }
-    }
-    walk(scene)
-    return "${media.size} media, $effects effects"
+    val graphics = if (samples.any { it.graphicsMb >= 0 }) "; graphics ${samples.joinToString(" ") { if (it.graphicsMb >= 0) "${it.graphicsMb}" else "?" }}" else ""
+    return "Memory, last minute (MB): app ${samples.joinToString(" ") { "${it.appMb}" }}$graphics; free ${samples.joinToString(" ") { "${it.freeMb}" }}$low"
 }
 
 private fun countText(counts: Map<String, Int>): String =
@@ -152,6 +132,11 @@ internal fun redactHome(text: String, home: String? = System.getProperty("user.h
     return HomeFolders.replace(out, "~")
 }
 
+internal const val DRAWING_CRASH = "drawing-crash.txt"
+
+internal fun drawingCrash(file: java.io.File, pid: Int?): String? = runCatching { file.readText() }.getOrNull()?.trim()
+    ?.takeIf { pid != null && it.lineSequence().first() == "pid=$pid" }?.substringAfter('\n')
+
 internal class HsErr(
     val pid: Int?, val version: String?, val problem: String, val pc: Long?, val module: String?, val thread: String?,
     val javaFrames: List<String>, val nativeFrames: List<String>, val seconds: Long?, val drivers: List<String>, val others: List<String>,
@@ -184,7 +169,7 @@ internal fun moduleDescription(name: String): String? {
     val n = name.lowercase(Locale.ROOT)
     graphicsVendor(n)?.let { return "$it graphics driver" }
     return when {
-        n.startsWith("amdesktop") || n.startsWith("libamdesktop") -> "Schnitt engine"
+        n.startsWith("amdesktop") || n.startsWith("libamdesktop") -> "AbsentMotion engine"
         n.startsWith("skiko") || n.startsWith("libskiko") -> "window drawing"
         n.startsWith("jvm.") || n.startsWith("libjvm") -> "Java runtime"
         n.startsWith("vulkan-1") || n.startsWith("libvulkan") -> "Vulkan loader"
@@ -252,6 +237,13 @@ internal fun parseHsErr(text: String): HsErr? {
         forProbe = command.contains("--gpu-probe"),
         ours = command.contains("app.absentmotion.") || text.contains("app.absentmotion.pc.MainKt"),
     )
+}
+
+private val DrawingDrivers = listOf("nvoglv", "nvgpucomp", "libnvidia-gl", "libnvidia-egl", "libglx_nvidia", "amdvlk", "atio6axx", "igvk", "ig4icd", "ig7icd", "ig8icd", "ig9icd", "ig75icd", "vulkan-1", "libvulkan", "libgallium")
+
+internal fun HsErr.whileDrawing(): Boolean {
+    if (!ours || forProbe || nativeFrames.any { it.contains("skiko", ignoreCase = true) } || javaFrames.any { it.contains("skiko") }) return false
+    return (listOfNotNull(module) + nativeFrames.mapNotNull { FrameModule.find(it)?.groupValues?.get(1) }).any { name -> DrawingDrivers.any { name.startsWith(it, ignoreCase = true) } }
 }
 
 internal fun HsErr.sentence(): String {

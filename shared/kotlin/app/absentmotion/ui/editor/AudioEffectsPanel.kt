@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.ui.editor.panels.typeOnDoubleTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import app.absentmotion.audio.AudioFx
 import app.absentmotion.audio.AudioPresets
 import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.FxParam
+import app.absentmotion.audio.MAX_AUDIO_FX
 import app.absentmotion.audio.audioEffects
 import app.absentmotion.audio.fits
 import app.absentmotion.audio.moveAudioEffect
@@ -75,17 +77,8 @@ import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
 import androidx.compose.ui.res.stringResource
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.rememberCoroutineScope
-import app.absentmotion.audio.AudioFxJson
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import app.absentmotion.R
 import app.absentmotion.editor.KeyTarget
-import app.absentmotion.editor.openEasing
 import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.audio.at
 import app.absentmotion.audio.keyed
@@ -93,6 +86,7 @@ import app.absentmotion.ui.editor.panels.PanelIcon
 import androidx.compose.ui.semantics.contentDescription
 import app.absentmotion.ui.editor.panels.sliderSemantics
 import androidx.compose.ui.semantics.semantics
+import app.absentmotion.ui.HoldName
 
 private val RowShape = RoundedCornerShape(5.dp)
 private val RowHeight = 37.dp
@@ -101,15 +95,6 @@ private val SliderHeight = 40.dp
 @Composable
 internal fun AudioEffectsPanel(state: EditorState, modifier: Modifier, onBack: () -> Unit) {
     val layer = state.selectedId?.let { state.scene.layer(it) } ?: return
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val imported = withContext(Dispatchers.IO) { AudioFxJson.read(context, uri) }
-            if (imported.isNotEmpty()) state.editSelected { it.withAudioEffects(it.audioEffects + imported) }
-        }
-    }
     val effects = layer.audioEffects
     var editing by remember(layer.id) { mutableIntStateOf(state.audioFxFocus ?: -1) }
     LaunchedEffect(state.audioFxFocus) { state.audioFxFocus?.let { editing = it; state.audioFxFocus = null } }
@@ -127,9 +112,6 @@ internal fun AudioEffectsPanel(state: EditorState, modifier: Modifier, onBack: (
             FrameButton(ChromeIcons.Trash, stringResource(R.string.delete_all), Modifier.weight(1f), effects.isNotEmpty()) {
                 editing = -1
                 state.editSelected { it.withAudioEffects(emptyList()) }
-            }
-            FrameButton(app.absentmotion.ui.editor.TextIcons.Import, stringResource(R.string.audio_import_json), Modifier.weight(1f)) {
-                importPicker.launch(arrayOf("application/json", "text/plain", "*/*"))
             }
         }
         val listScroll = remember(layer.id) { ScrollState(0) }
@@ -169,9 +151,7 @@ private fun EffectList(state: EditorState, effects: List<AudioFx>, cards: CardSc
             }
         }
         Box(Modifier.cardAway(cards, Int.MAX_VALUE).padding(6.5.dp).fillMaxWidth().height(RowHeight)) {
-            // A kind with a larger unit cost could still fit even when the
-            // total is at the cap; gate by "any effect fits", not by total.
-            val room = app.absentmotion.audio.FxKind.entries.any(effects::fits)
+            val room = effects.sumOf { it.kind?.units ?: 0 } < MAX_AUDIO_FX
             Box(Modifier.fillMaxSize().clip(RowShape).background(Am.Button).alpha(if (room) 1f else 0.35f)
                 .clickable(enabled = room) { state.playing = false; state.audioFxFocus = -1; state.effectCategory = "audio"; state.effectBrowserOpen = true }, Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,6 +176,7 @@ private fun EffectRow(state: EditorState, reorder: Reorder, index: Int, fx: Audi
         }
         Box(Modifier.width(36.dp).fillMaxHeight().clickable { state.editSelected { it.updateAudioEffect(index) { e -> e.withBypass(!e.bypass) } } }, Alignment.Center) {
             Icon(if (fx.bypass) EffectIcons.EyeOff else EffectIcons.Eye, stringResource(if (fx.bypass) R.string.audiofx_turn_on else R.string.audiofx_bypass), Modifier.size(22.dp), tint = Am.OnDark)
+            HoldName(stringResource(if (fx.bypass) R.string.audiofx_turn_on else R.string.audiofx_bypass))
         }
         Box(Modifier.width(36.dp).fillMaxHeight().clickable(enabled = known, onClick = open).reorderGrip(reorder, index, count, move), Alignment.Center) {
             Icon(EffectIcons.Grip, stringResource(R.string.audiofx_reorder), Modifier.size(20.dp), tint = Am.OnDark)
@@ -214,9 +195,11 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
             }
             Box(Modifier.size(36.dp).clickable { state.editSelected { it.updateAudioEffect(index) { e -> e.reset() } } }, Alignment.Center) {
                 DeskTip(stringResource(R.string.audiofx_reset)) { Icon(ChromeIcons.Undo, stringResource(R.string.audiofx_reset), Modifier.size(22.dp), tint = Am.OnDark) }
+                HoldName(stringResource(R.string.audiofx_reset))
             }
             Box(Modifier.size(36.dp).clickable { close(); state.editSelected { it.withAudioEffects(it.audioEffects.filterIndexed { i, _ -> i != index }) } }, Alignment.Center) {
                 DeskTip(stringResource(R.string.delete)) { Icon(ChromeIcons.Trash, stringResource(R.string.delete), Modifier.size(22.dp), tint = Am.OnDark) }
+                HoldName(stringResource(R.string.delete))
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().deskVerticalScroll()) {
@@ -229,10 +212,8 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
                 val shown = fx.at(param, now?.t ?: 0f)
                 val set = { v: Float, key: Any? ->
                     state.editSelected(key) { l ->
-                        // Plain value write: no automatic keyframe. When the
-                        // user HAS placed a key, AudioFx.with still updates
-                        // that effect's value without creating new keys.
-                        l.updateAudioEffect(index) { e -> e.with(param, v) }
+                        if (l.audioEffects.getOrNull(index)?.keyed(param) != null) l.withValue(ref, app.absentmotion.audio.audioFxNumber(v.coerceIn(param.min, param.max)))
+                        else l.updateAudioEffect(index) { e -> e.with(param, v) }
                     }
                 }
                 if (param.choices.isNotEmpty()) ChoiceRow(param, shown) { set(it, null) }
@@ -243,9 +224,7 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
                         { it * scale }, { it / scale }, param.unit, keyOn, {
                             state.keyTarget = KeyTarget(ref, app.absentmotion.audio.audioFxNumber(shown))
                             state.toggleKeyframe()
-                        }, onEasing = if (keyOn == true) {
-                            { state.keyTarget = KeyTarget(ref, app.absentmotion.audio.audioFxNumber(shown)); now?.let { state.openEasing(it, ref) } }
-                        } else null) { set(it, "audiofx-$index-${param.key}") }
+                        }) { set(it, "audiofx-$index-${param.key}") }
                 }
             }
         }
@@ -255,38 +234,22 @@ private fun EffectDetail(state: EditorState, index: Int, fx: AudioFx, cards: Car
 @Composable
 private fun ParamSlider(
     state: EditorState, label: String, value: Float, min: Float, max: Float, log: Boolean, text: String,
-    toTyped: (Float) -> Float, fromTyped: (Float) -> Float, unit: String = "", keyOn: Boolean? = null, onKey: (() -> Unit)? = null,
-    onEasing: (() -> Unit)? = null, set: (Float) -> Unit,
+    toTyped: (Float) -> Float, fromTyped: (Float) -> Float, unit: String = "", keyOn: Boolean? = null, onKey: (() -> Unit)? = null, set: (Float) -> Unit,
 ) {
     val update by rememberUpdatedState(set)
     fun at(fraction: Float) = if (log) min * (max / min).pow(fraction) else min + (max - min) * fraction
-    // The model can apply a change a frame later (keyed writes / audio thread),
-    // which made the thumb lag behind the finger and the painted value desync
-    // from the sound. Track the last dragged value locally for painting and
-    // re-sync from the model whenever the property actually changes.
-    var visual by remember(value) { mutableStateOf(value) }
-    LaunchedEffect(value) { if (value != visual) visual = value }
-    fun fractionOf(v: Float) = (if (log) ln((v.coerceAtLeast(min)) / min) / ln(max / min) else (v - min) / (max - min)).coerceIn(0f, 1f)
-    val fraction = fractionOf(visual)
+    val fraction = (if (log) ln(value / min) / ln(max / min) else (value - min) / (max - min)).coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth().height(SliderHeight).padding(start = if (onKey != null) 2.dp else 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onKey != null) Box(Modifier.size(32.dp).clickable(onClick = onKey), Alignment.Center) {
-            val keyLabel = stringResource(if (keyOn == true) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
+            val keyLabel = stringResource(R.string.a11y_add_keyframe)
             PanelIcon(if (keyOn == true) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, if (keyOn != null) Am.AccentLit else Am.OnDarkDim, size = 16.dp, description = keyLabel)
-        }
-        if (onEasing != null) Box(Modifier.size(32.dp).clickable(onClick = onEasing), Alignment.Center) {
-            val easingLabel = stringResource(R.string.a11y_easing)
-            PanelIcon(PanelIcons.Easing, Am.OnDarkDim, size = 16.dp, description = easingLabel)
         }
         Text(label, Modifier.width(if (onKey != null) 66.dp else 78.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
         Canvas(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = label }.sliderSemantics(value, min..max) { update(it); state.endGesture() }.pointerInput(min, max, log) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val pad = 8.dp.toPx()
-                fun move(x: Float) {
-                    val v = at(((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f))
-                    visual = v
-                    update(v)
-                }
+                fun move(x: Float) = update(at(((x - pad) / (size.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)))
                 down.consume()
                 move(down.position.x)
                 try {
@@ -305,7 +268,7 @@ private fun ParamSlider(
             drawLine(Am.AccentLit, Offset(pad, y), Offset(x, y), 2.dp.toPx(), StrokeCap.Round)
             drawCircle(Am.AccentLit, 6.dp.toPx(), Offset(x, y))
         }
-        Box(Modifier.width(88.dp).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Am.PanelInset).clickable {
+        Box(Modifier.width(76.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset).typeOnDoubleTap {
             state.keypad = KeypadRequest(listOf(KeypadField(label, toTyped(value), unit, toTyped(min), toTyped(max))), 0) { values -> set(fromTyped(values[0]).coerceIn(min, max)); state.endGesture() }
         }, Alignment.Center) {
             Text(text, color = Am.OnDark, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
@@ -315,9 +278,9 @@ private fun ParamSlider(
 
 @Composable
 private fun ChoiceRow(param: FxParam, value: Float, set: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(stringResource(param.label), Modifier.fillMaxWidth().height(24.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
-        Row(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset)) {
+    Row(Modifier.fillMaxWidth().height(SliderHeight).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(param.label), Modifier.width(78.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
+        Row(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.PanelInset)) {
             param.choices.forEachIndexed { i, label ->
                 val v = if (i == 0) param.min else param.max
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (v == value) Am.Accent else Am.PanelInset)
@@ -333,13 +296,14 @@ private fun ChoiceRow(param: FxParam, value: Float, set: (Float) -> Unit) {
 private fun FrameButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.35f).clickable(enabled = enabled, onClick = onClick), Alignment.Center) {
         Icon(icon, description, Modifier.size(24.dp), tint = Am.OnDark)
+        HoldName(description)
     }
 }
 
 private fun percent(v: Float) = String.format(Locale.US, "%.0f%%", v * 100)
 
 private fun display(param: FxParam, v: Float): String = when (param.unit) {
-    "Hz" -> if (v >= 1000) String.format(Locale.US, if (v >= 10_000) "%.1f kHz" else "%.2f kHz", v / 1000) else String.format(Locale.US, "%.0f Hz", v)
+    "Hz" -> if (v >= 1000) String.format(Locale.US, if (v >= 10_000) "%.1f kHz" else "%.2f kHz", v / 1000) else String.format(Locale.US, if (v < 20) "%.1f Hz" else "%.0f Hz", v)
     "dB" -> String.format(Locale.US, "%.1f dB", v)
     "st" -> String.format(Locale.US, "%+.1f st", v)
     "ms" -> String.format(Locale.US, if (v < 10) "%.1f ms" else "%.0f ms", v)

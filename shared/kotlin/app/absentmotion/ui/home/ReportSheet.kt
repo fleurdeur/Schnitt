@@ -1,6 +1,7 @@
 package app.absentmotion.ui.home
 
 import androidx.compose.foundation.background
+import app.absentmotion.ui.AppDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,18 +55,17 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Locale
 
-internal data class ReportLinks(val issues: String, val chat: String, val form: String, val feature: String = BuiltInFeature) {
+internal data class ReportLinks(val issues: String, val discord: String, val form: String, val feature: String = BuiltInFeature) {
     fun named(name: String): String? = when (name) {
         "github-issues" -> issues
-        "chat", "discord" -> chat
+        "discord" -> discord
         "bug-form" -> form
         "feature-form" -> feature
         else -> name.takeIf { it.startsWith("https://") }
     }
 
     companion object {
-        // Bug reports go to the repo issue chooser, not a Google Form.
-        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "https://t.me/schnitts", "$HOME_PAGE/issues/new/choose", "$HOME_PAGE/issues/new/choose")
+        val BuiltIn = ReportLinks("$HOME_PAGE/issues", "", "https://forms.gle/6bY8KBPMKc2iUypV6", BuiltInFeature)
         private const val PREFS = "report_links"
         @Volatile private var fetched: ReportLinks? = null
 
@@ -74,11 +73,9 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
             fetched?.let { return it }
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return BuiltIn.copy(
-                chat = prefs.getString("chat", null)?.takeIf(::isChatLink) ?: BuiltIn.chat,
-                // Cached Google-Form bug links are ignored on purpose: the
-                // repo issue chooser is the report destination now.
-                form = BuiltIn.form,
-                feature = BuiltIn.feature,
+                discord = prefs.getString("discord", null)?.takeIf(::isDiscordLink) ?: BuiltIn.discord,
+                form = prefs.getString("form", null)?.takeIf(::isFormLink) ?: BuiltIn.form,
+                feature = prefs.getString("feature", null)?.takeIf(::isFormLink) ?: BuiltIn.feature,
             )
         }
 
@@ -100,7 +97,7 @@ internal data class ReportLinks(val issues: String, val chat: String, val form: 
                     null
                 } ?: return now
                 val found = parseReportLinks(readme, now)
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("chat", found.chat).putString("form", found.form).putString("feature", found.feature).apply()
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("discord", found.discord).putString("form", found.form).putString("feature", found.feature).apply()
                 fetched = found
                 return found
             } finally {
@@ -134,20 +131,20 @@ internal object ReadmeSource : UpdateSource {
     }
 }
 
-private val ChatLink = Regex("""https://t\.me/[A-Za-z0-9_]+""")
+private val DiscordLink = Regex("""https://(?:discord\.gg|discord\.com/invite)/[A-Za-z0-9_-]+""")
 private val FormLink = Regex("""https://(?:forms\.gle/[A-Za-z0-9_-]+|docs\.google\.com/forms/d/(?:e/)?[A-Za-z0-9_-]+/viewform)""")
 private val BugLine = Regex("""(?i)report[\s%20+-]*a[\s%20+-]*bug|bug report""")
 private val FeatureLine = Regex("""(?i)suggest[\s%20+-]*a[\s%20+-]*feature|feature request""")
 
-internal fun isChatLink(text: String) = ChatLink.matches(text)
+internal fun isDiscordLink(text: String) = DiscordLink.matches(text)
 
 internal fun isFormLink(text: String) = FormLink.matches(text)
 
 internal fun parseReportLinks(readme: String, fallback: ReportLinks = ReportLinks.BuiltIn): ReportLinks {
-    val chat = ChatLink.find(readme)?.value
+    val discord = DiscordLink.find(readme)?.value
     val form = readme.lineSequence().filter { BugLine.containsMatchIn(it) && !it.contains("feature", ignoreCase = true) }.firstNotNullOfOrNull { FormLink.find(it)?.value }
     val feature = readme.lineSequence().filter { FeatureLine.containsMatchIn(it) && !BugLine.containsMatchIn(it) }.firstNotNullOfOrNull { FormLink.find(it)?.value }
-    return fallback.copy(chat = chat ?: fallback.chat, form = form ?: fallback.form)
+    return fallback.copy(discord = discord ?: fallback.discord, form = form ?: fallback.form, feature = feature ?: fallback.feature)
 }
 
 private val MailAddress = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
@@ -156,7 +153,7 @@ internal fun scrubReport(text: String, home: String? = System.getProperty("user.
     MailAddress.replace(redactPaths(redactHome(text, home)), "[email]")
 
 internal fun reportDetails(context: Context, summary: String, live: Boolean = true): String =
-    fitReport(scrubReport(if (live) "Schnitt ${versionName(context)}\n${systemName()}\n\n$summary\n\n${runCatching { CrashLogs.snapshot() }.getOrDefault("")}".trimEnd() else summary))
+    fitReport(scrubReport(if (live) "AbsentMotion ${versionName(context)}\n${systemName()}\n\n$summary\n\n${runCatching { CrashLogs.snapshot() }.getOrDefault("")}".trimEnd() else summary))
 
 @Suppress("DEPRECATION")
 @Composable
@@ -169,7 +166,7 @@ internal fun ReportDialog(summary: String, live: Boolean = true, onDismiss: () -
     LaunchedEffect(details) { clipboard.setText(AnnotatedString(details)) }
     if (adaptiveWindowIsWide()) {
         Dialog(onDismiss, sheetDialogProperties()) {
-            AdaptiveWindow(1000.dp, 400.dp) {
+            AdaptiveWindow(1000.dp, 400.dp, onDismiss = onDismiss) {
                 Column(Modifier.fillMaxSize().background(Am.Card).padding(24.dp)) {
                     Text(stringResource(R.string.report_title), color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Row(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -178,7 +175,7 @@ internal fun ReportDialog(summary: String, live: Boolean = true, onDismiss: () -
                         }
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ReportLinkButton(stringResource(R.string.report_github)) { runCatching { opener.openUri(found.issues) } }
-                            ReportLinkButton(stringResource(R.string.report_telegram)) { runCatching { opener.openUri(found.chat) } }
+                            ReportLinkButton(stringResource(R.string.report_discord)) { runCatching { opener.openUri(found.discord) } }
                             ReportLinkButton(stringResource(R.string.report_form)) { runCatching { opener.openUri(found.form) } }
                         }
                     }
@@ -188,14 +185,14 @@ internal fun ReportDialog(summary: String, live: Boolean = true, onDismiss: () -
         }
         return
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.report_title), color = Am.Navy) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.report_copied), color = Am.Navy, fontSize = 14.sp, lineHeight = 19.sp)
                 ReportLinkButton(stringResource(R.string.report_github)) { runCatching { opener.openUri(found.issues) } }
-                ReportLinkButton(stringResource(R.string.report_telegram)) { runCatching { opener.openUri(found.chat) } }
+                ReportLinkButton(stringResource(R.string.report_discord)) { runCatching { opener.openUri(found.discord) } }
                 ReportLinkButton(stringResource(R.string.report_form)) { runCatching { opener.openUri(found.form) } }
             }
         },

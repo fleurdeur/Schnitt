@@ -1,6 +1,11 @@
 package app.absentmotion.ui.theme
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import app.absentmotion.globalState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -8,6 +13,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,9 +24,15 @@ import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,17 +47,24 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -58,7 +77,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object Motion {
@@ -69,55 +87,10 @@ object Motion {
     val EaseOut = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     val EaseIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
-    /** Aurea-style menu overshoot: enters slightly past the resting spot and settles. */
-    val Overshoot = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f)
-
     fun <T> enter() = tween<T>(EnterMs, easing = EaseOut)
     fun <T> exit() = tween<T>(ExitMs, easing = EaseIn)
     fun <T> fast() = tween<T>(FastMs, easing = EaseOut)
 }
-
-object Scrims {
-    var closes by globalState { androidx.compose.runtime.mutableStateOf(true) }
-}
-
-@Composable
-fun Modifier.scrimClose(onClose: (() -> Unit)?): Modifier {
-    val close by rememberUpdatedState(onClose)
-    return pointerInput(Unit) { detectTapGestures(onLongPress = {}) { if (Scrims.closes) close?.invoke() } }
-}
-
-const val WindowFadeMs = 140
-
-private const val StillOpenMs = 250L
-
-class WindowFade internal constructor(private val scope: kotlinx.coroutines.CoroutineScope, private val onClose: () -> Unit) {
-    internal val alpha = Animatable(0f)
-    private var closing = false
-
-    fun close() {
-        if (closing) return
-        closing = true
-        scope.launch {
-            alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
-            onClose()
-            delay(StillOpenMs)
-            closing = false
-            alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut))
-        }
-    }
-}
-
-@Composable
-fun rememberWindowFade(onClose: () -> Unit): WindowFade {
-    val scope = rememberCoroutineScope()
-    val latest by rememberUpdatedState(onClose)
-    val fade = remember { WindowFade(scope) { latest() } }
-    LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
-    return fade
-}
-
-fun Modifier.windowFade(fade: WindowFade): Modifier = graphicsLayer { alpha = fade.alpha.value }
 
 @Composable
 fun animatedColor(target: Color): Color = animateColorAsState(target, Motion.fast(), label = "tint").value
@@ -150,6 +123,73 @@ fun Modifier.enterFade(rise: Dp = 0.dp, delayMs: Int = 0, skip: Boolean = false)
 fun Modifier.enterOnce(seen: MutableSet<Any>, id: Any, index: Int = 0): Modifier {
     val first = remember { seen.add(id) }
     return if (first) enterFade(10.dp, minOf(index, 6) * 30) else this
+}
+
+object Scrims {
+    var closes by globalState { androidx.compose.runtime.mutableStateOf(true) }
+}
+
+@Composable
+fun Modifier.scrimClose(onClose: (() -> Unit)?): Modifier {
+    val close by androidx.compose.runtime.rememberUpdatedState(onClose)
+    return pointerInput(Unit) { detectTapGestures(onLongPress = {}) { if (Scrims.closes) close?.invoke() } }
+}
+
+const val WindowFadeMs = 140
+
+private const val StillOpenMs = 250L
+
+class WindowFade internal constructor(private val scope: kotlinx.coroutines.CoroutineScope, private val onClose: () -> Unit) {
+    internal val alpha = Animatable(0f)
+    private var closing = false
+
+    fun close() {
+        if (closing) return
+        closing = true
+        scope.launch {
+            alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
+            onClose()
+            kotlinx.coroutines.delay(StillOpenMs)
+            closing = false
+            alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut))
+        }
+    }
+}
+
+@Composable
+fun rememberWindowFade(onClose: () -> Unit): WindowFade {
+    val scope = rememberCoroutineScope()
+    val latest by androidx.compose.runtime.rememberUpdatedState(onClose)
+    val fade = remember { WindowFade(scope) { latest() } }
+    LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+    return fade
+}
+
+fun Modifier.windowFade(fade: WindowFade): Modifier = graphicsLayer { alpha = fade.alpha.value }
+
+@Composable
+fun Modifier.windowFadeIn(): Modifier {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+    return graphicsLayer { alpha = p.value }
+}
+
+@Composable
+fun Reveal(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    top: Dp = 0.dp,
+    bottom: Dp = 0.dp,
+    spacing: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible, modifier,
+        enter = expandVertically(Motion.enter(), Alignment.Top) + fadeIn(Motion.enter()),
+        exit = shrinkVertically(Motion.exit(), Alignment.Top) + fadeOut(Motion.exit()),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(PaddingValues(top = top, bottom = bottom)), Arrangement.spacedBy(spacing), content = content)
+    }
 }
 
 @Stable
@@ -285,8 +325,63 @@ fun Swap(
     }
 }
 
+class OldPicture(val place: () -> Rect, val arrived: () -> Boolean, val draw: DrawScope.(left: Float, alpha: Float) -> Unit)
+
+@Composable
+fun FadeOver(wanted: String, picture: suspend () -> OldPicture?, content: @Composable (String) -> Unit) {
+    val layers = arrayOf(rememberGraphicsLayer(), rememberGraphicsLayer())
+    var turn by remember { mutableIntStateOf(0) }
+    var key by remember { mutableStateOf(wanted) }
+    var old by remember { mutableStateOf<OldPicture?>(null) }
+    var cover by remember { mutableFloatStateOf(0f) }
+    var shown by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(wanted) {
+        if (key != wanted) {
+            old = picture()
+            shown = 1f
+            cover = 1f
+            repeat(2) { withFrameNanos { } }
+            key = wanted
+            turn++
+            repeat(3) { withFrameNanos { } }
+            animate(1f, 0f, animationSpec = tween(ScreenFadeMs, easing = FastOutSlowInEasing)) { v, _ -> cover = v }
+            old?.let { last ->
+                kotlinx.coroutines.withTimeoutOrNull(PictureWaitMs) {
+                    while (!last.arrived()) withFrameNanos { }
+                    repeat(2) { withFrameNanos { } }
+                }
+                animate(1f, 0f, animationSpec = tween(PictureFadeMs)) { v, _ -> shown = v }
+            }
+        }
+        cover = 0f
+        old = null
+    }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().drawWithContent {
+            val layer = layers[turn % 2]
+            layer.compositingStrategy = CompositingStrategy.Auto
+            if (key != wanted) drawLayer(layer) else recordInto(layer)
+        }) { androidx.compose.runtime.key(key) { content(key) } }
+        Box(Modifier.matchParentSize().drawBehind {
+            val last = old
+            if (last != null && shown == 1f) last.place().let { drawRect(Am.PreviewBg, it.topLeft, it.size) }
+            if (cover > 0f && key == wanted) {
+                val layer = layers[(turn + 1) % 2]
+                layer.compositingStrategy = CompositingStrategy.Offscreen
+                layer.alpha = cover
+                drawLayer(layer)
+            }
+            last?.draw?.invoke(this, cover, shown)
+        })
+    }
+}
+
+private const val PictureWaitMs = 2000L
+private const val PictureFadeMs = 90
+private const val ScreenFadeMs = 260
+
 private fun ContentDrawScope.recordInto(layer: GraphicsLayer) {
-    layer.record(this, layoutDirection, layer.size) { this@recordInto.drawContent() }
+    layer.record { this@recordInto.drawContent() }
     layer.alpha = 1f
     drawLayer(layer)
 }
@@ -360,14 +455,9 @@ const val TilePress = 0.96f
 fun Modifier.pressShape(source: InteractionSource, shape: Shape): Modifier = clip(shape).indication(source, LocalIndication.current)
 
 @Composable
-fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.965f): Modifier {
+fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.93f): Modifier {
     val down by source.collectIsPressedAsState()
-    // Aurea press feel: quick 90 ms dip to 0.965, gentle 220 ms release.
-    val s = animateFloatAsState(
-        if (down) pressed else 1f,
-        tween(if (down) 90 else 220, easing = Motion.EaseOut),
-        label = "press",
-    )
+    val s = animateFloatAsState(if (down) pressed else 1f, Motion.fast(), label = "press")
     return graphicsLayer {
         scaleX = s.value
         scaleY = s.value

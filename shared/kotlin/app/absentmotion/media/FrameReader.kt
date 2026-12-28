@@ -27,7 +27,7 @@ internal interface DesktopFrameInput : Closeable {
     suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int
 }
 
-internal class StopReading(val now: () -> Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(StopReading) {
+internal class StopReading(val lateAt: Long = Long.MAX_VALUE, val now: () -> Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(StopReading) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<StopReading>
 }
 
@@ -88,7 +88,13 @@ internal class FrameReader(private val context: Context, private val uri: String
         if (wanted.isEmpty()) return 0
         val decoder = checkNotNull(codec) { "The video reader is closed" }
         var done = 0
-        return systemOrFfamp({ decoded(decoder, wanted) { at, yuv -> consume(at, yuv); done++ } }, ::rescued) { done + it.read(wanted.drop(done), consume) }
+        var theirs: Throwable? = null
+        return systemOrFfamp({
+            decoded(decoder, wanted) { at, yuv ->
+                try { consume(at, yuv) } catch (e: Throwable) { theirs = e; throw e }
+                done++
+            }
+        }, { if (it === theirs) null else rescued(it) }) { done + it.read(wanted.drop(done), consume) }
     }
 
     private suspend fun decoded(decoder: MediaCodec, wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {

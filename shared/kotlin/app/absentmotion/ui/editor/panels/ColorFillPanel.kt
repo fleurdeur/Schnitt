@@ -86,20 +86,7 @@ internal fun ColorFillPanel(state: EditorState, layer: Layer, mediaTab: Boolean,
     val type = layer.fillType
     val context = LocalContext.current
     val scope = LocalEditorScope.current
-    val picker = rememberMediaPicker { uri ->
-        if (uri != null) {
-            if (!state.settings.keepMediaCopies) runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val id = layer.id
-            val group = state.groupPath
-            scope.launch {
-                val media = mediaDeclaration(context, uri)?.takeIf { !it.type.startsWith("video/") || it.duration > 0 }
-                if (media == null) unsupportedPick(context, uri) else {
-                    val kept = state.keepCopy(context, media)
-                    if (state.groupPath == group && !app.absentmotion.editor.inCache(context, kept.uri)) state.fillWithMedia(id, kept)
-                }
-            }
-        }
-    }
+    val picker = rememberMediaPicker(imageOnly = layer.kind == "embedScene") { uri -> if (uri != null) state.fillFromPick(context, uri, layer.id, scope) }
     val media = type == "media" || mediaTab
     Box(modifier) {
         FillTabs(state, layer, media, Modifier.offset(28.px, 37.px).size(856.px, 83.px), onMediaTab)
@@ -156,9 +143,21 @@ private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier:
             state.editSelected { l -> l.withFill("gradient").let { if (it.node.child("gradient") == null) it.withGradient(it.gradient) else it } }
         }
         val stored = layer.node["fillImage"] != null || layer.node["fillVideo"] != null
-        val pickable = layer.kind == "text" || layer.kind == "shape"
+        val pickable = layer.kind == "text" || layer.kind == "shape" || layer.kind == "embedScene"
         FillTab(PanelIcons.FillMedia, stringResource(R.string.add_tab_media), active = media, enabled = pickable || stored) {
             if (type != "media" && stored) state.editSelected { it.withFill("media") } else if (type != "media") onMediaTab(true)
+        }
+    }
+}
+
+internal fun EditorState.fillFromPick(context: android.content.Context, uri: android.net.Uri, id: Long, scope: kotlinx.coroutines.CoroutineScope) {
+    val persisted = settings.keepMediaCopies || runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess
+    val group = groupPath
+    scope.launch {
+        val media = mediaDeclaration(context, uri)?.takeIf { !it.type.startsWith("video/") || it.duration > 0 }
+        if (media == null) unsupportedPick(context, uri) else {
+            val kept = keepCopy(context, media, always = !persisted)
+            if (groupPath == group && !app.absentmotion.editor.inCache(context, kept.uri) && (persisted || store.inMediaFolder(kept.uri))) fillWithMedia(id, kept)
         }
     }
 }
@@ -188,13 +187,16 @@ private fun RowScope.FillTab(icon: ImageVector, description: String, active: Boo
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (active) Am.Accent else Am.OnDark
-        if (icon == PanelIcons.FillGradient) Canvas(Modifier.size(58.px, 48.px)) {
-            val corner = CornerRadius(7.px.toPx())
-            drawRoundRect(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0f))), cornerRadius = corner)
-            drawRoundRect(tint, cornerRadius = corner, style = Stroke(1.5.dp.toPx()))
-        } else PanelIcon(icon, tint)
+        if (icon == PanelIcons.FillGradient) Canvas(Modifier.size(58.px, 48.px)) { drawGradientTab(tint) }
+        else PanelIcon(icon, tint)
         HoldName(description)
     }
+}
+
+internal fun DrawScope.drawGradientTab(tint: Color) {
+    val corner = CornerRadius(7.px.toPx())
+    drawRoundRect(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0f))), cornerRadius = corner)
+    drawRoundRect(tint, cornerRadius = corner, style = Stroke(1.5.dp.toPx()))
 }
 
 private val IconGrey get() = Am.Caption
@@ -248,17 +250,19 @@ private fun ColumnScope.PickerButton(modifier: Modifier, background: Color, name
 
 @Composable
 private fun MiniPickerIcon(active: Boolean) {
-    Canvas(Modifier.size(67.px, 55.px)) {
-        val u = 1.px.toPx()
-        val line = if (active) Am.Accent else IconGrey
-        val half = 1.5f * u
-        drawRoundRect(
-            if (active) Am.AccentDeep else Am.Inactive, Offset(half, half), Size(size.width - 3 * u, size.height - 3 * u),
-            CornerRadius(9 * u),
-        )
-        drawRoundRect(line, Offset(half, half), Size(size.width - 3 * u, size.height - 3 * u), CornerRadius(9 * u), style = Stroke(3 * u))
-        drawCircle(line, 7 * u, Offset(size.width - 20 * u, 18 * u), style = Stroke(3 * u))
-    }
+    Canvas(Modifier.size(67.px, 55.px)) { drawMiniPickerIcon(active) }
+}
+
+internal fun DrawScope.drawMiniPickerIcon(active: Boolean) {
+    val u = 1.px.toPx()
+    val line = if (active) Am.Accent else IconGrey
+    val half = 1.5f * u
+    drawRoundRect(
+        if (active) Am.AccentDeep else Am.Inactive, Offset(half, half), Size(size.width - 3 * u, size.height - 3 * u),
+        CornerRadius(9 * u),
+    )
+    drawRoundRect(line, Offset(half, half), Size(size.width - 3 * u, size.height - 3 * u), CornerRadius(9 * u), style = Stroke(3 * u))
+    drawCircle(line, 7 * u, Offset(size.width - 20 * u, 18 * u), style = Stroke(3 * u))
 }
 
 @Composable
@@ -357,12 +361,17 @@ private fun MiniPicker(hsva: Hsva, onChange: ((Hsva) -> Hsva) -> Unit, onEnd: ()
                 )
             }
         }
-        DragArea(
-            Modifier.offset(282.px, 0.dp).size(304.px, 359.px), onEnd,
+        val latestHsva by rememberUpdatedState(hsva)
+        val latestOnChange by rememberUpdatedState(onChange)
+        RelativeRingDrag(
+            Modifier.offset(282.px, 0.dp).size(304.px, 359.px),
+            centre = Offset((RING_X - 282f) * u, RING_Y * u),
+            hue = { latestHsva.h },
+            onEnd = onEnd,
             accept = { hypot(it.x - (RING_X - 282f) * u, it.y - RING_Y * u) >= 100f * u },
-        ) { p ->
-            val degrees = Math.toDegrees(atan2(p.y - RING_Y * u, p.x - (RING_X - 282f) * u).toDouble()).toFloat()
-            onChange { it.copy(h = (degrees + 360f) % 360f) }
+            minRadius = 8f * u,
+        ) { nextHue ->
+            latestOnChange { it.copy(h = nextHue) }
         }
         DragArea(Modifier.offset(586.px, 0.dp).size(90.px, 359.px), onEnd) { p ->
             onChange { it.copy(a = 1f - ((p.y - SV_TOP * u) / (BAR_HEIGHT * u)).coerceIn(0f, 1f)) }
@@ -407,6 +416,134 @@ private fun DrawScope.knob(at: Offset, fill: Color) {
     drawCircle(fill, (KNOB_RADIUS - 1.5f) * u, at)
 }
 
+internal object WheelDrag {
+    const val RESISTANCE = 0.45f
+
+    fun angleDelta(from: Offset, to: Offset, centre: Offset, minRadius: Float = 8f): Float {
+        val fx = from.x - centre.x
+        val fy = from.y - centre.y
+        val tx = to.x - centre.x
+        val ty = to.y - centre.y
+        if (hypot(fx, fy) < minRadius || hypot(tx, ty) < minRadius) return 0f
+        var delta = Math.toDegrees((atan2(ty, tx) - atan2(fy, fx)).toDouble()).toFloat()
+        if (delta > 180f) delta -= 360f else if (delta < -180f) delta += 360f
+        return delta * RESISTANCE
+    }
+
+    fun stepRing(hue: Float, from: Offset, to: Offset, centre: Offset, minRadius: Float = 8f): Float =
+        ((hue + angleDelta(from, to, centre, minRadius)) % 360f + 360f) % 360f
+
+    fun stepDisc(knob: Offset, delta: Offset, radius: Float): Offset {
+        if (radius <= 0f) return Offset.Zero
+        val nx = knob.x + delta.x * RESISTANCE
+        val ny = knob.y + delta.y * RESISTANCE
+        val dist = hypot(nx, ny)
+        return if (dist > radius) Offset(nx / dist * radius, ny / dist * radius) else Offset(nx, ny)
+    }
+
+    fun polarOf(hue: Float, amount: Float, radius: Float): Offset {
+        val rad = Math.toRadians(hue.toDouble())
+        val r = amount.coerceIn(0f, 1f) * radius
+        return Offset((cos(rad) * r).toFloat(), (sin(rad) * r).toFloat())
+    }
+
+    fun hueAmountOf(knob: Offset, radius: Float, fallbackHue: Float): Pair<Float, Float> {
+        val wrapped = ((fallbackHue % 360f) + 360f) % 360f
+        if (radius <= 0f) return wrapped to 0f
+        val dist = hypot(knob.x, knob.y)
+        val hue = if (dist < 1e-4f) wrapped
+        else ((Math.toDegrees(atan2(knob.y, knob.x).toDouble()).toFloat()) % 360f + 360f) % 360f
+        return hue to (dist / radius).coerceIn(0f, 1f)
+    }
+}
+
+@Composable
+internal fun RelativeRingDrag(
+    modifier: Modifier,
+    centre: Offset,
+    hue: () -> Float,
+    onEnd: () -> Unit,
+    accept: (Offset) -> Boolean = { true },
+    minRadius: Float = 8f,
+    onHue: (Float) -> Unit,
+) {
+    val currentHue by rememberUpdatedState(hue)
+    val accepted by rememberUpdatedState(accept)
+    val changed by rememberUpdatedState(onHue)
+    val ended by rememberUpdatedState(onEnd)
+    val mid by rememberUpdatedState(centre)
+    val minR by rememberUpdatedState(minRadius)
+    Box(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (!accepted(down.position)) return@awaitEachGesture
+                down.consume()
+                var current = currentHue()
+                var last = down.position
+                var moved = false
+                try {
+                    drag(down.id) { change ->
+                        change.consume()
+                        val pos = change.position
+                        val next = WheelDrag.stepRing(current, last, pos, mid, minR)
+                        last = pos
+                        if (next != current) {
+                            current = next
+                            moved = true
+                            changed(next)
+                        }
+                    }
+                } finally {
+                    if (moved) ended()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun RelativeDiscDrag(
+    modifier: Modifier,
+    radius: Float,
+    current: () -> Pair<Float, Float>,
+    onEnd: () -> Unit,
+    onChange: (hue: Float, amount: Float) -> Unit,
+) {
+    val read by rememberUpdatedState(current)
+    val changed by rememberUpdatedState(onChange)
+    val ended by rememberUpdatedState(onEnd)
+    val maxRadius by rememberUpdatedState(radius)
+    Box(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                val (startHue, startAmount) = read()
+                var hue = startHue
+                var knob = WheelDrag.polarOf(startHue, startAmount, maxRadius)
+                var last = down.position
+                var moved = false
+                try {
+                    drag(down.id) { change ->
+                        change.consume()
+                        val delta = change.position - last
+                        last = change.position
+                        if (delta == Offset.Zero) return@drag
+                        knob = WheelDrag.stepDisc(knob, delta, maxRadius)
+                        val (nextHue, nextAmount) = WheelDrag.hueAmountOf(knob, maxRadius, hue)
+                        hue = nextHue
+                        moved = true
+                        changed(nextHue, nextAmount)
+                    }
+                } finally {
+                    if (moved) ended()
+                }
+            }
+        },
+    )
+}
+
 @Composable
 internal fun DragArea(modifier: Modifier, onEnd: () -> Unit, accept: (Offset) -> Boolean = { true }, onPoint: (Offset) -> Unit) {
     val point by rememberUpdatedState(onPoint)
@@ -418,12 +555,15 @@ internal fun DragArea(modifier: Modifier, onEnd: () -> Unit, accept: (Offset) ->
                 val down = awaitFirstDown()
                 if (!accepted(down.position)) return@awaitEachGesture
                 down.consume()
-                point(down.position)
-                drag(down.id) { change ->
-                    change.consume()
-                    point(change.position)
+                try {
+                    point(down.position)
+                    drag(down.id) { change ->
+                        change.consume()
+                        point(change.position)
+                    }
+                } finally {
+                    ended()
                 }
-                ended()
             }
         },
     )

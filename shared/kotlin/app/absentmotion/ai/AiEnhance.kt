@@ -27,9 +27,7 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
     Upscale2("upscale2", R.string.ai_enhance_upscale2, R.string.ai_enhance_upscale2_hint, R.string.ai_enhance_upscale2_help, 2, 720),
     Upscale4("upscale4", R.string.ai_enhance_upscale4, R.string.ai_enhance_upscale4_hint, R.string.ai_enhance_upscale4_help, 4, 360),
     Sharpen("sharpen", R.string.ai_enhance_sharpen, R.string.ai_enhance_sharpen_hint, R.string.ai_enhance_sharpen_help, 1, 1080),
-    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160),
-    GmAnime("gm-anime", R.string.ai_enhance_gm_anime, R.string.ai_enhance_gm_anime_hint, R.string.ai_enhance_gm_anime_help, 4, 8192),
-    GmSoul("gm-soul", R.string.ai_enhance_gm_soul, R.string.ai_enhance_gm_soul_hint, R.string.ai_enhance_gm_soul_help, 4, 8192);
+    Faces("faces", R.string.ai_enhance_faces, R.string.ai_enhance_faces_hint, R.string.ai_enhance_faces_help, 1, 2160);
 
     val imageHint: Int get() = when (this) {
         Upscale2 -> R.string.ai_enhance_image_upscale2_hint
@@ -42,7 +40,6 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
         Upscale4 -> R.string.ai_enhance_image_upscale4_help
         Sharpen -> R.string.ai_enhance_image_sharpen_help
         Faces -> R.string.ai_enhance_image_faces_help
-        GmAnime, GmSoul -> help
     }
 
     fun fits(width: Int, height: Int): Boolean = width > 0 && height > 0 && min(width, height) <= maxShortSide
@@ -50,25 +47,19 @@ enum class EnhanceMode(val xml: String, @StringRes val title: Int, @StringRes va
 
 data class EnhanceOptions(val mode: EnhanceMode = EnhanceMode.Upscale2, val cartoon: Boolean = false, val grain: Boolean = false, val quick: Boolean = false, val max: Boolean = false) {
     internal val model: AiModel get() = when {
-        mode == EnhanceMode.GmAnime -> AiModel.Cartoon
-        mode == EnhanceMode.GmSoul -> AiModel.Detail
         max && cartoon -> AiModel.CartoonMax
         max -> AiModel.DetailMax
         cartoon -> AiModel.Cartoon
         else -> AiModel.Detail
     }
     internal val blend: AiModel? get() = if (!cartoon && !max && grain) AiModel.Grain else null
-    internal val models: List<AiModel> get() = if (lockedModel) emptyList() else listOfNotNull(model, blend)
-    internal val lockedModel: Boolean get() = mode == EnhanceMode.GmAnime || mode == EnhanceMode.GmSoul
+    internal val models: List<AiModel> get() = listOfNotNull(model, blend)
     internal fun forPlatform(image: Boolean, desktop: Boolean): EnhanceOptions = copy(max = max && image && desktop)
     val usesAi: Boolean get() = !(mode == EnhanceMode.Sharpen && quick)
     val xml: String get() = mode.xml + (if (cartoon) "+cartoon" else "") + (if (!cartoon && grain) "+grain" else "") + (if (max) "+max" else "")
 
-    internal fun gmacPerFrame(width: Int, height: Int): Double = model.gmacPerMegapixel * when {
-        mode == EnhanceMode.Faces -> FACE_MEGAPIXELS
-        lockedModel -> width.toDouble() * height / 1e6 * mode.scale * mode.scale * TILE_OVERHEAD
-        else -> width.toDouble() * height / 1e6 * TILE_OVERHEAD
-    }
+    internal fun gmacPerFrame(width: Int, height: Int): Double = model.gmacPerMegapixel *
+        if (mode == EnhanceMode.Faces) FACE_MEGAPIXELS else width.toDouble() * height / 1e6 * TILE_OVERHEAD
 
     companion object {
         fun parse(xml: String?): EnhanceOptions? {
@@ -182,6 +173,9 @@ internal fun displayTurn(orientation: Int): Int = ((orientation % 360) + 360) % 
 private class FaceWork(private val net: AiNet, orientation: Int) : FrameWork {
     private val tracks = mutableListOf<FaceBox>()
     private val turn = displayTurn(orientation)
+    private var full: Bitmap? = null
+    private var detector: FaceDetector? = null
+    private var detectorSize = 0 to 0
     var found = false
         private set
 
@@ -203,19 +197,22 @@ private class FaceWork(private val net: AiNet, orientation: Int) : FrameWork {
     }
 
     private suspend fun detect(argb: IntArray, width: Int, height: Int): List<FaceBox> = withContext(Dispatchers.Default) {
-        if (app.absentmotion.platform.PlatformFeatures.desktop) return@withContext app.absentmotion.platform.desktopFaces(argb, width, height, turn)
+        if (app.absentmotion.platform.PlatformFeatures.desktopAi) return@withContext app.absentmotion.platform.desktopFaces(argb, width, height, turn)
         val k = min(1f, DETECT_SIDE / max(width, height).toFloat())
         val w = max(2, (width * k).toInt() and 1.inv())
         val h = max(2, (height * k).toInt() and 1.inv())
-        val full = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
-        val scaled = Bitmap.createScaledBitmap(full, w, h, true)
-        if (scaled !== full) full.recycle()
-        val upright = if (turn == 0) scaled else Bitmap.createBitmap(scaled, 0, 0, w, h, Matrix().apply { postRotate(turn.toFloat()) }, true).also { scaled.recycle() }
+        val source = full?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { full?.recycle(); full = it }
+        source.setPixels(argb, 0, width, 0, 0, width, height)
+        val scaled = if (w == width && h == height) source else Bitmap.createScaledBitmap(source, w, h, true)
+        val upright = if (turn == 0) scaled else Bitmap.createBitmap(scaled, 0, 0, w, h, Matrix().apply { postRotate(turn.toFloat()) }, true).also { if (scaled !== source) scaled.recycle() }
         val rgb = upright.copy(Bitmap.Config.RGB_565, false)
-        upright.recycle()
+        if (upright !== source) upright.recycle()
         try {
             val faces = arrayOfNulls<FaceDetector.Face>(MAX_FACES)
-            val count = FaceDetector(rgb.width, rgb.height, MAX_FACES).findFaces(rgb, faces)
+            val finder = detector?.takeIf { detectorSize == rgb.width to rgb.height }
+                ?: FaceDetector(rgb.width, rgb.height, MAX_FACES).also { detector = it; detectorSize = rgb.width to rgb.height }
+            val count = finder.findFaces(rgb, faces)
             val mid = PointF()
             val toFrame = width.toFloat() / w
             faces.take(count).filterNotNull().filter { it.confidence() >= MIN_CONFIDENCE }.map { face ->
@@ -247,7 +244,6 @@ internal fun imagePixelCap(mode: EnhanceMode, max: Boolean): Long = when (mode) 
     EnhanceMode.Upscale4 -> if (max) 1_000_000 else 750_000
     EnhanceMode.Sharpen -> if (max) 8_000_000 else 6_000_000
     EnhanceMode.Faces -> 8_000_000
-    EnhanceMode.GmAnime, EnhanceMode.GmSoul -> 8_000_000
 }
 
 internal fun imageFits(width: Int, height: Int, options: EnhanceOptions): Boolean =
@@ -272,7 +268,7 @@ internal suspend fun upscaleInStrips(net: AiNet, input: IntArray, width: Int, he
 }
 
 internal object AiEnhance {
-    suspend fun image(context: Context, uri: String, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress, upright: Boolean = false): AiMedia {
+    suspend fun image(context: Context, uri: String, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress, upright: Boolean = false, open: (() -> AiNet)? = null): AiMedia {
         check(imageFits(media.width, media.height, options)) { imageCapText(options) }
         var file: java.io.File? = null
         var picture: Bitmap? = null
@@ -280,7 +276,7 @@ internal object AiEnhance {
         var success = false
         try {
             progress(0f, AppText.get(R.string.ai_loading_ai_model))
-            AiDevice.probeGpu(context, options.model)
+            if (open == null) AiDevice.probeGpu(context, options.model)
             picture = checkNotNull(decodePicture(context.contentResolver, Uri.parse(openableUri(uri)), max(media.width, media.height), keepOutOfMemory = true)) { AppText.get(R.string.ai_cannot_decode_image) }
             val width = picture.width
             val height = picture.height
@@ -289,11 +285,7 @@ internal object AiEnhance {
             picture.getPixels(input, 0, width, 0, 0, width, height)
             if (picture.hasAlpha()) bleedUnderClear(input, width, height)
             progress(0.1f, AppText.get(R.string.ai_preparing))
-            val output = if (options.lockedModel) {
-                val gm = withContext(Dispatchers.IO) { GmUpscale.open(context, options.mode) }
-                    ?: error(AppText.get(R.string.ai_model_failed))
-                gm.use { it.upscale(input, width, height) }
-            } else AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT).use { net ->
+            val output = (open?.invoke() ?: AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT)).use { net ->
                 if (options.mode == EnhanceMode.Faces) {
                     val work = FaceWork(net, media.orientation)
                     var pixels: IntArray? = null
@@ -329,17 +321,6 @@ internal object AiEnhance {
     suspend fun run(context: Context, layer: Layer, media: MediaDeclaration, options: EnhanceOptions, progress: AiProgress): AiMedia {
         check(options.mode.fits(media.width, media.height)) { capText(options.mode) }
         progress(0f, AppText.get(R.string.ai_loading_ai_model))
-        // GM modes run on the bundled TFLite models (installed once into app
-        // storage by GmUpscale) — never on the downloadable AiNet models, so
-        // they cannot report "model missing/deleted".
-        if (options.lockedModel) {
-            val gm = withContext(Dispatchers.IO) { GmUpscale.open(context, options.mode) }
-                ?: error(AppText.get(R.string.ai_model_failed))
-            return gm.use {
-                val work = FrameWork { pts, argb, width, height, emit -> emit(pts, gm.upscale(argb, width, height)) }
-                rewriteVideo(context, VideoJob(layer, media, options.mode.scale), progress, work)
-            }
-        }
         AiDevice.probeGpu(context, options.model)
         val net = AiNet.open(context, options.model, options.blend, GRAIN_WEIGHT)
         return net.use {

@@ -13,8 +13,9 @@ internal fun MutableMap<Long, LayerStream>.dropFailed() {
     values.removeAll { stream -> stream.failed.also { if (it) stream.close() } }
 }
 
-internal fun MutableMap<Long, LayerStream>.keepFor(clips: List<AudioClip>, t0: Double, silent: (String) -> Boolean, open: (AudioClip) -> PcmSource) {
+internal fun MutableMap<Long, LayerStream>.keepFor(clips: List<AudioClip>, t0: Double, silent: (String) -> Boolean, soonMs: Double = LayerStream.AHEAD_MS, later: Int = 0, open: (AudioClip) -> PcmSource) {
     val wanted = HashSet<Long>()
+    var spare = later
     for (clip in clips) {
         if (t0 + LayerStream.AHEAD_MS < clip.startMs || t0 > clip.endMs + LayerStream.BEHIND_MS || silent(clip.uri)) continue
         wanted += clip.id
@@ -22,9 +23,9 @@ internal fun MutableMap<Long, LayerStream>.keepFor(clips: List<AudioClip>, t0: D
         val loopMs = clip.inMs.takeIf { clip.loop }
         var s = this[clip.id]
         var tries = 0
-        if (s != null && (s.uri != clip.uri || s.loopMs != loopMs || s.retryDue())) { if (s.failed && s.uri == clip.uri) tries = s.tries + 1; s.close(); s = null }
-        if (s == null) this[clip.id] = LayerStream(clip.uri, pos - LayerStream.LEAD_MS, loopMs, tries) { open(clip) }
-        else if (early) s.prepare(pos)
+        if (s != null && (s.uri != clip.uri || s.loopMs != loopMs || s.retryDue())) { if (s.failed && s.uri == clip.uri) tries = s.tries + 1; s.close(); remove(clip.id); s = null }
+        if (s != null) { if (early) s.prepare(pos) }
+        else if (clip.startMs <= t0 + soonMs || spare-- > 0) this[clip.id] = LayerStream(clip.uri, pos - LayerStream.LEAD_MS, loopMs, tries) { open(clip) }
     }
     keys.filter { it !in wanted }.forEach { remove(it)?.close() }
 }
@@ -245,8 +246,7 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
 
     fun mix(
         dst: FloatArray, from: Int, to: Int, posMs: Double, stepMs: Double, g0: Float, g1: Float, quality: Int,
-        clipMs0: Double, dtMs: Double, clipLenMs: Double, waitUntil: Long = 0, pitchMs: Double = 0.0,
-        sg0: FloatArray? = null, sg1: FloatArray? = null, gains: FloatArray? = null,
+        clipMs0: Double, dtMs: Double, clipLenMs: Double, waitUntil: Long = 0, pitchMs: Double = 0.0, gains: FloatArray? = null,
     ): Boolean {
         val r = rate
         val count = to - from
@@ -274,22 +274,51 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
             true
         }
         if (!ok) { voice.ready = false; return false }
-        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs, sg0, sg1, gains)
+        voice.render(dst, from, count, pos0, step, g0, g1, quality, clipMs0, dtMs, clipLenMs, gains)
         return true
     }
 
     private fun copyWindow(base: Long, frames: Int, out: FloatArray, includePrevious: Boolean = false) {
-        for (i in 0 until frames) {
-            val abs = base + i
-            if ((valid || includePrevious) && abs >= 0 && abs >= startAbs && abs < endAbs) {
-                val at = (abs % cap).toInt() * 2
-                out[2 * i] = ring[at] * INV
-                out[2 * i + 1] = ring[at + 1] * INV
-            } else if (abs >= headStart && abs < headEnd) {
-                val at = (abs - headStart).toInt() * 2
-                out[2 * i] = head[at] * INV
-                out[2 * i + 1] = head[at + 1] * INV
-            } else { out[2 * i] = 0f; out[2 * i + 1] = 0f }
+        val end = base + frames
+        out.fill(0f, 0, 2 * frames)
+        val ringLo = if (valid || includePrevious) maxOf(base, startAbs, 0L) else 0L
+        val ringHi = if (valid || includePrevious) minOf(end, endAbs) else 0L
+        if (ringLo < ringHi && cap > 0) {
+            var oi = ((ringLo - base) * 2).toInt()
+            var ai = (ringLo % cap).toInt() * 2
+            var left = (ringHi - ringLo).toInt()
+            while (left > 0) {
+                val part = minOf(left, cap - ai / 2)
+                var k = 0
+                while (k < part) {
+                    out[oi] = ring[ai] * INV
+                    out[oi + 1] = ring[ai + 1] * INV
+                    oi += 2; ai += 2; k++
+                }
+                ai = 0
+                left -= part
+            }
+        }
+        val headLo = maxOf(base, headStart, 0L)
+        val headHi = minOf(end, headEnd)
+        if (headLo < headHi) {
+            if (ringLo >= ringHi) copyHead(base, headLo, headHi, out)
+            else {
+                if (headLo < ringLo) copyHead(base, headLo, minOf(headHi, ringLo), out)
+                if (headHi > ringHi) copyHead(base, maxOf(headLo, ringHi), headHi, out)
+            }
+        }
+    }
+
+    private fun copyHead(base: Long, lo: Long, hi: Long, out: FloatArray) {
+        if (lo >= hi) return
+        var oi = ((lo - base) * 2).toInt()
+        var ai = ((lo - headStart) * 2).toInt()
+        var left = (hi - lo).toInt()
+        while (left-- > 0) {
+            out[oi] = head[ai] * INV
+            out[oi + 1] = head[ai + 1] * INV
+            oi += 2; ai += 2
         }
     }
 
@@ -302,6 +331,8 @@ internal class LayerStream(val uri: String, startMs: Double, val loopMs: Double?
         const val LEAD_MS = 100.0
         const val AHEAD_MS = 1500.0
         const val BEHIND_MS = 300.0
+        const val FIRST_MS = 300.0
+        const val SOON_MS = 800.0
         const val RETRY_NS = 500_000_000L
         const val MAX_TRIES = 3
         private const val HEAD_MS = 1000
@@ -320,16 +351,16 @@ internal fun mixStreams(
     val dt = 1000.0 * speed / rate
     val waitUntil = System.nanoTime() + 4_000_000L
     for (clip in clips) {
-        stream(clip)?.let { clip.resolveDuration(it.durationUs) }
+        val source = stream(clip)
+        source?.let { clip.resolveDuration(it.durationUs) }
         val dst = rack.target(clip, out, frames)
         var rendered = false
         var next = 0
-        while (true) {
+        while (source != null) {
             val span = clip.span(t0, frames, dt, next) ?: break
             next = span.to
-            val source = stream(clip) ?: break
             if (!span.inMedia) { source.restart(); continue }
-            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs, waitUntil, if (clip.keepPitch) 1000.0 / rate else 0.0, span.sg0, span.sg1, span.gains)) rendered = true
+            if (source.mix(dst, span.from, span.to, span.pos, span.step, span.g0, span.g1, quality, span.clipMs0, dt, span.lengthMs, waitUntil, if (clip.keepPitch) 1000.0 / rate else 0.0, span.gains)) rendered = true
         }
         rack.finish(clip, out, frames, rendered, t0)
     }

@@ -1,8 +1,10 @@
 package app.absentmotion.ui.editor.effects
 
 import app.absentmotion.i18n.text
+import app.absentmotion.ui.AppDialog
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,7 +12,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -85,7 +86,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.quadraticTo
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -117,60 +117,84 @@ import app.absentmotion.ui.home.DialogPill
 
 @Composable
 internal fun AiBackdrop(modifier: Modifier, action: AiAction? = null) {
-    Canvas(modifier.background(Brush.linearGradient(listOf(Color(0xFF7862A8), Color(0xFF467B8B), Color(0xFF509C95))))) {
-        for ((x, y, radius) in listOf(Triple(0.16f, 0.25f, 4f), Triple(0.83f, 0.32f, 3f), Triple(0.71f, 0.78f, 2f))) {
-            val cx = size.width * x; val cy = size.height * y; val r = radius.dp.toPx()
+    Canvas(modifier) { drawAiBackdrop(action) }
+}
+
+internal fun DrawScope.drawAiBackdrop(action: AiAction?) {
+    drawRect(Brush.linearGradient(listOf(Color(0xFF7862A8), Color(0xFF467B8B), Color(0xFF509C95))))
+    for ((x, y, radius) in listOf(Triple(0.16f, 0.25f, 4f), Triple(0.83f, 0.32f, 3f), Triple(0.71f, 0.78f, 2f))) {
+        val cx = size.width * x; val cy = size.height * y; val r = radius.dp.toPx()
+        drawPath(Path().apply {
+            moveTo(cx, cy - r); quadraticTo(cx, cy, cx + r, cy)
+            quadraticTo(cx, cy, cx, cy + r); quadraticTo(cx, cy, cx - r, cy)
+            quadraticTo(cx, cy, cx, cy - r); close()
+        }, Color.White.copy(alpha = 0.65f))
+    }
+    val cx = size.width / 2; val cy = size.height / 2
+    val unit = minOf(size.width, size.height)
+    when (action) {
+        AiAction.Background -> {
+            drawCircle(Color.White.copy(alpha = 0.85f), unit * 0.1f, Offset(cx, cy - unit * 0.12f))
             drawPath(Path().apply {
-                moveTo(cx, cy - r); quadraticTo(cx, cy, cx + r, cy)
-                quadraticTo(cx, cy, cx, cy + r); quadraticTo(cx, cy, cx - r, cy)
-                quadraticTo(cx, cy, cx, cy - r); close()
-            }, Color.White.copy(alpha = 0.65f))
-        }
-        val cx = size.width / 2; val cy = size.height / 2
-        val unit = minOf(size.width, size.height)
-        when (action) {
-            AiAction.Background -> {
-                drawCircle(Color.White.copy(alpha = 0.85f), unit * 0.1f, Offset(cx, cy - unit * 0.12f))
-                drawPath(Path().apply {
-                    moveTo(cx - unit * 0.22f, cy + unit * 0.22f)
-                    cubicTo(cx - unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy + unit * 0.22f)
-                    close()
-                }, Color.White.copy(alpha = 0.85f))
-            }
-            AiAction.Noise -> {
-                for (i in -4..4) {
-                    val h = unit * (if (i % 2 == 0) 0.13f else 0.23f)
-                    val x = cx + i * unit * 0.06f
-                    drawLine(Color.White.copy(alpha = 0.85f), Offset(x, cy - h), Offset(x, cy + h), unit * 0.022f, StrokeCap.Round)
-                }
-            }
-            AiAction.Video -> drawPath(Path().apply {
-                moveTo(cx - unit * 0.12f, cy - unit * 0.2f)
-                lineTo(cx + unit * 0.2f, cy); lineTo(cx - unit * 0.12f, cy + unit * 0.2f); close()
+                moveTo(cx - unit * 0.22f, cy + unit * 0.22f)
+                cubicTo(cx - unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy + unit * 0.22f)
+                close()
             }, Color.White.copy(alpha = 0.85f))
-            AiAction.Enhance -> {
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.025f)
-                drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.02f), androidx.compose.ui.geometry.Size(unit * 0.2f, unit * 0.2f))
-                drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.22f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.44f), style = stroke)
-                drawLine(Color.White.copy(alpha = 0.85f), Offset(cx + unit * 0.02f, cy - unit * 0.02f), Offset(cx + unit * 0.15f, cy - unit * 0.15f), unit * 0.025f, StrokeCap.Round)
-            }
-            AiAction.Remove -> {
-                drawCircle(Color.White.copy(alpha = 0.35f), unit * 0.1f, Offset(cx, cy - unit * 0.12f))
-                drawPath(Path().apply {
-                    moveTo(cx - unit * 0.22f, cy + unit * 0.22f)
-                    cubicTo(cx - unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy + unit * 0.22f)
-                    close()
-                }, Color.White.copy(alpha = 0.35f))
-                drawLine(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.26f, cy + unit * 0.26f), Offset(cx + unit * 0.26f, cy - unit * 0.26f), unit * 0.05f, StrokeCap.Round)
-            }
-            AiAction.SplitParts -> {
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.025f)
-                drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.22f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f))
-                drawRect(Color.White.copy(alpha = 0.65f), Offset(cx - unit * 0.22f, cy - unit * 0.05f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f))
-                drawRect(Color.White.copy(alpha = 0.45f), Offset(cx - unit * 0.22f, cy + unit * 0.12f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.13f), style = stroke)
-            }
-            AiAction.Smooth, AiAction.Reverse, null -> Unit
         }
+        AiAction.Noise -> {
+            for (i in -4..4) {
+                val h = unit * (if (i % 2 == 0) 0.13f else 0.23f)
+                val x = cx + i * unit * 0.06f
+                drawLine(Color.White.copy(alpha = 0.85f), Offset(x, cy - h), Offset(x, cy + h), unit * 0.022f, StrokeCap.Round)
+            }
+        }
+        AiAction.Video -> drawPath(Path().apply {
+            moveTo(cx - unit * 0.12f, cy - unit * 0.2f)
+            lineTo(cx + unit * 0.2f, cy); lineTo(cx - unit * 0.12f, cy + unit * 0.2f); close()
+        }, Color.White.copy(alpha = 0.85f))
+        AiAction.Enhance -> {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.025f)
+            drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.02f), androidx.compose.ui.geometry.Size(unit * 0.2f, unit * 0.2f))
+            drawRect(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.22f, cy - unit * 0.22f), androidx.compose.ui.geometry.Size(unit * 0.44f, unit * 0.44f), style = stroke)
+            drawLine(Color.White.copy(alpha = 0.85f), Offset(cx + unit * 0.02f, cy - unit * 0.02f), Offset(cx + unit * 0.15f, cy - unit * 0.15f), unit * 0.025f, StrokeCap.Round)
+        }
+        AiAction.Remove -> {
+            drawCircle(Color.White.copy(alpha = 0.35f), unit * 0.1f, Offset(cx, cy - unit * 0.12f))
+            drawPath(Path().apply {
+                moveTo(cx - unit * 0.22f, cy + unit * 0.22f)
+                cubicTo(cx - unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy - unit * 0.05f, cx + unit * 0.22f, cy + unit * 0.22f)
+                close()
+            }, Color.White.copy(alpha = 0.35f))
+            drawLine(Color.White.copy(alpha = 0.85f), Offset(cx - unit * 0.26f, cy + unit * 0.26f), Offset(cx + unit * 0.26f, cy - unit * 0.26f), unit * 0.05f, StrokeCap.Round)
+        }
+        AiAction.Split -> {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.025f)
+            for (i in 0..2) {
+                val shift = (i - 1) * unit * 0.09f
+                drawRoundRect(Color.White.copy(alpha = 0.35f + i * 0.25f), Offset(cx - unit * 0.18f + shift, cy - unit * 0.18f - shift),
+                    androidx.compose.ui.geometry.Size(unit * 0.3f, unit * 0.3f), androidx.compose.ui.geometry.CornerRadius(unit * 0.04f), style = if (i == 2) androidx.compose.ui.graphics.drawscope.Fill else stroke)
+            }
+        }
+        AiAction.Smooth -> {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(unit * 0.032f)
+            drawCircle(Color.White.copy(alpha = 0.28f), unit * 0.17f, Offset(cx - unit * 0.12f, cy), style = stroke)
+            drawCircle(Color.White.copy(alpha = 0.52f), unit * 0.18f, Offset(cx - unit * 0.04f, cy), style = stroke)
+            drawCircle(Color.White.copy(alpha = 0.9f), unit * 0.2f, Offset(cx + unit * 0.05f, cy), style = stroke)
+            drawPath(Path().apply {
+                moveTo(cx, cy - unit * 0.09f)
+                lineTo(cx + unit * 0.14f, cy)
+                lineTo(cx, cy + unit * 0.09f)
+                close()
+            }, Color.White.copy(alpha = 0.9f))
+        }
+        AiAction.Stems -> for (row in 0..1) for (i in -4..4) {
+            val h = unit * (if ((i + row) % 2 == 0) 0.05f else 0.1f)
+            val x = cx + i * unit * 0.06f
+            val y = cy + (row * 2 - 1) * unit * 0.14f
+            drawLine(Color.White.copy(alpha = if (row == 0) 0.9f else 0.45f), Offset(x, y - h), Offset(x, y + h), unit * 0.022f, StrokeCap.Round)
+        }
+        AiAction.Depth -> for (i in 0..3) drawCircle(Color.White.copy(alpha = 0.18f + i * 0.2f), unit * (0.25f - i * 0.06f), Offset(cx, cy + unit * 0.03f * i))
+        AiAction.Reverse, AiAction.Fix, null -> Unit
     }
 }
 
@@ -276,7 +300,7 @@ internal fun AiVideoDialog(tools: AiTools, scene: Scene) {
     val size = media?.let { matteSize(it.width, it.height, tools.videoSide) }
     val tooLong = seconds > MAX_MATTE_SECONDS
     val sizeNames = listOf(R.string.aibrowser_size_small, R.string.aibrowser_size_medium, R.string.aibrowser_size_large)
-    AlertDialog(onDismissRequest = { tools.videoSetup = null },
+    AppDialog(onDismissRequest = { tools.videoSetup = null },
         title = { Text(stringResource(AiAction.Video.title), color = Am.OnDark) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -313,27 +337,69 @@ internal fun AiVideoDialog(tools: AiTools, scene: Scene) {
 }
 
 @Composable
+private fun missingBytes(model: app.absentmotion.ai.AiModel): Long =
+    if (app.absentmotion.ai.AiModel.revision >= 0 && model.installed(LocalContext.current)) 0L else model.bytes
+
+@Composable
+internal fun AiStemsDialog(tools: AiTools) {
+    if (tools.stemsSetup == null) return
+    val missing = missingBytes(app.absentmotion.ai.AiModel.SoundSplit)
+    AppDialog(onDismissRequest = { tools.stemsSetup = null },
+        title = { Text(stringResource(AiAction.Stems.title), color = Am.OnDark) },
+        text = {
+            Column {
+                Text(stringResource(R.string.split_sound_about), color = Am.OnDark, fontSize = 14.sp)
+                if (missing > 0) Text(stringResource(R.string.ai_download_once, formatBytes(missing)), Modifier.padding(top = 8.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+        },
+        confirmButton = { DialogPill(stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start)) { tools.apply(AiAction.Stems, confirmed = true) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.stemsSetup = null } },
+        containerColor = Am.Field)
+}
+
+@Composable
+internal fun AiDepthDialog(tools: AiTools) {
+    if (tools.depthSetup == null) return
+    val missing = missingBytes(app.absentmotion.ai.AiModel.Depth)
+    AppDialog(onDismissRequest = { tools.depthSetup = null },
+        title = { Text(stringResource(AiAction.Depth.title), color = Am.OnDark) },
+        text = {
+            Column {
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (look in app.absentmotion.ai.DepthLook.entries) AiChoice(look == tools.depthLook, stringResource(look.title), stringResource(look.hint)) { tools.depthLook = look }
+                }
+                if (missing > 0) Text(stringResource(R.string.ai_download_once, formatBytes(missing)), Modifier.padding(top = 8.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+        },
+        confirmButton = { DialogPill(stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start)) { tools.apply(AiAction.Depth, confirmed = true) } },
+        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.depthSetup = null } },
+        containerColor = Am.Field)
+}
+
+@Composable
+private fun AiChoice(on: Boolean, title: String, hint: String, pick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (on) Am.FieldHi else Am.PanelInset)
+        .selectable(on, role = Role.RadioButton, onClick = pick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(title, color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
+            Text(hint, color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
 internal fun AiNoiseDialog(tools: AiTools) {
     if (tools.noiseSetup == null) return
     val context = LocalContext.current
     val missing = if (app.absentmotion.ai.AiModel.revision >= 0 && app.absentmotion.ai.AiModel.Noise.installed(context)) 0L else app.absentmotion.ai.AiModel.Noise.bytes
-    AlertDialog(onDismissRequest = { tools.noiseSetup = null },
+    AppDialog(onDismissRequest = { tools.noiseSetup = null },
         title = { Text(stringResource(AiAction.Noise.title), color = Am.OnDark) },
         text = {
             Column {
                 Text(stringResource(R.string.ai_noise_question), color = Am.OnDark, fontSize = 14.sp)
                 Column(Modifier.padding(top = 12.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (source in NoiseSource.entries) {
-                        val on = source == tools.noiseSource
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (on) Am.FieldHi else Am.PanelInset)
-                            .selectable(on, role = Role.RadioButton) { tools.noiseSource = source }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(stringResource(source.title), color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
-                                Text(stringResource(source.hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
-                            }
-                        }
-                    }
+                    for (source in NoiseSource.entries) AiChoice(source == tools.noiseSource, stringResource(source.title), stringResource(source.hint)) { tools.noiseSource = source }
                 }
                 Box(Modifier.padding(top = 8.dp)) {
                     EdgeSlider(stringResource(R.string.audio_param_amount), tools.noiseAmount, 0..100) { tools.noiseAmount = it }
@@ -359,43 +425,81 @@ internal fun AiNoiseDialog(tools: AiTools) {
 internal fun AiCutoutDialog(tools: AiTools, scene: Scene) {
     val layer = tools.cutoutSetup ?: return
     val context = LocalContext.current
+    val bestInstalled = app.absentmotion.ai.AiModel.revision.let { app.absentmotion.ai.AiModel.Cutout.installed(context) }
     val size = formatBytes(app.absentmotion.ai.AiModel.Cutout.bytes)
     val mark = layer.backgroundMark
     val source = mark?.original ?: layer.node["fillImage"]
     val turn = (source?.let(scene::media) ?: mark?.media)?.orientation ?: 0
     val picture by produceState<ImageBitmap?>(null, source, turn) { value = source?.let { pickPicture(context, it, turn) } }
-    val asks = remember(layer.id) { BestCutout.offered && (!BestCutout.kept || CutoutChoice.of(context).asks(true)) }
-    AlertDialog(onDismissRequest = { tools.cutoutSetup = null },
+    LaunchedEffect(layer.id, bestInstalled) {
+        tools.cutoutQuality = if (bestInstalled) CutoutQuality.Best else CutoutQuality.Standard
+    }
+    AppDialog(onDismissRequest = { tools.cutoutSetup = null },
         title = { Text(stringResource(R.string.ai_remove_background), color = Am.OnDark) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SubjectPicker(picture, turn, tools.subject, stringResource(R.string.subject_hint_photo)) { tools.subject = it }
-                EdgeSlider(stringResource(R.string.cutout_softness), tools.edge.softness, 0..MatteEdge.MAX_SOFTNESS) { tools.edge = tools.edge.copy(softness = it) }
-                EdgeSlider(stringResource(R.string.cutout_grow_shrink), tools.edge.grow, -MatteEdge.MAX_GROW..MatteEdge.MAX_GROW) { tools.edge = tools.edge.copy(grow = it) }
-                Text(stringResource(R.string.cutout_edge_photo), Modifier.padding(top = 4.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
-                if (asks) CutoutQualityChoice(tools, size)
+                if (BestCutout.offered) CutoutQualityChoice(tools, size, bestInstalled)
+                if (mark != null) DialogPill(stringResource(R.string.cutout_fix), Modifier.padding(top = 10.dp).fillMaxWidth(), primary = false, editor = true) { tools.fixCutout(layer.id) }
             }
         },
-        confirmButton = { DialogPill(stringResource(R.string.start)) { tools.apply(AiAction.Background, confirmed = true) } },
+        confirmButton = {
+            val needDownload = tools.cutoutQuality == CutoutQuality.Best && !bestInstalled
+            DialogPill(stringResource(if (needDownload) R.string.ai_download_and_start else R.string.start)) { tools.apply(AiAction.Background, confirmed = true) }
+        },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.cutoutSetup = null } },
         containerColor = Am.Field)
 }
 
 @Composable
-private fun CutoutQualityChoice(tools: AiTools, size: String) {
-    Text(stringResource(R.string.settings_cutout_quality), Modifier.padding(top = 14.dp), color = Am.OnDark, fontSize = 14.sp)
+private fun CutoutQualityChoice(tools: AiTools, size: String, bestInstalled: Boolean) {
     val risk = Tier.risk(Feature.BestCutout)
-    if (risk == null) Text(stringResource(R.string.cutout_question), Modifier.padding(top = 4.dp), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
-    Column(Modifier.padding(top = 8.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (quality in CutoutQuality.entries) {
-            val on = quality == tools.cutoutQuality
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (on) Am.FieldHi else Am.PanelInset)
-                .selectable(on, role = Role.RadioButton) { if (!on) tools.ask(risk.takeIf { quality == CutoutQuality.Best }) { tools.cutoutQuality = quality } }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
-                if (risk != null && quality == CutoutQuality.Best) Icon(ExportIcons.Warning, null, Modifier.padding(start = 8.dp).size(16.dp), tint = Am.Warning)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(stringResource(quality.title), color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
-                    Text(stringResource(quality.hint, size), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
+    val downloaded = if (bestInstalled) CutoutQuality.Best else CutoutQuality.Standard
+    val secondary = if (downloaded == CutoutQuality.Best) CutoutQuality.Standard else CutoutQuality.Best
+    val selected = tools.cutoutQuality
+    var showSecondary by remember(downloaded) { mutableStateOf(false) }
+    val primary = if (selected == secondary) secondary else downloaded
+    val other = if (primary == downloaded) secondary else downloaded
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.FieldHi)
+                .clickable { tools.cutoutQuality = primary }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(true, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
+            if (risk != null && primary == CutoutQuality.Best) Icon(ExportIcons.Warning, null, Modifier.padding(start = 6.dp).size(16.dp), tint = Am.Warning)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(stringResource(primary.title), color = Am.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(primary.hint, size), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+            }
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(Am.PanelInset)
+                .clickable {
+                    if (!showSecondary) showSecondary = true
+                    else tools.ask(risk.takeIf { other == CutoutQuality.Best }) { tools.cutoutQuality = other }
+                }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(other.title) + if (other == CutoutQuality.Best && !bestInstalled) " ($size)" else "",
+                color = Am.Caption, fontSize = 12.sp,
+            )
+        }
+        if (showSecondary) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.PanelInset)
+                    .selectable(selected == other, role = Role.RadioButton) {
+                        tools.ask(risk.takeIf { other == CutoutQuality.Best }) { tools.cutoutQuality = other }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected == other, null, colors = RadioButtonDefaults.colors(selectedColor = Am.Accent, unselectedColor = Am.OnDark))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(stringResource(other.title), color = Am.OnDark, fontSize = 13.sp)
+                    Text(stringResource(other.hint, size), color = Am.Caption, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2)
                 }
             }
         }
@@ -425,7 +529,7 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
         aiEstimate(phone, gmac, AiDevice.measured(options.model, phone.usesGpu)).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot }
         AiDevice.benchmark(context, options.model)?.let { rate -> aiEstimate(phone, gmac, rate).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot } }
     }
-    AlertDialog(onDismissRequest = { tools.enhanceSetup = null },
+    AppDialog(onDismissRequest = { tools.enhanceSetup = null },
         title = { Text(stringResource(R.string.ai_enhance), color = Am.OnDark) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -505,9 +609,9 @@ internal fun AiProgressDialog(tools: AiTools) {
     app.absentmotion.ui.theme.ThemeFade.Hold(action != null)
     var reporting by remember { mutableStateOf(false) }
     if (reporting) app.absentmotion.ui.home.ReportDialog(tools.message) { reporting = false }
-    AlertDialog(onDismissRequest = { if (action == null) tools.dismiss() },
+    AppDialog(onDismissRequest = { if (action == null) tools.dismiss() },
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = action == null),
-        title = { Text((action ?: tools.last)?.let { stringResource(it.title) } ?: stringResource(R.string.ai), color = Am.OnDark) },
+        title = { Text((action ?: tools.last)?.let { stringResource(if (it == AiAction.Smooth) R.string.smooth_clip else it.title) } ?: stringResource(R.string.ai), color = Am.OnDark) },
         text = {
             Column(if (action != null) Modifier.keepScreenOn() else Modifier) {
                 Text(tools.message, color = Am.OnDark, fontSize = 14.sp)
@@ -542,13 +646,13 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
         AiSmooth.gmac(s.level, plan.frames.toDouble(), media.width, media.height), s.level) else null
     val cannot = estimate?.verdict == AiVerdict.Cannot
     val download = ai && !AiSmooth.installed(LocalContext.current, s.level)
-    AlertDialog(onDismissRequest = { tools.smoothSetup = null },
+    AppDialog(onDismissRequest = { tools.smoothSetup = null },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(AiAction.Smooth.title), color = Am.OnDark)
+                Text(stringResource(R.string.smooth_clip), color = Am.OnDark)
                 Box(Modifier.size(36.dp).clickable { help = true }, Alignment.Center) {
-                    Icon(app.absentmotion.ui.export.ExportIcons.Help, stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)), Modifier.size(20.dp), tint = Am.Caption)
-                    HoldName(stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)))
+                    Icon(app.absentmotion.ui.export.ExportIcons.Help, stringResource(R.string.export_what_is, stringResource(R.string.smooth_clip)), Modifier.size(20.dp), tint = Am.Caption)
+                    HoldName(stringResource(R.string.export_what_is, stringResource(R.string.smooth_clip)))
                 }
             }
         },
@@ -587,7 +691,7 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
         },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.smoothSetup = null } },
         containerColor = Am.Field)
-    if (help) AlertDialog(onDismissRequest = { help = false },
+    if (help) AppDialog(onDismissRequest = { help = false },
         title = { Text(stringResource(R.string.export_interpolation), color = Am.OnDark) },
         text = { SmoothingHelp(Am.OnDark, Modifier.heightIn(max = 420.dp)) },
         confirmButton = { DialogPill(stringResource(R.string.ok)) { help = false } },

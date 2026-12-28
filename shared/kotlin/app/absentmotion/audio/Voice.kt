@@ -15,7 +15,6 @@ internal class Voice {
     private var lastEnd = Double.NaN
     private var lastStep = 0.0
     private var lastGain = 0f
-    private var lastSg: FloatArray? = null
     var win = FloatArray(0)
         private set
     private var ghost = FloatArray(0)
@@ -56,8 +55,9 @@ internal class Voice {
             base = floor(behind - rate * HOP - SEARCH).toLong() - Resampler.TAPS - 2
             size = (ceil(ahead + rate * GRAIN + SEARCH + MATCH).toLong() + Resampler.TAPS + 2 - base).toInt()
         } else {
-            base = floor(pos0).toLong() - Resampler.TAPS
-            size = (ceil(pos0 + step * (count - 1)).toLong() + Resampler.TAPS - base + 1).toInt()
+            val end = pos0 + step * (count - 1)
+            base = floor(min(pos0, end)).toLong() - Resampler.TAPS
+            size = (ceil(max(pos0, end)).toLong() + Resampler.TAPS - base + 1).toInt()
         }
         if (win.size < 2 * size) win = FloatArray(2 * size)
         ghostBase = if (jump) floor(lastEnd).toLong() - Resampler.TAPS else 0L
@@ -72,10 +72,11 @@ internal class Voice {
 
     fun render(
         dst: FloatArray, from: Int, count: Int, pos0: Double, step: Double, g0: Float, g1: Float, quality: Int,
-        clipMs0: Double, dtMs: Double, clipLenMs: Double,
-        sg0: FloatArray? = null, sg1: FloatArray? = null, gains: FloatArray? = null,
+        clipMs0: Double, dtMs: Double, clipLenMs: Double, gains: FloatArray? = null,
     ) {
         val fade = if (!ready || jump) min(XFADE, count) else 0
+        val smoothGain = ready && !jump && abs((gains?.get(0) ?: g0) - lastGain) > 1e-4f
+        val smoothLen = if (smoothGain) min(XFADE, count) else 0
         val inv = 1f / count
         if (rate > 0.0 && !bOn) { bStart = played - HOP; bQ = pos0 - rate * HOP; bOn = true }
         for (k in 0 until count) {
@@ -86,26 +87,17 @@ internal class Voice {
                 Resampler.sample(win, j, (p - j).toFloat(), quality, step, sample, sinc)
             }
             val t = clipMs0 + k * dtMs
-            val level = if (gains == null) g0 + (g1 - g0) * k * inv else {
+            val aim = if (gains == null) g0 + (g1 - g0) * k * inv else {
                 val i = k / AudioClip.GAIN_STEP
                 val k0 = i * AudioClip.GAIN_STEP
                 gains[i] + (gains[i + 1] - gains[i]) * (k - k0) / (minOf(k0 + AudioClip.GAIN_STEP, count) - k0).toFloat()
             }
+            val level = if (k < smoothLen) lastGain + (aim - lastGain) * (k + 1) / smoothLen else aim
             var gain = level * (minOf(t, clipLenMs - t) / RAMP_MS).coerceIn(0.0, 1.0).toFloat()
             if (k < fade) gain *= k / fade.toFloat()
             val at = 2 * (from + k)
-            if (sg0 != null && sg1 != null) {
-                val u = k * inv
-                val ll = sg0[0] + (sg1[0] - sg0[0]) * u
-                val lr = sg0[1] + (sg1[1] - sg0[1]) * u
-                val rl = sg0[2] + (sg1[2] - sg0[2]) * u
-                val rr = sg0[3] + (sg1[3] - sg0[3]) * u
-                dst[at] += (sample[0] * ll + sample[1] * rl) * gain
-                dst[at + 1] += (sample[0] * lr + sample[1] * rr) * gain
-            } else {
-                dst[at] += sample[0] * gain
-                dst[at + 1] += sample[1] * gain
-            }
+            dst[at] += sample[0] * gain
+            dst[at + 1] += sample[1] * gain
         }
         if (ghostOk) for (k in 0 until fade) {
             val p = lastEnd + lastStep * k - ghostBase
@@ -113,19 +105,12 @@ internal class Voice {
             Resampler.sample(ghost, j, (p - j).toFloat(), quality, lastStep, sample, sinc)
             val gain = lastGain * (1f - k / fade.toFloat())
             val at = 2 * (from + k)
-            val sg = lastSg
-            if (sg != null) {
-                dst[at] += (sample[0] * sg[0] + sample[1] * sg[2]) * gain
-                dst[at + 1] += (sample[0] * sg[1] + sample[1] * sg[3]) * gain
-            } else {
-                dst[at] += sample[0] * gain
-                dst[at + 1] += sample[1] * gain
-            }
+            dst[at] += sample[0] * gain
+            dst[at + 1] += sample[1] * gain
         }
         lastEnd = pos0 + step * count
         lastStep = step
-        lastGain = g1
-        lastSg = sg1
+        lastGain = gains?.get((count + AudioClip.GAIN_STEP - 1) / AudioClip.GAIN_STEP) ?: g1
         played += count
         ready = true
     }

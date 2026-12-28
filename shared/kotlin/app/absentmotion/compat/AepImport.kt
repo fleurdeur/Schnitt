@@ -5,13 +5,12 @@ import app.absentmotion.model.XmlNode
 import app.absentmotion.model.formatColor
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
-import org.json.JSONObject
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import java.util.Locale
 
 /**
  * Read-only After Effects project reader for RIFX/Egg! .aep files and the XML
@@ -25,8 +24,8 @@ import kotlin.math.roundToLong
  * .aepx: reads compositions, composition settings and layer metadata from the
  * documented XML structure.
  *
- * Imported compositions become ordinary editable Schnitt scenes. Media and
- * unsupported operators are reported by the normal import report.
+ * Imported compositions become ordinary editable scenes. Media and unsupported
+ * operators are reported by the normal import report.
  */
 object AepImport {
     private const val MAX_DEPTH = 128
@@ -180,19 +179,17 @@ object AepImport {
         val width = if (sspc != null && sspc.end - sspc.start >= 38) u32(bytes, sspc.start + 30).coerceIn(0, 32768) else 0
         val height = if (sspc != null && sspc.end - sspc.start >= 38) u32(bytes, sspc.start + 34).coerceIn(0, 32768) else 0
         val solid = if (tag == "Soli" && opti != null && opti.end - opti.start >= 26) {
-            val alpha = f32(bytes, opti.start + 10).coerceIn(0f, 1f)
-            val r = f32(bytes, opti.start + 14).coerceIn(0f, 1f)
-            val g = f32(bytes, opti.start + 18).coerceIn(0f, 1f)
-            val b = f32(bytes, opti.start + 22).coerceIn(0f, 1f)
+            val alpha = Float.fromBits(u32(bytes, opti.start + 10)).coerceIn(0f, 1f)
+            val r = Float.fromBits(u32(bytes, opti.start + 14)).coerceIn(0f, 1f)
+            val g = Float.fromBits(u32(bytes, opti.start + 18)).coerceIn(0f, 1f)
+            val b = Float.fromBits(u32(bytes, opti.start + 22)).coerceIn(0f, 1f)
             ((alpha * 255).roundToInt() shl 24) or
-                ((r * 255).roundToInt() shl 16) or
-                ((g * 255).roundToInt() shl 8) or
-                (b * 255).roundToInt()
+                ((r * 255).roundToInt() shl 16) or ((g * 255).roundToInt() shl 8) or (b * 255).roundToInt()
         } else null
         val solidName = if (opti != null && opti.end - opti.start > 26) cString(bytes, opti.start + 26, opti.end) else ""
         val alias = pin.children.firstOrNull { it.id == "alas" }?.let { text(bytes, it) }
             ?: pin.children.firstOrNull { it.type == "Als2" }?.children?.firstOrNull { it.id == "alas" }?.let { text(bytes, it) }
-        val path = alias?.let { runCatching { JSONObject(it).optString("fullpath") }.getOrNull()?.takeIf(String::isNotBlank) }
+        val path = alias?.let { runCatching { org.json.JSONObject(it).optString("fullpath") }.getOrNull()?.takeIf(String::isNotBlank) }
         val fileName = path?.substringAfterLast("\\")?.substringAfterLast('/').orEmpty()
         val sourceName = itemName.takeUnless { it.startsWith("Item ") } ?: fileName.ifBlank { solidName }
         val audio = tag == "WAVE" || fileName.substringAfterLast('.', "").lowercase() in setOf("wav", "mp3", "m4a", "aac", "ogg", "flac", "aiff", "aif")
@@ -313,7 +310,7 @@ object AepImport {
         val width = value("width", "compWidth")?.toDoubleOrNull()?.roundToInt()?.coerceIn(1, 16384) ?: return null
         val height = value("height", "compHeight")?.toDoubleOrNull()?.roundToInt()?.coerceIn(1, 16384) ?: return null
         val fps = value("frameRate", "fps")?.toDoubleOrNull()?.takeIf { it in 1.0..240.0 } ?: 30.0
-        val seconds = value("duration", "seconds")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 5.0
+        val seconds = value("duration", "seconds")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 5.0
         val total = (seconds.coerceAtMost(24 * 3600.0) * 1000.0).roundToInt().coerceAtLeast(1)
         val title = comp["name"] ?: comp["comment"] ?: settings["name"] ?: "Composition ${index + 1}"
         val layers = comp.children.filter { it.name == "Layers" }.flatMap { it.children }.filter { it.name == "Layer" }.ifEmpty {

@@ -13,28 +13,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.engine.SnapGuide
+import app.absentmotion.engine.SpaceView
 import app.absentmotion.i18n.txt
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.ProjectSaver
 import app.absentmotion.library.ProjectStore
+import app.absentmotion.model.CropBox
 import app.absentmotion.model.KeyScope
 import app.absentmotion.model.Layer
-import app.absentmotion.model.isMasterInstance
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.mediaUris
+import app.absentmotion.model.replaceMedia
 import app.absentmotion.model.nestedHostTime
 import app.absentmotion.model.nestedTime
-import app.absentmotion.model.syncMasterComponents
+import app.absentmotion.model.EDIT_FLAG_FACE
+import app.absentmotion.model.EDIT_FLAG_GROUPS
+import app.absentmotion.model.EDIT_FLAG_OUTLINE
+import app.absentmotion.model.EDIT_FLAG_STAB
 import app.absentmotion.model.withOutlinesFollowing
-import kotlin.math.roundToInt
 
 enum class EditorPanel(@StringRes val title: Int) {
     Tools(0), Speed(R.string.edit_panel_time_remapping), MoveTransform(R.string.edit_panel_transform), ColorFill(R.string.edit_panel_fill_color),
     EditShape(R.string.edit_panel_shape_options), EditText(R.string.edit_panel_edit_text),
     BorderShadow(R.string.edit_panel_frame_shadow), Blending(R.string.edit_panel_opacity_blend), Effects(R.string.edit_panel_effects), Camera(R.string.edit_panel_camera_options), Model(R.string.edit_panel_model_options), Crop(R.string.layer_tool_crop),
     Edge(R.string.cutout_edge), Light(R.string.light_options), Frame(R.string.layer_tool_frame),
-    Textures(R.string.model_textures), Pose(R.string.model_pose), ThreeD(R.string.three_d_layer), SpriteController(R.string.sprite_controller_title),
+    Textures(R.string.model_textures), Pose(R.string.model_pose), SpriteController(R.string.sprite_controller_title), AdjustText(R.string.adjust_text),
 }
 
 data class KeyTarget(val ref: PropRef, val default: String, val type: String = "float")
@@ -43,13 +47,7 @@ data class KeypadField(val label: String, val value: Float, val unit: String = "
 
 data class KeypadRequest(val fields: List<KeypadField>, val active: Int, val confirm: Boolean = false, val onDone: (List<Float>) -> Unit)
 
-/** One confirmation an external MCP agent is waiting on (85 s timeout). */
-class McpAsk(val agent: String, val tool: String, val detail: String) {
-    val latch = java.util.concurrent.CountDownLatch(1)
-    @Volatile var approved: Boolean = false
-}
-
-class FullColor(val start: Int, val apply: (Int, drag: Boolean) -> Unit)
+class FullColor(val start: Int, val sampled: ((Scene) -> Scene)? = null, val apply: (Int, drag: Boolean) -> Unit)
 
 object Glide {
     private var job: kotlinx.coroutines.Job? = null
@@ -82,12 +80,30 @@ class LayerPoints(
     val pivot: Boolean = false,
     val lines: List<Pair<Int, Int>> = emptyList(),
     val guide: List<app.absentmotion.model.Pt> = emptyList(),
-    val mesh: List<Pair<app.absentmotion.model.Pt, app.absentmotion.model.Pt>> = emptyList(),
     val pick: (Int) -> Unit = {},
     val tap: ((app.absentmotion.model.Pt) -> Unit)? = null,
     val source: (app.absentmotion.model.Pt) -> app.absentmotion.model.Pt = { it },
     val scene: Boolean = false,
     val move: (Int, app.absentmotion.model.Pt) -> Unit,
+)
+
+class LiveLock(
+    val peerName: String,
+    val reconnecting: Boolean,
+    val isComputer: Boolean,
+    val mediaDoneBytes: Long,
+    val mediaTotalBytes: Long,
+    val onTakeControl: () -> Unit,
+    val onLeave: () -> Unit,
+)
+
+class LiveActive(
+    val peerName: String,
+    val isComputer: Boolean,
+    val mediaDoneBytes: Long,
+    val mediaTotalBytes: Long,
+    val onHandOver: () -> Unit,
+    val onLeave: () -> Unit,
 )
 
 private const val LANDING_MS = 120_000L
@@ -149,18 +165,16 @@ class EditorState(
             if (group != null) ms = hostMsOf(group, outer.fps, ms, enteredMs.getOrNull(i))
         }
         groupPath = groupPath.take(target)
+        app.absentmotion.export.ExportMarks.group = groupPath
         enteredMs = enteredMs.take(target)
         selectedId = exited
-        // Inside a group only its own layers may show: drop any root-scene
-        // pre-rendered frames so none of them can be drawn over the group.
-        PreviewCache.clear()
         frame = scene.frameAt(ms.toInt()).coerceIn(0, maxOf(scene.lastFrame, 0))
         PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
     }
 
     fun enterGroup(id: Long) {
-        val group = scene.layer(id)?.takeIf { it.isPlainGroup && !it.locked && !it.isMasterInstance } ?: return
+        val group = scene.layer(id)?.takeIf { it.isEditableGroup && !it.locked } ?: return
         val inner = group.nested ?: return
         endGesture()
         playing = false
@@ -174,9 +188,7 @@ class EditorState(
         keyTarget = null
         enteredMs = enteredMs.take(groupPath.size) + hostMs
         groupPath = groupPath + id
-        // Inside a group only its own layers may show: drop any root-scene
-        // pre-rendered frames so none of them can be drawn over the group.
-        PreviewCache.clear()
+        app.absentmotion.export.ExportMarks.group = groupPath
         frame = inner.frameAt(group.nestedTime(hostMs.toDouble(), hostFps, quantize = false).ms.toInt().coerceIn(0, maxOf(inner.totalTime, 0))).coerceIn(0, maxOf(scene.lastFrame, 0))
         PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
@@ -193,8 +205,6 @@ class EditorState(
         if (entered != null && inner.frameAt(group.nestedTime(entered.toDouble(), hostFps, quantize = false).ms.toInt()) == inner.frameAt(innerMs.toInt())) return entered.toDouble()
         return group.nestedHostTime(innerMs, hostFps)
     }
-
-    val premuteGain = HashMap<Long, Float>()
 
     var ungroupAsk by mutableStateOf(false)
 
@@ -217,7 +227,13 @@ class EditorState(
         get() = selection
         set(value) {
             if (value != null && value != selection && scene.layer(value)?.locked == true) return hint(R.string.layer_locked_hint)
-            if (value != selection) { Glide.interrupt(); if (liveRecording != null) endGesture() }
+            if (value != selection) {
+                Glide.interrupt()
+                if (liveRecording != null) endGesture()
+                val oldKind = selection?.let { scene.layer(it)?.kind }
+                val newKind = value?.let { scene.layer(it)?.kind }
+                if (oldKind != newKind) transformTab = 0
+            }
             selection = value
         }
 
@@ -275,6 +291,13 @@ class EditorState(
 
     var panel by mutableStateOf(EditorPanel.Tools)
 
+    var transformTab by mutableIntStateOf(0)
+
+    internal var stylePasteOpen by mutableStateOf(false)
+    internal var stylePasteFeedback by mutableStateOf<PastedStyle?>(null)
+
+    var quickEffectsOpen by mutableStateOf(false)
+
     var exportOpen by mutableStateOf(false)
     internal var tutorialAnimation by mutableStateOf<Long?>(null)
 
@@ -284,8 +307,28 @@ class EditorState(
 
     var presetsOpen by mutableStateOf(false)
 
+    var mediaBrowserOpen by mutableStateOf(false)
+
+
     var toolOpen by mutableStateOf(0)
     var userTool by mutableStateOf<String?>(null)
+    var userPanel by mutableStateOf<String?>(null)
+    var splitLayer by mutableStateOf<Long?>(null)
+    var smoothSlowmoLayer by mutableStateOf<Long?>(null)
+    var cutoutFix by mutableStateOf<Long?>(null)
+
+    fun fixCutout(id: Long) {
+        playing = false
+        effectBrowserOpen = false
+        cutoutFix = id
+    }
+
+    fun openUserTool(key: String, panel: Boolean) {
+        if (panel) {
+            userPanel = key
+            addOpen = false
+        } else userTool = key
+    }
 
     internal var enhanceCompare by mutableStateOf<app.absentmotion.ui.editor.effects.CompareImages?>(null)
     private var browserOpen by mutableStateOf(false)
@@ -296,11 +339,7 @@ class EditorState(
             browserOpen = value
         }
     var effectCategory by mutableStateOf<String?>(null)
-    var audioFxOpen by mutableStateOf(false)
-    var splitAudioOpen by mutableStateOf(false)
     var audioFxFocus by mutableStateOf<Int?>(null)
-    var beatMarkersOpen by mutableStateOf(false)
-    var beatLinkOpen by mutableStateOf(false)
     var effectIndex by mutableIntStateOf(-1)
 
     var effectDetail by mutableStateOf<String?>(null)
@@ -316,163 +355,32 @@ class EditorState(
     var missingMedia by mutableStateOf<Set<String>>(emptySet())
 
     var drawing by mutableStateOf<DrawingMode?>(null)
-    var pluginOpen by mutableStateOf(false)
-    var puppetOpen by mutableStateOf(false)
-    var recordingTransform by mutableStateOf(false)
-    var mcpOpen by mutableStateOf(false)
-    var collabOpen by mutableStateOf(false)
-    var samplesOpen by mutableStateOf(false)
-
-    /** Bottom deck: 0 = Layers (timeline), 1 = Color, 2 = Audio. */
-    var timelineDeck by mutableIntStateOf(0)
-
-    var expressionOpen by mutableStateOf(false)
-    var expressionRef by mutableStateOf<PropRef?>(null)
-        private set
-    var expressionLabel by mutableStateOf("")
-        private set
-    var expressionText by mutableStateOf("")
-
-    /** Alpha: "simple" (built-in parser) or "js" (QuickJS). */
-    var expressionLanguage by mutableStateOf("simple")
-
-    /** Pick-whip binding chosen in the expression dialog (variable "pick"). */
-    var pickBinding by mutableStateOf<PickBinding?>(null)
-
-    /**
-     * UI-unit value of [expressionRef] captured when the dialog opened.
-     * Passed to the bake as the expression's `value` input so applying an
-     * expression to one property cannot jump that property (or touch any
-     * other) to a first-key/default value. Opening/applying/removing an
-     * expression never moves the playhead or changes layer timing.
-     */
-    private var expressionCurrent: FloatArray? = null
-
-    fun openExpression(ref: PropRef, label: String, current: FloatArray) =
-        openExpression(ref, label, current.joinToString(",") { it.toString() })
-
-    fun openExpression(ref: PropRef, label: String, current: String) {
-        val layer = selected ?: return
-        expressionRef = ref
-        expressionLabel = label
-        expressionText = layer.expressionText(ref) ?: current
-        expressionLanguage = layer.expressionLanguage(ref)
-        expressionCurrent = current.split(',').mapNotNull { it.trim().toFloatOrNull() }.toFloatArray().takeIf { it.isNotEmpty() }
-        pickBinding = scene.pickBindingFor(layer.id, ref)
-        expressionOpen = true
-    }
-
-    fun applyExpression() {
-        val ref = expressionRef ?: return
-        val id = selectedId ?: return
-        val text = expressionText.trim()
-        if (text.isEmpty()) {
-            edit("expression") { it.clearExpression(id, ref) }
-        } else {
-            val pick = pickBinding?.takeIf { Regex("\\b" + Regex.escape(it.varName) + "\\b").containsMatchIn(text) }
-            val current = expressionCurrent
-            edit("expression") { it.bakeExpression(id, ref, text, expressionLabel, pick, current, expressionLanguage, selected?.t ?: 0f) }
-        }
-        expressionCurrent = null
-        endGesture()
-        expressionOpen = false
-    }
-
-    fun removeExpression() {
-        val ref = expressionRef ?: return
-        val id = selectedId ?: return
-        edit("expression") { it.clearExpression(id, ref) }
-        pickBinding = null
-        expressionCurrent = null
-        expressionLanguage = "simple"
-        endGesture()
-        expressionOpen = false
-    }
-
-    var sculptOpen by mutableStateOf(false)
-    var sculptSession by mutableStateOf<SculptSession?>(null)
-
-    fun openMotionSculpt() {
-        val layer = selected ?: return
-        val session = SculptSession(layer.id)
-        val node = layer.sculptNode()
-        if (node != null) {
-            session.restoreFrom(node)
-            session.stage = SculptStage.Choose
-        }
-        sculptSession = session
-        sculptOpen = true
-    }
-
-    fun closeMotionSculpt() {
-        sculptOpen = false
-        sculptSession = null
-    }
-
-    /** Arms recording: parks the playhead at the segment start and captures the base location. */
-    fun armMotionSculpt(part: Boolean) {
-        val session = sculptSession ?: return
-        val layerId = session.layerId
-        if (playing) playing = false
-        session.partMode = part
-        session.samples.clear()
-        session.previewPoints = emptyList()
-        session.elapsedSec = 0f
-        session.progress = 0f
-        session.recordedDuration = 0f
-        session.startFrame = if (part) {
-            frame + (session.partFrom * scene.fps).roundToInt()
-        } else frame
-        frame = session.startFrame.coerceIn(0, maxOf(scene.lastFrame, 0))
-        session.baseLocation = scene.layerAt(layerId, scene.frameStart(session.startFrame))?.location?.copyOf()
-            ?: scene.layer(layerId)?.location?.copyOf()
-        session.stage = SculptStage.Ready
-    }
-
-    fun finishMotionSculptRecording(): Boolean {
-        val session = sculptSession ?: return false
-        // Idempotent: the duration timer and the finger release can both
-        // fire for one take, and a stale overlay gesture must never touch
-        // a session that already moved on.
-        if (session.stage != SculptStage.Recording && session.stage != SculptStage.Ready) return session.stage == SculptStage.Review
-        val span = session.samples.lastOrNull()?.t ?: 0f
-        val minSpan = 1f / scene.fps.coerceAtLeast(1)
-        if (session.samples.size < 2 || span < minSpan) {
-            session.stage = if (session.hadExisting) SculptStage.Choose else SculptStage.Setup
-            return false
-        }
-        if (!session.partMode && session.freeDuration) session.recordedDuration = span
-        if (session.partMode) {
-            session.partTo = session.partFrom + span
-        }
-        session.recomputePreview()
-        session.stage = SculptStage.Review
-        frame = session.startFrame
-        return true
-    }
-
-    fun applyMotionSculpt() {
-        val session = sculptSession ?: return
-        edit("motion-sculpt") { it.bakeMotionSculpt(session) }
-        endGesture()
-        closeMotionSculpt()
-    }
-
-    /** Pending external-MCP confirmation (AureaMCP-style ask gate). */
-    var mcpAsk by mutableStateOf<McpAsk?>(null)
-
-    fun answerMcpAsk(approved: Boolean) {
-        val ask = mcpAsk ?: return
-        ask.approved = approved
-        mcpAsk = null
-        ask.latch.countDown()
-    }
 
     var fullColor by mutableStateOf<FullColor?>(null)
 
-    var eyedropper by mutableStateOf<((Int) -> Unit)?>(null)
+    private var picking by mutableStateOf<((Int) -> Unit)?>(null)
+    private var pickedFrom: ((Scene) -> Scene)? = null
+    var eyedropperDone by mutableStateOf<(() -> Unit)?>(null)
+        private set
+    var eyedropper: ((Int) -> Unit)?
+        get() = picking
+        set(value) {
+            if (value === picking) return
+            picking = value
+            eyedropperDone = null
+            if (pickedFrom != null && previewChange === pickedFrom) previewChange = null
+            pickedFrom = null
+        }
+
+    fun pickColour(from: ((Scene) -> Scene)?, done: () -> Unit, pick: (Int) -> Unit) {
+        eyedropper = pick
+        eyedropperDone = done
+        pickedFrom = from
+        if (from != null) previewChange = from
+    }
 
     var previewSurface: Any? = null
+    var previewArea = androidx.compose.ui.geometry.Rect.Zero
     var previewView: app.absentmotion.engine.PreviewView? = null
 
     var keypad by mutableStateOf<KeypadRequest?>(null)
@@ -502,6 +410,25 @@ class EditorState(
             cameraView = on
         }
 
+    var spaceView by mutableStateOf<SpaceView?>(null)
+        private set
+    private var viewBeforeSpace: Pair<Float, Offset>? = null
+
+    fun toggleSpaceView() {
+        if (spaceView == null) {
+            viewBeforeSpace = canvasZoom to canvasPan
+            canvasZoom = 1f
+            canvasPan = Offset.Zero
+            spaceView = SpaceView()
+        } else {
+            spaceView = null
+            viewBeforeSpace?.let { (zoom, pan) -> canvasZoom = zoom; canvasPan = pan }
+            viewBeforeSpace = null
+        }
+    }
+
+    fun turnSpace(change: (SpaceView) -> SpaceView) { spaceView = spaceView?.let(change) }
+
     var cameraTip by mutableStateOf(false)
 
     var canvasZoom by mutableFloatStateOf(1f)
@@ -530,6 +457,15 @@ class EditorState(
         zoomShown++
     }
 
+    var liveLock by mutableStateOf<LiveLock?>(null)
+    var liveActive by mutableStateOf<LiveActive?>(null)
+    private var applyingRemote = false
+    private val remoteGestureKeys = HashMap<Long, Any>()
+
+    val liveLocked: Boolean get() = liveLock != null
+
+    var liveOut: ((Scene, Boolean) -> Unit)? = null
+
     var canUndo by mutableStateOf(false)
         private set
     var canRedo by mutableStateOf(false)
@@ -555,7 +491,15 @@ class EditorState(
 
     private val history = EditHistory({ root }, ::apply)
 
-    val selected: Layer? get() = selectedId?.let { scene.layerAt(it, sampleMs) }
+    internal var copyScope: kotlinx.coroutines.CoroutineScope? = null
+    internal val copying = HashSet<String>()
+
+    fun relinkMedia(old: String, fresh: app.absentmotion.model.MediaDeclaration) {
+        if (liveLocked && !applyingRemote) return
+        history.relink { scene -> if (scene.media(old) != null) scene.replaceMedia(old, fresh) else scene }
+    }
+
+    val selected: Layer? get() = selectedId?.let { scene.layerAt(it, sampleMs, drawn = true) }
 
     val selectedLayer: Layer? get() = selectedId?.let(scene::layer)
 
@@ -563,7 +507,10 @@ class EditorState(
 
     val sampleMs: Int get() = scene.frameTime(frame)
 
+    var soloBefore: Map<Long, Boolean>? = null
+
     var keyTarget by mutableStateOf<KeyTarget?>(null)
+    var textAxis by mutableStateOf<KeyTarget?>(null)
 
     val keyScope: KeyScope?
         get() = keyTarget?.let { KeyScope(it.ref) } ?: if (panel == EditorPanel.Effects && effectIndex >= 0) KeyScope(effectIndex = effectIndex) else null
@@ -574,17 +521,11 @@ class EditorState(
 
     var layerPoints by mutableStateOf<LayerPoints?>(null)
 
-    /** Pin dragging keys automatically while this is on (Keyflaw's auto-key). */
-    var puppetAutoKey by mutableStateOf(false)
-
     var turner by mutableStateOf<((drag: Offset, twist: Float) -> Unit)?>(null)
 
     var cropAspect by mutableStateOf<Float?>(null)
-
     var cropPage by mutableIntStateOf(0)
-
-    var realCropBox by mutableStateOf(app.absentmotion.model.CropBox())
-
+    var realCropBox by mutableStateOf(CropBox())
     internal var cropAddedScene: Scene? = null
 
     private var shownChange by mutableStateOf<((Scene) -> Scene)?>(null)
@@ -608,12 +549,19 @@ class EditorState(
     var volumeOpen by mutableStateOf(false)
 
     var easingOpen by mutableStateOf(false)
-    var quickEffectsOpen by mutableStateOf(false)
 
     var loopOpen by mutableStateOf(false)
 
+    var beatMarkersOpen by mutableStateOf(false)
+
+    var beatLinkOpen by mutableStateOf(false)
+    var reframeOpen by mutableStateOf(false)
+    var midiMarkersOpen by mutableStateOf(false)
+    var soundTrackPick by mutableStateOf<SoundTrackPick?>(null)
+
     var easingHint by mutableStateOf(false)
     var easingBetween by mutableStateOf(false)
+
     var easingElsewhere by mutableStateOf<Int?>(null)
 
     fun hintEasing(keys: Int, elsewhere: Int? = null) {
@@ -622,26 +570,22 @@ class EditorState(
         easingHint = true
     }
 
+    var overshoot by mutableStateOf(false)
+
     init {
         if (!lookOnly) engine.setScene(scene)
+        if (!lookOnly) app.absentmotion.export.ExportMarks.clearAll()
     }
 
-    /**
-     * Adopts a background-migrated version of the just-opened scene, but only
-     * when the user has not edited anything yet (root is still the opened scene).
-     * Returns false when the user is already editing, leaving their work intact;
-     * the migration then applies on the next open.
-     */
-    internal fun adoptMigratedScene(from: Scene, migrated: Scene): Boolean {
-        if (root.node !== from.node) return false
-        val next = migrated.withMattesFollowing()
-        if (next.node === root.node) return true
-        history.amend(next)
-        if (!lookOnly) engine.setScene(scene)
-        return true
+    private fun normalizeEdit(before: Scene, direct: Scene, flags: Int): Scene {
+        var changed = direct
+        if (flags and EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(before)
+        if (flags and EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
+        return changed
     }
 
     fun edit(key: Any? = null, pivot: Long? = null, change: (Scene) -> Scene) {
+        if (liveLocked && !applyingRemote) return hint(R.string.live_locked_hint)
         val step = key ?: batchKey
         Glide.interrupt()
         val previous = liveRecording
@@ -649,13 +593,9 @@ class EditorState(
         if (staleKey != null && step != staleKey) followStalePaths()
         val before = scene
         val direct = change(before)
-        // Faster edits: matte/outline/face/stab following only runs when the
-        // changed scene actually contains those node kinds (editFlags walk).
         val flags = direct.node.editFlags()
-        var changed = direct.landing()
-        if (flags and app.absentmotion.model.EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(before)
-        if (flags and app.absentmotion.model.EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
-        if (flags and (app.absentmotion.model.EDIT_FLAG_FACE or app.absentmotion.model.EDIT_FLAG_STAB) != 0) {
+        var changed = normalizeEdit(before, direct.landing(), flags)
+        if (flags and (EDIT_FLAG_FACE or EDIT_FLAG_STAB) != 0) {
             if (step != null && !playing) staleKey = step
             else {
                 staleKey = null
@@ -665,8 +605,7 @@ class EditorState(
         if (direct.node !== before.node) lockRefusal(before, direct, groupPath.indices.any { root.focused(groupPath.take(it))?.layer(groupPath[it])?.locked == true })?.let { return hint(it) }
         if (playing) {
             val recording = liveRecording ?: LiveRecording(before, step, settings.overwriteRecording, pivot, ::normalizedPoint)
-            val fresh = if (step == null) emptySet() else before.layers.associateBy { it.id }.let { was -> direct.layers.filter { was[it.id]?.node?.let { old -> old !== it.node && old != it.node } == true }.map { it.id }.toSet() }
-            if (recording.capture(before, changed, frame, fresh)) {
+            if (recording.capture(before, changed, frame)) {
                 liveRecording = recording
                 record(recording.render(changed, false))
                 if (step == null) endGesture()
@@ -679,8 +618,7 @@ class EditorState(
             edit(step, pivot, change)
             return
         }
-        // Alpha: master components follow their source after every edit.
-        history.edit(step, root.withFocused(groupPath, changed).syncMasterComponents(root))
+        history.edit(step, root.withFocused(groupPath, changed))
     }
 
     private var batchKey: Any? = null
@@ -688,8 +626,8 @@ class EditorState(
 
     private fun Scene.withTrackPathsFollowing(flags: Int): Scene {
         var next = this
-        if (flags and app.absentmotion.model.EDIT_FLAG_FACE != 0) next = next.withFacePathsFollowing()
-        if (flags and app.absentmotion.model.EDIT_FLAG_STAB != 0) next = next.withStabPathsFollowing()
+        if (flags and EDIT_FLAG_FACE != 0) next = next.withFacePathsFollowing()
+        if (flags and EDIT_FLAG_STAB != 0) next = next.withStabPathsFollowing()
         return next
     }
 
@@ -729,6 +667,7 @@ class EditorState(
             val now = root
             if (pending) show(now)
             if (ended) saver.commit(now) else saver.draft(now)
+            if (ended && !applyingRemote) liveOut?.invoke(now, true)
         }
         saver.flush()
     }
@@ -756,34 +695,31 @@ class EditorState(
 
     val gestureOpen: Boolean get() = history.gesturing
 
-    fun amend(next: Scene) = history.amend(root.withFocused(groupPath, next.withMattesFollowing(scene).withOutlinesFollowing(scene)))
-
-    /**
-     * Adopts a collab-remote scene as the new root. Unlike [edit] this is
-     * not a user edit: no lock refusal, no live-recording capture and no
-     * undo entry, so a remote change (settings included) always lands.
-     * Unlike [amend] it replaces the root itself rather than the focused
-     * inner scene, so the current group path survives when it still
-     * exists in the new scene (apply() truncates it otherwise) instead
-     * of forcing an exit-and-reenter jump on every remote patch.
-     */
-    fun adoptRemoteRoot(next: Scene) {
-        val flags = next.node.editFlags()
-        var changed = next
-        if (flags and app.absentmotion.model.EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(root)
-        if (flags and app.absentmotion.model.EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(root)
-        if (flags and app.absentmotion.model.EDIT_FLAG_FACE != 0) changed = changed.withFacePathsFollowing()
-        if (flags and app.absentmotion.model.EDIT_FLAG_STAB != 0) changed = changed.withStabPathsFollowing()
-        history.amend(changed)
+    fun amend(next: Scene) {
+        if (liveLocked && !applyingRemote) return
+        history.amend(root.withFocused(groupPath, next.withMattesFollowing(scene).withOutlinesFollowing(scene)))
     }
 
-    internal fun forgetEdit(after: Scene?): Boolean = after != null && scene.node === after.node && history.forget(root)
+    fun applyRemoteScene(next: Scene, gestureId: Long, commit: Boolean) {
+        Glide.interrupt()
+        if (liveRecording != null) finishRecording()
+        val key = if (gestureId == 0L) Any() else remoteGestureKeys.getOrPut(gestureId) { Any() }
+        val normalized = next.withMattesFollowing(root).withOutlinesFollowing(root)
+        applyingRemote = true
+        try {
+            if (normalized != root) history.edit(key, normalized)
+            if (commit) {
+                remoteGestureKeys.remove(gestureId)
+                endGesture()
+            }
+        } finally {
+            applyingRemote = false
+        }
+    }
+
+    internal fun forgetEdit(after: Scene?): Boolean = !liveLocked && after != null && scene.node === after.node && history.forget(root)
 
     private var liveRecording: LiveRecording? = null
-
-    /** True while a live recording gesture owns the playhead. */
-    val recordingActive: Boolean get() = liveRecording != null
-
     private fun normalizedPoint(effect: String, name: String): Boolean = engine.effects.value.find(effect)?.params?.firstOrNull { it.id == name }?.pixels == false
     private val recordingKey = Any()
 
@@ -807,7 +743,7 @@ class EditorState(
 
     fun editSelected(key: Any? = null, change: (Layer) -> Layer) {
         val id = selectedId ?: return
-        edit(key) { it.update(id, sampleMs, change) }
+        edit(key) { it.update(id, sampleMs, drawn = true, change = change) }
     }
 
     val historyNotes = mutableStateListOf<HistoryNote>()
@@ -837,6 +773,7 @@ class EditorState(
     }
 
     fun undo() {
+        if (liveLocked && !applyingRemote) return hint(R.string.live_locked_hint)
         Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
@@ -844,6 +781,7 @@ class EditorState(
     }
 
     fun redo() {
+        if (liveLocked && !applyingRemote) return hint(R.string.live_locked_hint)
         Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
@@ -856,6 +794,7 @@ class EditorState(
         val oldPath = groupPath
         root = next
         groupPath = next.openablePath(groupPath)
+        app.absentmotion.export.ExportMarks.group = groupPath
         if (groupPath.size < oldPath.size) {
             enteredMs = enteredMs.take(groupPath.size)
             shownChange = null
@@ -874,7 +813,11 @@ class EditorState(
             keyTarget = null
         }
         val kept = if (groupPath.size < oldPath.size) frameAfterLeaving(oldRoot, oldPath, previous, now, frame) else keptFrame(previous, now, frame)
-        if (kept != frame) frame = kept
+        if (kept != frame) {
+            frameState = kept
+            atEnd = false
+        }
+        if (!applyingRemote) liveOut?.invoke(next, save)
         if (!save) {
             if (drafted == null) Choreographer.getInstance().postFrameCallback(sendDraft)
             drafted = next
@@ -918,7 +861,9 @@ internal fun keptFrame(previous: Scene, next: Scene, frame: Int): Int =
     (if (next.fps != previous.fps) next.frameAt(previous.frameStart(frame)) else frame).coerceIn(0, maxOf(next.lastFrame, 0))
 
 internal class EditHistory(private val current: () -> Scene, private val show: (Scene, save: Boolean) -> Unit) {
-    private data class Entry(val scene: Scene, @StringRes val note: Int?)
+    private data class Entry(val scene: Scene, @StringRes val note: Int?) {
+        init { scene.node.dropSceneCache() }
+    }
     private val undoStack = ArrayDeque<Entry>()
     private val redoStack = ArrayDeque<Entry>()
     var lastActionNote: Int? = null
@@ -960,6 +905,11 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
 
     fun amend(next: Scene) {
         if (next != current()) show(next, true)
+    }
+
+    fun relink(change: (Scene) -> Scene) {
+        for (stack in listOf(undoStack, redoStack)) for (i in stack.indices) stack[i] = stack[i].copy(scene = change(stack[i].scene))
+        amend(change(current()))
     }
 
     fun forget(after: Scene?): Boolean {

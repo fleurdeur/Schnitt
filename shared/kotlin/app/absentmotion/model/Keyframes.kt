@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-data class Keyframe(val t: Float, val v: String, val e: String? = null, val gen: String? = null, val extra: Map<String, String> = emptyMap()) : java.io.Serializable
+data class Keyframe(val t: Float, val v: String, val e: String? = null, val gen: String? = null, val extra: Map<String, String> = emptyMap())
 
 private val KnownKeyAttributes = setOf("t", "v", "e", "gen")
 
@@ -30,7 +30,7 @@ data class PropRef(val kind: Kind, val name: String, val effectIndex: Int = -1) 
     }
 }
 
-data class KeyScope(val ref: PropRef? = null, val effectIndex: Int = -1, val nonEffect: Boolean = false)
+data class KeyScope(val ref: PropRef? = null, val effectIndex: Int = -1)
 
 data class Easing(val type: String, val p: List<Float> = emptyList(), val prefixes: List<String> = emptyList()) {
     override fun toString(): String = (prefixes + type + p.map { it.toString() }).joinToString(" ")
@@ -75,16 +75,14 @@ data class Easing(val type: String, val p: List<Float> = emptyList(), val prefix
             val count = when (type) {
                 "linear" -> 0
                 "cubicBezier", "elastic" -> 4
-                "cyclic" -> 5
+                "cyclic" -> (parts.size - prefixes.size - 1).let { n -> if (n >= 7) 7 else if (n >= 6) 6 else 5 }
                 "random" -> if (parts.size - prefixes.size - 1 < 6) 3 else 6
                 "bounce", "step", "elasticStep" -> 2
                 else -> return Linear
             }
             val values = parts.drop(prefixes.size + 1).map { it.finiteFloat() ?: return Linear }
             if (values.size < count) return Linear
-            // Cyclic gained two optional settings (pause, alternate) after
-            // its original five; old projects keep working unchanged.
-            return Easing(type, values.take(if (type == "cyclic") values.size.coerceIn(5, 7) else count), prefixes)
+            return Easing(type, values.take(count), prefixes)
         }
 
         private fun String.splitWhitespace(): List<String> {
@@ -124,22 +122,29 @@ fun XmlNode.withKeyframes(keys: List<Keyframe>): XmlNode = copy(
 fun XmlNode.valueAt(time: Float): String? {
     val keys = keyframes
     if (keys.isEmpty()) return this["value"]
+    if (!time.isFinite()) return if (time > 0f) keys.last().v else keys.first().v
     val t = loopTime(time, keys.first().t, keys.last().t)
-    if (t <= keys.first().t) return keys.first().v
+    if (!t.isFinite() || t <= keys.first().t) return keys.first().v
     if (t >= keys.last().t) return keys.last().v
     val next = keys.indexOfFirst { it.t > t }
-    if (next < 0) return keys.last().v
+    if (next <= 0) return keys.last().v
     val a = keys[next - 1]
     val b = keys[next]
-    val span = b.t - a.t
-    if (span <= 0f) return b.v
-    val u = (t - a.t) / span
+    val u = (t - a.t) / (b.t - a.t)
     val easing = b.e
+    if (easing == HoldEasing) return a.v
     val factor = if (easing.isNullOrEmpty()) u else {
         val parsed = Easing.parse(easing)
         if (parsed.type == "cubicBezier") parsed.at(u) else NativeEngine.ease(easing, u)
     }
     return blend(a.v, b.v, factor)
+}
+
+fun XmlNode.keySegment(time: Float): Int {
+    val keys = keyframes
+    if (keys.isEmpty() || !time.isFinite()) return 0
+    val t = loopTime(time, keys.first().t, keys.last().t)
+    return keys.count { it.t <= t }
 }
 
 private fun XmlNode.loopTime(t: Float, start: Float, end: Float): Float {
@@ -228,7 +233,7 @@ fun XmlNode.withValueAt(t: Float, value: String, snap: ClosedFloatingPointRange<
         }
     }
     val here = keys.indexOfFirst { it.t in snap }
-    return withKeyframes(if (here >= 0) keys.toMutableList().also { it[here] = it[here].copy(v = value) } else keys + Keyframe(t, value))
+    return withKeyframes(if (here >= 0) keys.toMutableList().also { it[here] = it[here].copy(t = minOf(it[here].t, t), v = value) } else keys + Keyframe(t, value))
 }
 
 fun XmlNode.keyframeAt(snap: ClosedFloatingPointRange<Float>): Int = keyframes.indexOfFirst { it.t in snap }
@@ -242,6 +247,12 @@ fun XmlNode.withKeyframeToggled(t: Float, snap: ClosedFloatingPointRange<Float>)
         keys.size == 1 -> copy(children = children.filterNot { it.name == "kf" }).with("value", keys[0].v)
         else -> withKeyframes(keys - keys[here])
     }
+}
+
+fun XmlNode.withoutKeyframes(t: Float): XmlNode {
+    if (!isKeyframed) return this
+    val value = valueAt(t) ?: return this
+    return copy(children = children.filterNot { it.name == "kf" }).with("value", value)
 }
 
 fun List<Keyframe>.stretchAt(snap: ClosedFloatingPointRange<Float>): Int {
@@ -260,7 +271,10 @@ fun XmlNode.retimed(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int): Xml
         val ms = oldStart + t * (oldEnd - oldStart)
         return with("t", String.format(Locale.US, "%.6f", (ms - newStart) / (newEnd - newStart).coerceAtLeast(1)))
     }
-    return if (children.isEmpty()) this else copy(children = children.map { it.retimed(oldStart, oldEnd, newStart, newEnd) })
+    val paused = this["loopPause"]?.finiteFloat()?.let { pause ->
+        with("loopPause", (pause * (oldEnd - oldStart) / (newEnd - newStart).coerceAtLeast(1)).coerceIn(0f, 0.95f).toString())
+    } ?: this
+    return if (children.isEmpty()) paused else paused.copy(children = children.map { it.retimed(oldStart, oldEnd, newStart, newEnd) })
 }
 
 private fun blend(a: String, b: String, u: Float): String {
@@ -297,9 +311,6 @@ object EasingCatalog {
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0.42f, 0f, 1f, 1f))),
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0f, 0f, 0.58f, 1f))),
             EasingPreset(BEZIER, Easing("cubicBezier", listOf(0.42f, 0f, 0.58f, 1f))),
-            EasingPreset(R.string.easing_ease_out_back, Easing("cubicBezier", listOf(0.34f, 1.56f, 0.64f, 1f))),
-            EasingPreset(R.string.easing_ease_in_back, Easing("cubicBezier", listOf(0.36f, 0f, 0.66f, -0.56f))),
-            EasingPreset(R.string.easing_ease_in_out_back, Easing("cubicBezier", listOf(0.68f, -0.55f, 0.265f, 1.55f))),
         ),
         listOf(
             EasingPreset(R.string.keyframe_easing_bounce, Easing("bounce", listOf(0.3f, 0.8f))),
@@ -420,7 +431,14 @@ private fun Easing.cyclicHandles(): List<EasingHandle> {
     val crest = param(2, 0.5f, SHORTEST, 1 - SHORTEST)
     val floor = param(3, 0f, 0f, 1f)
     val unused = p.getOrNull(4)?.takeIf { it.isFinite() } ?: 0f
-    fun curve(a: Float = period, b: Float = sharpness, c: Float = crest, d: Float = floor) = copy(p = listOf(a, b, c, d, unused))
+    val pause = p.getOrNull(5)?.takeIf { it.isFinite() }?.coerceIn(0f, 0.9f)
+    val alt = p.getOrNull(6)?.takeIf { it.isFinite() }
+    fun curve(a: Float = period, b: Float = sharpness, c: Float = crest, d: Float = floor) =
+        copy(p = when {
+            alt != null && alt >= 0.5f -> listOf(a, b, c, d, unused, pause ?: 0f, 1f)
+            pause != null && pause > 0f -> listOf(a, b, c, d, unused, pause)
+            else -> listOf(a, b, c, d, unused)
+        })
     val top = crest * period
     return listOf(
         EasingHandle(sharpness * period, 1.5f, fromX = top, fromY = 1f) { x, _ -> curve(b = legal(x / period, 0f, 1f, sharpness)) },

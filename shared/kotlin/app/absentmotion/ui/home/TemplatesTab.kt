@@ -1,11 +1,7 @@
 package app.absentmotion.ui.home
 
 import app.absentmotion.platform.BitmapFactory
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import app.absentmotion.ui.AppDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +28,6 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,25 +100,18 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
 
     Column(modifier.fillMaxSize()) {
         if (presetsOnly) {
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(8.dp))
             PresetTools(savedPresets.isNotEmpty()) { rev++ }
         } else {
-            Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-            Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 12.dp)) {
-                SubChip(stringResource(R.string.template_my_templates), sub == 0, wide) { sub = 0; menu = null }
-                SubChip(stringResource(R.string.template_my_presets), sub == 1, wide) { sub = 1; menu = null }
-            }
+        Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+        Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 12.dp)) {
+            SubChip(stringResource(R.string.template_my_templates), sub == 0, wide) { sub = 0; menu = null }
+            SubChip(stringResource(R.string.template_my_presets), sub == 1, wide) { sub = 1; menu = null }
+        }
         }
         Spacer(Modifier.height(13.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AnimatedContent(
-                targetState = sub,
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = { fadeIn(tween(160, easing = Motion.EaseOut)) togetherWith fadeOut(tween(110, easing = Motion.EaseIn)) },
-                label = "templates-sub",
-            ) { shownSub ->
-            Box(Modifier.fillMaxSize()) {
-            if (shownSub == 0) {
+            if (sub == 0) {
                 if (savedTemplates.isEmpty()) EmptyText(stringResource(R.string.template_none))
                 else if (shownTemplates.isEmpty()) NoMatches(query, R.string.search_no_templates, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
                 val templateCard: @Composable (SavedTemplate, Modifier) -> Unit = { t, itemModifier ->
@@ -176,8 +164,6 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     }
                 }
             }
-            }
-            }
         }
     }
     renaming?.let { (id, title) ->
@@ -194,7 +180,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
         )
     }
     confirm?.let { (title, action) ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = null },
             title = { Text(stringResource(title), color = Am.Navy) },
             dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { confirm = null } },
@@ -212,16 +198,29 @@ private fun EmptyText(text: String) {
 }
 
 @Composable
-private fun SubChip(text: String, selected: Boolean, crisp: Boolean, onClick: () -> Unit) = Chip(text, selected, crisp, onClick)
+private fun SubChip(text: String, selected: Boolean, crisp: Boolean, onClick: () -> Unit) = Chip(text, selected, crisp, onClick = onClick)
 
 @Composable
-internal fun Chip(text: String, selected: Boolean, crisp: Boolean, onClick: () -> Unit) {
+internal fun chipSize(labels: List<String>, most: Float, room: androidx.compose.ui.unit.Dp): Float {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Medium))
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(labels, most, room, style, density) {
+        fun wide(label: String, size: Float) = measurer.measure(label, style.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width
+        val free = with(density) { room.roundToPx() }
+        if (labels.dropLast(1).sumOf { wide(it, most) } + wide(labels.last(), 11f) <= free) most
+        else generateSequence(most) { it - 0.5f }.first { size -> size <= 8f || labels.sumOf { wide(it, size) } <= free }
+    }
+}
+
+@Composable
+internal fun Chip(text: String, selected: Boolean, crisp: Boolean, most: Float = if (crisp) 15f else 18f, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (crisp) 8.dp else 14.dp)
     Box(
         Modifier.height(if (crisp) 36.dp else 40.dp).then(if (crisp) Modifier.border(1.dp, Am.NavyLine, shape) else Modifier.shadow(3.dp, shape)).clip(shape)
             .background(animatedColor(if (selected) Am.Navy else Am.Card)).clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = animatedColor(if (selected) Am.OnNavy else Grey), fontWeight = FontWeight.Medium, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, if (crisp) 15.sp else 18.sp, 0.5.sp)) }
+    ) { Text(text, color = animatedColor(if (selected) Am.OnNavy else Grey), fontWeight = FontWeight.Medium, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minOf(11f, most).sp, most.sp, 0.5.sp)) }
 }
 
 @Composable
@@ -330,7 +329,7 @@ internal fun decodeThumbnail(file: File, limit: Int = 512): ImageBitmap? = try {
 @Composable
 private fun RenameDialog(title: String, onDone: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(title) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss, title = { Text(stringResource(R.string.rename), color = Am.Navy) },
         text = {
             BasicTextField(
